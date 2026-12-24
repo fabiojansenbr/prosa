@@ -39,3 +39,17 @@ Legenda: ✔ mesma função · ★ o Prosa vai além · — fora do escopo (serv
 3. No Hyprland: colagem dada como certa sem ter chegado, janela que rouba o foco, resposta
    gerada e nunca exibida, captura exclusiva do teclado, queda ao sair pela bandeja.
 4. Espaço indevido entre japonês e latim.
+
+## Correções da revisão de lacunas (valem sobre a tabela acima)
+- **Cancelar**: Esc ou o botão da faixa. Nada é inserido, mas o áudio e um item "descartado" ficam
+  no histórico com Repetir, exceto com retenção "nunca" ou com a guarda de áudio desligada.
+  Esc só é escutado durante a gravação ou o processamento.
+- **Encerrar**: o atalho principal (ditar) encerra qualquer modo.
+- **Ação em site**: a busca leva só o assunto, nunca a frase falada inteira
+  ("abre o YouTube e procura vídeos de café" busca "vídeos de café").
+- **Busca na web**: a faixa mostra um estado próprio enquanto pesquisa.
+- **Limite de tempo**: contagem no último minuto; no fim, o texto vai para o histórico e é entregue.
+- **Erros** (sem fala, rede, tempo esgotado, provedor, microfone): mensagem clara, nada é
+  inserido e o áudio fica disponível para Repetir.
+- **Campo de senha**: nunca inserir nem ler; mostrar o cartão.
+- **Sem detecção de campo**: o tom usa só o nome do app.

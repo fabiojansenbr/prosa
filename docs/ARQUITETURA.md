@@ -21,3 +21,15 @@
 ## Identidade
 Nome Prosa. Faixa horizontal colada à borda superior, com a onda desenhada como linha de
 escrita e o destino do áudio (local ou nuvem) sempre visível. Papel, tinta e açafrão.
+
+## Faixa de gravação: regras de foco no Hyprland
+- Não usar a regra de janela `no_focus`: ela também impede clicar nos botões.
+- Layer-shell com teclado `none` e região de entrada limitada aos controles visíveis; o resto
+  deixa o clique passar para o app de baixo. Superfície destruída ou desmapeada em repouso.
+- Clicar em Encerrar ou Cancelar não pode mudar a janela ativa nem mover o cursor.
+
+## Ordem de inserção no Linux
+1. Módulo Fcitx5 próprio, quando instalado: confirma que há campo editável e não é de senha
+   (etapa posterior; a interface deve funcionar sem ele).
+2. Área de transferência e tecla de colar pelo compositor.
+3. Cartão copiável.
