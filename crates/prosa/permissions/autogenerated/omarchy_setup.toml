@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-omarchy-setup"
+description = "Enables the omarchy_setup command without any pre-configured scope."
+commands.allow = ["omarchy_setup"]
+
+[[permission]]
+identifier = "deny-omarchy-setup"
+description = "Denies the omarchy_setup command without any pre-configured scope."
+commands.deny = ["omarchy_setup"]

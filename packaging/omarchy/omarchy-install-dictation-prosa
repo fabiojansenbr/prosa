@@ -1,0 +1,30 @@
+#!/bin/bash
+# omarchy:summary=Set up Prosa as the dictation backend
+#
+# Não instala pacote nem pede senha: copia os atalhos e seleciona o backend.
+set -euo pipefail
+
+share=${PROSA_SHARE:-/usr/share/prosa}
+config=${XDG_CONFIG_HOME:-$HOME/.config}/prosa
+
+for program in prosa omarchy-dictation-prosa omarchy-dictation-use; do
+  if ! command -v "$program" >/dev/null; then
+    echo "Não encontrei $program no PATH." >&2
+    exit 1
+  fi
+done
+
+mkdir -p "$config"
+# Os atalhos são do usuário depois da primeira instalação.
+if [[ ! -e $config/shortcuts.lua ]]; then
+  install -m 644 "$share/omarchy/shortcuts.lua" "$config/shortcuts.lua"
+fi
+
+omarchy-dictation-use prosa
+omarchy-restart-hyprctl
+
+echo "Prosa selecionado para ditado."
+echo "  Alt direito (segurar) ou Alt+Espaço   ditar"
+echo "  Alt+Shift+Espaço                      perguntar"
+echo "  Ctrl+Alt+Espaço                       traduzir"
+echo "  Esc, com a faixa na tela              cancelar"

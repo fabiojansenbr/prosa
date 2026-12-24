@@ -2,8 +2,8 @@
 pub mod audio;
 pub mod config;
 pub mod error;
-pub mod platform;
 pub mod llm;
+pub mod platform;
 pub mod session;
 pub mod store;
 pub mod stt;

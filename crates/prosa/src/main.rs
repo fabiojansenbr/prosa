@@ -1,0 +1,229 @@
+//! Prosa: ditado por voz. Sem argumentos abre o app; com argumentos, fala com o que está aberto.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod app;
+mod capture;
+mod cli;
+mod commands;
+mod engine;
+#[cfg(target_os = "linux")]
+mod hyprland;
+mod panels;
+mod paths;
+mod pipeline;
+mod sounds;
+mod tray;
+mod vault;
+
+use app::App;
+use cli::Request;
+use engine::{Engine, Msg};
+use prosa_core::{platform::Platform, session::Event};
+use std::{
+    env,
+    error::Error,
+    fs::{File, TryLockError},
+    process::ExitCode,
+    sync::{mpsc, Arc},
+    thread,
+    time::{Duration, Instant},
+};
+use tauri::{AppHandle, Manager, RunEvent, WindowEvent};
+use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
+
+/// Abrir só na bandeja: início com a sessão e scripts do Omarchy.
+const HIDDEN: &str = "PROSA_HIDDEN";
+
+fn main() -> ExitCode {
+    let args: Vec<String> = env::args().skip(1).collect();
+    if let Some(code) = cli::run(&args) {
+        return code;
+    }
+    let hidden = env::var_os(HIDDEN).is_some();
+    let lock = paths::prepare().and_then(|()| File::create(paths::lock_file()));
+    // A trava dura até o processo acabar, mesmo que ele caia.
+    let _lock = match lock.map(|f| (f.try_lock(), f)) {
+        Ok((Ok(()), file)) => file,
+        Ok((Err(TryLockError::WouldBlock), _)) => {
+            return if hidden || show_running() {
+                ExitCode::SUCCESS
+            } else {
+                eprintln!("prosa: já está aberto, mas não respondeu");
+                ExitCode::FAILURE
+            };
+        }
+        Ok((Err(TryLockError::Error(e)), _)) | Err(e) => {
+            eprintln!("prosa: não consegui usar a pasta de dados: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+
+    let built = tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .invoke_handler(tauri::generate_handler![
+            commands::get_config,
+            commands::set_config,
+            commands::get_status,
+            commands::toggle,
+            commands::cancel,
+            commands::set_translate_target,
+            commands::strip_controls,
+            commands::history_list,
+            commands::history_delete,
+            commands::history_clear,
+            commands::history_retry,
+            commands::history_export_audio,
+            commands::words_list,
+            commands::word_add,
+            commands::word_update,
+            commands::words_delete,
+            commands::words_import,
+            commands::stats,
+            commands::style_get,
+            commands::style_reset,
+            commands::microphones,
+            commands::mic_test,
+            commands::permissions,
+            commands::request_permissions,
+            commands::set_key,
+            commands::has_key,
+            commands::test_stt,
+            commands::test_llm,
+            commands::cli_status,
+            commands::copy,
+            commands::omarchy_setup,
+            commands::open_url,
+            commands::save_file,
+        ])
+        .setup(move |tauri| {
+            let handle = tauri.handle();
+            #[cfg(target_os = "macos")]
+            handle.set_activation_policy(tauri::ActivationPolicy::Accessory)?;
+            if let Err(e) = start(handle, hidden) {
+                eprintln!("prosa: {e}");
+                let exit = handle.clone();
+                handle
+                    .dialog()
+                    .message(e.to_string())
+                    .title("O Prosa não conseguiu abrir")
+                    .kind(MessageDialogKind::Error)
+                    .show(move |_| exit.exit(1));
+            }
+            Ok(())
+        })
+        .build(tauri::generate_context!());
+    let tauri = match built {
+        Ok(tauri) => tauri,
+        Err(e) => {
+            eprintln!("prosa: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    tauri.run(|handle, event| match event {
+        // Fechar a última janela não encerra o app; só a bandeja, `prosa quit` ou a sessão.
+        RunEvent::ExitRequested {
+            code: None, api, ..
+        } => api.prevent_exit(),
+        RunEvent::Exit => {
+            if let Some(app) = handle.try_state::<Arc<App>>() {
+                app.shutdown();
+            }
+        }
+        RunEvent::WindowEvent {
+            label,
+            event: WindowEvent::Destroyed,
+            ..
+        } if panels::main_closed(handle, &label) => {
+            if let Some(app) = handle.try_state::<Arc<App>>() {
+                app.send(Msg::MicTest(false, mpsc::channel().0));
+            }
+        }
+        #[cfg(target_os = "macos")]
+        RunEvent::Reopen { .. } => panels::show_main(handle),
+        _ => {}
+    });
+    ExitCode::SUCCESS
+}
+
+/// Pede à instância aberta que mostre a janela; ela pode ainda estar abrindo.
+fn show_running() -> bool {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while Instant::now() < deadline {
+        if cli::send(Request::Show).is_ok() {
+            return true;
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
+    false
+}
+
+fn platform() -> Arc<dyn Platform> {
+    #[cfg(target_os = "linux")]
+    return Arc::new(prosa_platform::linux::Linux::new());
+    #[cfg(target_os = "macos")]
+    return Arc::new(prosa_platform::macos::MacOs::new());
+    #[cfg(windows)]
+    return Arc::new(prosa_platform::windows::Windows::new());
+}
+
+fn start(handle: &AppHandle, hidden: bool) -> Result<(), Box<dyn Error>> {
+    let (to_engine, inbox) = mpsc::channel();
+    let app = Arc::new(App::new(handle.clone(), platform(), to_engine)?);
+    handle.manage(Arc::clone(&app));
+    Engine::spawn(Arc::clone(&app), inbox)?;
+    panels::create_strip(handle)?;
+
+    let cli_app = Arc::clone(&app);
+    cli::serve(move |request| answer(&cli_app, request))?;
+    if let Err(e) = tray::create(handle, Arc::clone(&app)) {
+        eprintln!("prosa: bandeja: {e}");
+    }
+    app.housekeeping();
+    #[cfg(unix)]
+    exit_on_signal(handle.clone());
+    if !hidden {
+        panels::show_main(handle);
+    }
+    Ok(())
+}
+
+fn answer(app: &App, request: Request) -> String {
+    let now = Instant::now();
+    match request {
+        Request::Start(mode) => app.send(Msg::Event(Event::Press(mode), now)),
+        Request::Toggle(mode) => app.send(Msg::Event(Event::Toggle(mode), now)),
+        Request::Stop => app.send(Msg::Stop(now)),
+        Request::Cancel => app.send(Msg::Event(Event::Cancel, now)),
+        Request::Show => panels::show_main(&app.handle),
+        Request::Quit => app.handle.exit(0),
+        Request::Status { json: true } => return app.bar_json(),
+        Request::Status { json: false } => {
+            return match app.status().state.phase {
+                app::Phase::Idle => "parado",
+                app::Phase::Recording => "gravando",
+                app::Phase::Processing => "escrevendo",
+                app::Phase::Searching => "pesquisando",
+            }
+            .into()
+        }
+    }
+    String::new()
+}
+
+/// Fim da sessão ou `kill`: sai como pela bandeja, guardando o que estiver em andamento.
+#[cfg(unix)]
+fn exit_on_signal(handle: AppHandle) {
+    use signal_hook::{
+        consts::{SIGHUP, SIGINT, SIGTERM},
+        iterator::Signals,
+    };
+    match Signals::new([SIGHUP, SIGINT, SIGTERM]) {
+        Ok(mut signals) => {
+            thread::spawn(move || {
+                if signals.forever().next().is_some() {
+                    handle.exit(0);
+                }
+            });
+        }
+        Err(e) => eprintln!("prosa: sinais: {e}"),
+    }
+}

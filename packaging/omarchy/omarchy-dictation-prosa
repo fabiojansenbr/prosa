@@ -1,0 +1,40 @@
+#!/bin/bash
+# omarchy:summary=Record dictation using Prosa
+# omarchy:args=<start|stop|toggle>
+#
+# Backend de ditado do Omarchy. A CLI do Prosa só entrega o pedido à instância aberta e
+# volta na hora; a transcrição e a colagem acontecem lá.
+
+prosa_running() { pgrep -u "$UID" -x prosa >/dev/null; }
+
+launch() {
+  local wrapper=()
+  # No Omarchy, cada app roda na própria unidade do systemd.
+  if command -v uwsm-app >/dev/null; then wrapper=(uwsm-app --); fi
+  PROSA_HIDDEN=1 setsid "${wrapper[@]}" prosa </dev/null >/dev/null 2>&1 &
+}
+
+if (($# != 1)) || [[ $1 != start && $1 != stop && $1 != toggle ]]; then
+  echo "Uso: omarchy-dictation-prosa <start|stop|toggle>" >&2
+  exit 2
+fi
+
+# Parado ou desinstalado, não há o que encerrar.
+if [[ $1 == stop ]] && ! prosa_running; then exit 0; fi
+
+if ! command -v prosa >/dev/null; then
+  echo "O Prosa não está instalado." >&2
+  exit 1
+fi
+
+if prosa_running; then
+  exec timeout 3 prosa "$1" ditar
+fi
+
+launch
+for ((i = 0; i < 40; i++)); do
+  sleep 0.1
+  if timeout 1 prosa "$1" ditar 2>/dev/null; then exit 0; fi
+done
+echo "O Prosa não respondeu a tempo." >&2
+exit 1

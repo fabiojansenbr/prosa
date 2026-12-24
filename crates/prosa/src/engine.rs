@@ -1,0 +1,330 @@
+//! A thread que decide: recebe atalhos, CLI e cliques numa fila só e comanda a gravação.
+use crate::{
+    app::{App, Notice, Phase},
+    capture::Capture,
+    panels,
+    pipeline::{self, After, Recording, Sensed},
+    sounds::{self, Sound},
+};
+use prosa_core::{
+    session::{Action, Event, Mode, Session, State},
+    Error, Result,
+};
+use std::{
+    panic::{self, AssertUnwindSafe},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc::{Receiver, RecvTimeoutError, Sender},
+        Arc,
+    },
+    thread::{self, JoinHandle},
+    time::{Duration, Instant},
+};
+
+/// Ritmo do medidor de volume e da conferência do limite de tempo.
+const BEAT: Duration = Duration::from_millis(50);
+
+pub enum Msg {
+    Event(Event, Instant),
+    /// `prosa stop`: soltar a tecla, ou encerrar o que estiver gravando.
+    Stop(Instant),
+    /// Idioma escolhido na faixa, só para a gravação atual.
+    Language(String),
+    Searching(u64),
+    Done(u64, After),
+    Notice(Notice),
+    MicTest(bool, Sender<Result<()>>),
+    Quit(Sender<()>),
+}
+
+struct Job {
+    id: u64,
+    cancel: Arc<AtomicBool>,
+}
+
+pub struct Engine {
+    app: Arc<App>,
+    inbox: Receiver<Msg>,
+    session: Session,
+    origin: Instant,
+    recording: Option<Recording>,
+    mic_test: Option<Capture>,
+    job: Option<Job>,
+    last_job: u64,
+    workers: Vec<JoinHandle<()>>,
+    /// Avisos que chegaram durante uma gravação.
+    waiting: Vec<Notice>,
+    beats: u32,
+}
+
+impl Engine {
+    pub fn spawn(app: Arc<App>, inbox: Receiver<Msg>) -> std::io::Result<()> {
+        let mut engine = Self {
+            app,
+            inbox,
+            session: Session::new(0, 0),
+            origin: Instant::now(),
+            recording: None,
+            mic_test: None,
+            job: None,
+            last_job: 0,
+            workers: vec![],
+            waiting: vec![],
+            beats: 0,
+        };
+        thread::Builder::new()
+            .name("prosa-motor".into())
+            .spawn(move || engine.run())
+            .map(drop)
+    }
+
+    fn run(&mut self) {
+        let mut beat = Instant::now();
+        loop {
+            let active = self.recording.is_some() || self.mic_test.is_some();
+            let msg = if active {
+                match self
+                    .inbox
+                    .recv_timeout(beat.saturating_duration_since(Instant::now()))
+                {
+                    Ok(msg) => Some(msg),
+                    Err(RecvTimeoutError::Timeout) => None,
+                    Err(RecvTimeoutError::Disconnected) => return,
+                }
+            } else {
+                match self.inbox.recv() {
+                    Ok(msg) => Some(msg),
+                    Err(_) => return,
+                }
+            };
+            match msg {
+                Some(Msg::Quit(done)) => {
+                    self.quit();
+                    let _ = done.send(());
+                    return;
+                }
+                Some(msg) => self.receive(msg),
+                None => {}
+            }
+            if active && Instant::now() >= beat {
+                beat = Instant::now() + BEAT;
+                self.beat();
+            }
+        }
+    }
+
+    fn receive(&mut self, msg: Msg) {
+        match msg {
+            Msg::Event(event, at) => self.event(event, at),
+            Msg::Stop(at) => match self.session.state {
+                State::Held { mode, .. } => self.event(Event::Release(mode), at),
+                State::HandsFree { mode, .. } => self.event(Event::Toggle(mode), at),
+                State::Idle | State::Processing { .. } => {}
+            },
+            Msg::Language(lang) => {
+                if let Some(recording) = &mut self.recording {
+                    recording.language = Some(lang);
+                }
+            }
+            Msg::Searching(id) => {
+                if self.is_current(id) {
+                    self.app.set_phase(Phase::Searching);
+                }
+            }
+            Msg::Done(id, after) => self.done(id, after),
+            Msg::Notice(notice) if self.session.state == State::Idle => {
+                self.app.show_notice(notice)
+            }
+            Msg::Notice(notice) => self.waiting.push(notice),
+            Msg::MicTest(on, reply) => {
+                let _ = reply.send(self.test_mic(on));
+            }
+            Msg::Quit(_) => {}
+        }
+    }
+
+    fn is_current(&self, id: u64) -> bool {
+        self.job.as_ref().is_some_and(|j| j.id == id)
+    }
+
+    fn event(&mut self, event: Event, at: Instant) {
+        let idle = self.session.state == State::Idle;
+        let now = at.saturating_duration_since(self.origin).as_millis() as u64;
+        match self.session.handle(event, now) {
+            Action::Start(mode) => self.start(mode, at),
+            Action::Finish(_) => self.finish(),
+            Action::Discard => self.discard(),
+            // Em repouso, cancelar ainda tira da tela um aviso ou erro.
+            Action::None if idle && event == Event::Cancel => panels::hide_strip(&self.app.handle),
+            Action::None => {}
+        }
+    }
+
+    fn beat(&mut self) {
+        self.beats = self.beats.wrapping_add(1);
+        let capture = self.recording.as_ref().map(|r| &r.capture);
+        let Some(capture) = capture.or(self.mic_test.as_ref()) else {
+            return;
+        };
+        #[derive(Clone, serde::Serialize)]
+        struct Level {
+            rms: f32,
+        }
+        let broken = capture.broken();
+        self.app.emit(
+            "level",
+            Level {
+                rms: capture.level(),
+            },
+        );
+        if self.recording.is_none() {
+            return;
+        }
+        if self.beats.is_multiple_of(20) {
+            self.app.emit_state();
+        }
+        if broken {
+            // O microfone sumiu no meio: aproveita o que já foi falado.
+            self.receive(Msg::Stop(Instant::now() + Duration::from_secs(1)));
+        } else {
+            self.event(Event::Tick, Instant::now());
+        }
+    }
+
+    fn start(&mut self, mode: Mode, at: Instant) {
+        let cfg = self.app.config();
+        let limit = Duration::from_secs(60 * u64::from(cfg.max_minutes.max(1)));
+        self.session.tap_ms = cfg.tap_ms;
+        self.session.max_ms = limit.as_millis() as u64;
+        self.mic_test = None;
+        // Trocar de modo no meio recomeça a gravação, mas não o silêncio dos outros apps.
+        let hush = self.recording.take().map(|r| r.hush);
+
+        // Antes de tudo que demora: a janela em foco e a seleção são as deste instante.
+        let platform = Arc::clone(&self.app.platform);
+        let sensed = thread::spawn(move || {
+            let target = platform.active_target().unwrap_or_default();
+            let selection = (mode == Mode::Ask)
+                .then(|| platform.selected_text(&target).ok().flatten())
+                .flatten();
+            Sensed { target, selection }
+        });
+        let capture = match Capture::start(&cfg.microphone) {
+            Ok(capture) => capture,
+            Err(e) => {
+                self.session.state = State::Idle;
+                self.app.set_phase(Phase::Idle);
+                panels::hide_strip(&self.app.handle);
+                self.app.show_error(e);
+                return;
+            }
+        };
+        let hush = hush.unwrap_or_else(|| {
+            let platform = Arc::clone(&self.app.platform);
+            thread::spawn(move || {
+                // Silenciar depois do aviso: no macOS o silêncio vale para a saída inteira.
+                if cfg.sounds {
+                    sounds::play(Sound::Start);
+                }
+                cfg.mute_others
+                    .then(|| platform.mute_others().ok())
+                    .flatten()
+            })
+        });
+        // Um cartão com o teclado receberia o texto no lugar do campo do usuário.
+        panels::hide_card(&self.app.handle);
+        self.recording = Some(Recording {
+            mode,
+            capture,
+            started: at,
+            sensed,
+            hush,
+            language: None,
+        });
+        self.beats = 0;
+        self.app.recording(mode, at, limit);
+        panels::show_strip(&self.app.handle, panels::Strip::Recording);
+    }
+
+    fn finish(&mut self) {
+        let Some(recording) = self.recording.take() else {
+            self.session.state = State::Idle;
+            return;
+        };
+        self.last_job += 1;
+        let (id, cancel) = (self.last_job, Arc::<AtomicBool>::default());
+        self.job = Some(Job {
+            id,
+            cancel: Arc::clone(&cancel),
+        });
+        self.app.set_phase(Phase::Processing);
+        let app = Arc::clone(&self.app);
+        self.work(move || {
+            // Uma falha interna não pode deixar a faixa presa na tela.
+            let run = AssertUnwindSafe(|| pipeline::run(&app, recording, id, &cancel));
+            let after = panic::catch_unwind(run).unwrap_or_else(|_| {
+                After::Failed(Error::Storage(
+                    "erro interno; o áudio está no histórico".into(),
+                ))
+            });
+            app.send(Msg::Done(id, after));
+        });
+    }
+
+    fn done(&mut self, id: u64, after: After) {
+        if !self.is_current(id) {
+            return; // cancelado: a tela já é de outra gravação
+        }
+        self.job = None;
+        self.session.handle(Event::Done, 0);
+        self.app.set_phase(Phase::Idle);
+        panels::hide_strip(&self.app.handle);
+        match after {
+            After::Failed(e) => self.app.show_error(e),
+            After::Card(card) => self.app.show_card(card),
+            After::Nothing => {
+                if let Some(notice) = self.waiting.pop() {
+                    self.app.show_notice(notice);
+                }
+            }
+        }
+    }
+
+    fn discard(&mut self) {
+        if let Some(job) = self.job.take() {
+            job.cancel.store(true, Ordering::Relaxed);
+        }
+        if let Some(recording) = self.recording.take() {
+            let app = Arc::clone(&self.app);
+            self.work(move || pipeline::discard(&app, recording));
+        }
+        self.app.set_phase(Phase::Idle);
+        panels::hide_strip(&self.app.handle);
+    }
+
+    fn work(&mut self, run: impl FnOnce() + Send + 'static) {
+        self.workers.retain(|w| !w.is_finished());
+        self.workers.push(thread::spawn(run));
+    }
+
+    fn test_mic(&mut self, on: bool) -> Result<()> {
+        self.mic_test = None;
+        if !on {
+            return Ok(());
+        }
+        if self.recording.is_some() {
+            return Err(Error::Microphone("já há uma gravação em andamento".into()));
+        }
+        self.mic_test = Some(Capture::start(&self.app.config().microphone)?);
+        Ok(())
+    }
+
+    fn quit(&mut self) {
+        self.mic_test = None;
+        self.discard();
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while self.workers.iter().any(|w| !w.is_finished()) && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(10));
+        }
+    }
+}

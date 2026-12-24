@@ -1,7 +1,9 @@
 //! Máquina de estados da gravação. Não toca em áudio, rede nem janela: recebe
 //! eventos com o instante em que ocorreram e devolve o que a aplicação deve fazer.
+use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Mode {
     /// Fala vira texto revisado no campo em foco.
     Dictate,
@@ -44,6 +46,8 @@ pub enum Event {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
     None,
+    /// Começa a gravar. Se já havia gravação, o atalho mudou de modo no meio: a anterior é
+    /// descartada e esta toma o lugar.
     Start(Mode),
     /// Para de gravar e processa o que foi falado.
     Finish(Mode),
@@ -83,6 +87,14 @@ impl Session {
                     (State::Processing { mode }, Action::Finish(mode))
                 }
             }
+            // "Fn" segurado virou "Fn+Space": vale o último atalho.
+            (State::Held { mode, .. }, Event::Press(m)) if m != mode => (
+                State::Held {
+                    mode: m,
+                    since: now,
+                },
+                Action::Start(m),
+            ),
             // Nas mãos livres, qualquer atalho de gravação encerra; o modo é o do início.
             (State::HandsFree { mode, .. }, Event::Press(_) | Event::Toggle(_))
             | (State::Held { mode, .. }, Event::Toggle(_)) => {
@@ -144,6 +156,17 @@ mod tests {
         s.handle(Event::Press(Translate), 0);
         assert_eq!(s.handle(Event::Release(Dictate), 900), Action::None);
         assert!(matches!(s.state, State::Held { .. }));
+    }
+
+    #[test]
+    fn second_key_while_held_switches_mode() {
+        let mut s = session();
+        s.handle(Event::Press(Dictate), 0);
+        assert_eq!(s.handle(Event::Press(Ask), 500), Action::Start(Ask));
+        assert_eq!(s.handle(Event::Release(Ask), 2_000), Action::Finish(Ask));
+        // Encerrando pelas mãos livres, a segunda tecla não mexe no que já foi falado.
+        assert_eq!(s.handle(Event::Press(Translate), 2_100), Action::None);
+        assert_eq!(s.state, State::Processing { mode: Ask });
     }
 
     #[test]

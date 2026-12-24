@@ -1,0 +1,19 @@
+$ prosa toggle ditar
+{"class":"recording","elapsed_ms":4730,"mode":"dictate","phase":"recording","remaining_ms":895269,"text":"0:04","tooltip":"Ditar: gravando","where":"local"}
+		Layer aaaaf8a747c0: xywh: 160 0 960 48, a: 1, namespace: prosa-faixa, pid: 326
+janela ativa: foot
+$ prosa toggle ditar
+{"class":"processing","elapsed_ms":0,"mode":"dictate","phase":"processing","remaining_ms":900000,"text":"…","tooltip":"Ditar: escrevendo","where":"local"}
+area de transferencia: conteudo anterior
+         id: 1
+       mode: dictate
+        raw: oi Marina é então a reunião ficou pra quinta não sexta às dez e meia
+       text: Oi, Marina. A reunião ficou para sexta, às 10h30.
+        app: foot
+duration_ms: 7334
+      words: 15
+     failed: 0
+      error: 
+      audio: 1798155709620.wav
+quit: 0
+limpo

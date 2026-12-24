@@ -1,0 +1,99 @@
+<script lang="ts">
+  import { call, type Entry } from '../lib/api'
+  import { app, historyBin } from '../lib/app.svelte'
+  import { clock, count, DONE, errorText, hour } from '../lib/format'
+  import { langName } from '../lib/langs'
+  import { plain } from '../lib/markdown'
+  import { providerName } from '../lib/providers'
+  import Escolha from './Escolha.svelte'
+  import Marcas from './Marcas.svelte'
+
+  let { entry, open, ontoggle, onchange }: {
+    entry: Entry
+    open: boolean
+    ontoggle: () => void
+    onchange: (e: Entry) => void
+  } = $props()
+  const id = $props.id()
+
+  let view = $state<'final' | 'raw' | 'marks'>('final')
+  let busy = $state(false)
+  const failed = $derived(entry.status === 'failed')
+  const dropped = $derived(failed && entry.error === 'Cancelado')
+  const ask = $derived(entry.mode === 'ask')
+  const both = $derived(!!entry.raw && !!entry.text && entry.raw !== entry.text)
+  const shown = $derived(view === 'raw' && both ? entry.raw : entry.text || entry.raw)
+
+  async function retry() {
+    busy = true
+    try {
+      onchange(await call('history_retry', { id: entry.id }))
+    } catch (e) {
+      app.fail(e)
+    }
+    busy = false
+  }
+  async function exportAudio() {
+    try {
+      const path = await call('history_export_audio', { id: entry.id })
+      if (path) app.say(`Áudio salvo em ${path}.`)
+    } catch (e) {
+      app.say(errorText(e), { bad: true })
+    }
+  }
+</script>
+
+<article class={{ open }} aria-busy={busy}>
+  <button class="cabeca" aria-expanded={open} aria-controls={id} onclick={ontoggle}>
+    <span class="hora numeros">{hour(entry.created_at)}</span>
+    <span class="corpo">
+      {#if !open}
+        <span class={['resumo', { escrita: !!shown }]}>
+          {#if shown}{ask && entry.text ? plain(shown) : shown}{:else}<span class={dropped ? 'fraco' : 'erro'}>{dropped ? 'Descartado antes de virar texto' : (entry.error ?? 'Não virou texto')}</span>{/if}
+        </span>
+      {/if}
+      <span class="origem miudo fraco">{DONE[entry.mode]}{entry.app ? ` em ${entry.app}` : ''}{open && entry.title ? `, ${entry.title}` : ''}{#if failed}&ensp;<span class={['selo', { ruim: !dropped }]}>{dropped ? 'Descartado' : 'Falhou'}</span>{/if}</span>
+    </span>
+  </button>
+  {#if open}
+    <div {id} class="aberto">
+      {#if entry.error}<p class={failed && !dropped ? 'erro' : 'medio'}>{dropped ? 'Você cancelou. Dá para repetir enquanto o áudio existir.' : entry.error}</p>{/if}
+      {#if both}
+        <Escolha bind:value={view} label="Versão do texto" options={ask ? [['final', 'Resposta'], ['raw', 'Pergunta']] : [['final', 'Revisado'], ['raw', 'Bruto'], ['marks', 'O que mudou']]} />
+      {/if}
+      {#if shown}
+        <!-- svelte-ignore a11y_no_noninteractive_tabindex (rola, então precisa do teclado) -->
+        <div class="escrita integra" tabindex="0" role="region" aria-label="Texto completo">{#if view === 'marks' && both}<Marcas before={entry.raw} after={entry.text} />{:else}{shown}{/if}</div>
+      {/if}
+      <p class="miudo fraco numeros">
+        {clock(entry.duration_ms)} de fala{entry.words ? `, ${count(entry.words, 'palavra', 'palavras')}` : ''}{entry.language ? `, ${langName(entry.language).toLowerCase()}` : ''}{entry.provider ? `, por ${providerName(entry.provider)}` : ''}
+      </p>
+      <div class="linha">
+        {#if shown}<button class="botao" onclick={() => app.copy(shown)}>{view === 'raw' && both && !ask ? 'Copiar bruto' : 'Copiar'}</button>{/if}
+        {#if entry.audio}
+          <button class="botao" disabled={busy} onclick={retry}>{busy ? 'Repetindo…' : 'Repetir'}</button>
+          <button class="botao" onclick={exportAudio}>Salvar áudio</button>
+        {:else}<span class="miudo fraco">Sem áudio guardado</span>{/if}
+        <button class="texto perigo" onclick={() => historyBin.drop([entry.id], 'Item apagado.')}>Apagar</button>
+      </div>
+    </div>
+  {/if}
+</article>
+
+<style>
+  article { border-bottom: 1px solid var(--pauta); }
+  .cabeca { display: grid; grid-template-columns: 3rem minmax(0, 1fr); gap: 0.75rem; width: 100%; padding: 0.65rem 0; border: 0; background: none; text-align: left; }
+  .cabeca:hover .hora { text-decoration: underline; text-decoration-color: var(--acafrao); text-decoration-thickness: 2px; text-underline-offset: 0.3em; }
+  .hora { color: var(--tinta-2); }
+  .corpo { display: grid; gap: 0.15rem; min-width: 0; }
+  .resumo { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+  .origem { overflow-wrap: anywhere; }
+  .open .hora { font-weight: 650; color: var(--tinta); }
+  .selo { padding: 0 0.35rem; border: 1px solid var(--borda); border-radius: 3px; color: var(--tinta-2); }
+  .ruim { border-color: var(--erro); color: var(--erro); }
+  .aberto { display: grid; gap: 0.7rem; padding: 0 0 1rem 3.75rem; }
+  .integra { white-space: pre-wrap; font-size: 1.08rem; line-height: 1.6; max-width: 40rem; max-height: 60vh; overflow: auto; }
+  @container pagina (max-width: 32rem) {
+    .aberto { padding-left: 0; }
+  }
+</style>

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Prosa
+GenericName=Ditado por voz
+Comment=Fale e receba o texto pronto no campo em foco
+Exec=prosa
+Icon=prosa
+Terminal=false
+Categories=Utility;Accessibility;
+Keywords=ditado;voz;transcrição;tradução;dictation;
+StartupNotify=true

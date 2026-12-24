@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-word-update"
+description = "Enables the word_update command without any pre-configured scope."
+commands.allow = ["word_update"]
+
+[[permission]]
+identifier = "deny-word-update"
+description = "Denies the word_update command without any pre-configured scope."
+commands.deny = ["word_update"]

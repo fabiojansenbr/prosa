@@ -1,0 +1,290 @@
+// Percorre os fluxos principais no navegador, contra o backend de mentira.
+// Uso: npm run build && npm run fluxos
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { resolve } from 'node:path'
+import * as playwright from 'playwright-core'
+import { preview } from 'vite'
+
+const server = await preview({ root: resolve(import.meta.dirname, '..'), preview: { port: 4327 }, logLevel: 'error' })
+const base = server.resolvedUrls.local[0]
+// MOTOR=webkit aproxima o WebKitGTK e o WKWebView, que são os motores do Tauri no Linux e no macOS.
+const browser = await playwright[process.env.MOTOR ?? 'chromium'].launch({ executablePath: process.env.EXECUTAVEL })
+let failed = 0
+
+async function flow(name, path, run) {
+  const context = await browser.newContext({ viewport: { width: 1040, height: 800 }, locale: 'pt-BR', acceptDownloads: true })
+  const page = await context.newPage()
+  page.setDefaultTimeout(4000)
+  const errors = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  try {
+    await page.goto(base + path)
+    await page.waitForTimeout(250)
+    await run(page)
+    assert.deepEqual(errors, [])
+    console.log(`ok    ${name}`)
+  } catch (e) {
+    failed++
+    console.log(`FALHA ${name}\n      ${e.message.split('\n').slice(0, 6).join('\n      ')}`)
+  }
+  await context.close()
+}
+const button = (p, name, exact = true) => p.getByRole('button', { name, exact })
+const gone = (l) => l.waitFor({ state: 'detached' })
+/** Relê as preferências do backend, como ao voltar para a janela. */
+const reread = async (p) => {
+  await p.waitForTimeout(400)
+  await p.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await p.waitForTimeout(100)
+}
+
+await flow('Ctrl+número troca de página', '', async (p) => {
+  await p.keyboard.press('Control+3')
+  await p.getByRole('heading', { name: 'Dicionário' }).waitFor()
+  assert.equal(await p.title(), 'Dicionário, Prosa')
+})
+await flow('preferência é salva e relida', '?pagina=ajustes', async (p) => {
+  await p.getByRole('switch', { name: 'Silenciar outros apps' }).check()
+  await p.getByLabel('Limite por ditado').fill('999')
+  await p.getByLabel('Limite por ditado').press('Tab')
+  await reread(p)
+  assert.equal(await p.getByRole('switch', { name: 'Silenciar outros apps' }).isChecked(), true)
+  assert.equal(await p.getByLabel('Limite por ditado').inputValue(), '60')
+  await p.getByLabel('Limite por ditado').fill('')
+  await p.getByLabel('Limite por ditado').press('Tab')
+  assert.equal(await p.getByLabel('Limite por ditado').inputValue(), '60')
+})
+await flow('captura de teclas, recusa e botão do mouse', '?pagina=ajustes', async (p) => {
+  await button(p, 'Adicionar atalho para Ditar').click()
+  await p.keyboard.press('Shift+KeyA')
+  await p.getByText('Dispararia durante a digitação').waitFor()
+  await p.keyboard.press('Control+Alt+KeyD')
+  await p.getByText('Ctrl esq. + D', { exact: false }).or(p.getByText('Option esq. + Ctrl esq. + D')).first().waitFor()
+  await button(p, 'Adicionar atalho para Perguntar').click()
+  await p.locator('.alvo').click({ button: 'middle' })
+  await p.getByText('Botão do meio').waitFor()
+  await button(p, 'Adicionar atalho para Traduzir').click()
+  await p.getByLabel('Escrever o atalho').fill('altgr')
+  await button(p, 'Usar').click()
+  await p.getByText('Já é o atalho de ditar').waitFor()
+  await p.locator('.alvo').focus()
+  await p.keyboard.press('Escape')
+  await gone(p.locator('.alvo'))
+})
+await flow('idiomas: busca, teclado, mover e arrastar', '?pagina=ajustes', async (p) => {
+  const names = () => p.locator('ol.ordenada .nome').allInnerTexts().then((l) => l.map((t) => t.split(/\s/)[0]))
+  const box = p.getByRole('combobox', { name: 'Adicionar em Traduzir para' })
+  await box.fill('alem')
+  await box.press('Enter')
+  assert.deepEqual(await names(), ['Inglês', 'Espanhol', 'Japonês', 'Alemão'])
+  await box.press('Escape')
+  await button(p, 'Subir Alemão').click()
+  assert.deepEqual(await names(), ['Inglês', 'Espanhol', 'Alemão', 'Japonês'])
+  const from = await p.locator('ol.ordenada .pega').nth(3).boundingBox()
+  const to = await p.locator('ol.ordenada li').first().boundingBox()
+  await p.mouse.move(from.x + 8, from.y + 8)
+  await p.mouse.down()
+  await p.mouse.move(from.x + 8, to.y + 10, { steps: 8 })
+  await p.mouse.up()
+  assert.deepEqual(await names(), ['Japonês', 'Inglês', 'Espanhol', 'Alemão'])
+  await reread(p)
+  assert.deepEqual(await names(), ['Japonês', 'Inglês', 'Espanhol', 'Alemão'])
+})
+await flow('dicionário: adicionar, repetir, corrigir, lote, desfazer', '?pagina=dicionario', async (p) => {
+  const add = async (w) => (await p.getByLabel('Palavra nova').fill(w), await p.keyboard.press('Enter'))
+  await add('Quixadá')
+  await button(p, 'Quixadá').waitFor()
+  await add('quixadá')
+  await p.getByText('já está no dicionário').waitFor()
+  await button(p, 'Quixadá').click()
+  await p.getByLabel('Corrigir Quixadá').fill('Quixeramobim')
+  await p.keyboard.press('Enter')
+  await button(p, 'Quixeramobim').waitFor()
+  await p.getByLabel('Escolher Quixeramobim').check()
+  await p.getByLabel('Escolher Rafa').check()
+  await button(p, 'Apagar').click()
+  await gone(button(p, 'Rafa'))
+  await button(p, 'Desfazer').click()
+  await button(p, 'Rafa').waitFor()
+  await p.getByLabel('Escolher Rafa').check()
+  await button(p, 'Apagar').click()
+  await button(p, 'Fechar aviso').click()
+  await p.keyboard.press('Control+1')
+  await p.keyboard.press('Control+3')
+  await button(p, 'Quixeramobim').waitFor()
+  assert.equal(await button(p, 'Rafa').count(), 0)
+})
+await flow('dicionário: CSV vai e volta', '?pagina=dicionario', async (p) => {
+  await p.locator('input[type=file]').setInputFiles({ name: 'a.csv', mimeType: 'text/csv', buffer: Buffer.from('Xingu\nIguaçu\n') })
+  await p.getByText('2 palavras novas.').waitFor()
+  const [file] = await Promise.all([p.waitForEvent('download'), button(p, 'Exportar').click()])
+  const csv = await readFile(await file.path(), 'utf8')
+  assert.match(csv, /^palavra\nXingu\nIguaçu\nHyprland\n/)
+})
+await flow('histórico: busca, repetir, apagar com desfazer, mais antigos', '?pagina=historico', async (p) => {
+  assert.equal(await p.locator('article').count(), 50)
+  await button(p, 'Mostrar mais antigos').click()
+  await p.waitForFunction(() => document.querySelectorAll('article').length === 77)
+  await p.getByRole('radio', { name: 'Falhas' }).check({ force: true })
+  await p.waitForFunction(() => document.querySelectorAll('article').length === 2)
+  await p.locator('.cabeca').first().click()
+  await button(p, 'Repetir').click()
+  await p.getByText('Agora foi.').waitFor()
+  await p.getByRole('radio', { name: 'Tudo' }).check({ force: true })
+  await p.getByLabel('Buscar no histórico').fill('migracao')
+  await p.waitForFunction(() => document.querySelectorAll('article').length === 1)
+  if (!(await button(p, 'Copiar').count())) await p.locator('.cabeca').first().click()
+  await button(p, 'Apagar').click()
+  await p.getByText('Nada encontrado').waitFor()
+  await button(p, 'Desfazer').click()
+  await p.waitForFunction(() => document.querySelectorAll('article').length === 1)
+})
+await flow('histórico: encurtar o prazo e apagar tudo pedem confirmação', '?pagina=historico', async (p) => {
+  await p.getByRole('combobox', { name: /Guardar textos/ }).selectOption('week')
+  await button(p, 'Voltar').click()
+  assert.equal(await p.getByRole('combobox', { name: /Guardar textos/ }).inputValue(), 'forever')
+  await p.getByRole('combobox', { name: /Guardar textos/ }).selectOption('week')
+  await button(p, 'Mudar e apagar').click()
+  await p.waitForTimeout(100)
+  assert.equal(await p.getByRole('combobox', { name: /Guardar textos/ }).inputValue(), 'week')
+  await button(p, 'Apagar todo o histórico').click()
+  await button(p, 'Apagar tudo').click()
+  await p.getByText('O que você ditar aparece aqui').waitFor()
+})
+await flow('chave não volta para a tela', '?pagina=modelos', async (p) => {
+  await p.getByRole('radio', { name: /Deepgram/ }).check()
+  await p.getByLabel('Chave de Deepgram').fill('segredo-123')
+  await button(p, 'Guardar').click()
+  await p.getByText('A chave está no cofre do sistema.').first().waitFor()
+  assert.equal(await p.evaluate(() => document.documentElement.outerHTML.includes('segredo-123') || [...document.querySelectorAll('input')].some((i) => i.value.includes('segredo'))), false)
+  await button(p, 'Testar').first().click()
+  await p.getByText('Chave ou login recusado').waitFor()
+})
+await flow('cartão com números sai em PNG 1200x630', '', async (p) => {
+  await button(p, 'Fazer cartão').click()
+  await p.waitForTimeout(300)
+  const [file] = await Promise.all([p.waitForEvent('download'), button(p, 'Salvar PNG').click()])
+  const png = await readFile(await file.path())
+  assert.equal(png.subarray(1, 4).toString(), 'PNG')
+  assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1200, 630])
+})
+await flow('a conta do tempo poupado refaz com outra velocidade', '', async (p) => {
+  const before = await p.locator('.grande').innerText()
+  await p.getByLabel('Sua velocidade de digitação').fill('30')
+  await p.keyboard.press('Enter')
+  await p.waitForFunction((b) => document.querySelector('.grande').innerText !== b, before)
+})
+await flow('mapa de atividade pelas setas', '', async (p) => {
+  const map = p.getByRole('slider')
+  await map.focus()
+  const last = await map.getAttribute('aria-valuetext')
+  await map.press('ArrowLeft')
+  assert.notEqual(await map.getAttribute('aria-valuetext'), last)
+})
+await flow('boas-vindas do começo ao fim', '?pagina=boas-vindas', async (p) => {
+  for (const title of ['Quem transcreve a sua fala', 'Quem revisa o texto', 'Microfone', 'Atalhos', 'Três exercícios curtos']) {
+    await button(p, 'Continuar').click()
+    await p.getByRole('heading', { name: title, level: 1 }).waitFor()
+  }
+  await button(p, 'Gravar sem o atalho').first().click()
+  await button(p, 'Encerrar').first().click()
+  await p.getByText('Feito').waitFor()
+  await button(p, 'Abrir o Prosa').click()
+  await p.getByText('Tempo poupado').waitFor()
+})
+await flow('faixa: encerrar, trocar idioma e cancelar', 'faixa.html?cena=traduzindo', async (p) => {
+  await p.getByRole('radio', { name: 'Espanhol' }).click()
+  assert.equal(await p.getByRole('radio', { name: 'Espanhol' }).getAttribute('aria-checked'), 'true')
+  await button(p, 'Encerrar').click()
+  await p.getByText('Traduzindo', { exact: true }).waitFor()
+  await button(p, 'Cancelar', false).click()
+  await gone(button(p, 'Cancelar', false))
+})
+await flow('faixa: contagem do último minuto desce sozinha', 'faixa.html?cena=final', async (p) => {
+  const read = async () => Number((await p.locator('.fim').innerText()).match(/0:(\d\d)/)[1])
+  const a = await read()
+  await p.waitForTimeout(2200)
+  assert.ok(a - (await read()) >= 2)
+})
+await flow('faixa: repetir depois do erro', 'faixa.html?cena=erro', async (p) => {
+  await button(p, 'Repetir').click()
+  await p.getByText('O texto foi copiado').waitFor()
+})
+await flow('cartão: HTML da resposta não vira elemento', 'cartao.html', async (p) => {
+  await p.getByText('<script>alert("isto é só texto")</script>').waitFor()
+  assert.equal(await p.locator('.md script').count(), 0)
+  await button(p, 'Copiar').click()
+  await p.getByText('Copiado').waitFor()
+})
+
+// Ponte falsa no lugar do Tauri: confere nomes e argumentos do que sai para o Rust.
+async function tauri(p, path) {
+  await p.addInitScript(() => {
+    const cfg = {
+      onboarded: true, stt: { kind: 'local', model: '', base_url: '', languages: [], local_model_path: '' },
+      llm: { kind: 'ollama', model: '', base_url: '', web_search: true }, cleanup: 'full', app_rules: [],
+      shortcuts: { dictate: ['AltRight'], ask: [], translate: [], cancel: ['Escape'] }, translate_targets: ['en'], microphone: '',
+      sounds: true, mute_others: false, whisper_boost: true, max_minutes: 15, tap_ms: 300, retention: 'forever', keep_audio: true,
+      learn_style: true, learn_words: true, send_app_context: true, cjk_latin_space: false, typing_wpm: 45, sites: [], theme: 'dark', autostart: false,
+    }
+    const reply = {
+      get_config: cfg, words_list: [{ id: 1, word: 'Prosa', source: 'manual' }], history_list: [], style_get: [], microphones: [],
+      get_status: { phase: 'idle', mode: 'dictate', elapsed_ms: 0, remaining_ms: 0, where: 'local', card: { title: 'T', source: '', body: 'corpo' } },
+      stats: { sessions: 0, words: 0, minutes: 0, avg_wpm: 0, saved_minutes: 0, typing_wpm: 45, active_days: 0, current_streak: 0, longest_streak: 0, heatmap: [] },
+      save_file: '/tmp/prosa.csv',
+    }
+    window.calls = []
+    window.handlers = {}
+    window.__TAURI_INTERNALS__ = {
+      metadata: { currentWindow: { label: 'main' }, currentWebview: { windowLabel: 'main', label: 'main' } },
+      transformCallback: (fn) => ((window.cb ??= []).push(fn), window.cb.length - 1),
+      unregisterCallback: () => {},
+      invoke: async (cmd, args) => {
+        window.calls.push([cmd, args])
+        if (cmd === 'plugin:event|listen') window.handlers[args.event] = args.handler
+        return structuredClone(reply[cmd] ?? null)
+      },
+    }
+    window.fire = (event, payload) => window.cb[window.handlers[event]]({ event, id: 1, payload })
+  })
+  await p.goto(base + path)
+  await p.waitForTimeout(300)
+  // A ponte é carregada sob demanda, então a chamada sai logo depois do clique.
+  return async (cmd) => (await p.waitForTimeout(80), p.evaluate((c) => window.calls.filter((x) => x[0] === c).map((x) => x[1]), cmd))
+}
+await flow('ponte do Tauri: janela principal', '', async (p) => {
+  const calls = await tauri(p, '?pagina=dicionario')
+  await p.getByRole('switch', { name: 'Aprender com as minhas correções' }).uncheck()
+  await p.waitForTimeout(400)
+  const [{ config }] = await calls('set_config')
+  assert.equal(config.learn_words, false)
+  await button(p, 'Exportar').click()
+  await p.getByText('Dicionário salvo em /tmp/prosa.csv.').waitFor()
+  const [{ name, base64 }] = await calls('save_file')
+  assert.deepEqual([name, Buffer.from(base64, 'base64').toString()], ['prosa-dicionario.csv', 'palavra\nProsa'])
+  await p.evaluate(() => window.fire('notice', { text: 'Aprendi “Xingu”', undo: [7] }))
+  await button(p, 'Desfazer').click()
+  assert.deepEqual(await calls('words_delete'), [{ ids: [7] }])
+  await p.evaluate(() => window.fire('error', { kind: 'no_speech' }))
+  await p.getByText('Não ouvi nenhuma fala').waitFor()
+})
+await flow('ponte do Tauri: faixa e cartão', '', async (p) => {
+  const calls = await tauri(p, 'faixa.html')
+  await p.evaluate(() => window.fire('state', { phase: 'recording', mode: 'ask', elapsed_ms: 0, remaining_ms: 9e5, where: 'local' }))
+  await p.getByText('neste computador').first().waitFor()
+  await button(p, 'Encerrar').click()
+  assert.deepEqual(await calls('toggle'), [{ mode: 'ask' }])
+  await p.evaluate(() => window.fire('state', { phase: 'idle', mode: 'ask', elapsed_ms: 0, remaining_ms: 0, where: 'local' }))
+  await p.evaluate(() => window.fire('error', { kind: 'network', detail: 'Groq' }))
+  await button(p, 'Fechar').click()
+  assert.equal((await calls('plugin:window|hide')).length, 1)
+  await p.goto(base + 'cartao.html')
+  await p.getByText('corpo').waitFor()
+  await p.keyboard.press('Escape')
+  assert.equal((await calls('plugin:window|hide')).length, 1)
+})
+
+await browser.close()
+await server.close()
+process.exitCode = failed ? 1 : 0

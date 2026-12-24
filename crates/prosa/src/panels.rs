@@ -1,0 +1,409 @@
+//! As três janelas: a principal, a faixa de gravação e o cartão. As duas últimas aparecem
+//! sobre tudo, em todas as áreas de trabalho, e nunca tiram o foco do campo do usuário.
+use std::thread;
+use tauri::{
+    webview::PageLoadEvent, AppHandle, Manager, Result, WebviewUrl, WebviewWindow,
+    WebviewWindowBuilder,
+};
+
+const MAIN: &str = "main";
+const STRIP: &str = "faixa";
+const CARD: &str = "cartao";
+const STRIP_SIZE: (i32, i32) = (960, 48);
+const CARD_SIZE: (i32, i32) = (560, 420);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Strip {
+    /// Gravando ou processando: é a presença desta faixa que liga o Esc no Hyprland.
+    Recording,
+    /// Erro ou aviso, que some sozinho.
+    Message,
+}
+
+fn panel(app: &AppHandle, label: &str, title: &str, size: (i32, i32)) -> Result<WebviewWindow> {
+    let strip = label == STRIP;
+    let window =
+        WebviewWindowBuilder::new(app, label, WebviewUrl::App(format!("{label}.html").into()))
+            .title(title)
+            .inner_size(size.0.into(), size.1.into())
+            .resizable(false)
+            .decorations(false)
+            .visible(false)
+            .focused(false)
+            .focusable(false)
+            .always_on_top(true)
+            .visible_on_all_workspaces(true)
+            .skip_taskbar(true)
+            .accept_first_mouse(true)
+            .on_page_load(move |window, load| {
+                if load.event() == PageLoadEvent::Finished {
+                    if strip {
+                        native::warm_up(&window);
+                    } else {
+                        native::show_card(&window);
+                    }
+                }
+            })
+            .build()?;
+    let prepared = window.clone();
+    window.run_on_main_thread(move || native::prepare(&prepared, strip, size))?;
+    Ok(window)
+}
+
+/// Criada ao abrir o app, e não no primeiro ditado, para aparecer junto com a tecla.
+pub fn create_strip(app: &AppHandle) -> Result<()> {
+    panel(app, STRIP, "Prosa: gravação", STRIP_SIZE).map(drop)
+}
+
+pub fn show_strip(app: &AppHandle, kind: Strip) {
+    if let Some(window) = app.get_webview_window(STRIP) {
+        let _ = app.run_on_main_thread(move || native::show_strip(&window, kind));
+    }
+}
+
+pub fn hide_strip(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(STRIP) {
+        let _ = window.hide();
+    }
+}
+
+/// Não pode ser chamada da thread principal: no Windows, criar a janela travaria.
+pub fn show_card(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(CARD) {
+        let _ = app.run_on_main_thread(move || native::show_card(&window));
+    } else if let Err(e) = panel(app, CARD, "Prosa: resposta", CARD_SIZE) {
+        // Criado, ele aparece sozinho quando a página termina de carregar.
+        eprintln!("prosa: cartão: {e}");
+    }
+}
+
+pub fn hide_card(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(CARD) {
+        let _ = window.hide();
+    }
+}
+
+/// Áreas da faixa que recebem cliques; o resto deixa o clique passar para o app de baixo.
+pub fn set_strip_controls(app: &AppHandle, controls: Vec<[f64; 4]>) {
+    if let Some(window) = app.get_webview_window(STRIP) {
+        let _ = app.run_on_main_thread(move || native::set_controls(&window, &controls));
+    }
+}
+
+pub fn show_main(app: &AppHandle) {
+    let app = app.clone();
+    thread::spawn(move || {
+        if let Some(window) = app.get_webview_window(MAIN) {
+            let _ = window.unminimize();
+            let _ = window.show();
+            let _ = window.set_focus();
+            return;
+        }
+        #[cfg(target_os = "macos")]
+        let _ = app.set_activation_policy(tauri::ActivationPolicy::Regular);
+        // Só aparece com a página pronta, sem piscar em branco.
+        let built = WebviewWindowBuilder::new(&app, MAIN, WebviewUrl::App("index.html".into()))
+            .title("Prosa")
+            .inner_size(1080.0, 720.0)
+            .min_inner_size(420.0, 420.0)
+            .visible(false)
+            .on_page_load(|window, load| {
+                if load.event() == PageLoadEvent::Finished {
+                    let _ = window.show();
+                    let _ = window.set_focus();
+                }
+            })
+            .build();
+        if let Err(e) = built {
+            eprintln!("prosa: janela: {e}");
+        }
+    });
+}
+
+/// A janela principal fechou: o app segue só na bandeja.
+pub fn main_closed(app: &AppHandle, label: &str) -> bool {
+    let closed = label == MAIN;
+    #[cfg(target_os = "macos")]
+    if closed {
+        let _ = app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = app;
+    closed
+}
+
+#[cfg(target_os = "linux")]
+mod native {
+    use super::*;
+    use gtk::{cairo, ffi::GtkWindow, glib, glib::translate::ToGlibPtr, prelude::*};
+    use std::{
+        cell::Cell,
+        ffi::{c_char, c_int, CStr},
+        time::Duration,
+    };
+
+    // As bibliotecas prontas para isto dependem de uma versão do GTK que o Tauri não usa mais.
+    #[link(name = "gtk-layer-shell")]
+    extern "C" {
+        fn gtk_layer_is_supported() -> c_int;
+        fn gtk_layer_init_for_window(window: *mut GtkWindow);
+        fn gtk_layer_set_namespace(window: *mut GtkWindow, name: *const c_char);
+        fn gtk_layer_set_layer(window: *mut GtkWindow, layer: c_int);
+        fn gtk_layer_set_anchor(window: *mut GtkWindow, edge: c_int, on: c_int);
+        fn gtk_layer_set_margin(window: *mut GtkWindow, edge: c_int, margin: c_int);
+        fn gtk_layer_set_exclusive_zone(window: *mut GtkWindow, zone: c_int);
+        fn gtk_layer_set_keyboard_mode(window: *mut GtkWindow, mode: c_int);
+    }
+    const LAYER_OVERLAY: c_int = 3;
+    const EDGE_TOP: c_int = 2;
+    const KEYBOARD_NONE: c_int = 0;
+    const KEYBOARD_EXCLUSIVE: c_int = 1;
+    const KEYBOARD_ON_DEMAND: c_int = 2;
+    /// Ignora o espaço reservado pela barra: a faixa cola na borda da tela.
+    const OVER_BARS: c_int = -1;
+    const CARD_MARGIN: c_int = 64;
+
+    thread_local! {
+        /// `None` antes da primeira faixa de verdade.
+        static SHOWN: Cell<Option<Strip>> = const { Cell::new(None) };
+    }
+
+    fn layered() -> bool {
+        unsafe { gtk_layer_is_supported() != 0 }
+    }
+
+    /// Atalhos do Hyprland procuram `prosa-faixa`; ver `packaging/omarchy/shortcuts.lua`.
+    fn namespace(kind: Strip) -> &'static CStr {
+        match kind {
+            Strip::Recording => c"prosa-faixa",
+            Strip::Message => c"prosa-aviso",
+        }
+    }
+
+    pub fn prepare(webview: &WebviewWindow, strip: bool, (width, height): (i32, i32)) {
+        let Ok(window) = webview.gtk_window() else {
+            return;
+        };
+        let display = WidgetExt::display(&window);
+        let narrowest = (0..display.n_monitors())
+            .filter_map(|i| Some(display.monitor(i)?.geometry().width()))
+            .min();
+        window.set_size_request(width.min(narrowest.unwrap_or(width)), height);
+        if !layered() {
+            window.set_accept_focus(false);
+            return;
+        }
+        if !strip {
+            // Aceitar o teclado antes do clique tiraria o foco de quem está digitando: no
+            // Hyprland basta o cartão nascer sob o mouse.
+            let _ = webview.with_webview(|view| {
+                view.inner().connect_button_press_event(|view, _| {
+                    if let Some(window) = view.toplevel().and_downcast() {
+                        take_keyboard(window);
+                    }
+                    glib::Propagation::Proceed
+                });
+            });
+        }
+        let window = raw(&window);
+        let name = if strip {
+            namespace(Strip::Recording)
+        } else {
+            c"prosa-cartao"
+        };
+        unsafe {
+            gtk_layer_init_for_window(window);
+            gtk_layer_set_namespace(window, name.as_ptr());
+            gtk_layer_set_layer(window, LAYER_OVERLAY);
+            gtk_layer_set_anchor(window, EDGE_TOP, 1);
+            gtk_layer_set_keyboard_mode(window, KEYBOARD_NONE);
+            if strip {
+                gtk_layer_set_exclusive_zone(window, OVER_BARS);
+            } else {
+                gtk_layer_set_margin(window, EDGE_TOP, CARD_MARGIN);
+            }
+        }
+    }
+
+    /// O WebKit só prepara o desenho quando a janela aparece pela primeira vez, e isso deixaria
+    /// a primeira faixa em branco. Ela passa um instante com um só pixel dentro da tela.
+    pub fn warm_up(window: &WebviewWindow) {
+        const TIME: Duration = Duration::from_millis(1500);
+        let Ok(window) = window.gtk_window() else {
+            return;
+        };
+        if !layered() || window.is_visible() {
+            return;
+        }
+        SHOWN.set(None);
+        set_top(&window, 1 - STRIP_SIZE.1);
+        set_namespace(&window, Strip::Message);
+        window.show_all();
+        glib::timeout_add_local_once(TIME, move || {
+            if SHOWN.get().is_none() {
+                window.hide();
+            }
+        });
+    }
+
+    fn raw(window: &gtk::ApplicationWindow) -> *mut GtkWindow {
+        window.upcast_ref::<gtk::Window>().to_glib_none().0
+    }
+
+    fn set_top(window: &gtk::ApplicationWindow, margin: c_int) {
+        unsafe { gtk_layer_set_margin(raw(window), EDGE_TOP, margin) };
+    }
+
+    fn set_namespace(window: &gtk::ApplicationWindow, kind: Strip) {
+        unsafe { gtk_layer_set_namespace(raw(window), namespace(kind).as_ptr()) };
+    }
+
+    fn set_keyboard(window: &gtk::ApplicationWindow, mode: c_int) {
+        unsafe { gtk_layer_set_keyboard_mode(raw(window), mode) };
+    }
+
+    /// O clique já passou quando o cartão passa a aceitar o teclado; só o modo exclusivo o
+    /// entrega na hora. Logo depois o cartão volta a dividi-lo com as janelas.
+    fn take_keyboard(window: gtk::ApplicationWindow) {
+        set_keyboard(&window, KEYBOARD_EXCLUSIVE);
+        glib::timeout_add_local_once(Duration::from_millis(150), move || {
+            set_keyboard(&window, KEYBOARD_ON_DEMAND);
+        });
+    }
+
+    pub fn show_strip(window: &WebviewWindow, kind: Strip) {
+        let Ok(window) = window.gtk_window() else {
+            return;
+        };
+        if window.is_visible() && SHOWN.get() == Some(kind) {
+            return;
+        }
+        SHOWN.set(Some(kind));
+        // O nome só vale para uma superfície nova.
+        window.hide();
+        if layered() {
+            set_top(&window, 0);
+            set_namespace(&window, kind);
+        } else {
+            center_top(&window, 0);
+        }
+        window.show_all();
+    }
+
+    pub fn show_card(window: &WebviewWindow) {
+        let Ok(window) = window.gtk_window() else {
+            return;
+        };
+        if !layered() {
+            center_top(&window, CARD_MARGIN);
+            window.show_all();
+            return;
+        }
+        if !window.is_visible() {
+            set_keyboard(&window, KEYBOARD_NONE);
+            window.show_all();
+        }
+    }
+
+    fn center_top(window: &gtk::ApplicationWindow, top: i32) {
+        let display = WidgetExt::display(window);
+        if let Some(monitor) = display.primary_monitor().or_else(|| display.monitor(0)) {
+            let area = monitor.workarea();
+            let left = area.x() + (area.width() - window.size_request().0).max(0) / 2;
+            window.move_(left, area.y() + top);
+        }
+    }
+
+    pub fn set_controls(window: &WebviewWindow, controls: &[[f64; 4]]) {
+        let Ok(window) = window.gtk_window() else {
+            return;
+        };
+        let region = cairo::Region::create();
+        for [x, y, width, height] in controls {
+            let _ = region.union_rectangle(&cairo::RectangleInt::new(
+                x.floor() as i32,
+                y.floor() as i32,
+                width.ceil() as i32,
+                height.ceil() as i32,
+            ));
+        }
+        window.input_shape_combine_region(Some(&region));
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+mod native {
+    use super::*;
+    use tauri::{LogicalPosition, LogicalSize};
+
+    const CARD_MARGIN: f64 = 64.0;
+
+    /// Centro do alto da tela em que o mouse está.
+    fn place(window: &WebviewWindow, size: (i32, i32), top: f64) {
+        let pointer = window.cursor_position().ok();
+        let monitor = pointer
+            .and_then(|p| window.monitor_from_point(p.x, p.y).ok().flatten())
+            .or_else(|| window.primary_monitor().ok().flatten());
+        let Some(monitor) = monitor else { return };
+        let scale = monitor.scale_factor();
+        let area = monitor.work_area();
+        let position = area.position.to_logical::<f64>(scale);
+        let available = area.size.to_logical::<f64>(scale).width;
+        let width = f64::from(size.0).min(available);
+        let _ = window.set_size(LogicalSize::new(width, size.1.into()));
+        let _ = window.set_position(LogicalPosition::new(
+            position.x + (available - width) / 2.0,
+            position.y + top,
+        ));
+    }
+
+    pub fn show_strip(window: &WebviewWindow, _: Strip) {
+        place(window, STRIP_SIZE, 0.0);
+        present(window);
+    }
+
+    pub fn show_card(window: &WebviewWindow) {
+        place(window, CARD_SIZE, CARD_MARGIN);
+        present(window);
+    }
+
+    pub fn set_controls(_: &WebviewWindow, _: &[[f64; 4]]) {}
+
+    pub fn warm_up(_: &WebviewWindow) {}
+
+    #[cfg(target_os = "macos")]
+    pub fn prepare(window: &WebviewWindow, _: bool, _: (i32, i32)) {
+        use objc2::{runtime::AnyObject, ClassType};
+        use objc2_app_kit::{NSPanel, NSWindowCollectionBehavior, NSWindowStyleMask};
+        let Ok(raw) = window.ns_window() else { return };
+        // Só um NSPanel pode receber cliques sem ativar o app, e o Tauri cria um NSWindow.
+        // NSPanel não acrescenta campos, e a janela dura o tempo do processo.
+        unsafe {
+            AnyObject::set_class(&*raw.cast::<AnyObject>(), NSPanel::class());
+            let panel = &*raw.cast::<NSPanel>();
+            panel.setStyleMask(panel.styleMask() | NSWindowStyleMask::NonactivatingPanel);
+            panel.setHidesOnDeactivate(false);
+            panel.setCollectionBehavior(
+                NSWindowCollectionBehavior::CanJoinAllSpaces
+                    | NSWindowCollectionBehavior::Stationary
+                    | NSWindowCollectionBehavior::FullScreenAuxiliary
+                    | NSWindowCollectionBehavior::IgnoresCycle,
+            );
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    fn present(window: &WebviewWindow) {
+        if let Ok(raw) = window.ns_window() {
+            unsafe { (*raw.cast::<objc2_app_kit::NSWindow>()).orderFrontRegardless() };
+        }
+    }
+
+    #[cfg(windows)]
+    pub fn prepare(_: &WebviewWindow, _: bool, _: (i32, i32)) {}
+
+    #[cfg(windows)]
+    fn present(window: &WebviewWindow) {
+        let _ = window.show();
+    }
+}

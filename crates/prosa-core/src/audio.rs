@@ -23,7 +23,8 @@ pub fn resample(input: &[f32], from: u32) -> Vec<f32> {
         return input.to_vec();
     }
     let ratio = from as f64 / TARGET_RATE as f64;
-    let len = (input.len() as f64 / ratio).floor() as usize;
+    // A folga evita perder a última amostra por arredondamento.
+    let len = (input.len() as f64 / ratio + 1e-6).floor() as usize;
     let last = input.len() - 1;
     (0..len)
         .map(|i| {
@@ -39,6 +40,37 @@ pub fn resample(input: &[f32], from: u32) -> Vec<f32> {
             }
         })
         .collect()
+}
+
+/// Reamostra um fluxo em blocos que cabem um número inteiro de vezes nas duas taxas, para que
+/// a gravação já fique na memória em 16 kHz.
+pub struct Resampler {
+    rate: u32,
+    block: usize,
+    pending: Vec<f32>,
+}
+
+impl Resampler {
+    pub fn new(rate: u32) -> Self {
+        let gcd = |mut a: u32, mut b: u32| {
+            while b != 0 {
+                (a, b) = (b, a % b);
+            }
+            a.max(1)
+        };
+        Self {
+            rate,
+            block: (rate / gcd(rate, TARGET_RATE)).max(1) as usize,
+            pending: vec![],
+        }
+    }
+
+    pub fn push(&mut self, mono: &[f32], out: &mut Vec<f32>) {
+        self.pending.extend_from_slice(mono);
+        let ready = self.pending.len() / self.block * self.block;
+        out.extend(resample(&self.pending[..ready], self.rate));
+        self.pending.drain(..ready);
+    }
 }
 
 pub fn rms(samples: &[f32]) -> f32 {
@@ -59,6 +91,62 @@ pub fn trim_silence(samples: &[f32], threshold: f32) -> Option<&[f32]> {
     let start = first.saturating_sub(pad) * FRAME;
     let end = ((last + 1 + pad) * FRAME).min(samples.len());
     Some(&samples[start..end])
+}
+
+/// Só a fala, sem o silêncio das pontas. O limiar acompanha o ruído do ambiente, para que um
+/// sussurro não passe por silêncio. Com `boost`, fala baixa é amplificada.
+pub fn speech(samples: &[f32], boost: bool) -> Option<Vec<f32>> {
+    const LOUD_ENOUGH: f32 = 0.05;
+    const MAX_GAIN: f32 = 12.0;
+    let mut levels: Vec<f32> = samples.chunks(FRAME).map(rms).collect();
+    if levels.is_empty() {
+        return None;
+    }
+    levels.sort_by(f32::total_cmp);
+    let noise = levels[levels.len() / 10];
+    let threshold = (noise * 2.5).clamp(0.0015, 0.01);
+    let mut out = trim_silence(samples, threshold)?.to_vec();
+    if boost {
+        let spoken = &levels[levels.partition_point(|l| *l < threshold)..];
+        let level = rms(spoken);
+        let peak = out.iter().fold(0f32, |m, s| m.max(s.abs()));
+        let gain = (LOUD_ENOUGH / level).min(MAX_GAIN).min(0.95 / peak);
+        if gain > 1.0 {
+            out.iter_mut().for_each(|s| *s *= gain);
+        }
+    }
+    Some(out)
+}
+
+/// Lê um WAV PCM de 16 bits e devolve mono em 16 kHz.
+pub fn decode_wav(wav: &[u8]) -> Option<Vec<f32>> {
+    if wav.get(..4)? != b"RIFF" || wav.get(8..12)? != b"WAVE" {
+        return None;
+    }
+    let (mut at, mut format) = (12, None);
+    loop {
+        let size = u32::from_le_bytes(wav.get(at + 4..at + 8)?.try_into().ok()?) as usize;
+        let body = &wav[at + 8..(at + 8).saturating_add(size).min(wav.len())];
+        let short = |i: usize| Some(u16::from_le_bytes(body.get(i..i + 2)?.try_into().ok()?));
+        match &wav[at..at + 4] {
+            b"fmt " => {
+                let rate = u32::from_le_bytes(body.get(4..8)?.try_into().ok()?);
+                format = (short(0)? == 1 && short(14)? == 16).then_some((short(2)?, rate));
+            }
+            b"data" => {
+                let (channels, rate) = format?;
+                let samples: Vec<f32> = body
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(|b| i16::from_le_bytes(*b) as f32 / 32_768.0)
+                    .collect();
+                return Some(resample(&to_mono(&samples, channels), rate));
+            }
+            _ => {}
+        }
+        at += 8 + size + size % 2;
+    }
 }
 
 /// Codifica em WAV PCM de 16 bits, mono, 16 kHz.
@@ -141,5 +229,52 @@ mod tests {
         assert_eq!(&w[0..4], b"RIFF");
         assert_eq!(u32::from_le_bytes(w[40..44].try_into().unwrap()), 8);
         assert_eq!(i16::from_le_bytes(w[50..52].try_into().unwrap()), i16::MAX);
+    }
+
+    #[test]
+    fn stream_resampling_matches_the_duration() {
+        for rate in [8_000, 11_025, 44_100, 48_000] {
+            let (mut r, mut out) = (Resampler::new(rate), vec![]);
+            for chunk in tone(rate, 2000).chunks(473) {
+                r.push(chunk, &mut out);
+            }
+            assert!(
+                (out.len() as i32 - 32_000).abs() < 700,
+                "{rate}: {}",
+                out.len()
+            );
+            assert!((rms(&out) - 0.3535).abs() < 0.02, "{rate}: {}", rms(&out));
+        }
+    }
+
+    #[test]
+    fn whisper_is_found_and_boosted_but_noise_is_not_speech() {
+        let quiet = |gain: f32| -> Vec<f32> {
+            let mut s = vec![0.0002; 16_000];
+            s.extend(tone(TARGET_RATE, 1000).iter().map(|v| v * gain));
+            s.extend(vec![0.0002; 16_000]);
+            s
+        };
+        let whisper = speech(&quiet(0.01), true).unwrap();
+        assert!(rms(&whisper) > 0.03, "{}", rms(&whisper));
+        assert!(rms(&speech(&quiet(0.01), false).unwrap()) < 0.004);
+        // Fala em volume normal não muda.
+        let normal = speech(&quiet(1.0), true).unwrap();
+        assert!(normal.iter().all(|s| s.abs() <= 0.5));
+        assert!(speech(&vec![0.001; 32_000], true).is_none());
+        assert!(speech(&[], true).is_none());
+    }
+
+    #[test]
+    fn wav_round_trip() {
+        let samples = tone(TARGET_RATE, 100);
+        let back = decode_wav(&encode_wav(&samples)).unwrap();
+        assert_eq!(back.len(), samples.len());
+        assert!(back
+            .iter()
+            .zip(&samples)
+            .all(|(a, b)| (a - b).abs() < 0.001));
+        assert!(decode_wav(b"RIFF").is_none());
+        assert!(decode_wav(&encode_wav(&[])[..40]).is_none());
     }
 }

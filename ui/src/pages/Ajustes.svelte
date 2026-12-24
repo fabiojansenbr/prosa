@@ -1,0 +1,90 @@
+<script lang="ts">
+  import Atalhos from '../components/Atalhos.svelte'
+  import Chave from '../components/Chave.svelte'
+  import Escolha from '../components/Escolha.svelte'
+  import Idiomas from '../components/Idiomas.svelte'
+  import Microfone from '../components/Microfone.svelte'
+  import Numero from '../components/Numero.svelte'
+  import Omarchy from '../components/Omarchy.svelte'
+  import Secao from '../components/Secao.svelte'
+  import type { Config } from '../lib/api'
+  import { app } from '../lib/app.svelte'
+  import { sttWhere, transcribedAt } from '../lib/format'
+
+  let { config = $bindable() }: { config: Config } = $props()
+  let site = $state({ name: '', url: '' })
+  let siteError = $state('')
+
+  function addSite(e: SubmitEvent) {
+    e.preventDefault()
+    const url = site.url.trim()
+    if (!/^https?:\/\/\S+$/.test(url) || !url.includes('{q}')) return void (siteError = 'O endereço precisa começar com https:// e ter {q} no lugar da busca.')
+    config.sites.push({ name: site.name.trim(), url })
+    site = { name: '', url: '' }
+    siteError = ''
+  }
+</script>
+
+<h1>Ajustes</h1>
+
+<Secao title="Atalhos" hint="Segure e fale, ou toque uma vez para começar e outra para encerrar.">
+  <Atalhos bind:value={config.shortcuts} />
+  <Omarchy />
+</Secao>
+
+<Secao title="Idiomas que você fala" hint="Ajuda a transcrição a não trocar de idioma.">
+  <Idiomas bind:value={config.stt.languages} label="Idiomas que você fala" />
+  {#if !config.stt.languages.length}<p class="miudo medio">Lista vazia: o idioma é detectado em cada ditado.</p>{/if}
+</Secao>
+
+<Secao title="Traduzir para" hint="O primeiro é o padrão. Na faixa de gravação dá para trocar na hora.">
+  <Idiomas bind:value={config.translate_targets} label="Traduzir para" ordered min={1} />
+</Secao>
+
+<Secao title="Microfone" hint="Só fica aberto enquanto você grava ou testa.">
+  <Microfone bind:value={config.microphone} />
+  <Chave bind:checked={config.whisper_boost} label="Reforçar fala baixa" hint="Aumenta o volume quando você sussurra." />
+</Secao>
+
+<Secao title="Gravação">
+  <Chave bind:checked={config.sounds} label="Sons ao começar e encerrar" />
+  <Chave bind:checked={config.mute_others} label="Silenciar outros apps enquanto gravo" />
+  <Numero bind:value={config.max_minutes} min={1} max={60} label="Limite por ditado" unit="minutos" />
+  <p class="miudo fraco">A faixa conta o último minuto. No fim, o texto é entregue normalmente.</p>
+</Secao>
+
+<Secao title="Sites" hint="Peça “procure tênis de corrida na Amazon” e a busca abre pronta.">
+  <ul>
+    {#each config.sites as s, i (s)}
+      <li><strong>{s.name}</strong><span class="miudo medio">{s.url}</span>
+        <button class="texto miudo" aria-label="Tirar {s.name}" onclick={() => config.sites.splice(i, 1)}>Tirar</button></li>
+    {/each}
+  </ul>
+  <form class="linha" onsubmit={addSite}>
+    <input class="nome" aria-label="Nome do site" placeholder="Nome" bind:value={site.name} />
+    <input class="cresce" aria-label="Endereço da busca" placeholder="https://site.com/busca?q=&#123;q&#125;" spellcheck="false" bind:value={site.url} aria-invalid={!!siteError} oninput={() => (siteError = '')} />
+    <button class="botao" disabled={!site.name.trim() || !site.url.trim()}>Adicionar</button>
+  </form>
+  {#if siteError}<p class="erro miudo" role="alert">{siteError}</p>{/if}
+</Secao>
+
+<Secao title="Aparência e início">
+  <Escolha bind:value={config.theme} label="Tema" options={[['system', 'Como o sistema'], ['light', 'Papel claro'], ['dark', 'Papel escuro']]} />
+  <Chave bind:checked={config.autostart} label="Abrir o Prosa ao entrar no sistema" />
+  <button class="texto fim" onclick={() => (config.onboarded = false)}>Rever as boas-vindas</button>
+</Secao>
+
+<Secao title="Privacidade">
+  <p>Agora o áudio é transcrito {transcribedAt(sttWhere(config.stt))}. <button class="texto" onclick={() => (app.page = 'modelos')}>Mudar</button></p>
+  <Chave bind:checked={config.send_app_context} label="Informar o app em foco à IA" hint="Envia o nome do app e o título da janela, para ajustar o tom." />
+  <p class="miudo fraco">Histórico, dicionário e perfil ficam neste computador. As chaves ficam no cofre do sistema. <button class="texto miudo" onclick={() => (app.page = 'historico')}>Escolher o que fica guardado</button></p>
+</Secao>
+
+<style>
+  h1 { margin-bottom: 1.2rem; }
+  ul { list-style: none; }
+  li { display: grid; grid-template-columns: 7rem minmax(0, 1fr) auto; gap: 1rem; align-items: center; padding: 0.35rem 0; border-bottom: 1px solid var(--pauta); }
+  li span { overflow-wrap: anywhere; }
+  .nome { width: 7rem; }
+  .fim { justify-self: start; }
+</style>

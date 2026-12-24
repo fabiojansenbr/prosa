@@ -1,0 +1,189 @@
+// Único ponto de contato com o Rust. Os tipos espelham as structs do prosa-core.
+import type { Mock } from './mock'
+
+export type Mode = 'dictate' | 'ask' | 'translate'
+export type SttKind =
+  | 'open_ai' | 'groq' | 'mistral' | 'open_router' | 'deepgram' | 'eleven_labs' | 'gemini' | 'custom' | 'local'
+export type LlmKind =
+  | 'anthropic' | 'open_ai' | 'gemini' | 'groq' | 'open_router' | 'ollama' | 'custom'
+  | 'claude_cli' | 'codex_cli' | 'antigravity_cli'
+export type Cleanup = 'verbatim' | 'light' | 'full'
+export type Tone = 'auto' | 'casual' | 'neutral' | 'formal' | 'technical'
+export type Retention = 'forever' | 'year' | 'month' | 'week' | 'day' | 'never'
+
+export interface AppRule { app: string; cleanup: Cleanup | null; tone: Tone; note: string }
+export interface Shortcuts { dictate: string[]; ask: string[]; translate: string[]; cancel: string[] }
+export interface Site { name: string; url: string }
+
+export interface Config {
+  onboarded: boolean
+  stt: { kind: SttKind; model: string; base_url: string; languages: string[]; local_model_path: string }
+  llm: { kind: LlmKind; model: string; base_url: string; web_search: boolean }
+  cleanup: Cleanup
+  app_rules: AppRule[]
+  shortcuts: Shortcuts
+  translate_targets: string[]
+  microphone: string
+  sounds: boolean
+  mute_others: boolean
+  whisper_boost: boolean
+  max_minutes: number
+  tap_ms: number
+  retention: Retention
+  keep_audio: boolean
+  learn_style: boolean
+  learn_words: boolean
+  send_app_context: boolean
+  cjk_latin_space: boolean
+  typing_wpm: number
+  sites: Site[]
+  theme: string
+  autostart: boolean
+}
+
+export type Phase = 'idle' | 'recording' | 'processing' | 'searching'
+
+export interface State {
+  phase: Phase
+  mode: Mode
+  elapsed_ms: number
+  remaining_ms: number
+  /** "local" ou o identificador do provedor de transcrição. */
+  where: string
+}
+
+export interface Card { title: string; source: string; body: string }
+/** `undo`: ids das palavras que o aviso permite tirar do dicionário. */
+export interface Notice { text: string; undo: number[] | null }
+export interface AppError { kind: string; detail?: unknown }
+
+/** O cartão pode abrir depois do evento; por isso o último também vem aqui. */
+export interface Status extends State { card?: Card | null }
+
+export type HistoryFilter = 'all' | Mode | 'failed'
+/** Itens por página de `history_list`; página menor que isto é a última. */
+export const PAGE = 50
+
+export interface Entry {
+  id: number
+  created_at: number
+  day: number
+  mode: Mode
+  raw: string
+  text: string
+  app: string
+  title: string
+  duration_ms: number
+  words: number
+  language: string
+  provider: string
+  status: 'ok' | 'failed'
+  error: string | null
+  audio: string | null
+}
+
+export type WordFilter = 'all' | 'manual' | 'auto'
+export interface Word { id: number; word: string; source: 'manual' | 'auto' }
+
+export interface Stats {
+  sessions: number
+  words: number
+  minutes: number
+  avg_wpm: number
+  saved_minutes: number
+  typing_wpm: number
+  active_days: number
+  current_streak: number
+  longest_streak: number
+  heatmap: { date: string; sessions: number; words: number }[]
+}
+
+export interface Commands {
+  get_config(): Config
+  set_config(a: { config: Config }): void
+  get_status(): Status
+  toggle(a: { mode: Mode }): void
+  cancel(): void
+  set_translate_target(a: { lang: string }): void
+  /** Retângulos [x, y, largura, altura] dos botões da faixa; o resto dela deixa o clique passar. */
+  strip_controls(a: { controls: number[][] }): void
+  history_list(a: { filter: HistoryFilter; query: string; offset: number }): Entry[]
+  history_delete(a: { ids: number[] }): void
+  history_clear(): void
+  history_retry(a: { id: number }): Entry
+  /** Caminho do arquivo salvo, ou `null` se a pessoa desistiu. */
+  history_export_audio(a: { id: number }): string | null
+  words_list(a: { filter: WordFilter; query: string }): Word[]
+  /** `null` se a palavra já existia. */
+  word_add(a: { word: string }): number | null
+  word_update(a: { id: number; word: string }): void
+  words_delete(a: { ids: number[] }): void
+  words_import(a: { csv: string }): { added: number; skipped: number }
+  stats(): Stats
+  style_get(): { category: string; text: string }[]
+  style_reset(): void
+  microphones(): { id: string; name: string }[]
+  mic_test(a: { on: boolean }): void
+  permissions(): { microphone: boolean | null; accessibility: boolean | null }
+  request_permissions(): void
+  /** `provider` é o `kind`; chave vazia apaga a guardada. */
+  set_key(a: { provider: string; key: string }): void
+  has_key(a: { provider: string }): boolean
+  /** Texto que o provedor devolveu no teste. */
+  test_stt(): string
+  test_llm(): string
+  cli_status(a: { kind: LlmKind }): { installed: boolean; logged_in: boolean | null; path: string | null }
+  copy(a: { text: string }): void
+  /** Resumo do que foi gravado no Hyprland. */
+  omarchy_setup(): string
+  open_url(a: { url: string }): void
+  /** Pergunta onde salvar; devolve o caminho, ou `null` se a pessoa desistiu. */
+  save_file(a: { name: string; base64: string }): string | null
+}
+
+export interface Events {
+  state: State
+  level: { rms: number }
+  card: Card
+  notice: Notice
+  error: AppError
+}
+
+export const inTauri = '__TAURI_INTERNALS__' in globalThis
+
+let mock: Promise<Mock> | undefined
+const fake = () => (mock ??= import('./mock').then((m) => m.create()))
+
+type Args<K extends keyof Commands> = Parameters<Commands[K]>
+export async function call<K extends keyof Commands>(cmd: K, ...args: Args<K>): Promise<ReturnType<Commands[K]>> {
+  if (!inTauri) return (await fake()).call(cmd, ...args)
+  const { invoke } = await import('@tauri-apps/api/core')
+  return invoke(cmd, args[0] as Record<string, unknown> | undefined)
+}
+
+/** Devolve a função que para de escutar; pode ser chamada antes de o registro terminar. */
+export function on<K extends keyof Events>(event: K, fn: (payload: Events[K]) => void): () => void {
+  const off = inTauri
+    ? import('@tauri-apps/api/event').then((m) => m.listen<Events[K]>(event, (e) => fn(e.payload)))
+    : fake().then((m) => m.on(event, fn))
+  return () => void off.then((f) => f())
+}
+
+export async function hideWindow() {
+  if (!inTauri) return
+  const { getCurrentWindow } = await import('@tauri-apps/api/window')
+  await getCurrentWindow().hide()
+}
+
+export async function saveFile(name: string, blob: Blob): Promise<string | null> {
+  if (!inTauri) {
+    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: name })
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+    return name
+  }
+  const bytes = new Uint8Array(await blob.arrayBuffer())
+  let binary = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  return call('save_file', { name, base64: btoa(binary) })
+}

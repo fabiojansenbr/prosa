@@ -1,0 +1,54 @@
+[package]
+name = "prosa"
+version.workspace = true
+edition.workspace = true
+description = "Ditado por voz com revisão, tradução e perguntas"
+default-run = "prosa"
+
+[[bin]]
+name = "prosa"
+path = "src/main.rs"
+
+[[bin]]
+name = "prosa-cli"
+path = "src/bin/prosa-cli.rs"
+required-features = ["cli"]
+
+[features]
+default = ["custom-protocol"]
+# Comando leve à parte, para os pacotes Linux; ver src/bin/prosa-cli.rs.
+cli = []
+# Sem isto o Tauri procura a interface no servidor de desenvolvimento.
+custom-protocol = ["tauri/custom-protocol"]
+
+[build-dependencies]
+tauri-build = { version = "2.8", features = [] }
+
+[dependencies]
+base64 = "0.23.1"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+cpal = { version = "0.18", features = ["pulseaudio"] }
+dirs = "6"
+interprocess = "2.4"
+prosa-core.workspace = true
+prosa-platform.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tauri = { version = "2.13", features = ["image-png", "tray-icon"] }
+tauri-plugin-dialog = "2.9"
+tempfile = "3"
+
+[target.'cfg(unix)'.dependencies]
+signal-hook = "0.3"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.19"
+keyring = { version = "3", features = ["crypto-rust", "sync-secret-service"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "3", features = ["apple-native"] }
+objc2 = "0.6"
+objc2-app-kit = "0.3"
+
+[target.'cfg(windows)'.dependencies]
+keyring = { version = "3", features = ["windows-native"] }

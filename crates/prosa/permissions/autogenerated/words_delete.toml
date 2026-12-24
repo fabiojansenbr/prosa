@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-words-delete"
+description = "Enables the words_delete command without any pre-configured scope."
+commands.allow = ["words_delete"]
+
+[[permission]]
+identifier = "deny-words-delete"
+description = "Denies the words_delete command without any pre-configured scope."
+commands.deny = ["words_delete"]

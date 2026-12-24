@@ -42,6 +42,11 @@ pub trait Platform: Send + Sync {
     fn active_target(&self) -> Result<Target>;
     /// Texto selecionado na janela em foco. Não pode alterar a área de transferência.
     fn selected_text(&self, target: &Target) -> Result<Option<String>>;
+    /// Texto atual do campo em foco, para comparar com o que foi inserido e aprender as
+    /// correções. `None` onde o SO não permite ler.
+    fn field_text(&self, _target: &Target) -> Result<Option<String>> {
+        Ok(None)
+    }
     /// Insere no destino se ele continuar em foco, preservando a área de transferência.
     fn insert(&self, target: &Target, text: &str) -> Result<Delivery>;
     fn set_clipboard(&self, text: &str) -> Result<()>;
@@ -57,4 +62,6 @@ pub trait Platform: Send + Sync {
     fn request_permissions(&self);
     fn open_url(&self, url: &str) -> Result<()>;
     fn set_autostart(&self, on: bool) -> Result<()>;
+    /// Chamado uma vez ao sair: conclui o que estiver pendente e encerra processos auxiliares.
+    fn shutdown(&self) {}
 }

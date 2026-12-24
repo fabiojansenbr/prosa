@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-words-import"
+description = "Enables the words_import command without any pre-configured scope."
+commands.allow = ["words_import"]
+
+[[permission]]
+identifier = "deny-words-import"
+description = "Denies the words_import command without any pre-configured scope."
+commands.deny = ["words_import"]

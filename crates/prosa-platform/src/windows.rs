@@ -1,1 +1,1159 @@
-//! Em construção.
+//! Windows: UI Automation para ler foco e seleção, área de transferência com SendInput para
+//! inserir, ganchos de baixo nível para os atalhos, mudo por sessão de áudio.
+use crate::keys::{Feed, Key};
+use prosa_core::{
+    config::Shortcuts,
+    platform::{Delivery, HotkeyEvent, Permissions, Platform, Target},
+    Error, Result,
+};
+use std::{
+    cell::RefCell,
+    mem::size_of,
+    sync::{mpsc, Mutex, PoisonError},
+    thread::{self, JoinHandle},
+    time::{Duration, Instant},
+};
+use windows::{
+    core::{w, Interface, BOOL, HSTRING, PCWSTR, PWSTR},
+    Win32::{
+        Foundation::{
+            CloseHandle, GlobalFree, ERROR_FILE_NOT_FOUND, ERROR_SUCCESS, HANDLE, HGLOBAL, HWND,
+            LPARAM, LRESULT, WPARAM,
+        },
+        Media::Audio::{
+            eRender, IAudioSessionControl2, IAudioSessionManager2, IMMDeviceEnumerator,
+            ISimpleAudioVolume, MMDeviceEnumerator, DEVICE_STATE_ACTIVE,
+        },
+        Security::{GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY},
+        System::{
+            Com::{
+                CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_ALL, COINIT_MULTITHREADED,
+            },
+            DataExchange::{
+                CloseClipboard, EmptyClipboard, EnumClipboardFormats, GetClipboardData,
+                GetClipboardSequenceNumber, OpenClipboard, RegisterClipboardFormatW,
+                SetClipboardData,
+            },
+            Memory::{GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock, GMEM_MOVEABLE},
+            Registry::{
+                RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW, HKEY_CURRENT_USER, REG_SZ,
+                RRF_RT_REG_SZ,
+            },
+            Threading::{
+                GetCurrentProcess, GetCurrentProcessId, GetCurrentThreadId, OpenProcess,
+                OpenProcessToken, QueryFullProcessImageNameW, PROCESS_NAME_WIN32,
+                PROCESS_QUERY_LIMITED_INFORMATION,
+            },
+        },
+        UI::{
+            Accessibility::{
+                CUIAutomation8, IUIAutomation2, IUIAutomationElement, IUIAutomationTextPattern,
+                IUIAutomationValuePattern, UIA_ButtonControlTypeId, UIA_ComboBoxControlTypeId,
+                UIA_DocumentControlTypeId, UIA_EditControlTypeId, UIA_HyperlinkControlTypeId,
+                UIA_ImageControlTypeId, UIA_ListItemControlTypeId, UIA_TextPatternId,
+                UIA_TreeItemControlTypeId, UIA_ValuePatternId,
+            },
+            Input::KeyboardAndMouse::{
+                GetAsyncKeyState, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT,
+                KEYBD_EVENT_FLAGS, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, VIRTUAL_KEY, VK_CONTROL,
+                VK_INSERT, VK_LCONTROL, VK_LMENU, VK_LSHIFT, VK_LWIN, VK_RCONTROL, VK_RMENU,
+                VK_RSHIFT, VK_RWIN, VK_SHIFT, VK_V,
+            },
+            Shell::ShellExecuteW,
+            WindowsAndMessaging::{
+                CallNextHookEx, DispatchMessageW, EnumChildWindows, GetClassNameW,
+                GetForegroundWindow, GetWindowTextW, GetWindowThreadProcessId,
+                MsgWaitForMultipleObjectsEx, PeekMessageW, PostThreadMessageW, SetWindowsHookExW,
+                UnhookWindowsHookEx, HC_ACTION, KBDLLHOOKSTRUCT, LLKHF_EXTENDED, LLKHF_INJECTED,
+                LLKHF_UP, LLMHF_INJECTED, MSG, MSLLHOOKSTRUCT, MWMO_INPUTAVAILABLE, PM_NOREMOVE,
+                PM_REMOVE, QS_ALLINPUT, SW_SHOWNORMAL, WH_KEYBOARD_LL, WH_MOUSE_LL, WM_MBUTTONDOWN,
+                WM_MBUTTONUP, WM_QUIT, WM_XBUTTONDOWN, WM_XBUTTONUP,
+            },
+        },
+    },
+};
+
+/// Tempo para o app de destino ler a área de transferência antes de ela ser devolvida.
+const READ_TIME: Duration = Duration::from_millis(500);
+const CF_UNICODETEXT: u32 = 13;
+const RUN_KEY: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
+const RUN_NAME: PCWSTR = w!("Prosa");
+const MIC_CONSENT: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\microphone";
+/// Código sem função, usado para que soltar Alt ou Win não abra menu.
+const VK_NOTHING: VIRTUAL_KEY = VIRTUAL_KEY(0xE8);
+/// Varredura do Ctrl que o Windows inventa ao pressionar AltGr.
+const ALTGR_CONTROL_SCAN: u32 = 0x21D;
+const MODIFIERS: [VIRTUAL_KEY; 8] = [
+    VK_LSHIFT,
+    VK_RSHIFT,
+    VK_LCONTROL,
+    VK_RCONTROL,
+    VK_LMENU,
+    VK_RMENU,
+    VK_LWIN,
+    VK_RWIN,
+];
+
+const TERMINALS: &[&str] = &[
+    "windowsterminal.exe",
+    "openconsole.exe",
+    "conhost.exe",
+    "cmd.exe",
+    "powershell.exe",
+    "pwsh.exe",
+    "wsl.exe",
+    "mintty.exe",
+    "alacritty.exe",
+    "wezterm-gui.exe",
+    "ghostty.exe",
+    "rio.exe",
+    "hyper.exe",
+    "tabby.exe",
+    "warp.exe",
+];
+
+/// Uma troca da área de transferência por vez: duas em paralelo devolveriam a errada.
+static CLIPBOARD: Mutex<()> = Mutex::new(());
+
+/// O app não tem console próprio; sem isto, `prosa status` no terminal não mostraria nada.
+pub fn attach_console() {
+    use windows::Win32::System::Console::{AttachConsole, ATTACH_PARENT_PROCESS};
+    let _ = unsafe { AttachConsole(ATTACH_PARENT_PROCESS) };
+}
+
+#[derive(Default)]
+pub struct Windows;
+
+impl Windows {
+    pub fn new() -> Self {
+        Self
+    }
+}
+
+impl Platform for Windows {
+    fn active_target(&self) -> Result<Target> {
+        let window = unsafe { GetForegroundWindow() };
+        if window.is_invalid() {
+            return Ok(Target::default());
+        }
+        let app = process_name(content_process(window)).unwrap_or_default();
+        Ok(Target {
+            id: window_id(window),
+            title: window_title(window),
+            terminal: TERMINALS.contains(&app.as_str()),
+            app,
+            editable: on_com_thread(|| focused_element().and_then(|(_, e)| editable(&e))),
+        })
+    }
+
+    fn selected_text(&self, target: &Target) -> Result<Option<String>> {
+        if window_id(unsafe { GetForegroundWindow() }) != target.id {
+            return Ok(None);
+        }
+        Ok(on_com_thread(|| {
+            let (automation, element) = focused_element()?;
+            selection(&automation, element)
+        }))
+    }
+
+    fn field_text(&self, target: &Target) -> Result<Option<String>> {
+        if window_id(unsafe { GetForegroundWindow() }) != target.id {
+            return Ok(None);
+        }
+        Ok(on_com_thread(|| {
+            let (_, element) = focused_element()?;
+            field_text(&element)
+        }))
+    }
+
+    fn insert(&self, target: &Target, text: &str) -> Result<Delivery> {
+        let refuse = |why: &str| Ok(Delivery::NotDelivered(why.into()));
+        let window =
+            || Some(unsafe { GetForegroundWindow() }).filter(|w| window_id(*w) == target.id);
+        let _turn = CLIPBOARD.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(origin) = window() else {
+            return refuse("a janela de origem perdeu o foco");
+        };
+        // O Windows descarta em silêncio as teclas enviadas a um programa mais privilegiado.
+        if elevated(process_of(origin)) && !elevated(unsafe { GetCurrentProcessId() }) {
+            return refuse("o app foi aberto como administrador");
+        }
+        let still_there = borrow_clipboard(text, || {
+            // Copiar o conteúdo anterior pode demorar; o foco pode ter mudado.
+            if window().is_none() {
+                return Ok(false);
+            }
+            release_modifiers()?;
+            press(paste_chord(
+                target.terminal,
+                &target.app,
+                &window_class(origin),
+            ))?;
+            thread::sleep(Duration::from_millis(60));
+            let still_there = window().is_some();
+            thread::sleep(READ_TIME);
+            Ok(still_there)
+        })?;
+        if still_there {
+            Ok(Delivery::Pasted)
+        } else {
+            refuse("a janela de origem perdeu o foco")
+        }
+    }
+
+    fn set_clipboard(&self, text: &str) -> Result<()> {
+        let _turn = CLIPBOARD.lock().unwrap_or_else(PoisonError::into_inner);
+        replace_clipboard(text)
+    }
+
+    fn mute_others(&self) -> Result<Box<dyn Send>> {
+        let (ready, started) = mpsc::channel();
+        let (release, released) = mpsc::channel::<()>();
+        // As interfaces de áudio nascem e morrem na mesma thread, que espera o guarda cair.
+        let worker = thread::Builder::new()
+            .name("prosa-mudo".into())
+            .spawn(move || {
+                let _com = Com::start();
+                let muted = mute_sessions();
+                let _ = ready.send(muted.as_ref().map(|_| ()).map_err(|e| e.message()));
+                let _ = released.recv();
+                for session in muted.into_iter().flatten() {
+                    // Falha se o app já fechou.
+                    let _ = unsafe { session.SetMute(false, std::ptr::null()) };
+                }
+            })
+            .map_err(|e| Error::NotConfigured(format!("silenciar outros apps ({e})")))?;
+        let guard = Worker {
+            stop: Some(Box::new(move || drop(release))),
+            thread: Some(worker),
+        };
+        match started.recv() {
+            Ok(Ok(())) => Ok(Box::new(guard)),
+            Ok(Err(why)) => Err(Error::NotConfigured(format!(
+                "silenciar outros apps ({why})"
+            ))),
+            Err(_) => Err(Error::NotConfigured("silenciar outros apps".into())),
+        }
+    }
+
+    fn listen(
+        &self,
+        shortcuts: &Shortcuts,
+        on: Box<dyn Fn(HotkeyEvent) + Send + Sync>,
+    ) -> Result<Box<dyn Send>> {
+        let feed = Feed::new(shortcuts, on)?;
+        if feed.matcher().uses_key("Fn") {
+            let why = "a tecla Fn não chega aos programas no Windows; escolha outro atalho";
+            return Err(Error::NotConfigured(why.into()));
+        }
+        let fail = |why: String| Error::NotConfigured(format!("escuta de atalhos ({why})"));
+        let (ready, started) = mpsc::channel();
+        let worker = thread::Builder::new()
+            .name("prosa-teclado".into())
+            .spawn(move || run_hooks(feed, &ready))
+            .map_err(|e| fail(e.to_string()))?;
+        match started.recv() {
+            Ok(Ok(id)) => Ok(Box::new(Worker {
+                stop: Some(Box::new(move || {
+                    let _ = unsafe { PostThreadMessageW(id, WM_QUIT, WPARAM(0), LPARAM(0)) };
+                })),
+                thread: Some(worker),
+            })),
+            Ok(Err(e)) => Err(fail(e.message())),
+            Err(_) => Err(fail("a thread encerrou".into())),
+        }
+    }
+
+    fn permissions(&self) -> Permissions {
+        let allowed = |key: &str| Some(registry_text(key, "Value")? != "Deny");
+        let desktop_apps = format!("{MIC_CONSENT}\\NonPackaged");
+        Permissions {
+            microphone: allowed(MIC_CONSENT)
+                .map(|all| all && allowed(&desktop_apps).unwrap_or(true)),
+            accessibility: None,
+        }
+    }
+
+    fn request_permissions(&self) {
+        // Não há pedido por programa para apps de desktop: resta mostrar a chave certa.
+        if self.permissions().microphone == Some(false) {
+            shell_open("ms-settings:privacy-microphone");
+        }
+    }
+
+    fn open_url(&self, url: &str) -> Result<()> {
+        // ShellExecute também abre programas; daqui só saem endereços da web.
+        let lower = url.to_ascii_lowercase();
+        let web = lower.starts_with("https://") || lower.starts_with("http://");
+        (web && shell_open(url))
+            .then_some(())
+            .ok_or_else(|| Error::NotConfigured(format!("endereço inválido ({url})")))
+    }
+
+    fn set_autostart(&self, on: bool) -> Result<()> {
+        let fail = |why: String| Error::NotConfigured(format!("início automático ({why})"));
+        let status = if on {
+            let exe = std::env::current_exe().map_err(|e| fail(e.to_string()))?;
+            let command = utf16_bytes(&format!("\"{}\"", exe.display()));
+            unsafe {
+                RegSetKeyValueW(
+                    HKEY_CURRENT_USER,
+                    RUN_KEY,
+                    RUN_NAME,
+                    REG_SZ.0,
+                    Some(command.as_ptr().cast()),
+                    command.len() as u32,
+                )
+            }
+        } else {
+            match unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, RUN_KEY, RUN_NAME) } {
+                ERROR_FILE_NOT_FOUND => ERROR_SUCCESS,
+                other => other,
+            }
+        };
+        status.ok().map_err(|e| fail(e.message()))
+    }
+}
+
+/// Thread auxiliar encerrada junto com o guarda.
+struct Worker {
+    stop: Option<Box<dyn FnOnce() + Send>>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl Drop for Worker {
+    fn drop(&mut self) {
+        if let Some(stop) = self.stop.take() {
+            stop();
+        }
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+struct Com(bool);
+
+impl Com {
+    fn start() -> Self {
+        Self(unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.is_ok())
+    }
+}
+
+impl Drop for Com {
+    fn drop(&mut self) {
+        if self.0 {
+            unsafe { CoUninitialize() };
+        }
+    }
+}
+
+/// Um app travado não pode travar o Prosa: a consulta tem thread e prazo próprios.
+fn on_com_thread<T: Send + 'static>(ask: impl FnOnce() -> Option<T> + Send + 'static) -> Option<T> {
+    let (tx, rx) = mpsc::channel();
+    thread::Builder::new()
+        .name("prosa-foco".into())
+        .spawn(move || {
+            let _com = Com::start();
+            let _ = tx.send(ask());
+        })
+        .ok()?;
+    rx.recv_timeout(Duration::from_millis(1200)).ok().flatten()
+}
+
+fn shell_open(what: &str) -> bool {
+    let what = HSTRING::from(what);
+    let result = unsafe { ShellExecuteW(None, w!("open"), &what, None, None, SW_SHOWNORMAL) };
+    // Por compatibilidade antiga, valores até 32 são códigos de erro.
+    result.0 as usize > 32
+}
+
+fn registry_text(key: &str, name: &str) -> Option<String> {
+    let mut buffer = [0u16; 512];
+    let mut size = size_of_val(&buffer) as u32;
+    let status = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            &HSTRING::from(key),
+            &HSTRING::from(name),
+            RRF_RT_REG_SZ,
+            None,
+            Some(buffer.as_mut_ptr().cast()),
+            Some(&mut size),
+        )
+    };
+    (status == ERROR_SUCCESS).then(|| until_nul(&buffer))
+}
+
+fn until_nul(text: &[u16]) -> String {
+    let end = text.iter().position(|&c| c == 0).unwrap_or(text.len());
+    String::from_utf16_lossy(&text[..end])
+}
+
+// Janela e processo
+
+fn window_id(window: HWND) -> String {
+    format!("{:x}", window.0 as usize)
+}
+
+fn window_title(window: HWND) -> String {
+    let mut buffer = [0u16; 512];
+    let len = unsafe { GetWindowTextW(window, &mut buffer) };
+    String::from_utf16_lossy(&buffer[..len.max(0) as usize])
+}
+
+fn window_class(window: HWND) -> String {
+    let mut buffer = [0u16; 256];
+    let len = unsafe { GetClassNameW(window, &mut buffer) };
+    String::from_utf16_lossy(&buffer[..len.max(0) as usize])
+}
+
+fn process_of(window: HWND) -> u32 {
+    let mut pid = 0;
+    unsafe { GetWindowThreadProcessId(window, Some(&mut pid)) };
+    pid
+}
+
+/// Apps da loja vivem dentro de uma moldura de outro processo; o conteúdo é uma janela filha.
+fn content_process(window: HWND) -> u32 {
+    unsafe extern "system" fn other_process(child: HWND, found: LPARAM) -> BOOL {
+        let found = unsafe { &mut *(found.0 as *mut u32) };
+        let pid = process_of(child);
+        let keep_looking = pid == *found;
+        *found = pid;
+        keep_looking.into()
+    }
+    let mut pid = process_of(window);
+    if window_class(window) == "ApplicationFrameWindow" {
+        let found = LPARAM(&raw mut pid as isize);
+        let _ = unsafe { EnumChildWindows(Some(window), Some(other_process), found) };
+    }
+    pid
+}
+
+struct Owned(HANDLE);
+
+impl Drop for Owned {
+    fn drop(&mut self) {
+        let _ = unsafe { CloseHandle(self.0) };
+    }
+}
+
+fn open_process(pid: u32) -> Option<Owned> {
+    unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }
+        .ok()
+        .map(Owned)
+}
+
+fn process_name(pid: u32) -> Option<String> {
+    let process = open_process(pid)?;
+    let mut buffer = [0u16; 1024];
+    let mut len = buffer.len() as u32;
+    unsafe {
+        QueryFullProcessImageNameW(
+            process.0,
+            PROCESS_NAME_WIN32,
+            PWSTR(buffer.as_mut_ptr()),
+            &mut len,
+        )
+    }
+    .ok()?;
+    let path = String::from_utf16_lossy(&buffer[..len as usize]).to_lowercase();
+    path.rsplit('\\').next().map(str::to_owned)
+}
+
+/// Na dúvida responde que sim: o Windows só esconde o token de quem tem mais privilégio.
+fn elevated(pid: u32) -> bool {
+    let read = || unsafe {
+        let own;
+        let process = if pid == GetCurrentProcessId() {
+            GetCurrentProcess()
+        } else {
+            own = open_process(pid)?;
+            own.0
+        };
+        let mut token = HANDLE::default();
+        OpenProcessToken(process, TOKEN_QUERY, &mut token).ok()?;
+        let token = Owned(token);
+        let mut info = TOKEN_ELEVATION::default();
+        let mut size = size_of::<TOKEN_ELEVATION>() as u32;
+        GetTokenInformation(
+            token.0,
+            TokenElevation,
+            Some((&raw mut info).cast()),
+            size,
+            &mut size,
+        )
+        .ok()?;
+        Some(info.TokenIsElevated != 0)
+    };
+    read().unwrap_or(true)
+}
+
+// Foco e seleção
+
+fn focused_element() -> Option<(IUIAutomation2, IUIAutomationElement)> {
+    unsafe {
+        let automation: IUIAutomation2 =
+            CoCreateInstance(&CUIAutomation8, None, CLSCTX_ALL).ok()?;
+        let _ = automation.SetConnectionTimeout(500);
+        let _ = automation.SetTransactionTimeout(500);
+        let element = automation.GetFocusedElement().ok()?;
+        Some((automation, element))
+    }
+}
+
+fn editable(element: &IUIAutomationElement) -> Option<bool> {
+    unsafe {
+        if element.CurrentIsPassword().is_ok_and(|p| p.as_bool()) {
+            return Some(false);
+        }
+        let value = element
+            .GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId)
+            .and_then(|v| v.CurrentIsReadOnly());
+        let kind = element.CurrentControlType().ok()?;
+        let read_only = value.ok().map(|r| r.as_bool());
+        #[allow(non_upper_case_globals)]
+        match kind {
+            UIA_EditControlTypeId | UIA_DocumentControlTypeId | UIA_ComboBoxControlTypeId => {
+                read_only.map(|r| !r)
+            }
+            UIA_ButtonControlTypeId
+            | UIA_HyperlinkControlTypeId
+            | UIA_ImageControlTypeId
+            | UIA_ListItemControlTypeId
+            | UIA_TreeItemControlTypeId => Some(false),
+            _ => None,
+        }
+    }
+}
+
+fn field_text(element: &IUIAutomationElement) -> Option<String> {
+    /// Folga sobre o que `learned_words` aceita comparar.
+    const MAX_CHARS: i32 = 60_000;
+    unsafe {
+        if element.CurrentIsPassword().is_ok_and(|p| p.as_bool()) {
+            return None;
+        }
+        let text = element.GetCurrentPatternAs::<IUIAutomationTextPattern>(UIA_TextPatternId);
+        let text = text.and_then(|p| p.DocumentRange()?.GetText(MAX_CHARS));
+        text.or_else(|_| {
+            element
+                .GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId)?
+                .CurrentValue()
+        })
+        .ok()
+        .map(|t| String::from_utf16_lossy(&t))
+    }
+}
+
+fn selection(automation: &IUIAutomation2, element: IUIAutomationElement) -> Option<String> {
+    unsafe {
+        if element.CurrentIsPassword().is_ok_and(|p| p.as_bool()) {
+            return None;
+        }
+        // Em páginas, o foco pode estar num item interno; o texto pertence ao documento acima.
+        let walker = automation.ControlViewWalker().ok()?;
+        let mut current = element;
+        for _ in 0..6 {
+            let pattern =
+                current.GetCurrentPatternAs::<IUIAutomationTextPattern>(UIA_TextPatternId);
+            if let Ok(pattern) = pattern {
+                let ranges = pattern.GetSelection().ok()?;
+                let parts: Vec<String> = (0..ranges.Length().ok()?)
+                    .filter_map(|i| ranges.GetElement(i).ok()?.GetText(-1).ok())
+                    .map(|t| String::from_utf16_lossy(&t))
+                    .collect();
+                let text = parts.join("\n");
+                return (!text.trim().is_empty()).then_some(text);
+            }
+            current = walker.GetParentElement(&current).ok()?;
+        }
+        None
+    }
+}
+
+// Área de transferência
+
+fn clipboard_error(e: windows::core::Error) -> Error {
+    Error::Insert(format!("área de transferência ({})", e.message()))
+}
+
+struct Clipboard;
+
+impl Clipboard {
+    /// Outro programa pode estar com ela aberta por um instante.
+    fn open() -> Result<Self> {
+        let deadline = Instant::now() + Duration::from_millis(400);
+        loop {
+            match unsafe { OpenClipboard(None) } {
+                Ok(()) => return Ok(Self),
+                Err(e) if Instant::now() >= deadline => return Err(clipboard_error(e)),
+                Err(_) => thread::sleep(Duration::from_millis(15)),
+            }
+        }
+    }
+}
+
+impl Drop for Clipboard {
+    fn drop(&mut self) {
+        let _ = unsafe { CloseClipboard() };
+    }
+}
+
+fn utf16_bytes(text: &str) -> Vec<u8> {
+    let units = text.encode_utf16().chain([0]);
+    units.flat_map(u16::to_le_bytes).collect()
+}
+
+/// Formatos cujo conteúdo é um bloco de memória. Os demais (bitmap, paleta, metarquivo) são
+/// objetos gráficos; das imagens, o Windows refaz esses a partir do CF_DIB salvo aqui.
+fn is_memory_format(format: u32) -> bool {
+    !matches!(format, 2 | 3 | 9 | 14 | 0x80..=0x8E | 0x200..=0x3FF)
+}
+
+type Saved = Vec<(u32, Vec<u8>)>;
+
+/// Exige a área de transferência aberta.
+fn save() -> Saved {
+    let mut saved = vec![];
+    let mut format = 0;
+    loop {
+        format = unsafe { EnumClipboardFormats(format) };
+        if format == 0 {
+            return saved;
+        }
+        if is_memory_format(format) {
+            if let Some(data) = get(format) {
+                saved.push((format, data));
+            }
+        }
+    }
+}
+
+fn get(format: u32) -> Option<Vec<u8>> {
+    unsafe {
+        let memory = HGLOBAL(GetClipboardData(format).ok()?.0);
+        let size = GlobalSize(memory);
+        let data = GlobalLock(memory).cast::<u8>();
+        if data.is_null() {
+            return None;
+        }
+        let copy = std::slice::from_raw_parts(data, size).to_vec();
+        let _ = GlobalUnlock(memory);
+        Some(copy)
+    }
+}
+
+fn put(format: u32, data: &[u8]) -> Result<()> {
+    unsafe {
+        let memory = GlobalAlloc(GMEM_MOVEABLE, data.len().max(1)).map_err(clipboard_error)?;
+        let to = GlobalLock(memory).cast::<u8>();
+        if !to.is_null() {
+            std::ptr::copy_nonoverlapping(data.as_ptr(), to, data.len());
+            let _ = GlobalUnlock(memory);
+            // Aceito, o bloco passa a ser do sistema.
+            match SetClipboardData(format, Some(HANDLE(memory.0))) {
+                Ok(_) => return Ok(()),
+                Err(e) => {
+                    let _ = GlobalFree(Some(memory));
+                    return Err(clipboard_error(e));
+                }
+            }
+        }
+        let _ = GlobalFree(Some(memory));
+        Err(Error::Insert("área de transferência (sem memória)".into()))
+    }
+}
+
+fn replace_clipboard(text: &str) -> Result<()> {
+    let _open = Clipboard::open()?;
+    unsafe { EmptyClipboard() }.map_err(clipboard_error)?;
+    put(CF_UNICODETEXT, &utf16_bytes(text))
+}
+
+/// Põe `text` na área de transferência, executa `paste` e devolve o conteúdo anterior, a
+/// menos que alguém tenha copiado outra coisa nesse meio-tempo.
+fn borrow_clipboard<T>(text: &str, paste: impl FnOnce() -> Result<T>) -> Result<T> {
+    let (saved, filled) = {
+        let _open = Clipboard::open()?;
+        let saved = save();
+        unsafe { EmptyClipboard() }.map_err(clipboard_error)?;
+        // Fora do histórico (Win+V) e da sincronização entre aparelhos.
+        for (name, value) in [
+            (w!("ExcludeClipboardContentFromMonitorProcessing"), 1u32),
+            (w!("CanIncludeInClipboardHistory"), 0),
+            (w!("CanUploadToCloudClipboard"), 0),
+        ] {
+            let _ = put(
+                unsafe { RegisterClipboardFormatW(name) },
+                &value.to_le_bytes(),
+            );
+        }
+        (saved, put(CF_UNICODETEXT, &utf16_bytes(text)))
+    };
+    let ours = unsafe { GetClipboardSequenceNumber() };
+    let result = filled.and_then(|()| paste());
+    if unsafe { GetClipboardSequenceNumber() } == ours {
+        // O texto já foi entregue ou recusado; não conseguir devolver não muda isso.
+        if let Ok(_open) = Clipboard::open() {
+            let _ = unsafe { EmptyClipboard() };
+            for (format, data) in saved {
+                let _ = put(format, &data);
+            }
+        }
+    }
+    result
+}
+
+// Teclas enviadas
+
+/// Console clássico e mintty não aceitam Ctrl+Shift+V de fábrica, mas todos aceitam Shift+Insert.
+fn paste_chord(terminal: bool, app: &str, class: &str) -> &'static [VIRTUAL_KEY] {
+    if class == "ConsoleWindowClass" || app == "mintty.exe" {
+        &[VK_SHIFT, VK_INSERT]
+    } else if terminal {
+        &[VK_CONTROL, VK_SHIFT, VK_V]
+    } else {
+        &[VK_CONTROL, VK_V]
+    }
+}
+
+fn is_down(key: VIRTUAL_KEY) -> bool {
+    unsafe { GetAsyncKeyState(key.0.into()) < 0 }
+}
+
+fn input(key: VIRTUAL_KEY, up: bool) -> INPUT {
+    let mut flags = KEYBD_EVENT_FLAGS(0);
+    if up {
+        flags |= KEYEVENTF_KEYUP;
+    }
+    if [VK_INSERT, VK_RMENU, VK_RCONTROL, VK_LWIN, VK_RWIN].contains(&key) {
+        flags |= KEYEVENTF_EXTENDEDKEY;
+    }
+    INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 {
+            ki: KEYBDINPUT {
+                wVk: key,
+                dwFlags: flags,
+                ..Default::default()
+            },
+        },
+    }
+}
+
+fn send(inputs: &[INPUT]) -> Result<()> {
+    let sent = unsafe { SendInput(inputs, size_of::<INPUT>() as i32) };
+    (sent as usize == inputs.len())
+        .then_some(())
+        .ok_or_else(|| Error::Insert("o Windows bloqueou a tecla de colar".into()))
+}
+
+fn press(chord: &[VIRTUAL_KEY]) -> Result<()> {
+    let down = chord.iter().map(|&k| input(k, false));
+    let up = chord.iter().rev().map(|&k| input(k, true));
+    send(&down.chain(up).collect::<Vec<_>>())
+}
+
+/// Um Alt ainda pressionado transformaria Ctrl+V em outro atalho. Espera o usuário soltar;
+/// se ele não soltar, solta por ele.
+fn release_modifiers() -> Result<()> {
+    let deadline = Instant::now() + Duration::from_millis(400);
+    loop {
+        let held: Vec<_> = MODIFIERS.into_iter().filter(|&k| is_down(k)).collect();
+        if held.is_empty() {
+            return Ok(());
+        }
+        if Instant::now() >= deadline {
+            // A tecla neutra no meio evita que o Alt solto abra o menu da janela.
+            let mut inputs = vec![input(VK_NOTHING, false), input(VK_NOTHING, true)];
+            inputs.extend(held.into_iter().map(|k| input(k, true)));
+            return send(&inputs);
+        }
+        thread::sleep(Duration::from_millis(15));
+    }
+}
+
+// Atalhos
+
+struct Hooks {
+    feed: Feed,
+    /// Código virtual de cada tecla pressionada, para conferir com o sistema.
+    codes: Vec<(Key, u32)>,
+    /// Tecla que completou um atalho. O app em foco não a recebe: Alt+Espaço abriria o menu
+    /// da janela, e o botão lateral do mouse voltaria a página.
+    swallowed: Option<Key>,
+    /// Um atalho valeu desde que o Alt ou o Win foi apertado.
+    used_menu_key: bool,
+    is_down: fn(VIRTUAL_KEY) -> bool,
+}
+
+thread_local! {
+    static HOOKS: RefCell<Option<Hooks>> = const { RefCell::new(None) };
+}
+
+impl Hooks {
+    fn new(feed: Feed, is_down: fn(VIRTUAL_KEY) -> bool) -> Self {
+        Self {
+            feed,
+            codes: vec![],
+            swallowed: None,
+            used_menu_key: false,
+            is_down,
+        }
+    }
+
+    /// Devolve `true` se o evento não deve seguir para o app em foco.
+    fn event(&mut self, key: Key, code: u32, down: bool) -> bool {
+        let (codes, swallowed, is_down) = (&self.codes, self.swallowed, self.is_down);
+        self.feed.sync(|k| {
+            // O estado do sistema não registra a tecla que foi retida.
+            k == key
+                || Some(k) == swallowed
+                || codes
+                    .iter()
+                    .any(|(c, vk)| *c == k && is_down(VIRTUAL_KEY(*vk as u16)))
+        });
+        self.codes.retain(|(k, _)| *k != key);
+        if down {
+            self.codes.push((key, code));
+        }
+        let fired = self.feed.key(key, down);
+        if fired && !key.is_modifier() {
+            self.swallowed = Some(key);
+        }
+        self.used_menu_key |= self.feed.matcher().engaged();
+        if !down && opens_menu(key) && std::mem::take(&mut self.used_menu_key) {
+            // Outra tecla antes de o Alt (ou Win) subir impede a abertura do menu.
+            let _ = press(&[VK_NOTHING]);
+        }
+        if self.swallowed != Some(key) {
+            return false;
+        }
+        if !down {
+            self.swallowed = None;
+        }
+        true
+    }
+}
+
+fn opens_menu(key: Key) -> bool {
+    matches!(key, Key::Named(n) if n.starts_with("Alt") || n.starts_with("Meta"))
+}
+
+fn dispatch(key: Key, code: u32, down: bool) -> bool {
+    HOOKS.with(|h| match h.try_borrow_mut() {
+        Ok(mut h) => h.as_mut().is_some_and(|h| h.event(key, code, down)),
+        Err(_) => false,
+    })
+}
+
+unsafe extern "system" fn on_key(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
+    if code == HC_ACTION as i32 {
+        let e = unsafe { &*(l.0 as *const KBDLLHOOKSTRUCT) };
+        let injected = e.flags.contains(LLKHF_INJECTED);
+        if !injected && e.scanCode != ALTGR_CONTROL_SCAN {
+            let key = Key::from_windows(e.vkCode, e.scanCode, e.flags.contains(LLKHF_EXTENDED));
+            if dispatch(key, e.vkCode, !e.flags.contains(LLKHF_UP)) {
+                return LRESULT(1);
+            }
+        }
+    }
+    unsafe { CallNextHookEx(None, code, w, l) }
+}
+
+unsafe extern "system" fn on_mouse(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
+    let message = w.0 as u32;
+    let button = matches!(
+        message,
+        WM_MBUTTONDOWN | WM_MBUTTONUP | WM_XBUTTONDOWN | WM_XBUTTONUP
+    );
+    if code == HC_ACTION as i32 && button {
+        let e = unsafe { &*(l.0 as *const MSLLHOOKSTRUCT) };
+        if e.flags & LLMHF_INJECTED == 0 {
+            let (number, vk) = match (message, e.mouseData >> 16) {
+                (WM_MBUTTONDOWN | WM_MBUTTONUP, _) => (3, 0x04),
+                (_, 1) => (4, 0x05),
+                _ => (5, 0x06),
+            };
+            let down = matches!(message, WM_MBUTTONDOWN | WM_XBUTTONDOWN);
+            if dispatch(Key::mouse(number), vk, down) {
+                return LRESULT(1);
+            }
+        }
+    }
+    unsafe { CallNextHookEx(None, code, w, l) }
+}
+
+/// Os ganchos são chamados nesta thread, dentro da espera por mensagens.
+fn run_hooks(feed: Feed, ready: &mpsc::Sender<windows::core::Result<u32>>) {
+    let mouse = feed.matcher().uses_mouse();
+    HOOKS.with(|h| {
+        *h.borrow_mut() = Some(Hooks::new(feed, is_down));
+    });
+    unsafe {
+        let mut message = MSG::default();
+        // Cria a fila da thread, sem a qual o pedido de encerrar se perderia.
+        let _ = PeekMessageW(&mut message, None, 0, 0, PM_NOREMOVE);
+        let keyboard = match SetWindowsHookExW(WH_KEYBOARD_LL, Some(on_key), None, 0) {
+            Ok(hook) => hook,
+            Err(e) => {
+                let _ = ready.send(Err(e));
+                return;
+            }
+        };
+        let mouse = mouse
+            .then(|| SetWindowsHookExW(WH_MOUSE_LL, Some(on_mouse), None, 0))
+            .transpose();
+        let _ = ready.send(match &mouse {
+            Ok(_) => Ok(GetCurrentThreadId()),
+            Err(e) => Err(e.clone()),
+        });
+        if mouse.is_ok() {
+            pump();
+        }
+        let _ = UnhookWindowsHookEx(keyboard);
+        if let Ok(Some(hook)) = mouse {
+            let _ = UnhookWindowsHookEx(hook);
+        }
+    }
+    HOOKS.with(|h| h.borrow_mut().take());
+}
+
+/// Atende mensagens e prazos até receber `WM_QUIT`.
+fn pump() {
+    let mut message = MSG::default();
+    loop {
+        let wait = HOOKS.with(|h| h.borrow().as_ref().and_then(|h| h.feed.wait()));
+        // Arredonda para cima, para não acordar antes da hora e girar em falso.
+        let ms = wait.map_or(u32::MAX, |d| d.as_millis() as u32 + 1);
+        unsafe {
+            MsgWaitForMultipleObjectsEx(None, ms, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+            while PeekMessageW(&mut message, None, 0, 0, PM_REMOVE).as_bool() {
+                if message.message == WM_QUIT {
+                    return;
+                }
+                DispatchMessageW(&message);
+            }
+        }
+        HOOKS.with(|h| {
+            if let Some(h) = h.borrow_mut().as_mut() {
+                h.feed.tick();
+            }
+        });
+    }
+}
+
+// Som
+
+/// Silencia as sessões dos outros programas em todas as saídas ativas. Devolve só as que
+/// tocavam: o que o usuário já havia silenciado continua como estava.
+fn mute_sessions() -> windows::core::Result<Vec<ISimpleAudioVolume>> {
+    let mut muted = vec![];
+    unsafe {
+        let own = GetCurrentProcessId();
+        let devices: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
+        let outputs = devices.EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE)?;
+        for i in 0..outputs.GetCount()? {
+            // Uma saída que some no meio não impede as outras.
+            let sessions = outputs
+                .Item(i)
+                .and_then(|d| d.Activate::<IAudioSessionManager2>(CLSCTX_ALL, None))
+                .and_then(|m| m.GetSessionEnumerator());
+            let Ok(sessions) = sessions else { continue };
+            for j in 0..sessions.GetCount().unwrap_or(0) {
+                let volume = sessions
+                    .GetSession(j)
+                    .and_then(|s| s.cast::<IAudioSessionControl2>())
+                    .and_then(|s| Ok((s.GetProcessId()?, s.cast::<ISimpleAudioVolume>()?)));
+                let Ok((pid, volume)) = volume else { continue };
+                if pid != own
+                    && volume.GetMute().is_ok_and(|m| !m.as_bool())
+                    && volume.SetMute(true, std::ptr::null()).is_ok()
+                {
+                    muted.push(volume);
+                }
+            }
+        }
+    }
+    Ok(muted)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use prosa_core::session::Mode::*;
+    use HotkeyEvent::*;
+
+    #[test]
+    fn paste_chord_by_window() {
+        let ctrl_v = [VK_CONTROL, VK_V];
+        assert_eq!(paste_chord(false, "notepad.exe", "Notepad"), ctrl_v);
+        assert_eq!(
+            paste_chord(true, "windowsterminal.exe", "CASCADIA_HOSTING_WINDOW_CLASS"),
+            [VK_CONTROL, VK_SHIFT, VK_V]
+        );
+        for (app, class) in [("cmd.exe", "ConsoleWindowClass"), ("mintty.exe", "mintty")] {
+            assert_eq!(paste_chord(true, app, class), [VK_SHIFT, VK_INSERT]);
+        }
+    }
+
+    #[test]
+    fn graphic_handles_are_not_copied_as_memory() {
+        for format in [2, 3, 9, 14, 0x82, 0x300] {
+            assert!(!is_memory_format(format), "{format}");
+        }
+        for format in [1, 7, 8, 13, 15, 17, 0xC001] {
+            assert!(is_memory_format(format), "{format}");
+        }
+    }
+
+    #[test]
+    fn text_is_nul_terminated_utf16() {
+        assert_eq!(utf16_bytes("é"), [0xE9, 0, 0, 0]);
+        assert_eq!(until_nul(&[79, 105, 0, 9]), "Oi");
+    }
+
+    fn hooks(is_down: fn(VIRTUAL_KEY) -> bool) -> (Hooks, mpsc::Receiver<HotkeyEvent>) {
+        let shortcuts = Shortcuts {
+            dictate: vec!["AltRight".into()],
+            ask: vec!["AltRight+Space".into()],
+            translate: vec!["AltRight+Shift".into()],
+            cancel: vec!["Escape".into()],
+        };
+        let (tx, rx) = mpsc::channel();
+        let feed = Feed::new(&shortcuts, Box::new(move |e| tx.send(e).unwrap())).unwrap();
+        (Hooks::new(feed, is_down), rx)
+    }
+
+    fn received(rx: mpsc::Receiver<HotkeyEvent>, n: usize) -> Vec<HotkeyEvent> {
+        let next = || rx.recv_timeout(Duration::from_secs(2)).unwrap();
+        let got = (0..n).map(|_| next()).collect();
+        assert!(rx.recv_timeout(Duration::from_millis(30)).is_err());
+        got
+    }
+
+    #[test]
+    fn only_the_key_that_fires_is_swallowed() {
+        let (mut h, rx) = hooks(|k| k != VIRTUAL_KEY(0x20));
+        let alt = Key::from_windows(0xA5, 0x38, true);
+        let space = Key::from_windows(0x20, 0x39, false);
+        let escape = Key::from_windows(0x1B, 0x01, false);
+        assert!(!h.event(alt, 0xA5, true));
+        assert!(h.event(space, 0x20, true));
+        // Repetição automática: segue retida, e o sistema não a dá como pressionada.
+        assert!(h.event(space, 0x20, true));
+        assert!(h.event(space, 0x20, false));
+        assert!(!h.event(alt, 0xA5, false));
+        assert!(!h.event(space, 0x20, true));
+        assert!(!h.event(space, 0x20, false));
+        assert!(!h.event(escape, 0x1B, true));
+        assert_eq!(received(rx, 3), [Press(Ask), Release(Ask), Cancel]);
+    }
+
+    #[test]
+    fn release_lost_on_the_lock_screen_is_noticed() {
+        let (mut h, rx) = hooks(|_| false);
+        let alt = Key::from_windows(0xA5, 0x38, true);
+        let a = Key::from_windows(0x41, 0x1E, false);
+        h.event(alt, 0xA5, true);
+        h.event(a, 0x41, true);
+        assert_eq!(received(rx, 2), [Press(Dictate), Release(Dictate)]);
+    }
+
+    #[test]
+    fn fn_key_is_refused_with_an_explanation() {
+        let shortcuts = Shortcuts {
+            dictate: vec!["Fn".into()],
+            ..Default::default()
+        };
+        let error = Windows.listen(&shortcuts, Box::new(|_| {})).err().unwrap();
+        assert!(error.to_string().contains("Fn"));
+    }
+
+    #[test]
+    fn hooks_start_and_stop() {
+        let mouse = Shortcuts {
+            dictate: vec!["Mouse4".into()],
+            ..Default::default()
+        };
+        for shortcuts in [Shortcuts::default(), mouse] {
+            let start = Instant::now();
+            drop(Windows.listen(&shortcuts, Box::new(|_| {})).unwrap());
+            assert!(start.elapsed() < Duration::from_secs(3));
+        }
+    }
+
+    #[test]
+    fn only_web_addresses_open() {
+        for url in ["file:///c:/windows", "calc.exe", "", "ms-settings:privacy"] {
+            assert!(Windows.open_url(url).is_err(), "{url}");
+        }
+    }
+
+    #[test]
+    fn knows_its_own_process() {
+        let pid = std::process::id();
+        let exe = std::env::current_exe().unwrap();
+        let exe = exe.file_name().unwrap().to_string_lossy().to_lowercase();
+        assert_eq!(process_name(pid), Some(exe));
+        let _ = elevated(pid);
+        assert_eq!(process_name(0), None);
+        assert!(elevated(0));
+    }
+
+    #[test]
+    fn lost_window_is_not_pasted_into() {
+        let gone = Target {
+            id: "janela que não existe".into(),
+            ..Default::default()
+        };
+        assert!(matches!(
+            Windows.insert(&gone, "x"),
+            Ok(Delivery::NotDelivered(_))
+        ));
+    }
+
+    /// Usa a área de transferência real: `cargo test -- --ignored --test-threads=1`.
+    #[test]
+    #[ignore = "mexe na área de transferência"]
+    fn clipboard_comes_back() {
+        let custom = unsafe { RegisterClipboardFormatW(w!("Prosa teste")) };
+        let read = |format| {
+            let _open = Clipboard::open().unwrap();
+            get(format)
+        };
+        Windows.set_clipboard("antes").unwrap();
+        {
+            let _open = Clipboard::open().unwrap();
+            put(custom, &[1, 0, 2]).unwrap();
+        }
+        let seen = borrow_clipboard("açafrão 🙂", || {
+            Ok((read(CF_UNICODETEXT), read(custom)))
+        });
+        assert_eq!(seen.unwrap(), (Some(utf16_bytes("açafrão 🙂")), None));
+        assert_eq!(read(CF_UNICODETEXT), Some(utf16_bytes("antes")));
+        assert_eq!(read(custom).unwrap()[..3], [1, 0, 2]);
+
+        borrow_clipboard("ditado", || replace_clipboard("copiado agora")).unwrap();
+        assert_eq!(read(CF_UNICODETEXT), Some(utf16_bytes("copiado agora")));
+    }
+
+    #[test]
+    #[ignore = "mexe na inicialização do Windows"]
+    fn autostart_round_trip() {
+        let value = || registry_text("Software\\Microsoft\\Windows\\CurrentVersion\\Run", "Prosa");
+        Windows.set_autostart(true).unwrap();
+        assert!(value().unwrap().ends_with(".exe\""));
+        Windows.set_autostart(false).unwrap();
+        Windows.set_autostart(false).unwrap();
+        assert_eq!(value(), None);
+    }
+
+    #[test]
+    #[ignore = "silencia os outros programas por um instante"]
+    fn mute_guard_starts_and_stops() {
+        drop(Windows.mute_others().unwrap());
+    }
+}

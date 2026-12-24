@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-style-reset"
+description = "Enables the style_reset command without any pre-configured scope."
+commands.allow = ["style_reset"]
+
+[[permission]]
+identifier = "deny-style-reset"
+description = "Denies the style_reset command without any pre-configured scope."
+commands.deny = ["style_reset"]

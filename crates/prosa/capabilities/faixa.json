@@ -1,0 +1,21 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "faixa",
+  "description": "Faixa de gravação",
+  "windows": ["faixa"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "core:window:allow-hide",
+    "allow-get-config",
+    "allow-get-status",
+    "allow-toggle",
+    "allow-cancel",
+    "allow-set-translate-target",
+    "allow-history-list",
+    "allow-history-retry",
+    "allow-words-delete",
+    "allow-copy",
+    "allow-strip-controls"
+  ]
+}

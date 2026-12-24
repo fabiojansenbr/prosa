@@ -1,0 +1,306 @@
+// Backend de mentira para abrir a interface no navegador. Não entra em uso dentro do Tauri.
+// Cenários por URL: ?estado=vazio|erro|carregando|longo  &tema=light|dark  &cena=... (faixa)
+import type { AppError, Card, Commands, Config, Entry, Events, Mode, State, Stats, Word } from './api'
+import { fold } from './langs'
+
+const url = new URLSearchParams(location.search)
+const scenario = url.get('estado')
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+const DAY = 86_400_000
+const LONG =
+  'Pessoal, resumindo o que combinamos hoje sobre a migração do banco: primeiro a gente congela as escritas às 22h, depois roda o script de cópia, confere a contagem de linhas por tabela e só então vira a chave. Se a contagem divergir em mais de 0,1%, voltamos atrás sem discutir. '
+
+const config: Config = {
+  onboarded: url.get('pagina') !== 'boas-vindas',
+  stt: { kind: 'groq', model: '', base_url: '', languages: ['pt-BR', 'en'], local_model_path: '' },
+  llm: { kind: 'claude_cli', model: '', base_url: '', web_search: true },
+  cleanup: 'full',
+  app_rules: [
+    { app: 'slack', cleanup: 'light', tone: 'casual', note: '' },
+    { app: 'code', cleanup: null, tone: 'technical', note: 'Manter nomes de função em inglês' },
+  ],
+  shortcuts: { dictate: ['AltRight', 'Mouse4'], ask: ['AltRight+Space'], translate: ['AltRight+Shift'], cancel: ['Escape'] },
+  translate_targets: ['en', 'es', 'ja'],
+  microphone: '',
+  sounds: true,
+  mute_others: false,
+  whisper_boost: true,
+  max_minutes: 15,
+  tap_ms: 300,
+  retention: 'forever',
+  keep_audio: true,
+  learn_style: true,
+  learn_words: true,
+  send_app_context: true,
+  cjk_latin_space: false,
+  typing_wpm: 45,
+  sites: [
+    { name: 'Google', url: 'https://www.google.com/search?q={q}' },
+    { name: 'YouTube', url: 'https://www.youtube.com/results?search_query={q}' },
+  ],
+  theme: url.get('tema') ?? 'system',
+  autostart: false,
+}
+
+type Seed = Partial<Entry> & Pick<Entry, 'raw' | 'text' | 'app'> & { ago: number }
+const seeds: Seed[] = [
+  {
+    ago: 0.02, app: 'slack', title: 'time-produto', duration_ms: 9_400,
+    raw: 'oi Marina é então a reunião ficou pra quinta não sexta às dez e meia tá aí eu levo os números de outubro',
+    text: 'Oi, Marina. A reunião ficou para sexta, às 10h30. Eu levo os números de outubro.',
+  },
+  {
+    ago: 0.08, app: 'firefox', title: 'Documentação do SQLite', mode: 'ask', duration_ms: 5_100,
+    raw: 'o que quer dizer esse trecho sobre WAL em uma frase',
+    text: 'O modo WAL grava as mudanças num arquivo separado, e por isso quem lê não bloqueia quem escreve.',
+  },
+  {
+    ago: 0.3, app: 'thunderbird', title: 'Re: Proposta', mode: 'translate', duration_ms: 12_800, language: 'pt',
+    raw: 'obrigado pelo retorno a gente consegue fechar nesse valor se o prazo for até março',
+    text: 'Thank you for getting back to us. We can agree to that price if the deadline is March.',
+  },
+  {
+    ago: 1.1, app: 'code', title: 'store.rs', duration_ms: 21_000, status: 'failed', raw: '', text: '',
+    error: 'Sem conexão com Groq',
+  },
+  {
+    ago: 1.2, app: 'ghostty', title: 'nvim', duration_ms: 3_000, status: 'failed', raw: '', text: '', error: 'Cancelado',
+  },
+  {
+    ago: 1.4, app: 'code', title: 'CONTRATOS.md', duration_ms: 33_600,
+    raw: 'anota aí três coisas um revisar o contrato do cofre dois escrever o teste do dia local três é mandar a versão pro Rafa',
+    text: '1. Revisar o contrato do cofre.\n2. Escrever o teste do dia local.\n3. Mandar a versão para o Rafa.',
+  },
+  { ago: 5, app: 'obsidian', title: 'Diário', duration_ms: 96_000, raw: LONG.repeat(2).toLowerCase(), text: LONG.repeat(2).trim() },
+]
+
+function entries(): Entry[] {
+  const now = Date.now()
+  const make = ({ ago, ...s }: Seed, id: number): Entry => ({
+    id, created_at: now - ago * DAY, day: 0, mode: 'dictate', title: '', duration_ms: 8_000,
+    words: s.raw.split(/\s+/).filter(Boolean).length, language: 'pt', provider: 'groq', status: 'ok', error: null,
+    audio: `${id}.wav`, ...s,
+  })
+  const extra = Array.from({ length: 70 }, (_, i): Seed => ({ ...seeds[i % 3], ago: 6 + i * 0.7 }))
+  const list = [...seeds, ...extra]
+  if (scenario === 'longo')
+    list.unshift({
+      ago: 0.001, app: 'org.exemplo.aplicativo-com-um-identificador-realmente-comprido', duration_ms: 890_000,
+      title: 'Um título de janela que não acaba nunca porque alguém colou um parágrafo inteiro no nome do arquivo.md',
+      raw: LONG.repeat(14).toLowerCase(), text: LONG.repeat(14) + 'https://exemplo.com/' + 'segmento'.repeat(30),
+    })
+  return list.map((s, i) => make(s, 1000 - i))
+}
+
+const words: Word[] = (
+  'Hyprland:a Omarchy:a Marina+Azevedo:m kubectl:m Rafa:a Literata:m PostgreSQL:m Itaúsa:m Waybar:a Tauri:m ' +
+  'São+João+del-Rei:m Fcitx5:a CTRL+C:m Nubank:m whisper.cpp:m Djavan:a SQLite:m Ubatuba:m'
+).split(' ').map((w, i) => {
+  const [word, source] = w.split(':')
+  return { id: i + 1, word: word.replace(/\+/g, ' '), source: source === 'a' ? 'auto' : 'manual' }
+})
+if (scenario === 'longo') words.unshift({ id: 900, word: 'Pneumoultramicroscopicossilicovulcanoconiótico'.repeat(2), source: 'manual' })
+
+function stats(): Stats {
+  const today = new Date()
+  const days = 25 * 7 + today.getDay() + 1
+  const heatmap = Array.from({ length: days }, (_, i) => {
+    const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (days - 1 - i))
+    const noise = Math.abs(Math.sin(i * 12.9898) * 43758.5453) % 1
+    const used = days - i <= 9 || (noise > 0.35 && i > 30 && d.getDay() % 6 !== 0)
+    const n = used && scenario !== 'vazio' ? Math.round(60 + noise * noise * 1500) : 0
+    const pad = (v: number) => String(v).padStart(2, '0')
+    return { date: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, sessions: Math.ceil(n / 70), words: n }
+  })
+  const total = heatmap.reduce((s, d) => s + d.words, 0)
+  const minutes = total / 142
+  return {
+    sessions: heatmap.reduce((s, d) => s + d.sessions, 0), words: total, minutes, avg_wpm: total ? 142 : 0,
+    saved_minutes: Math.max(0, total / config.typing_wpm - minutes), typing_wpm: config.typing_wpm,
+    active_days: heatmap.filter((d) => d.words).length, current_streak: total ? 9 : 0, longest_streak: total ? 14 : 0, heatmap,
+  }
+}
+
+const answer: Card = {
+  title: 'Compare essas duas opções de hospedagem e diz qual compensa pra gente',
+  source:
+    'Plano A: R$ 189/mês, 4 vCPU, 8 GB, backup diário, suporte em inglês. Plano B: R$ 240/mês, 4 vCPU, 16 GB, backup a cada 6 h, suporte em português das 8h às 20h. Os dois cobram tráfego acima de 5 TB.',
+  body: [
+    'O **Plano B** compensa se a memória for o gargalo. Se não for, fique no A.', '',
+    '| | Plano A | Plano B |', '|---|---|---|', '| Mensal | R$ 189 | R$ 240 |', '| Memória | 8 GB | 16 GB |', '| Backup | 24 h | 6 h |', '',
+    '### O que pesa', '1. São **R$ 612 a mais por ano**.', '2. O backup de 6 h reduz a perda máxima.',
+    '3. Tráfego empata: os dois cobram acima de `5 TB`.', '',
+    '> Antes de decidir, confira o pico de memória do último mês.', '', '```', 'free -h && sar -r | tail -5', '```', '',
+    'Detalhes em [como ler o sar](https://exemplo.com/sar). <script>alert("isto é só texto")</script>',
+  ].join('\n'),
+}
+if (scenario === 'longo') {
+  answer.title = LONG.trim()
+  answer.source = LONG.repeat(6)
+  answer.body = Array(5).fill(answer.body).join('\n\n') + '\n\n' + 'palavraenorme'.repeat(40)
+}
+
+type Listeners = { [K in keyof Events]: Set<(p: Events[K]) => void> }
+
+export function create() {
+  const listeners: Listeners = { state: new Set(), level: new Set(), card: new Set(), notice: new Set(), error: new Set() }
+  const emit = <K extends keyof Events>(event: K, payload: Events[K]) => listeners[event].forEach((f) => f(payload))
+  let history = scenario === 'vazio' ? [] : entries()
+  let dictionary = scenario === 'vazio' ? [] : [...words]
+  let state: State = { phase: 'idle', mode: 'dictate', elapsed_ms: 0, remaining_ms: 900_000, where: 'groq' }
+  let run = 0
+  const keys = new Set(scenario === 'vazio' ? [] : ['groq', 'anthropic'])
+
+  const set = (s: Partial<State>) => emit('state', (state = { ...state, ...s }))
+  const fail = (e: AppError) => emit('error', e)
+
+  async function levels(active: () => boolean) {
+    for (let t = 0; active(); t++) {
+      const speech = Math.max(0, Math.sin(t / 9) + 0.45) * (0.5 + 0.5 * Math.sin(t * 1.7))
+      emit('level', { rms: 0.002 + 0.12 * speech ** 2 })
+      await wait(50)
+    }
+  }
+  async function record(mode: Mode) {
+    const id = ++run
+    set({ phase: 'recording', mode, elapsed_ms: 0, remaining_ms: config.max_minutes * 60_000, where: config.stt.kind })
+    void levels(() => run === id && state.phase === 'recording')
+  }
+  async function finish() {
+    const id = ++run
+    set({ phase: 'processing' })
+    await wait(1200)
+    if (id !== run) return
+    set({ phase: 'idle' })
+    if (state.mode === 'ask') emit('card', answer)
+  }
+
+  const scene = url.get('cena')
+  if (scene)
+    void wait(80).then(() => {
+      const recording = (s: Partial<State>) => {
+        const id = ++run
+        set({ phase: 'recording', elapsed_ms: 42_000, remaining_ms: 858_000, ...s })
+        void levels(() => run === id && state.phase === 'recording')
+      }
+      if (scene === 'gravando') recording({})
+      if (scene === 'local') recording({ where: 'local', mode: 'ask' })
+      if (scene === 'traduzindo') recording({ mode: 'translate' })
+      if (scene === 'final') recording({ elapsed_ms: 862_000, remaining_ms: 38_000 })
+      if (scene === 'processando') set({ phase: 'processing' })
+      if (scene === 'pesquisando') set({ phase: 'searching', mode: 'ask' })
+      if (scene === 'erro') {
+        history = [{ ...history[3], id: 2000, created_at: Date.now() }, ...history]
+        fail({ kind: 'network', detail: 'Groq' })
+      }
+      if (scene === 'aviso') emit('notice', { text: '“Hyprland” entrou no dicionário', undo: [1] })
+    })
+
+  const commands: { [K in keyof Commands]: (...a: Parameters<Commands[K]>) => ReturnType<Commands[K]> | Promise<ReturnType<Commands[K]>> } = {
+    get_config: () => structuredClone(config),
+    set_config: ({ config: c }) => void Object.assign(config, structuredClone(c)),
+    get_status: () => ({ ...state, card: answer }),
+    toggle: ({ mode }) => void (state.phase === 'recording' ? finish() : record(mode)),
+    cancel: () => {
+      run++
+      set({ phase: 'idle' })
+    },
+    set_translate_target: () => {},
+    strip_controls: () => {},
+    history_list: ({ filter, query, offset }) => {
+      const terms = fold(query).split(/\s+/).filter(Boolean)
+      return history
+        .filter((e) => filter === 'all' || e.mode === filter || (filter === 'failed' && e.status === 'failed'))
+        .filter((e) => terms.every((t) => fold([e.text, e.raw, e.app, e.title].join('\n')).includes(t)))
+        .slice(offset, offset + 50)
+    },
+    history_delete: ({ ids }) => void (history = history.filter((e) => !ids.includes(e.id))),
+    history_clear: () => void (history = []),
+    history_retry: async ({ id }) => {
+      await wait(900)
+      const e = history.find((h) => h.id === id)
+      if (!e) throw { kind: 'storage', detail: 'o item não existe mais' }
+      return Object.assign(e, { status: 'ok', error: null, raw: 'agora foi', text: 'Agora foi.', words: 2 })
+    },
+    history_export_audio: ({ id }) => `Downloads/prosa-${id}.wav`,
+    words_list: ({ filter, query }) =>
+      dictionary.filter((w) => (filter === 'all' || w.source === filter) && fold(w.word).includes(fold(query))),
+    word_add: ({ word }) => {
+      if (dictionary.some((w) => w.word.toLowerCase() === word.toLowerCase())) return null
+      const id = Date.now()
+      dictionary = [{ id, word, source: 'manual' }, ...dictionary]
+      return id
+    },
+    word_update: ({ id, word }) => {
+      if (dictionary.some((w) => w.id !== id && w.word.toLowerCase() === word.toLowerCase()))
+        throw { kind: 'storage', detail: `“${word}” já está no dicionário` }
+      dictionary = dictionary.map((w) => (w.id === id ? { ...w, word, source: 'manual' } : w))
+    },
+    words_delete: ({ ids }) => void (dictionary = dictionary.filter((w) => !ids.includes(w.id))),
+    words_import: ({ csv }) => {
+      const fresh = csv.split('\n').map((l) => l.split(/[,;\t]/)[0].trim()).filter(Boolean)
+      dictionary = [...fresh.map((word, i): Word => ({ id: Date.now() + i, word, source: 'manual' })), ...dictionary]
+      return { added: fresh.length, skipped: 0 }
+    },
+    stats,
+    style_get: () =>
+      scenario === 'vazio'
+        ? []
+        : [
+            { category: 'chat', text: 'Frases curtas, sem saudação longa. Usa “a gente” em vez de “nós”. Raramente põe ponto final na última frase.' },
+            { category: 'email', text: 'Abre com o nome da pessoa e vírgula. Parágrafos de até três linhas. Fecha com “Abraço”.' },
+          ],
+    style_reset: () => {},
+    microphones: () => (scenario === 'vazio' ? [] : [{ id: 'usb', name: 'Fifine USB' }, { id: 'int', name: 'Áudio interno, microfone digital' }]),
+    mic_test: ({ on }) => {
+      const id = ++run
+      if (on) void levels(() => run === id)
+    },
+    permissions: () => ({ microphone: true, accessibility: scenario === 'vazio' ? false : null }),
+    request_permissions: () => {},
+    set_key: async ({ provider, key }) => {
+      await wait(300)
+      if (key) keys.add(provider)
+      else keys.delete(provider)
+    },
+    has_key: ({ provider }) => keys.has(provider),
+    test_stt: async () => {
+      await wait(700)
+      if (config.stt.kind !== 'groq') throw { kind: 'auth', detail: 'provedor' }
+      return 'Testando a transcrição.'
+    },
+    test_llm: async () => {
+      await wait(900)
+      return 'Funcionando.'
+    },
+    cli_status: ({ kind }) =>
+      ({
+        claude_cli: { installed: true, logged_in: true, path: '/home/ana/.local/bin/claude' },
+        codex_cli: { installed: true, logged_in: false, path: '/usr/bin/codex' },
+      })[kind as string] ?? { installed: false, logged_in: null, path: null },
+    copy: ({ text }) => navigator.clipboard?.writeText(text).catch(() => {}),
+    omarchy_setup: () => 'Atalhos gravados em ~/.config/prosa/shortcuts.lua e carregados no Hyprland.',
+    open_url: ({ url: u }) => void window.open(u, '_blank', 'noopener'),
+    save_file: ({ name }) => name,
+  }
+
+  // Estas respondem sempre, para que o cenário de erro mostre a página e não uma tela em branco.
+  const essential = ['get_config', 'get_status', 'set_config', 'microphones', 'has_key', 'cli_status', 'permissions']
+
+  return {
+    async call<K extends keyof Commands>(cmd: K, ...args: Parameters<Commands[K]>): Promise<ReturnType<Commands[K]>> {
+      await wait(20)
+      if (!essential.includes(cmd)) {
+        if (scenario === 'carregando') await new Promise(() => {})
+        if (scenario === 'erro') throw { kind: 'storage', detail: 'o disco está cheio' } satisfies AppError
+      }
+      // Cópia, como no IPC de verdade: a tela nunca divide objetos com o backend.
+      return structuredClone(await commands[cmd](...args))
+    },
+    on<K extends keyof Events>(event: K, fn: (p: Events[K]) => void) {
+      listeners[event].add(fn)
+      return () => void listeners[event].delete(fn)
+    },
+  }
+}
+export type Mock = ReturnType<typeof create>

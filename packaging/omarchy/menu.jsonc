@@ -1,0 +1,5 @@
+// Opcional: linha do Prosa em Setup > Defaults > Dictation. Copie a entrada para dentro das
+// chaves de ~/.config/omarchy/extensions/omarchy-menu.jsonc.
+{
+  "setup.default.dictation.prosa": {"icon":"󰍬","label":"Prosa","checked":"[[ \"$(omarchy-default-dictation)\" == \"prosa\" ]]","action":"omarchy-default-dictation prosa"},
+}

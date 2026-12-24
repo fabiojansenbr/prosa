@@ -177,6 +177,18 @@ impl Default for LlmConfig {
 }
 
 impl Default for Shortcuts {
+    /// No Hyprland quem liga as teclas é ele: estes são os atalhos de `packaging/omarchy`.
+    #[cfg(target_os = "linux")]
+    fn default() -> Self {
+        Self {
+            dictate: vec!["AltRight".into(), "Alt+Space".into()],
+            ask: vec!["Alt+Shift+Space".into()],
+            translate: vec!["Alt+Control+Space".into()],
+            cancel: vec!["Escape".into()],
+        }
+    }
+
+    #[cfg(not(target_os = "linux"))]
     fn default() -> Self {
         let main = if cfg!(target_os = "macos") {
             "Fn"

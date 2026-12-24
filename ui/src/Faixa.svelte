@@ -1,0 +1,202 @@
+<script lang="ts">
+  import { onMount } from 'svelte'
+  import Traco from './components/Traco.svelte'
+  import { call, hideWindow, on, type Config, type Notice, type State } from './lib/api'
+  import { clock, errorText, loudness, MODE, transcribedAt, whereText } from './lib/format'
+  import { langName } from './lib/langs'
+  import { comboLabel } from './lib/shortcuts'
+  import { setTheme } from './lib/tema'
+
+  let config = $state.raw<Config>()
+  let status = $state.raw<State>({ phase: 'idle', mode: 'dictate', elapsed_ms: 0, remaining_ms: 0, where: '' })
+  let got = 0
+  let now = $state(0)
+  let level = $state(0)
+  let target = $state('')
+  let error = $state('')
+  let notice = $state.raw<Notice | null>(null)
+  let retryId = $state<number>()
+  let busy = $state(false)
+  let timer = 0
+  let strip: HTMLElement
+  let sent = ''
+
+  const recording = $derived(status.phase === 'recording')
+  const drift = $derived(recording ? Math.max(0, now - got) : 0)
+  const left = $derived(status.remaining_ms - drift)
+  const ending = $derived(recording && left <= 60_000)
+
+  function set(s: State) {
+    const started = s.phase === 'recording' && status.phase !== 'recording'
+    got = now = performance.now()
+    status = s
+    if (s.phase === 'idle') return
+    clearTimeout(timer)
+    error = ''
+    notice = null
+    if (started || !config) void prefs()
+  }
+  async function prefs() {
+    try {
+      config = await call('get_config')
+      setTheme(config.theme)
+      target = config.translate_targets[0] ?? 'en'
+    } catch {
+      // Sem preferências a faixa ainda grava; só não mostra os idiomas.
+    }
+  }
+  function leaveIn(ms: number) {
+    clearTimeout(timer)
+    timer = window.setTimeout(close, ms)
+  }
+  function close() {
+    clearTimeout(timer)
+    error = ''
+    notice = null
+    if (status.phase === 'idle') void hideWindow().catch(() => {})
+  }
+  async function fail(e: unknown) {
+    error = errorText(e)
+    notice = null
+    retryId = undefined
+    leaveIn(15_000)
+    const [last] = await call('history_list', { filter: 'failed', query: '', offset: 0 }).catch(() => [])
+    if (last?.audio && Date.now() - last.created_at < 3_600_000) retryId = last.id
+  }
+  async function run(action: () => Promise<unknown>) {
+    try {
+      await action()
+    } catch (e) {
+      void fail(e)
+    }
+  }
+  async function pick(lang: string) {
+    const before = target
+    target = lang
+    await call('set_translate_target', { lang }).catch(() => (target = before))
+  }
+  async function retry() {
+    if (!retryId) return
+    clearTimeout(timer)
+    busy = true
+    try {
+      const entry = await call('history_retry', { id: retryId })
+      await call('copy', { text: entry.text })
+      error = ''
+      notice = { text: 'Pronto. O texto foi copiado.', undo: null }
+      leaveIn(6_000)
+    } catch (e) {
+      void fail(e)
+    }
+    busy = false
+  }
+  async function undo() {
+    const ids = notice?.undo
+    close()
+    if (ids?.length) await run(() => call('words_delete', { ids }))
+  }
+
+  function report() {
+    const controls = [...strip.querySelectorAll('button')].map((b) => {
+      const r = b.getBoundingClientRect()
+      return [r.x, r.y, r.width, r.height]
+    })
+    if (sent === (sent = JSON.stringify(controls))) return
+    void call('strip_controls', { controls }).catch(() => (sent = ''))
+  }
+
+  onMount(() => {
+    const changes = new MutationObserver(report)
+    changes.observe(strip, { childList: true, subtree: true, characterData: true })
+    void prefs()
+    call('get_status').then(set).catch(() => {})
+    const offs = [
+      on('state', set),
+      on('level', ({ rms }) => (level = loudness(rms))),
+      on('error', (e) => (e.kind === 'cancelled' ? undefined : fail(e))),
+      on('notice', (n) => {
+        notice = n
+        leaveIn(n.undo?.length ? 9_000 : 5_000)
+      }),
+    ]
+    const tick = setInterval(() => recording && (now = performance.now()), 200)
+    return () => (offs.forEach((off) => off()), changes.disconnect(), clearInterval(tick), clearTimeout(timer))
+  })
+  // A faixa nunca toma o foco do campo que vai receber o texto.
+  const still = (e: MouseEvent) => e.preventDefault()
+</script>
+
+<svelte:window onresize={report} />
+
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div class="faixa" bind:this={strip} onmousedown={still}>
+  {#if error}
+    <p class="recado" role="alert"><strong class="erro">{error}.</strong> {retryId ? 'O áudio está no histórico.' : 'Nada foi inserido.'}</p>
+    {#if retryId}<button class="botao" disabled={busy} onclick={retry}>{busy ? 'Repetindo…' : 'Repetir'}</button>{/if}
+    <button class="botao" onclick={close}>Fechar</button>
+  {:else if notice && status.phase === 'idle'}
+    <p class="recado" role="status">{notice.text}</p>
+    {#if notice.undo?.length}<button class="botao" onclick={undo}>Desfazer</button>{/if}
+    <button class="botao" onclick={close}>Fechar</button>
+  {:else}
+    <span class="so-leitor" role="status">
+      {recording ? `${MODE[status.mode]}, gravando` : status.phase === 'processing' ? 'Escrevendo o texto' : status.phase === 'searching' ? 'Pesquisando na web' : ''}
+    </span>
+    <strong class={{ marca: recording }}>{status.phase === 'idle' ? 'Prosa' : MODE[status.mode]}</strong>
+    {#if recording}
+      <span class={['tempo numeros', { fim: ending }]}>
+        {#if ending}<span class="so-leitor">Encerra em</span><span aria-hidden="true" class="longo">encerra em&nbsp;</span>{clock(left + 999)}{:else}{clock(status.elapsed_ms + drift)}{/if}
+      </span>
+    {/if}
+    <div class="onda">
+      {#if recording}<Traco {level} />
+      {:else if status.phase !== 'idle'}
+        <span class="fazendo">{status.phase === 'searching' ? 'Pesquisando na web' : status.mode === 'ask' ? 'Pensando na resposta' : status.mode === 'translate' ? 'Traduzindo' : 'Passando a limpo'}</span><i></i>
+      {/if}
+    </div>
+    {#if recording && status.mode === 'translate' && config}
+      <div class="alvos" role="radiogroup" aria-label="Traduzir para">
+        <span class="fraco longo" aria-hidden="true">para</span>
+        {#each config.translate_targets as code (code)}
+          <button role="radio" aria-checked={target === code} title={langName(code)} aria-label={langName(code)} class={{ marca: target === code }} onclick={() => pick(code)}>{code.toUpperCase()}</button>
+        {/each}
+      </div>
+    {/if}
+    {#if status.phase !== 'idle'}
+      <span class="destino miudo" title="Áudio transcrito {transcribedAt(status.where)}">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true">
+          {#if status.where === 'local'}<path d="M2 3h12v8H2zM5.5 14h5" />{:else}<path d="M4.5 13a3 3 0 0 1-.4-6 4 4 0 0 1 7.7-.8A3.4 3.4 0 0 1 11.5 13z" />{/if}
+        </svg>
+        <span class="so-leitor">Áudio transcrito:</span> {whereText(status.where).split(',')[0]}{#if status.where && status.where !== 'local'}<span class="longo nuvem">, na nuvem</span>{/if}
+      </span>
+      <button class="botao" onclick={() => run(() => call('cancel'))}>Cancelar {#if config?.shortcuts.cancel[0]}<small class="fraco longo">{comboLabel(config.shortcuts.cancel[0])}</small>{/if}</button>
+      {#if recording}<button class="botao cheio" onclick={() => run(() => call('toggle', { mode: status.mode }))}>Encerrar</button>{/if}
+    {/if}
+  {/if}
+</div>
+
+<style>
+  :global(body.faixa) { overflow: hidden; }
+  .faixa {
+    display: flex; align-items: center; gap: 0.85rem; height: 100vh; max-height: 3.4rem; padding: 0 0.9rem;
+    background: var(--papel); border-bottom: 1px solid var(--borda); user-select: none; white-space: nowrap; container-type: inline-size;
+  }
+  .tempo { min-width: 2.6rem; color: var(--tinta-2); }
+  .fim { padding: 0.1rem 0.5rem; border-radius: 2px; background: var(--marca); color: var(--sobre-marca); font-weight: 650; }
+  .onda { flex: 1 1 4rem; min-width: 3rem; align-self: stretch; display: flex; align-items: center; gap: 0.8rem; overflow: hidden; }
+  .fazendo { color: var(--tinta-2); }
+  i { flex: 1; min-width: 1rem; height: 2px; border-radius: 2px; background: linear-gradient(90deg, var(--tinta) 45%, var(--pauta) 55%) 100% / 220%; animation: escreve 1.5s ease-in-out infinite; }
+  @keyframes escreve { to { background-position: 0; } }
+  .alvos { display: flex; flex: none; align-items: center; gap: 0.2rem; max-width: 14rem; overflow-x: auto; scrollbar-width: none; }
+  .alvos button { min-width: 1.9rem; min-height: 1.75rem; padding: 0 0.4rem; border: 0; border-radius: 3px; background: none; color: var(--tinta-2); font-size: 0.87rem; }
+  .alvos button.marca { background: var(--marca); color: var(--sobre-marca); font-weight: 650; }
+  .destino { display: inline-flex; align-items: center; gap: 0.35rem; color: var(--tinta-2); }
+  .nuvem { margin-left: -0.35rem; }
+  .recado { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .botao { min-height: 1.9rem; }
+  @media (max-width: 720px) {
+    .longo { display: none; }
+    .faixa { gap: 0.55rem; padding: 0 0.6rem; }
+    .botao { padding: 0.15rem 0.55rem; }
+  }
+</style>
