@@ -1,0 +1,282 @@
+//! Preferências do usuário. Chaves de API não ficam aqui: vão para o cofre do sistema.
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SttKind {
+    OpenAi,
+    Groq,
+    Mistral,
+    OpenRouter,
+    Deepgram,
+    ElevenLabs,
+    Gemini,
+    /// Qualquer endpoint no formato da OpenAI, com URL própria.
+    Custom,
+    /// whisper.cpp nesta máquina.
+    Local,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LlmKind {
+    Anthropic,
+    OpenAi,
+    Gemini,
+    Groq,
+    OpenRouter,
+    Ollama,
+    Custom,
+    /// Assinatura, pelo CLI oficial já instalado e logado pelo usuário.
+    ClaudeCli,
+    CodexCli,
+    AntigravityCli,
+}
+
+impl LlmKind {
+    pub fn is_subscription(self) -> bool {
+        matches!(
+            self,
+            Self::ClaudeCli | Self::CodexCli | Self::AntigravityCli
+        )
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SttConfig {
+    pub kind: SttKind,
+    /// Vazio usa o modelo recomendado do provedor.
+    pub model: String,
+    pub base_url: String,
+    /// Códigos ISO/BCP-47; vazio detecta automaticamente.
+    pub languages: Vec<String>,
+    pub local_model_path: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LlmConfig {
+    pub kind: LlmKind,
+    pub model: String,
+    pub base_url: String,
+    pub web_search: bool,
+}
+
+/// Quanto a IA pode mexer no que foi dito.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Cleanup {
+    /// Texto da transcrição, sem passar pela IA.
+    Verbatim,
+    /// Pontuação, vícios de fala e autocorreções; mantém as palavras.
+    Light,
+    #[default]
+    Full,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Tone {
+    #[default]
+    Auto,
+    Casual,
+    Neutral,
+    Formal,
+    Technical,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AppRule {
+    /// Trecho procurado em `Target::app`.
+    pub app: String,
+    pub cleanup: Option<Cleanup>,
+    pub tone: Tone,
+    #[serde(default)]
+    pub note: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Shortcuts {
+    /// Combinações como "Fn", "AltRight", "AltRight+Space", "Mouse4".
+    pub dictate: Vec<String>,
+    pub ask: Vec<String>,
+    pub translate: Vec<String>,
+    pub cancel: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Retention {
+    Forever,
+    Year,
+    Month,
+    Week,
+    Day,
+    Never,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Site {
+    pub name: String,
+    /// `{q}` é trocado pela busca codificada.
+    pub url: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Config {
+    pub onboarded: bool,
+    pub stt: SttConfig,
+    pub llm: LlmConfig,
+    pub cleanup: Cleanup,
+    pub app_rules: Vec<AppRule>,
+    pub shortcuts: Shortcuts,
+    pub translate_targets: Vec<String>,
+    /// Vazio usa o microfone padrão do sistema.
+    pub microphone: String,
+    pub sounds: bool,
+    pub mute_others: bool,
+    pub whisper_boost: bool,
+    pub max_minutes: u32,
+    pub tap_ms: u64,
+    pub retention: Retention,
+    pub keep_audio: bool,
+    pub learn_style: bool,
+    pub learn_words: bool,
+    pub send_app_context: bool,
+    pub cjk_latin_space: bool,
+    pub typing_wpm: u32,
+    pub sites: Vec<Site>,
+    pub theme: String,
+    pub autostart: bool,
+}
+
+impl Default for SttConfig {
+    fn default() -> Self {
+        Self {
+            kind: SttKind::Groq,
+            model: String::new(),
+            base_url: String::new(),
+            languages: vec![],
+            local_model_path: String::new(),
+        }
+    }
+}
+
+impl Default for LlmConfig {
+    fn default() -> Self {
+        Self {
+            kind: LlmKind::Anthropic,
+            model: String::new(),
+            base_url: String::new(),
+            web_search: true,
+        }
+    }
+}
+
+impl Default for Shortcuts {
+    fn default() -> Self {
+        let main = if cfg!(target_os = "macos") {
+            "Fn"
+        } else {
+            "AltRight"
+        };
+        Self {
+            dictate: vec![main.into()],
+            ask: vec![format!("{main}+Space")],
+            translate: vec![format!("{main}+Shift")],
+            cancel: vec!["Escape".into()],
+        }
+    }
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        let site = |name: &str, url: &str| Site {
+            name: name.into(),
+            url: url.into(),
+        };
+        Self {
+            onboarded: false,
+            stt: SttConfig::default(),
+            llm: LlmConfig::default(),
+            cleanup: Cleanup::default(),
+            app_rules: vec![],
+            shortcuts: Shortcuts::default(),
+            translate_targets: vec!["en".into(), "es".into()],
+            microphone: String::new(),
+            sounds: true,
+            mute_others: false,
+            whisper_boost: true,
+            max_minutes: 15,
+            tap_ms: 300,
+            retention: Retention::Forever,
+            keep_audio: true,
+            learn_style: true,
+            learn_words: true,
+            send_app_context: true,
+            cjk_latin_space: false,
+            typing_wpm: 45,
+            sites: vec![
+                site("Google", "https://www.google.com/search?q={q}"),
+                site(
+                    "YouTube",
+                    "https://www.youtube.com/results?search_query={q}",
+                ),
+                site("Amazon", "https://www.amazon.com.br/s?k={q}"),
+                site("GitHub", "https://github.com/search?q={q}"),
+            ],
+            theme: "system".into(),
+            autostart: false,
+        }
+    }
+}
+
+impl Config {
+    /// Regra do app em foco; a mais específica (nome mais longo) vence.
+    pub fn rule_for(&self, app: &str) -> Option<&AppRule> {
+        let app = app.to_lowercase();
+        self.app_rules
+            .iter()
+            .filter(|r| !r.app.is_empty() && app.contains(&r.app.to_lowercase()))
+            .max_by_key(|r| r.app.len())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn old_or_partial_config_still_loads() {
+        let c: Config = serde_json::from_str(r#"{"sounds":false,"stt":{"kind":"local"}}"#).unwrap();
+        assert!(!c.sounds);
+        assert_eq!(c.stt.kind, SttKind::Local);
+        assert_eq!(c.max_minutes, 15);
+        let back: Config = serde_json::from_str(&serde_json::to_string(&c).unwrap()).unwrap();
+        assert_eq!(back, c);
+    }
+
+    #[test]
+    fn most_specific_rule_wins() {
+        let rule = |app: &str, tone| AppRule {
+            app: app.into(),
+            cleanup: None,
+            tone,
+            note: String::new(),
+        };
+        let c = Config {
+            app_rules: vec![
+                rule("code", Tone::Technical),
+                rule("", Tone::Formal),
+                rule("code-insiders", Tone::Casual),
+            ],
+            ..Default::default()
+        };
+        assert_eq!(c.rule_for("Code-Insiders").unwrap().tone, Tone::Casual);
+        assert_eq!(c.rule_for("code").unwrap().tone, Tone::Technical);
+        assert!(c.rule_for("firefox").is_none());
+    }
+}
