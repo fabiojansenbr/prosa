@@ -1,0 +1,41 @@
+# Mapa funcional
+
+Levantado em 24/12/2026 a partir de páginas públicas (site, ajuda, notas de versão, reviews).
+O binário do Typeless não foi descompilado: os termos de uso dele proíbem. O Prosa
+implementa as mesmas funções com nome, visual, textos, prompts e código próprios.
+
+Legenda: ✔ mesma função · ★ o Prosa vai além · — fora do escopo (serviço de nuvem deles)
+
+| Área | Comportamento de referência | Prosa |
+|---|---|---|
+| Ditar | Atalho inicia, atalho encerra; texto revisado entra no campo em foco | ✔ e ★ também segurar para falar |
+| Limpeza | Tira vícios e repetições, respeita autocorreções, monta listas e parágrafos | ✔ ★ níveis: literal, leve, completo |
+| Tom por app | Ajusta o tom ao aplicativo ativo | ✔ ★ regra manual por app |
+| Traduzir | Atalho próprio; vários idiomas-alvo, troca durante a gravação | ✔ |
+| Perguntar: editar | Com seleção editável, a instrução falada substitui o trecho | ✔ |
+| Perguntar: sobre a seleção | Responde em cartão e preserva o original | ✔ |
+| Perguntar: rápida | Sem seleção, responde em cartão; busca na web quando preciso | ✔ |
+| Perguntar: ação | Abre site com a busca já preenchida (Google, YouTube, Amazon, GitHub) | ✔ ★ sites configuráveis |
+| Perguntar: redigir | Com o cursor num campo, escreve o rascunho direto nele | ✔ |
+| Idiomas | 100+ com detecção automática; variantes regionais | ✔ conforme o modelo escolhido |
+| Dicionário | Manual, CSV, automático por correção; busca, edição, exclusão em lote | ✔ ★ avisa e permite desfazer |
+| Personalização | Aprende o estilo; pode ser desligada | ✔ perfil local e legível |
+| Histórico | Filtros, copiar, repetir com o mesmo áudio, baixar áudio, apagar | ✔ ★ busca, app de origem, bruto × revisado |
+| Retenção | Sempre, 1 ano, 1 mês, 1 semana, 24 h, nunca | ✔ |
+| Início | Palavras, tempo poupado, ppm, sequência, mapa de atividade, cartão | ✔ ★ fórmula do tempo poupado visível |
+| Áudio | Escolha de microfone, medidor, sons, silenciar outros apps | ✔ |
+| Geral | Claro/escuro/sistema, iniciar no login, bandeja | ✔ |
+| Atalhos | Remapeáveis, vários por modo, botões do mouse | ✔ |
+| Limite por ditado | 9, 15 ou 25 min conforme o plano; contagem no último minuto; salva no histórico | ✔ ★ limite configurável |
+| Boas-vindas | Permissões, teste de microfone, prática dos três modos | ✔ ★ sem conta |
+| Falhas | Microfone indisponível; repetir pelo histórico | ✔ |
+| Fala sussurrada | Listada, sem explicação pública | ✔ ganho automático |
+| Processamento | Só em nuvem | ★ nuvem com sua chave, sua assinatura ou local |
+| Sincronização, equipes, SSO, cobrança | Serviço deles | — |
+
+## Queixas públicas que viraram requisito
+1. Reescrita excessiva: nível de correção por app e texto bruto a um clique.
+2. Só nuvem: transcrição local, com indicação de para onde o áudio vai.
+3. No Hyprland: colagem dada como certa sem ter chegado, janela que rouba o foco, resposta
+   gerada e nunca exibida, captura exclusiva do teclado, queda ao sair pela bandeja.
+4. Espaço indevido entre japonês e latim.
