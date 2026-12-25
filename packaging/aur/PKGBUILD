@@ -2,7 +2,7 @@
 #   cd packaging/aur && makepkg -si
 pkgname=prosa
 pkgver=0.1.0
-pkgrel=5
+pkgrel=6
 pkgdesc='Ditado por voz com revisão, tradução e perguntas, para Omarchy e Hyprland'
 arch=(x86_64 aarch64)
 license=(MIT)
@@ -37,7 +37,8 @@ prepare() {
 }
 
 _cargo() {
-  local -x CARGO_TARGET_DIR=target
+  # A tela Sobre mostra a entrega do pacote. Vale também nos testes, que refazem o programa.
+  local -x CARGO_TARGET_DIR=target PROSA_RELEASE=$pkgrel
   # O ggml usa __FILE__ nas mensagens de erro. Evite gravar a pasta de quem compilou.
   local -x CFLAGS="$CFLAGS -ffile-prefix-map=$srcdir/="
   local -x CXXFLAGS="$CXXFLAGS -ffile-prefix-map=$srcdir/="

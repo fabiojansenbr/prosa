@@ -43,9 +43,11 @@ fn storage(e: impl ToString) -> Error {
 
 pub fn version() -> String {
     let version = env!("CARGO_PKG_VERSION");
-    match option_env!("PROSA_COMMIT") {
-        Some(hash) => format!("{version} ({hash})"),
-        None => version.into(),
+    // O pacote diz de qual entrega ele é; fora dele vale o commit.
+    match (option_env!("PROSA_RELEASE"), option_env!("PROSA_COMMIT")) {
+        (Some(release), _) => format!("{version}-{release}"),
+        (None, Some(hash)) => format!("{version} ({hash})"),
+        _ => version.into(),
     }
 }
 

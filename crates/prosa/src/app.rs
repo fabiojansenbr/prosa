@@ -621,10 +621,11 @@ impl App {
         let app = Arc::clone(self);
         thread::spawn(move || {
             let start = Instant::now();
-            let mut last = None;
+            let (mut last, mut moved) = (None, start);
             while start.elapsed() < Duration::from_secs(120) {
-                let fast = start.elapsed() < Duration::from_secs(10);
-                thread::sleep(Duration::from_millis(if fast { 500 } else { 5000 }));
+                // Quem está digitando pode enviar a qualquer momento, e aí o campo se esvazia.
+                let fast = moved.elapsed() < Duration::from_secs(10);
+                thread::sleep(Duration::from_millis(if fast { 500 } else { 3000 }));
                 if app.corrections.load(Ordering::Relaxed) != turn
                     || !app
                         .config
@@ -638,6 +639,9 @@ impl App {
                 let Some(text) = app.platform.field_text(&target).ok().flatten() else {
                     continue;
                 };
+                if last.as_ref() != Some(&text) {
+                    moved = Instant::now();
+                }
                 if !observe(&inserted, &mut last, text) {
                     break;
                 }

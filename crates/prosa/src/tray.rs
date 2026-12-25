@@ -64,7 +64,7 @@ fn watch(app: Arc<App>, menu: Submenu<tauri::Wry>, rx: mpsc::Receiver<Option<Str
             }
         }
         clicked = false;
-        match rx.recv_timeout(Duration::from_secs(5)) {
+        match rx.recv_timeout(Duration::from_secs(30)) {
             Ok(Some(id)) => {
                 clicked = true;
                 match app.set_microphone(id.clone()) {

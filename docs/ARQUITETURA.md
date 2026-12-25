@@ -18,7 +18,7 @@
   enviada pelo compositor (Ctrl+Shift+V em terminais), restaura. `wtype` só como reserva.
 - O endereço da janela de origem é guardado no início e conferido antes de colar. Se mudou ou
   sumiu, o texto vai para um cartão copiável, nunca se perde.
-- Num terminal, texto com mais de uma linha vai sempre para o cartão, e trocar a seleção não é
+- Num terminal, texto com mais de uma linha vai para o cartão, salvo com `terminal_lines` ligado, e trocar a seleção não é
   oferecido: cada linha colada poderia ser executada sem Enter. De todo texto inserido saem os
   caracteres de controle.
 - Microfone aberto só durante a gravação.

@@ -12,10 +12,10 @@ Legenda: ✔ mesma função · ★ o Prosa vai além · — fora do escopo (serv
 | Limpeza | Tira vícios e repetições, respeita autocorreções, monta listas e parágrafos | ✔ ★ níveis: literal, leve, completo |
 | Tom por app | Ajusta o tom ao aplicativo ativo | ✔ ★ regra manual por app |
 | Traduzir | Atalho próprio; vários idiomas-alvo, troca durante a gravação | ✔ |
-| Perguntar: editar | Com seleção editável, a instrução falada substitui o trecho | ✔ |
+| Perguntar: editar | Com seleção editável, a instrução falada substitui o trecho | ✔ também com fatos buscados na web; a busca não vê o trecho |
 | Perguntar: sobre a seleção | Responde em cartão e preserva o original | ✔ |
 | Perguntar: rápida | Sem seleção, responde em cartão; busca na web quando preciso | ✔ |
-| Perguntar: ação | Abre site com a busca já preenchida (Google, YouTube, Amazon, GitHub) | ✔ ★ sites configuráveis |
+| Perguntar: ação | Abre site com a busca já preenchida (Google, YouTube, Amazon, GitHub) | ✔ ★ sites configuráveis; já vêm também Gmail, Agenda, Drive, Maps e Wikipédia |
 | Perguntar: redigir | Com o cursor num campo, escreve o rascunho direto nele | ✔ |
 | Idiomas | 100+ com detecção automática; variantes regionais | ✔ conforme o modelo escolhido |
 | Dicionário | Manual, CSV, automático por correção; busca, edição, exclusão em lote | ✔ ★ avisa e permite desfazer |

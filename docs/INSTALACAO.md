@@ -30,14 +30,14 @@ Você precisa de:
 
 - Omarchy 4.5 ou mais novo, que é quando ele passou a aceitar outros programas de ditado. Para
   conferir, rode `omarchy version`.
-- O arquivo do pacote, `prosa-0.1.0-5-x86_64.pkg.tar.zst`. Ele não está em nenhuma loja: vem de quem
+- O arquivo do pacote, `prosa-0.1.0-6-x86_64.pkg.tar.zst`. Ele não está em nenhuma loja: vem de quem
   compilou, ou [de você mesmo](#compilar-a-partir-do-código).
 
 **1. Instale o pacote.** Supondo que ele esteja em Downloads:
 
 ```bash
 cd ~/Downloads
-sudo pacman -U ./prosa-0.1.0-5-x86_64.pkg.tar.zst
+sudo pacman -U ./prosa-0.1.0-6-x86_64.pkg.tar.zst
 ```
 
 O computador pede a sua senha e baixa o que faltar. Se vier também um arquivo `SHA256SUMS`, confira
@@ -260,7 +260,8 @@ ambientes como o Hyprland; no Windows, no macOS, no GNOME e em sessões X11 vale
 
 Fique na mesma janela até o texto aparecer. Se você mudar, o Prosa não cola no lugar errado: mostra o
 texto num cartão, com botão de copiar. Num terminal, um texto de mais de uma linha também vai para o
-cartão, porque cada linha colada poderia ser executada sem você apertar Enter.
+cartão, porque cada linha colada poderia ser executada sem você apertar Enter. Se o seu terminal só cola e
+espera o Enter, ligue **Ajustes > Gravação > Colar várias linhas no terminal**.
 
 **Perguntar** depende do que está selecionado:
 
@@ -268,9 +269,10 @@ cartão, porque cada linha colada poderia ser executada sem você apertar Enter.
 |---|---|
 | Um trecho selecionado, e você pede uma mudança: "deixa mais formal" | O trecho é trocado. Num terminal, onde colar não substitui a seleção, o resultado sai no cartão |
 | Um trecho selecionado, e você pergunta: "o que isso quer dizer?" | A resposta sai num cartão; o texto fica como estava |
+| Um trecho selecionado, e você pede algo que precisa da internet: "pesquisa o ano e completa a frase" | O Prosa busca na web só com o que você falou e depois troca o trecho |
 | Nada selecionado, e você pergunta | Cartão com a resposta, com busca na web se preciso e se o provedor tiver |
 | Cursor num campo, e você pede um texto: "escreve um e-mail pedindo o orçamento" | O rascunho entra no campo |
-| "Procura tênis de corrida na Amazon" | O site abre com a busca pronta. Já vêm Google, YouTube, Amazon e GitHub; a lista está em **Ajustes > Sites** |
+| "Procura tênis de corrida na Amazon" | O site abre com a busca pronta. Já vêm Google, YouTube, Amazon, GitHub, Gmail, Google Agenda, Drive, Maps e Wikipédia; a lista está em **Ajustes > Sites** |
 
 **Traduzir** vem com inglês e espanhol. A lista fica em **Ajustes > Traduzir para**; o primeiro é o
 padrão, e dá para trocar enquanto fala, na cápsula (com o mouse por cima) ou na faixa.
@@ -341,7 +343,7 @@ O Prosa não tem servidor, conta nem coleta de uso. O que sai vai direto para qu
 | Revisão com **Ollama** neste computador | Nada | |
 | Revisão com chave ou assinatura | O texto transcrito, o dicionário, o perfil de estilo, o nome do programa em foco e o título da janela. Ao perguntar, também o trecho selecionado | O provedor escolhido |
 | Ditado **literal** | Nada além da transcrição | |
-| Busca na web, ao perguntar sem seleção | A pergunta | O provedor da revisão e o buscador que ele usa |
+| Busca na web, ao perguntar | O que você falou. Um trecho selecionado não entra na busca | O provedor da revisão e o buscador que ele usa |
 | Pedir para abrir um site | Os termos da busca | O site |
 
 Cuidados:
@@ -393,7 +395,7 @@ enquanto grava e em que borda da tela.
 - **Área de transferência.** O texto passa por ela, e o que você tinha copiado volta em cerca de um
   segundo. Uma imagem copiada volta em um só formato.
 - **Terminais** recebem `Ctrl+Shift+V`. Um que use outra tecla para colar não vai receber o texto. Texto
-  de mais de uma linha vai para o cartão.
+  de mais de uma linha vai para o cartão, a não ser que você ligue **Colar várias linhas no terminal**.
 - **Aprender com as minhas correções** acompanha o campo na janela de origem por até dois minutos
   depois de colar. No Linux, o Prosa usa a acessibilidade (AT-SPI). Se o app não mostrar o campo,
   no Hyprland e no Sway também vale selecionar o trecho corrigido. Terminais ficam de fora e muitos

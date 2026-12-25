@@ -1,6 +1,6 @@
 //! Prompts de revisão, tradução e perguntas, e o tratamento do que a IA devolve.
 use crate::{
-    config::{Cleanup, Config, LlmKind, Tone},
+    config::{Cleanup, Config, Tone},
     llm::{self, Prompt},
     platform::Target,
 };
@@ -1573,7 +1573,9 @@ mod tests {
         assert!(!(p.system + &p.user).contains("1234"));
         for off in [
             |c: &mut Config| c.llm.web_search = false,
-            |c: &mut Config| (c.llm.web_search, c.llm.kind) = (true, LlmKind::Ollama),
+            |c: &mut Config| {
+                (c.llm.web_search, c.llm.kind) = (true, crate::config::LlmKind::Ollama)
+            },
         ] {
             off(&mut cfg);
             assert!(!offered(None, &cfg));

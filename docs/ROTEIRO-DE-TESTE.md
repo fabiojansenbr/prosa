@@ -7,11 +7,26 @@ Os atalhos abaixo são estes, no Omarchy: ditar com `Alt direito` (segurar) ou `
 com `Ctrl+Shift`, traduzir com `Ctrl+Espaço`. Perguntar e traduzir são um toque para começar e outro para
 encerrar.
 
+## Novidades do teste 6 (uns 10 minutos)
+
+| Nº | Faça | Deve acontecer |
+|---|---|---|
+| N1 | Em **Modelos**, na revisão com Claude Code, deixe o campo do modelo vazio (usa o Sonnet) e dite "a reunião vai ser na terça, não, quer dizer, na quarta" | Fica só quarta, e o tempo é parecido com o de antes |
+| N2 | Selecione "O Linux 6.1 saiu em ____" num editor, `Ctrl+Shift`, "pesquisa na internet o ano e completa a frase", `Ctrl+Shift` | Avisa que está pesquisando e troca o trecho pela frase completa, com 2022 |
+| N3 | `Ctrl+Shift`, "procura padaria no Google Maps", `Ctrl+Shift` | O Maps abre com a busca |
+| N4 | Com **Brilho nas bordas** e dois idiomas em **Traduzir para**, comece a traduzir e passe o mouse na cápsula | A cápsula aparece junto do brilho e deixa trocar o idioma |
+| N5 | Em **Ajustes > Limite por ditado**, ponha 1 minuto e comece a ditar. Depois volte ao valor de antes | A cápsula mostra o tempo que falta |
+| N6 | Dite um nome que sai errado num editor ou no navegador, corrija-o à mão e espere uns segundos em outra janela | Um aviso diz que o nome entrou no dicionário. Em muitos programas isso ainda não funciona: anote em quais |
+| N7 | Em **Histórico**, abra um item, selecione uma palavra e clique em **Adicionar ao dicionário** | A palavra aparece em **Dicionário** |
+| N8 | Clique no ícone do Prosa na barra | O menu tem **Ajustes**, **Microfone** com a lista e o seu marcado, e a versão `0.1.0-6` |
+| N9 | Em **Ajustes > Sobre**, clique em **Relatar um problema** | Abre o GitHub com versão e sistema preenchidos, sem nenhum texto seu |
+| N10 | Ligue **Colar várias linhas no terminal** e dite uma lista de três itens no terminal | A lista é colada sem executar. Se alguma linha rodar sozinha, desligue |
+
 ## Parte 1. O essencial (uns 15 minutos)
 
 | Nº | Faça | Deve acontecer |
 |---|---|---|
-| 1 | No terminal, rode `pacman -Q prosa` | Responde `prosa 0.1.0-5` |
+| 1 | No terminal, rode `pacman -Q prosa` | Responde `prosa 0.1.0-6` |
 | 2 | Rode `prosa` e feche esse terminal | O terminal fica livre, e o Prosa continua aberto depois de fechá-lo |
 | 3 | Veja **Modelos** e **Ajustes** | Modelo, microfone e atalhos continuam como você deixou |
 | 4 | Em **Modelos > Transcrição > Onde rodar**, procure a RTX 5070 | Ela aparece na lista; deixe em **Automático** |

@@ -51,6 +51,8 @@ linux() {
 
 macos() {
     export MACOSX_DEPLOYMENT_TARGET=13.0 CARGO_TARGET_DIR=$raiz/target/pacotes CI=true
+    PROSA_RELEASE=$(sed -n 's/^pkgrel=//p' "$fonte/packaging/aur/PKGBUILD")
+    export PROSA_RELEASE
     rustup target add aarch64-apple-darwin x86_64-apple-darwin
     npm --prefix "$fonte/ui" ci --no-audit --no-fund
     local par alvo pasta ponto
