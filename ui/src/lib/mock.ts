@@ -156,7 +156,7 @@ if (scenario === 'longo') {
 type Listeners = { [K in keyof Events]: Set<(p: Events[K]) => void> }
 
 export function create() {
-  const listeners: Listeners = { local: new Set(), download: new Set(), partial: new Set(), state: new Set(), finished: new Set(), level: new Set(), card: new Set(), notice: new Set(), error: new Set(), system_theme: new Set() }
+  const listeners: Listeners = { local: new Set(), history: new Set(), download: new Set(), partial: new Set(), state: new Set(), finished: new Set(), level: new Set(), card: new Set(), notice: new Set(), error: new Set(), system_theme: new Set() }
   const emit = <K extends keyof Events>(event: K, payload: Events[K]) => listeners[event].forEach((f) => f(payload))
   let history = scenario === 'vazio' ? [] : entries()
   let dictionary = scenario === 'vazio' ? [] : [...words]
@@ -175,7 +175,7 @@ export function create() {
   async function levels(active: () => boolean) {
     for (let t = 0; active(); t++) {
       const speech = Math.max(0, Math.sin(t / 9) + 0.45) * (0.5 + 0.5 * Math.sin(t * 1.7))
-      emit('level', { rms: 0.002 + 0.12 * speech ** 2 })
+      emit('level', { rms: scene === 'abrindo' ? 0 : 0.002 + 0.12 * speech ** 2, open: scene !== 'abrindo' })
       await wait(50)
     }
   }
@@ -203,7 +203,7 @@ export function create() {
         set({ phase: 'recording', elapsed_ms: 42_000, remaining_ms: 858_000, ...s })
         void levels(() => run === id && state.phase === 'recording')
       }
-      if (scene === 'gravando') recording({})
+      if (scene === 'gravando' || scene === 'abrindo') recording({})
       if (scene === 'parcial') {
         recording({ where: 'local' })
         emit('partial', { text: 'A gente se vê na quarta de manhã, depois da reunião. Pode ser às nove?' })

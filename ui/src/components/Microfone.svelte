@@ -42,12 +42,18 @@
   }
   onMount(() => {
     void load()
-    const off = on('level', ({ rms }) => {
-      level = loudness(rms)
-      if (testing && level > 0.45) heard = true
-    })
+    const offs = [
+      on('level', ({ rms }) => {
+        level = loudness(rms)
+        if (testing && level > 0.45) heard = true
+      }),
+      // O motor já encerrou o teste; a janela mostra o motivo.
+      on('error', (e) => {
+        if (e.kind === 'microphone') testing = false
+      }),
+    ]
     return () => {
-      off()
+      offs.forEach((off) => off())
       if (testing) void call('mic_test', { on: false }).catch(() => {})
     }
   })

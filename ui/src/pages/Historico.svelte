@@ -6,7 +6,7 @@
   import Estado from '../components/Estado.svelte'
   import Item from '../components/Item.svelte'
   import Secao from '../components/Secao.svelte'
-  import { call, on, PAGE, type Config, type Entry, type HistoryFilter, type Retention } from '../lib/api'
+  import { call, on, PAGE, UNDER_WAY, type Config, type Entry, type HistoryFilter, type Retention } from '../lib/api'
   import { app, historyBin } from '../lib/app.svelte'
   import { dayLabel, errorText } from '../lib/format'
 
@@ -22,6 +22,7 @@
   let shorten: Confirmar
   let next = $state<Retention>('forever')
   let turn = 0
+  let loading = false
 
   const KEEP: [Retention, string][] = [
     ['forever', 'para sempre'], ['year', 'por 1 ano'], ['month', 'por 1 mês'], ['week', 'por 1 semana'], ['day', 'por 24 horas'], ['never', 'nunca'],
@@ -40,6 +41,7 @@
     const mine = ++turn
     error = ''
     loadingMore = append
+    loading = true
     try {
       const page = await call('history_list', { filter, query: query.trim(), offset: append ? (entries?.length ?? 0) : 0 })
       if (mine !== turn) return
@@ -49,7 +51,7 @@
     } catch (e) {
       if (mine === turn) error = errorText(e)
     }
-    if (mine === turn) loadingMore = false
+    if (mine === turn) loading = loadingMore = false
   }
   let timer = 0
   const search = () => {
@@ -59,11 +61,16 @@
   onMount(() => {
     void load()
     let last = app.status.phase
-    const off = on('state', (s) => {
-      if (s.phase === 'idle' && last !== 'idle') void load()
-      last = s.phase
-    })
-    return () => (off(), clearTimeout(timer))
+    const offs = [
+      on('state', (s) => {
+        if (s.phase === 'idle' && last !== 'idle') void load()
+        last = s.phase
+      }),
+      on('history', () => {
+        if (loading || entries?.some((e) => e.error === UNDER_WAY)) void load()
+      }),
+    ]
+    return () => (offs.forEach((off) => off()), clearTimeout(timer))
   })
 
   function keep(e: Event & { currentTarget: HTMLSelectElement }) {

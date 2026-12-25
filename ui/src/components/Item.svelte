@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { call, type Entry } from '../lib/api'
+  import { call, UNDER_WAY, type Entry } from '../lib/api'
   import { app, historyBin } from '../lib/app.svelte'
   import { clock, count, DONE, errorText, hour } from '../lib/format'
   import { langName } from '../lib/langs'
@@ -18,7 +18,7 @@
 
   let view = $state<'final' | 'raw' | 'marks'>('final')
   let busy = $state(false)
-  const waiting = $derived(entry.error === 'Em andamento')
+  const waiting = $derived(entry.error === UNDER_WAY)
   const failed = $derived(entry.status === 'failed' && !waiting)
   const dropped = $derived(failed && entry.error === 'Cancelado')
   const ask = $derived(entry.mode === 'ask')

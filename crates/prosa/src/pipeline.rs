@@ -50,6 +50,8 @@ pub struct Recording {
     /// Aviso sonoro e silêncio dos outros apps; soltar o guarda devolve o som.
     pub hush: JoinHandle<Option<Box<dyn Send>>>,
     pub language: Option<String>,
+    /// Quanto a voz foi amplificada para `live`.
+    pub gain: f32,
     /// Transcrição local que acompanha a fala; `None` na nuvem ou se o modelo não abriu.
     pub live: Option<JoinHandle<Option<Live>>>,
 }
@@ -79,6 +81,7 @@ struct Spoken {
     cfg: Config,
     reservation: Option<Arc<local::Reservation>>,
     take: Take,
+    gain: f32,
     live: Option<JoinHandle<Option<Live>>>,
     entry: Entry,
     language: Option<String>,
@@ -97,6 +100,7 @@ pub fn listen(
     app: &Arc<App>,
     cfg: &Config,
     tap: Tap,
+    gain: f32,
     cancel: Arc<AtomicBool>,
     reservation: Option<Arc<local::Reservation>>,
 ) -> Option<JoinHandle<Option<Live>>> {
@@ -113,7 +117,7 @@ pub fn listen(
         }
         match Live::start(&cfg.stt, &words(&app), partial, &cancel) {
             Ok(live) if !cancel.load(Ordering::Relaxed) => {
-                tap.attach(live.feeder());
+                tap.attach(live.feeder(), gain);
                 Some(live)
             }
             Ok(_) | Err(Error::Cancelled) => None,
@@ -152,6 +156,7 @@ fn stop(app: &App, recording: Recording, whole: bool) -> Spoken {
         cfg: finish_config(recording.cfg, &app.config(), &target.app),
         reservation: recording.reservation,
         take,
+        gain: recording.gain,
         live: recording.live,
         entry,
         language: recording.language,
@@ -214,6 +219,7 @@ fn finish_config(mut cfg: Config, now: &Config, app: &str) -> Config {
     cfg.learn_words &= now.learn_words;
     cfg.send_app_context &= now.send_app_context;
     cfg.keep_audio &= now.keep_audio;
+    cfg.llm.web_search &= now.llm.web_search;
     cfg
 }
 
@@ -252,6 +258,7 @@ pub fn run(
         cfg,
         reservation: _reservation,
         take,
+        gain,
         live,
         mut entry,
         language,
@@ -266,6 +273,12 @@ pub fn run(
     let place = app::text_place(&cfg, entry.mode, &target.app);
     app.send(Msg::TextPlace(job, place));
     let speech = audio::speech(&samples, cfg.whisper_boost);
+    let mut heard = true;
+    if cfg.whisper_boost && speech.is_some() {
+        let wanted = audio::missing_gain(&samples);
+        app.set_gain(wanted);
+        heard = suits(gain, wanted);
+    }
     let wav = audio::encode_wav(speech.as_deref().unwrap_or(&samples));
     entry.provider = app::kind_name(cfg.stt.kind);
     // Repetir este item agora disputaria com o ditado que ainda vai escrever nele.
@@ -287,6 +300,7 @@ pub fn run(
             Request {
                 wav: Some(&wav),
                 live,
+                heard,
                 target: &target,
                 selection: selection.as_deref(),
                 language: language.as_deref(),
@@ -457,12 +471,20 @@ struct Request<'a> {
     wav: Option<&'a [u8]>,
     /// A transcrição que acompanhou a gravação.
     live: Option<JoinHandle<Option<Live>>>,
+    /// Ela recebeu a voz num volume bom. Se não, vale reler o áudio já amplificado.
+    heard: bool,
     target: &'a Target,
     selection: Option<&'a str>,
     language: Option<&'a str>,
     cancel: &'a AtomicBool,
     /// Gravação em andamento, para a faixa dizer quando o provedor está pesquisando.
     job: Option<u64>,
+}
+
+/// O volume que a transcrição ao vivo recebeu serviu? Muito abaixo do bom, o motor toma a voz por
+/// ruído e perde palavras; muito acima, o som distorce.
+fn suits(used: f32, wanted: f32) -> bool {
+    (0.3..=4.0).contains(&(wanted / used))
 }
 
 /// Só uma falha do motor justifica reler o áudio inteiro.
@@ -503,7 +525,9 @@ fn compose(app: &Arc<App>, cfg: &Config, entry: &mut Entry, mut r: Request) -> R
         } else {
             None
         };
-        let ready = live.map(|l| stt::finish_live(l, &words, r.cancel));
+        let ready = live
+            .filter(|_| r.heard)
+            .map(|l| stt::finish_live(l, &words, r.cancel));
         entry.raw = transcript(ready, r.cancel, || {
             stt::transcribe(&cfg.stt, key.as_deref(), &request, r.cancel)
         })?;
@@ -632,6 +656,7 @@ pub fn retry(app: &Arc<App>, id: i64) -> Result<Entry> {
         Request {
             wav: wav.as_deref(),
             live: None,
+            heard: true,
             target: &target,
             selection,
             language,
@@ -734,6 +759,8 @@ mod tests {
         let cloud = finish_config(now.clone(), &start, "");
         assert_eq!(cloud.stt, now.stt);
         assert_eq!(cloud.retention, Retention::Never);
+        now.llm.web_search = false;
+        assert!(start.llm.web_search && !finish_config(start, &now, "").llm.web_search);
     }
 
     #[test]
@@ -762,6 +789,15 @@ mod tests {
         // O contrário não vale: o que começou literal não vai para a IA.
         let cfg = finish_config(now, &start, "slack");
         assert_eq!(cfg.cleanup_for("slack"), Cleanup::Verbatim);
+    }
+
+    #[test]
+    fn voz_muito_baixa_e_relida_so_na_primeira_vez() {
+        assert!(suits(1.0, 1.0));
+        assert!(suits(1.0, 2.5), "um pouco baixa ainda serve");
+        assert!(!suits(1.0, 8.0));
+        assert!(suits(8.0, 8.0), "o ditado seguinte já entra amplificado");
+        assert!(!suits(8.0, 1.0), "voltou a falar normal: distorceu");
     }
 
     #[test]

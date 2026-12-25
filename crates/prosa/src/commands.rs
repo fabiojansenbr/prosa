@@ -119,7 +119,9 @@ pub fn history_clear(app: Shared) -> Result<()> {
 
 #[tauri::command(async)]
 pub fn history_retry(app: Shared, id: i64) -> Result<Entry> {
-    pipeline::retry(&app, id)
+    let entry = pipeline::retry(&app, id);
+    app.emit("history", ());
+    entry
 }
 
 fn ask_where(handle: &AppHandle, name: &str) -> Option<PathBuf> {

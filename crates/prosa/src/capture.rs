@@ -33,6 +33,10 @@ const OPENING: Duration = Duration::from_millis(500);
 const SILENT: Duration = Duration::from_secs(5);
 /// Quanto esperar por um bloco. Se o sistema recusar blocos curtos, os do PipeWire podem ter 2 s.
 const QUIET: Duration = Duration::from_millis(2500);
+/// Pausa que separa um bloco de um monte deles entregue de uma vez, depois de um tranco.
+const LULL: Duration = Duration::from_millis(8);
+/// Atraso do aparelho que se aceita como verdadeiro. O tranco do sistema não entra aqui.
+const LATENCY: Duration = Duration::from_millis(300);
 
 fn seconds(samples: usize) -> Duration {
     Duration::from_secs_f64(samples as f64 / f64::from(TARGET_RATE))
@@ -54,8 +58,15 @@ impl Clock {
     /// Um atraso maior que isto, que não se desfaz em `WINDOW`, é som perdido.
     const STEP: Duration = Duration::from_millis(40);
     const WINDOW: Duration = Duration::from_secs(4);
+    /// O menor trecho de blocos que diz alguma coisa: um monte entregue de uma vez não diz.
+    const SPAN: Duration = Duration::from_millis(200);
 
-    fn arrived(&mut self, end: usize, at: Instant) {
+    /// Devolve se o bloco de `len` amostras, que termina em `end`, chegou no ritmo da fala.
+    fn arrived(&mut self, len: usize, end: usize, at: Instant) -> bool {
+        let pace = self.last().is_some_and(|last| {
+            let (gap, len) = (at.saturating_duration_since(last), seconds(len));
+            gap >= len / 2 && gap <= len * 3 / 2
+        });
         let zero = at.checked_sub(seconds(end)).unwrap_or(at);
         self.recent.push_back((at, zero));
         while self
@@ -66,6 +77,23 @@ impl Clock {
             self.recent.pop_front();
         }
         let now = self.recent.iter().map(|(_, z)| *z).min().unwrap_or(zero);
+        // Para menos vale na hora: nada chega antes de ser dito.
+        if self.zero.is_none_or(|before| now <= before) || self.spans(self.recent.len(), 2) {
+            self.moved(now);
+        }
+        pace
+    }
+
+    /// Os últimos `n` blocos são ao menos `least` e cobrem `SPAN`?
+    fn spans(&self, n: usize, least: usize) -> bool {
+        let mut last = self.recent.iter().rev().take(n).map(|(at, _)| *at);
+        let end = last.next();
+        let start = last.next_back();
+        n >= least
+            && matches!((start, end), (Some(a), Some(b)) if b.saturating_duration_since(a) >= Self::SPAN)
+    }
+
+    fn moved(&mut self, now: Instant) {
         if let Some(before) = self.zero {
             let (late, early) = (
                 now.saturating_duration_since(before),
@@ -80,6 +108,29 @@ impl Clock {
         self.zero = Some(now);
     }
 
+    /// A fala acabou e não dá para esperar `WINDOW`: se os últimos blocos vêm todos com o mesmo
+    /// atraso, no ritmo da fala, o que falta não está a caminho.
+    fn trust_the_last(&mut self) {
+        let Some(&(_, last)) = self.recent.back() else {
+            return;
+        };
+        let (mut low, mut high, mut run) = (last, last, 0);
+        for (_, zero) in self.recent.iter().rev() {
+            let (l, h) = (low.min(*zero), high.max(*zero));
+            if h.saturating_duration_since(l) > Self::STEP {
+                break;
+            }
+            (low, high, run) = (l, h, run + 1);
+        }
+        let late = self
+            .zero
+            .is_some_and(|z| low.saturating_duration_since(z) > Self::STEP);
+        if late && self.spans(run, 3) {
+            self.recent.drain(..self.recent.len() - run);
+            self.moved(low);
+        }
+    }
+
     /// Quantas amostras cabem até `at`.
     fn position(&self, at: Instant) -> Option<usize> {
         let elapsed = at.saturating_duration_since(self.zero?);
@@ -89,17 +140,60 @@ impl Clock {
     fn last(&self) -> Option<Instant> {
         self.recent.back().map(|(at, _)| *at)
     }
+
+    /// Quanto o microfone demorou a entregar a primeira amostra.
+    fn opening(&self, started: Instant) -> Duration {
+        self.zero.map_or(Duration::ZERO, |zero| {
+            zero.saturating_duration_since(started)
+                .saturating_sub(self.lost)
+        })
+    }
 }
 
 /// O que já foi gravado e quem mais precisa ouvir.
 #[derive(Default)]
 struct Heard {
     pcm: Vec<f32>,
-    feeder: Option<Feeder>,
+    feeder: Option<(Feeder, f32)>,
+    /// Quanto de `pcm` quem transcreve já recebeu: isso não volta atrás.
+    fed: usize,
     clock: Clock,
+    /// O menor atraso que o aparelho declarou entre ouvir e entregar.
+    latency: Option<Duration>,
     /// Até onde vai a fala. O que for dito depois não entra.
     until: Option<Instant>,
     closed: bool,
+}
+
+impl Heard {
+    /// Onde a fala acaba, em amostras.
+    fn end(&self) -> Option<usize> {
+        let latency = self.latency.unwrap_or_default().min(LATENCY);
+        self.clock.position(self.until? + latency)
+    }
+
+    fn feed(&mut self) {
+        if let Some((feeder, gain)) = &self.feeder {
+            feed(feeder, &self.pcm[self.fed..], *gain);
+            self.fed = self.pcm.len();
+        }
+    }
+
+    /// Encerra, se a fala já chegou inteira.
+    fn close_if_whole(&mut self) {
+        if !self.closed && self.end().is_some_and(|end| end <= self.pcm.len()) {
+            self.close();
+        }
+    }
+
+    fn close(&mut self) {
+        if let Some(end) = self.end() {
+            self.pcm.truncate(end.max(self.fed));
+        }
+        self.feed();
+        self.feeder = None;
+        self.closed = true;
+    }
 }
 
 #[derive(Default)]
@@ -116,7 +210,8 @@ impl Shared {
         lock(&self.samples)
     }
 
-    fn push(&self, resampler: &mut Resampler, mono: &[f32], at: Instant) {
+    /// `latency`: quanto o aparelho diz que o som demorou até aqui.
+    fn push(&self, resampler: &mut Resampler, mono: &[f32], at: Instant, latency: Duration) {
         let mut heard = self.samples();
         if heard.closed {
             return;
@@ -128,20 +223,24 @@ impl Shared {
                 *sample = 0.0;
             }
         }
-        let end = heard.pcm.len();
-        heard.clock.arrived(end, at);
-        let until = heard.until.and_then(|t| heard.clock.position(t));
-        if let Some(until) = until.filter(|&until| until <= end) {
-            // O que já foi entregue a quem transcreve não volta atrás.
-            heard.pcm.truncate(until.max(before));
-            heard.closed = true;
-        }
         self.level.store(
             audio::rms(&heard.pcm[before..]).to_bits(),
             Ordering::Relaxed,
         );
-        if let Some(feeder) = &heard.feeder {
-            feeder.push(&heard.pcm[before..]);
+        heard.latency = Some(heard.latency.map_or(latency, |l| l.min(latency)));
+        let end = heard.pcm.len();
+        let pace = heard.clock.arrived(end - before, end, at);
+        let Some(until) = heard.until else {
+            heard.feed();
+            return;
+        };
+        // Daqui em diante quem transcreve espera o fim certo, para não ouvir o que ficou de fora.
+        if at >= until {
+            heard.clock.trust_the_last();
+        }
+        // No meio de um monte de blocos atrasados ainda não se sabe onde a fala acaba.
+        if pace {
+            heard.close_if_whole();
         }
     }
 
@@ -151,8 +250,12 @@ impl Shared {
         let began = Instant::now();
         loop {
             {
-                let heard = self.samples();
-                let last = heard.clock.last().map_or(began, |t| t.max(began));
+                let mut heard = self.samples();
+                let last = heard.clock.last();
+                if last.is_some_and(|t| t.elapsed() >= LULL) || began.elapsed() > quiet / 2 {
+                    heard.close_if_whole();
+                }
+                let last = last.map_or(began, |t| t.max(began));
                 if heard.closed || last.elapsed() > quiet || began.elapsed() > quiet * 2 {
                     return;
                 }
@@ -165,18 +268,48 @@ impl Shared {
     }
 }
 
+/// A gravação fica como veio; só quem transcreve recebe a voz baixa amplificada.
+fn feed(feeder: &Feeder, pcm: &[f32], gain: f32) {
+    if gain > 1.0 {
+        let louder: Vec<f32> = pcm.iter().map(|s| (s * gain).clamp(-1.0, 1.0)).collect();
+        feeder.push(&louder);
+    } else {
+        feeder.push(pcm);
+    }
+}
+
 /// Liga à gravação quem transcreve enquanto a pessoa fala.
 pub struct Tap(Arc<Shared>);
 
 impl Tap {
     /// Entrega o que já foi gravado e, daí em diante, cada bloco novo. O modelo pode ter demorado a
     /// abrir: nada do começo se perde, nem se a gravação já acabou.
-    pub fn attach(self, feeder: Feeder) {
+    pub fn attach(self, feeder: Feeder, gain: f32) {
         let mut heard = self.0.samples();
-        feeder.push(&heard.pcm);
-        if !heard.closed {
-            heard.feeder = Some(feeder);
+        (heard.feeder, heard.fed) = (Some((feeder, gain)), 0);
+        if heard.closed {
+            heard.feed();
+            heard.feeder = None;
+        } else if heard.until.is_none() {
+            heard.feed();
         }
+    }
+
+    /// Espera o microfone entregar o primeiro som. `false` se isso não vai acontecer.
+    pub fn wait_open(&self, cancel: &AtomicBool) -> bool {
+        let began = Instant::now();
+        while !cancel.load(Ordering::Relaxed) && began.elapsed() < SILENT {
+            let heard = self.0.samples();
+            if heard.clock.last().is_some() {
+                return true;
+            }
+            if heard.closed || lock(&self.0.refused).is_some() {
+                return false;
+            }
+            drop(heard);
+            thread::sleep(Duration::from_millis(3));
+        }
+        false
     }
 }
 
@@ -258,13 +391,15 @@ impl Capture {
         self.shared.broken.load(Ordering::Relaxed)
     }
 
+    /// Já chegou algum som, nem que seja silêncio.
+    pub fn opened(&self) -> bool {
+        self.shared.samples().clock.last().is_some()
+    }
+
     /// O microfone não abriu, ou abriu e não entrega nada.
     pub fn refused(&self) -> Option<Error> {
         let why = lock(&self.shared.refused).clone();
-        why.or_else(|| {
-            let silent = self.shared.samples().clock.last().is_none();
-            (silent && self.started.elapsed() > SILENT).then(no_answer)
-        })
+        why.or_else(|| (!self.opened() && self.started.elapsed() > SILENT).then(no_answer))
     }
 
     pub fn tap(&self) -> Tap {
@@ -284,20 +419,29 @@ impl Capture {
     pub fn finish(self) -> Take {
         drop(self.source);
         let mut heard = self.shared.samples();
-        heard.feeder = None;
         let mut lost = heard.clock.lost;
-        let silent = heard.clock.last().is_none();
+        let mut mute = heard.clock.last().is_none().then(no_answer);
         if !heard.closed {
-            let until = heard.until.and_then(|t| heard.clock.position(t));
-            lost += seconds(until.unwrap_or(0).saturating_sub(heard.pcm.len()));
+            let missing = heard.end().unwrap_or(0).saturating_sub(heard.pcm.len());
+            lost += seconds(missing);
+            heard.close();
         }
-        heard.closed = true;
+        // Quem não esperou o aviso falou para um microfone ainda fechado.
+        let opening = heard.clock.opening(self.started);
+        if opening > OPENING {
+            lost += opening;
+            if heard.pcm.is_empty() {
+                mute = Some(Error::Microphone(
+                    "ele demorou a abrir; espere o aviso sonoro para falar".into(),
+                ));
+            }
+        }
         let refused = lock(&self.shared.refused).take();
         Take {
             // Quem ainda vai ligar um ouvinte precisa do áudio; por isso ele não sai daqui.
             samples: heard.pcm.clone(),
             lost,
-            refused: refused.or_else(|| silent.then(no_answer)),
+            refused: refused.or(mute),
         }
     }
 }
@@ -394,15 +538,20 @@ fn listen<T: SizedSample>(
 where
     f32: FromSample<T>,
 {
-    let mut resampler = Resampler::new(config.sample_rate);
-    let channels = config.channels;
+    let (rate, channels) = (config.sample_rate, config.channels);
+    let mut resampler = Resampler::new(rate);
     let (audio, status) = (Arc::clone(shared), Arc::clone(shared));
     device.build_input_stream(
         config,
-        move |data: &[T], _| {
+        move |data: &[T], info| {
             let at = Instant::now();
+            // `capture` é o instante da primeira amostra; o que passa da duração do bloco é atraso.
+            let (stamp, frames) = (info.timestamp(), data.len() / usize::from(channels.max(1)));
+            let spoken = Duration::from_secs_f64(frames as f64 / f64::from(rate));
+            let latency = (stamp.callback - stamp.capture).saturating_sub(spoken);
             let samples: Vec<f32> = data.iter().map(|s| f32::from_sample(*s)).collect();
-            audio.push(&mut resampler, &audio::to_mono(&samples, channels), at);
+            let mono = audio::to_mono(&samples, channels);
+            audio.push(&mut resampler, &mono, at, latency);
         },
         move |e| {
             let harmless = matches!(
@@ -433,7 +582,7 @@ fn play_file(samples: Vec<f32>, shared: Arc<Shared>) -> Source {
             let at = (i as usize * STEP).min(samples.len());
             let mut block = samples[at..(at + STEP).min(samples.len())].to_vec();
             block.resize(STEP, 0.0);
-            shared.push(&mut resampler, &block, Instant::now());
+            shared.push(&mut resampler, &block, Instant::now(), Duration::ZERO);
         }
     });
     Source::File(stop)
@@ -471,7 +620,8 @@ mod tests {
 
     /// Fala de volume `value` gravada até `end` amostras, que chega em `at`.
     fn block(shared: &Shared, value: f32, len: usize, at: Instant) {
-        shared.push(&mut Resampler::new(TARGET_RATE), &vec![value; len], at);
+        let mut rate = Resampler::new(TARGET_RATE);
+        shared.push(&mut rate, &vec![value; len], at, Duration::ZERO);
     }
 
     fn take(shared: Arc<Shared>) -> Take {
@@ -490,9 +640,9 @@ mod tests {
         let shared = Shared::default();
         let mut rate = Resampler::new(TARGET_RATE);
         let odd = [0.2, f32::NAN, f32::INFINITY, f32::NEG_INFINITY, -0.5];
-        shared.push(&mut rate, &odd, Instant::now());
+        shared.push(&mut rate, &odd, Instant::now(), Duration::ZERO);
         shared.samples().closed = true;
-        shared.push(&mut rate, &[0.7], Instant::now());
+        shared.push(&mut rate, &[0.7], Instant::now(), Duration::ZERO);
         assert_eq!(shared.samples().pcm, [0.2, 0.0, 0.0, 0.0, -0.5]);
         assert!(f32::from_bits(shared.level.load(Ordering::Relaxed)).is_finite());
     }
@@ -520,10 +670,11 @@ mod tests {
     #[test]
     fn o_que_se_diz_depois_de_soltar_a_tecla_fica_fora() {
         let shared = Arc::<Shared>::default();
-        let start = Instant::now();
+        let start = Instant::now() - ms(3000);
         // Um bloco de 2 s que termina 400 ms depois do fim da fala.
         shared.samples().until = Some(start + ms(1600));
         block(&shared, 0.1, 2 * TARGET_RATE as usize, start + ms(2000));
+        shared.settle(QUIET);
         assert!(shared.samples().closed);
         assert_eq!(take(shared).samples.len(), 16 * TARGET_RATE as usize / 10);
     }
@@ -545,6 +696,104 @@ mod tests {
         }
         let lost = gap.samples().clock.lost;
         assert!((ms(290)..ms(310)).contains(&lost), "{lost:?}");
+    }
+
+    /// Uma fala em que cada bloco traz, em amostras, o instante em que foi dito.
+    fn told(shared: &Shared, from: u64, to: u64, len_ms: u64, arrives: impl Fn(u64) -> Instant) {
+        for end in (from + len_ms..=to).step_by(len_ms as usize) {
+            let value = (end as f32) / 100_000.0;
+            block(shared, value, (len_ms * 16) as usize, arrives(end));
+        }
+    }
+
+    fn last_told(take: &Take) -> u64 {
+        (take.samples.last().unwrap() * 100_000.0).round() as u64
+    }
+
+    #[test]
+    fn som_perdido_pouco_antes_de_soltar_e_contado_e_nao_estica_a_gravacao() {
+        for len in [10, 50] {
+            for (gap, until) in [(1000, 3150), (8000, 10_150), (500, 1900)] {
+                let shared = Arc::<Shared>::default();
+                let start = Instant::now() - ms(20_000);
+                told(&shared, 0, gap, len, |t| start + ms(t));
+                shared.samples().until = Some(start + ms(until));
+                // Um segundo nunca chega, e a pessoa segue falando depois de soltar.
+                told(&shared, gap + 1000, until + 2000, len, |t| start + ms(t));
+                assert!(shared.samples().closed);
+                let take = take(shared);
+                assert!((ms(980)..ms(1020)).contains(&take.lost), "{:?}", take.lost);
+                // Pode sobrar o trecho que mostrou que o som se perdeu, nunca o segundo inteiro.
+                let last = last_told(&take);
+                assert!((until..until + 60).contains(&last), "{len} {gap}: {last}");
+            }
+        }
+    }
+
+    #[test]
+    fn tudo_entregue_de_uma_vez_depois_do_fim_nao_se_perde() {
+        for len in [10, 50] {
+            let shared = Arc::<Shared>::default();
+            let start = Instant::now() - ms(1300);
+            shared.samples().until = Some(start + ms(1150));
+            told(&shared, 0, 1300, len, |_| start + ms(1300));
+            shared.settle(QUIET);
+            let take = take(shared);
+            assert_eq!(take.samples.len(), 1150 * 16, "{len}");
+            assert_eq!(take.lost, Duration::ZERO);
+        }
+    }
+
+    #[test]
+    fn tranco_longo_sem_perda_nao_vira_aviso() {
+        for len in [10, 50] {
+            let shared = Arc::<Shared>::default();
+            let start = Instant::now() - ms(20_000);
+            told(&shared, 0, 2000, len, |t| start + ms(t));
+            told(&shared, 2000, 7000, len, |_| start + ms(7000));
+            shared.samples().until = Some(start + ms(9000));
+            told(&shared, 7000, 9500, len, |t| start + ms(t));
+            let take = take(shared);
+            assert_eq!(take.lost, Duration::ZERO);
+            assert_eq!(take.samples.len(), 9000 * 16);
+        }
+    }
+
+    #[test]
+    fn atraso_que_o_aparelho_declara_entra_na_conta() {
+        let shared = Arc::<Shared>::default();
+        let start = Instant::now() - ms(5000);
+        shared.samples().until = Some(start + ms(2150));
+        for i in 1..=60u64 {
+            let mut rate = Resampler::new(TARGET_RATE);
+            let at = start + ms(50 * i + 250);
+            shared.push(&mut rate, &[0.1; BLOCK], at, ms(250 + i % 3 * 30));
+        }
+        assert_eq!(take(shared).samples.len(), 2150 * 16);
+    }
+
+    #[test]
+    fn microfone_que_demorou_a_abrir_e_avisado() {
+        let started = Instant::now() - ms(10_000);
+        let late = |opens: u64, until: u64| {
+            let shared = Arc::<Shared>::default();
+            shared.samples().until = Some(started + ms(until));
+            told(&shared, opens, until + 2000, 50, |t| started + ms(t));
+            let source = Source::File(Arc::default());
+            Capture {
+                source,
+                shared,
+                started,
+            }
+            .finish()
+        };
+        let quick = late(200, 6150);
+        assert_eq!(quick.lost, Duration::ZERO);
+        let slow = late(2000, 6150);
+        assert_eq!((slow.lost, slow.samples.len()), (ms(2000), 4150 * 16));
+        assert!(slow.refused.is_none());
+        let never = late(1200, 1150);
+        assert!(never.samples.is_empty() && never.refused.is_some());
     }
 
     #[test]
@@ -636,7 +885,7 @@ mod tests {
                 thread::spawn(move || {
                     thread::sleep(Duration::from_secs_f32(late));
                     let live = Live::start(&cfg, &[], None, &AtomicBool::new(false)).unwrap();
-                    tap.attach(live.feeder());
+                    tap.attach(live.feeder(), 1.0);
                     live
                 })
             };
