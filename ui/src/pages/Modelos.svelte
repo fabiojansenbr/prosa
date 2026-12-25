@@ -1,4 +1,5 @@
 <script lang="ts">
+  import MotorLocal from '../components/MotorLocal.svelte'
   import Chave from '../components/Chave.svelte'
   import Provedor from '../components/Provedor.svelte'
   import Secao from '../components/Secao.svelte'
@@ -21,8 +22,10 @@
 
 {#if only !== 'llm'}
   <Secao title="Transcrição" hint="Transforma a fala em texto. É a única etapa que recebe o seu áudio.">
-    <p class="nota"><strong>Nenhuma assinatura cobre a transcrição.</strong> Claude, ChatGPT e Google AI não incluem este uso. Escolha uma chave de API, cobrada à parte, ou o modelo local.</p>
-    <Provedor bind:config={config.stt} groups={stt} test="test_stt" />
+    <p class="nota"><strong>O áudio pode ficar aqui.</strong> Depois de baixar o modelo, a transcrição funciona sem internet. Na nuvem, a transcrição usa uma chave de API e pode ter custo à parte.</p>
+    <Provedor bind:config={config.stt} groups={stt} test="test_stt" simple={!!only}>
+      {#snippet local()}<MotorLocal bind:config simple={!!only} />{/snippet}
+    </Provedor>
   </Secao>
 {/if}
 

@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte'
   import Atalhos from '../components/Atalhos.svelte'
+  import { motor } from '../lib/motor.svelte'
+  import MotorLocal from '../components/MotorLocal.svelte'
   import Microfone from '../components/Microfone.svelte'
   import Omarchy from '../components/Omarchy.svelte'
   import Secao from '../components/Secao.svelte'
@@ -57,7 +59,18 @@
       app.fail(e)
     }
   }
+  async function startLocal() {
+    // Configuração inicial das versões em que o Groq vinha marcado.
+    const stt = config.stt
+    if (stt.kind === 'groq' && !stt.model && !stt.base_url) {
+      const configured = await call('has_key', { provider: 'groq' }).catch(() => true)
+      if (!configured && config.stt === stt && !config.onboarded && !stt.model) stt.kind = 'local'
+    }
+    if (config.stt.kind === 'local') await motor.refresh()
+  }
+
   onMount(() => {
+    void startLocal()
     void checkPerms()
     window.addEventListener('focus', checkPerms)
     let last = app.status.phase
@@ -113,6 +126,12 @@
           <Atalhos bind:value={config.shortcuts} />
           <Omarchy />
         </Secao>
+      {:else if config.stt.kind === 'local' && !motor.status?.ready}
+        <div class="pilha">
+          <p>A prática começa quando o modelo estiver pronto.</p>
+          <MotorLocal bind:config simple />
+          <div><button class="texto" onclick={() => go(1)}>Escolher outra transcrição</button></div>
+        </div>
       {:else}
         {#each TASKS as t (t.mode)}
           {const live = $derived(app.status.phase === 'recording' && app.status.mode === t.mode)}

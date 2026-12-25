@@ -1,3 +1,4 @@
+import { motor } from './motor.svelte'
 import { call, on, type Config, type State } from './api'
 import { errorText } from './format'
 
@@ -109,6 +110,7 @@ class App {
 
   listen() {
     const offs = [
+      motor.listen(),
       on('state', (s) => (this.status = s)),
       on('error', (e) => this.fail(e)),
       on('notice', ({ text, undo }) => {

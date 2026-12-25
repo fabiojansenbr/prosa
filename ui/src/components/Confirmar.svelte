@@ -2,7 +2,10 @@
   let { title, text, action, onconfirm, perigo = true }: { title: string; text: string; action: string; onconfirm: () => void; perigo?: boolean } = $props()
   let dialog: HTMLDialogElement
   const id = $props.id()
-  export const ask = () => dialog.showModal()
+  export const ask = () => {
+    dialog.returnValue = ''
+    dialog.showModal()
+  }
 </script>
 
 <dialog bind:this={dialog} aria-labelledby={id} onclose={() => dialog.returnValue === 'sim' && onconfirm()}>

@@ -36,10 +36,19 @@ const shots = [
   ['ajustes-idioma', '/?pagina=ajustes', wide, (p) => p.getByRole('combobox', { name: 'Adicionar em Idiomas que você fala' }).click()],
   ['ajustes-microfone', '/?pagina=ajustes', wide, (p) => p.getByRole('button', { name: 'Testar' }).click().then(() => p.waitForTimeout(3500)).then(() => p.getByText('Reforçar fala baixa').scrollIntoViewIfNeeded())],
   ['modelos-sem-chave', '/?pagina=modelos', wide, (p) => p.getByRole('radio', { name: /Deepgram/ }).click()],
-  ['modelos-local', '/?pagina=modelos', wide, (p) => p.getByRole('radio', { name: /large|Neste computador/ }).first().click()],
+  ['modelos-local', '/?pagina=modelos&local=pronto', wide],
+  ['modelos-local-estreita', '/?pagina=modelos&local=pronto', narrow],
+  ...['placa', 'lento', 'espaco', 'erro'].map((state) => ['modelos-local-' + state, '/?pagina=modelos&local=' + state, wide]),
+  ['modelos-baixando', '/?pagina=modelos&local=novo', wide, async (p) => {
+    await p.getByRole('button', { name: 'Baixar', exact: true }).first().click()
+    await p.waitForTimeout(500)
+  }],
+  ['pratica-preparando', '/?pagina=boas-vindas&passo=6&local=abrindo', wide],
+  ['pratica-pronta', '/?pagina=boas-vindas&passo=6&local=pronto', wide],
   ...[1, 2, 3, 4, 5, 6].map((n) => [`boas-vindas-${n}`, `/?pagina=boas-vindas&passo=${n}`, wide]),
+  ['transcricao-estreita', '/?pagina=boas-vindas&passo=2', narrow],
   ['boas-vindas-estreita', '/?pagina=boas-vindas', narrow],
-  ...['gravando', 'local', 'traduzindo', 'final', 'processando', 'processando-local', 'processando-literal', 'pesquisando', 'erro', 'aviso'].flatMap((c) => [
+  ...['gravando', 'local', 'parcial', 'traduzindo', 'final', 'processando', 'processando-local', 'processando-literal', 'pesquisando', 'erro', 'aviso'].flatMap((c) => [
     [`faixa-${c}`, `/faixa.html?cena=${c}`, [960, 48], (p) => p.waitForTimeout(3500)],
     [`faixa-${c}-estreita`, `/faixa.html?cena=${c}`, [560, 48], (p) => p.waitForTimeout(1500)],
   ]),
@@ -82,7 +91,7 @@ const jobs = [...['light', 'dark'].flatMap((t) => shots.map((s) => [t, ...s])), 
 
 const server = await preview({ root: resolve(import.meta.dirname, '..'), preview: { port: 4317, strictPort: false }, logLevel: 'error' })
 const base = server.resolvedUrls.local[0].replace(/\/$/, '')
-const browser = await playwright[process.env.MOTOR ?? 'chromium'].launch({ executablePath: process.env.EXECUTAVEL })
+const browser = await playwright[process.env.MOTOR ?? 'chromium'].launch({ args: !process.env.MOTOR || process.env.MOTOR === 'chromium' ? ['--disable-gpu'] : [], executablePath: process.env.EXECUTAVEL })
 let problems = 0
 for (const [theme, name, path, [width, height], act] of jobs) {
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, locale: 'pt-BR', bypassCSP: true })

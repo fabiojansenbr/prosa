@@ -9,7 +9,7 @@ import { preview } from 'vite'
 const server = await preview({ root: resolve(import.meta.dirname, '..'), preview: { port: 4327 }, logLevel: 'error' })
 const base = server.resolvedUrls.local[0]
 // MOTOR=webkit aproxima o WebKitGTK e o WKWebView, que são os motores do Tauri no Linux e no macOS.
-const browser = await playwright[process.env.MOTOR ?? 'chromium'].launch({ executablePath: process.env.EXECUTAVEL })
+const browser = await playwright[process.env.MOTOR ?? 'chromium'].launch({ args: !process.env.MOTOR || process.env.MOTOR === 'chromium' ? ['--disable-gpu'] : [], executablePath: process.env.EXECUTAVEL })
 let failed = 0
 
 async function flow(name, path, run) {
@@ -206,8 +206,86 @@ await flow('transcrição local: sugere fixar o idioma e deixa voltar', '?pagina
   await reread(p)
   await button(s, 'Detectar a cada ditado').click()
   await button(s, 'Usar só Português (Brasil)').waitFor()
-  await s.getByLabel('whisper-server').fill('http://192.168.0.7:8080')
-  await s.getByText('Aqui só vale um endereço deste computador').waitFor()
+  await s.getByLabel('Onde rodar').selectOption('cpu')
+  await s.getByLabel('Soltar a memória').selectOption({ label: 'Nunca' })
+  await s.getByRole('switch', { name: 'Mostrar o texto enquanto falo' }).check()
+  await s.getByText('Usar um arquivo meu').press('Enter')
+  await s.getByLabel('Arquivo do modelo').fill('/dados/modelo.bin')
+  await reread(p)
+  await s.getByText('Rodando no processador · Arquivo próprio').waitFor()
+  assert.equal(await s.getByLabel('Soltar a memória').inputValue(), '0')
+  assert.ok(await s.getByRole('switch').isChecked())
+})
+await flow('modelo local: cancelar, retomar, escolher e confirmar antes de apagar', '?pagina=modelos&local=pronto', async (p) => {
+  const row = p.locator('li').filter({ hasText: 'Preciso compacto' })
+  await button(row, 'Baixar').click()
+  await p.waitForFunction(() => document.querySelector('progress')?.value > 0)
+  await button(row, 'Cancelar').click()
+  await button(row, 'Retomar').click()
+  await row.getByText('Selecionado').waitFor()
+  await button(p, 'Usar').first().click()
+  await button(row, 'Usar').waitFor()
+  await button(row, 'Apagar').click()
+  await p.keyboard.press('Escape')
+  await button(row, 'Apagar').click()
+  await button(p, 'Apagar modelo').click()
+  await button(row, 'Baixar').waitFor()
+})
+await flow('modelo local: avisa antes se não couber', '?pagina=boas-vindas&passo=2&local=espaco', async (p) => {
+  await p.getByText('Espaço insuficiente').waitFor()
+  assert.equal(await button(p, 'Baixar', false).count(), 0)
+})
+await flow('modelo local: falha de rede deixa tentar de novo', '?pagina=boas-vindas&passo=2&local=rede', async (p) => {
+  await button(p, 'Baixar o modelo recomendado (874 MB)').click()
+  await p.getByText('Sem conexão com o servidor dos modelos').waitFor()
+  assert.ok(await button(p, 'Baixar', false).isEnabled())
+})
+await flow('modelo local: tentar a placa de novo', '?pagina=modelos&local=placa', async (p) => {
+  await p.getByText('Rodando no processador').waitFor()
+  await button(p, 'Tentar a placa de novo').click()
+  await p.getByText('Rodando em Apple M2').waitFor()
+})
+await flow('modelo local: escolher um mais leve', '?pagina=modelos&local=lento', async (p) => {
+  await button(p, 'Baixar Equilibrado', false).click()
+  await p.locator('li').filter({ hasText: 'Para computador sem placa' }).getByText('Selecionado').waitFor()
+})
+await flow('boas-vindas: prática espera o motor enquanto o download continua', '?pagina=boas-vindas&passo=2', async (p) => {
+  await button(p, 'Baixar o modelo recomendado (874 MB)').click()
+  await button(p, 'Continuar').click()
+  await button(p, 'Prática').click()
+  await p.getByRole('progressbar').waitFor()
+  assert.equal(await button(p, 'Gravar sem o atalho').count(), 0)
+  await p.getByText('Preparando o modelo…').waitFor()
+  await button(p, 'Gravar sem o atalho').first().waitFor()
+})
+await flow('boas-vindas: na nuvem a prática não espera o motor', '?pagina=boas-vindas&passo=2', async (p) => {
+  await p.getByRole('radio', { name: /Groq/ }).check()
+  await button(p, 'Prática').click()
+  await button(p, 'Gravar sem o atalho').first().waitFor()
+})
+await flow('faixa: prévia só visual e limpa ao encerrar', 'faixa.html?cena=parcial', async (p) => {
+  const preview = p.getByText('Pode ser às nove?')
+  assert.equal(await preview.getAttribute('aria-hidden'), 'true')
+  await p.setViewportSize({ width: 560, height: 48 })
+  assert.ok(await preview.evaluate(e => {
+    const range = document.createRange()
+    range.selectNodeContents(e)
+    const text = range.getBoundingClientRect()
+    const box = e.getBoundingClientRect()
+    return text.left < box.left && Math.abs(text.right - box.right) < 1 && text.height <= box.height
+  }))
+  await button(p, 'Encerrar').click()
+  await gone(preview)
+})
+await flow('faixa: sem a preferência o texto parcial não aparece', '', async (p) => {
+  const calls = await tauri(p, 'faixa.html')
+  await p.evaluate(() => {
+    window.fire('state', { phase: 'recording', mode: 'dictate', elapsed_ms: 0, remaining_ms: 9e5, where: 'local', text_where: '' })
+    window.fire('partial', { text: 'Esta frase é só uma prévia' })
+  })
+  await button(p, 'Encerrar').waitFor()
+  assert.equal(await p.getByText('Esta frase é só uma prévia').count(), 0)
+  assert.deepEqual(await calls('copy'), [])
 })
 await flow('trecho de uma pergunta aparece no histórico', '?pagina=historico', async (p) => {
   await p.locator('article .cabeca').nth(1).click()
@@ -240,6 +318,7 @@ await flow('boas-vindas do começo ao fim', '?pagina=boas-vindas', async (p) => 
   for (const title of ['Quem transcreve a sua fala', 'Quem revisa o texto', 'Microfone', 'Atalhos', 'Três exercícios curtos']) {
     await button(p, 'Continuar').click()
     await p.getByRole('heading', { name: title, level: 1 }).waitFor()
+    if (title === 'Quem transcreve a sua fala') await button(p, 'Baixar o modelo recomendado (874 MB)').click()
   }
   await button(p, 'Gravar sem o atalho').first().click()
   await button(p, 'Encerrar').first().click()
@@ -288,7 +367,7 @@ await flow('cartão: HTML da resposta não vira elemento', 'cartao.html', async 
 async function tauri(p, path) {
   await p.addInitScript(() => {
     const cfg = {
-      onboarded: true, stt: { kind: 'local', model: '', base_url: '', languages: [], local_model_path: '' },
+      onboarded: true, live_text: false, stt: { local_device: '', local_idle_minutes: 30, kind: 'local', model: '', base_url: '', languages: [], local_model_path: '' },
       llm: { kind: 'ollama', model: '', base_url: '', web_search: true }, cleanup: 'full', app_rules: [],
       shortcuts: { dictate: ['AltRight'], ask: [], translate: [], cancel: ['Escape'] }, translate_targets: ['en'], microphone: '',
       sounds: true, mute_others: false, whisper_boost: true, max_minutes: 15, tap_ms: 300, retention: 'forever', keep_audio: true,
@@ -322,6 +401,25 @@ async function tauri(p, path) {
   // A ponte é carregada sob demanda, então a chamada sai logo depois do clique.
   return async (cmd) => (await p.waitForTimeout(80), p.evaluate((c) => window.calls.filter((x) => x[0] === c).map((x) => x[1]), cmd))
 }
+await flow('ponte do Tauri: começar no computador e salvar a escolha depois de avançar', '', async (p) => {
+  await p.addInitScript(() => {
+    window.slow = 60
+    window.instead = ({ get_config }) => ({
+      get_config: { ...get_config, onboarded: false, stt: { ...get_config.stt, kind: 'groq' } },
+      has_key: false,
+      local_status: {
+        models: [{ id: 'small-q8_0', name: 'Equilibrado', recommended: true, installed: false, size: 264464607 }],
+        devices: [], ready: false, opening: false, free: null,
+      },
+    })
+  })
+  const calls = await tauri(p, '?pagina=boas-vindas&passo=2')
+  await button(p, 'Baixar o modelo recomendado (264 MB)').click()
+  await button(p, 'Continuar').click()
+  await p.waitForFunction(() => window.calls.some(([cmd, args]) => cmd === 'set_config' && args.config.stt.model === 'small-q8_0'))
+  assert.deepEqual(await calls('local_download'), [{ id: 'small-q8_0' }])
+  assert.equal((await calls('set_config')).at(-1).config.stt.kind, 'local')
+})
 await flow('ponte do Tauri: janela principal', '', async (p) => {
   const calls = await tauri(p, '?pagina=dicionario')
   await p.getByRole('switch', { name: 'Aprender com as minhas correções' }).uncheck()

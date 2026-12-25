@@ -1,4 +1,5 @@
 <script lang="ts" generics="K extends SttKind | LlmKind">
+  import type { Snippet } from 'svelte'
   import { call, type LlmKind, type SttKind } from '../lib/api'
   import { app } from '../lib/app.svelte'
   import { hasCredentials, isExposed, isLoopback, parseServer } from '../lib/address'
@@ -7,8 +8,10 @@
   import { keySlot, needsKey, type Provider } from '../lib/providers'
   import Confirmar from './Confirmar.svelte'
 
-  let { config = $bindable(), groups, test }: {
-    config: { kind: K; model: string; base_url: string; local_model_path?: string; languages?: string[] }
+  let { config = $bindable(), groups, test, local, simple = false }: {
+    config: { kind: K; model: string; base_url: string; languages?: string[] }
+    local?: Snippet
+    simple?: boolean
     groups: { title: string; items: Provider<K>[] }[]
     test: 'test_stt' | 'test_llm'
   } = $props()
@@ -176,22 +179,15 @@
               </div>
             {/if}
             {#if p.kind === 'local'}
-              <label class="campo"><span>Arquivo do modelo</span>
-                <input spellcheck="false" bind:value={config.local_model_path} placeholder="/caminho/ggml-{p.model}.bin" /></label>
-              <label class="campo"><span>whisper-server</span>
-                <input type="url" spellcheck="false" bind:value={() => draft || config.base_url, address} aria-describedby="{id}-servidor" placeholder="http://localhost:8080" /></label>
-              <div id="{id}-servidor" class="miudo">
-                {#if hasCredentials(draft) || (parseServer(config.base_url) && !isLoopback(config.base_url))}<p class="erro">Aqui só vale um endereço deste computador, como http://localhost:8080.{config.local_model_path?.trim() ? ' Sem ele, o arquivo do modelo é usado.' : ''}</p>{/if}
-                <p class="fraco">Basta um dos dois. Com o arquivo, o whisper.cpp instalado aqui carrega o modelo a cada ditado. É mais rápido deixar o <code>whisper-server</code> aberto, que guarda o modelo na memória, e pôr o endereço dele. Com os dois campos vazios, o Prosa procura um na porta 8080.</p>
-              </div>
-              {#if config.languages}
+              {@render local?.()}
+              {#if !simple && config.languages}
                 {const spoken = $derived(config.languages)}
                 <div class="linha miudo idioma">
                   {#if spoken.length === 1}
-                    <span class="medio">Idioma fixo: <strong>{langName(spoken[0])}</strong>. Assim ditados curtos saem mais rápido.</span>
+                    <span class="medio">Idioma fixo: <strong>{langName(spoken[0])}</strong>. Isso ajuda a evitar erros em frases curtas.</span>
                     <button class="texto miudo" onclick={() => (config.languages = [])}>Detectar a cada ditado</button>
                   {:else}
-                    <span class="medio">Fala sempre no mesmo idioma? Fixá-lo deixa os ditados curtos mais rápidos, porque o whisper.cpp não precisa descobrir qual é. Se você mistura idiomas, deixe como está.</span>
+                    <span class="medio">Fala sempre no mesmo idioma? Fixá-lo ajuda a evitar erros em frases curtas. Se você mistura idiomas, deixe como está.</span>
                     {#if own}<button class="botao" onclick={() => (config.languages = [own])}>Usar só {langName(own)}</button>{/if}
                   {/if}
                 </div>
@@ -200,10 +196,12 @@
               <label class="campo"><span>Modelo</span>
                 <input spellcheck="false" bind:value={config.model} placeholder={p.model || 'nome do modelo'} /></label>
             {/if}
-            <div class="linha">
-              <button class="botao" disabled={testing || !!draft} onclick={run}>{testing ? 'Testando…' : 'Testar'}</button>
-              {#if result}<p class={['miudo resultado', { erro: !result.ok, certo: result.ok }]} role="status">{result.text}</p>{/if}
-            </div>
+            {#if p.kind !== 'local' || !simple}
+              <div class="linha">
+                <button class="botao" disabled={testing || !!draft} onclick={run}>{testing ? 'Testando…' : 'Testar'}</button>
+                {#if result}<p class={['miudo resultado', { erro: !result.ok, certo: result.ok }]} role="status">{result.text}</p>{/if}
+              </div>
+            {/if}
           </div>
         {/if}
       </div>

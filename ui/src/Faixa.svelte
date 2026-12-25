@@ -12,6 +12,7 @@
   let status = $state.raw<State>({ phase: 'idle', mode: 'dictate', elapsed_ms: 0, remaining_ms: 0, where: '', text_where: '' })
   let got = 0
   let now = $state(0)
+  let partial = $state('')
   let level = $state(0)
   let target = $state('')
   let error = $state('')
@@ -29,6 +30,7 @@
   const ending = $derived(recording && left <= 60_000)
 
   function set(s: State) {
+    partial = ''
     const started = s.phase === 'recording' && status.phase !== 'recording'
     got = now = performance.now()
     status = s
@@ -139,6 +141,9 @@
     call('get_status').then(set).catch(() => {})
     const offs = [
       on('state', set),
+      on('partial', ({ text }) => {
+        if (recording && status.where === 'local' && config?.live_text) partial = text
+      }),
       on('level', ({ rms }) => (level = loudness(rms))),
       on('error', (e) => (e.kind === 'cancelled' ? undefined : fail(e))),
       on('notice', (n) => {
@@ -184,7 +189,8 @@
       </span>
     {/if}
     <div class="onda">
-      {#if recording}<Traco {level} />
+      {#if recording && partial}<span class="parcial" aria-hidden="true">{partial}</span>
+      {:else if recording}<Traco {level} />
       {:else if status.phase !== 'idle'}
         <span class="fazendo">{status.phase === 'searching' ? 'Pesquisando na web' : status.mode === 'ask' ? 'Pensando na resposta' : status.mode === 'translate' ? 'Traduzindo' : status.text_where ? 'Passando a limpo' : 'Escrevendo'}</span><i></i>
       {/if}
@@ -221,6 +227,7 @@
   .tempo { min-width: 2.6rem; color: var(--tinta-2); }
   .fim { padding: 0.1rem 0.5rem; border-radius: 2px; background: var(--marca); color: var(--sobre-marca); font-weight: 650; }
   .onda { flex: 1 1 4rem; min-width: 3rem; align-self: stretch; display: flex; align-items: center; gap: 0.8rem; overflow: hidden; }
+  .parcial { display: flex; justify-content: flex-end; overflow: hidden; width: 100%; }
   .fazendo { color: var(--tinta-2); }
   i { flex: 1; min-width: 1rem; height: 2px; border-radius: 2px; background: linear-gradient(90deg, var(--tinta) 45%, var(--pauta) 55%) 100% / 220%; animation: escreve 1.5s ease-in-out infinite; }
   @keyframes escreve { to { background-position: 0; } }

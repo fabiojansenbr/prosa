@@ -14,6 +14,7 @@ export interface Provider<K> {
 }
 
 export const STT: Provider<SttKind>[] = [
+  { kind: 'local', name: 'Neste computador', model: '' },
   { kind: 'groq', name: 'Groq', model: 'whisper-large-v3-turbo', keys: 'https://console.groq.com/keys' },
   { kind: 'open_ai', name: 'OpenAI', model: 'gpt-transcribe', keys: 'https://platform.openai.com/api-keys' },
   { kind: 'mistral', name: 'Mistral', model: 'voxtral-mini-transcribe-3-1', keys: 'https://console.mistral.ai/api-keys' },
@@ -22,7 +23,6 @@ export const STT: Provider<SttKind>[] = [
   { kind: 'gemini', name: 'Gemini', model: 'gemini-transcribe-1', keys: 'https://aistudio.google.com/apikey' },
   { kind: 'open_router', name: 'OpenRouter', model: 'openai/gpt-transcribe', keys: 'https://openrouter.ai/keys' },
   { kind: 'custom', name: 'Servidor próprio', model: 'whisper-1' },
-  { kind: 'local', name: 'Neste computador', model: 'large-v3-turbo' },
 ]
 
 export const LLM: Provider<LlmKind>[] = [

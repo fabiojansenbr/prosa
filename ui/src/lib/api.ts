@@ -18,7 +18,7 @@ export interface Site { name: string; url: string }
 
 export interface Config {
   onboarded: boolean
-  stt: { kind: SttKind; model: string; base_url: string; languages: string[]; local_model_path: string }
+  stt: { kind: SttKind; model: string; base_url: string; languages: string[]; local_model_path: string; local_device: string; local_idle_minutes: number }
   llm: { kind: LlmKind; model: string; base_url: string; web_search: boolean }
   cleanup: Cleanup
   app_rules: AppRule[]
@@ -41,6 +41,7 @@ export interface Config {
   theme: string
   /** Borda da tela em que a faixa aparece. */
   strip_edge: 'top' | 'bottom'
+  live_text: boolean
   autostart: boolean
 }
 
@@ -107,7 +108,36 @@ export interface Stats {
   heatmap: { date: string; sessions: number; words: number }[]
 }
 
+export interface LocalModel {
+  id: string
+  name: string
+  note: string
+  size: number
+  memory: number
+  licence: string
+  installed: boolean
+  recommended: boolean
+  chosen: boolean
+}
+
+export interface LocalStatus {
+  models: LocalModel[]
+  devices: { id: string; name: string }[]
+  device: string | null
+  ready: boolean
+  opening: boolean
+  free: number | null
+  lighter: string | null
+  fell_back: boolean
+  error: string | null
+}
+
 export interface Commands {
+  local_status(): LocalStatus
+  local_download(a: { id: string }): void
+  local_download_cancel(): void
+  local_delete(a: { id: string }): void
+  local_retry_gpu(): void
   get_config(): Config
   set_config(a: { config: Config }): void
   get_status(): Status
@@ -159,6 +189,9 @@ export interface Commands {
 }
 
 export interface Events {
+  local: void
+  download: { id: string; done: number; total: number }
+  partial: { text: string }
   state: State
   level: { rms: number }
   card: Card

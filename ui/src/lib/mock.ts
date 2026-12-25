@@ -13,9 +13,11 @@ const DAY = 86_400_000
 const LONG =
   'Pessoal, resumindo o que combinamos hoje sobre a migração do banco: primeiro a gente congela as escritas às 22h, depois roda o script de cópia, confere a contagem de linhas por tabela e só então vira a chave. Se a contagem divergir em mais de 0,1%, voltamos atrás sem discutir. '
 
+const local = url.get('local')
 const config: Config = {
   onboarded: url.get('pagina') !== 'boas-vindas',
-  stt: { kind: 'groq', model: '', base_url: '', languages: ['pt-BR', 'en'], local_model_path: '' },
+  live_text: url.get('cena') === 'parcial',
+  stt: { local_device: '', local_idle_minutes: 30, kind: local || url.get('pagina') === 'boas-vindas' ? 'local' : 'groq', model: '', base_url: '', languages: ['pt-BR', 'en'], local_model_path: '' },
   llm: { kind: 'claude_cli', model: '', base_url: '', web_search: true },
   cleanup: 'full',
   app_rules: [
@@ -154,7 +156,7 @@ if (scenario === 'longo') {
 type Listeners = { [K in keyof Events]: Set<(p: Events[K]) => void> }
 
 export function create() {
-  const listeners: Listeners = { state: new Set(), level: new Set(), card: new Set(), notice: new Set(), error: new Set(), system_theme: new Set() }
+  const listeners: Listeners = { local: new Set(), download: new Set(), partial: new Set(), state: new Set(), level: new Set(), card: new Set(), notice: new Set(), error: new Set(), system_theme: new Set() }
   const emit = <K extends keyof Events>(event: K, payload: Events[K]) => listeners[event].forEach((f) => f(payload))
   let history = scenario === 'vazio' ? [] : entries()
   let dictionary = scenario === 'vazio' ? [] : [...words]
@@ -200,6 +202,10 @@ export function create() {
         void levels(() => run === id && state.phase === 'recording')
       }
       if (scene === 'gravando') recording({})
+      if (scene === 'parcial') {
+        recording({ where: 'local' })
+        emit('partial', { text: 'A gente se vê na quarta de manhã, depois da reunião. Pode ser às nove?' })
+      }
       if (scene === 'local') recording({ where: 'local', mode: 'ask' })
       if (scene === 'traduzindo') recording({ mode: 'translate' })
       if (scene === 'final') recording({ elapsed_ms: 862_000, remaining_ms: 38_000 })
@@ -215,9 +221,72 @@ export function create() {
       if (scene === 'aviso') emit('notice', { text: '“Hyprland” entrou no dicionário', undo: [1] })
     })
 
+  const catalog = [
+    ['large-v3-turbo-q8_0', 'Preciso', 'O melhor texto. Pede placa de vídeo.', 874_188_075, 1210],
+    ['large-v3-turbo-q5_0', 'Preciso compacto', 'O mesmo texto, um pouco mais lento e com menos memória.', 574_041_195, 840],
+    ['small-q8_0', 'Equilibrado', 'Para computador sem placa de vídeo.', 264_464_607, 840],
+    ['small-q5_1', 'Equilibrado compacto', 'Como o Equilibrado, com menos memória.', 190_085_487, 730],
+    ['base-q8_0', 'Leve', 'Para computador antigo. Erra bem mais.', 81_768_585, 420],
+  ] as const
+  const models = catalog.map(([id, name, note, size, memory], i) => ({
+    id, name, note, size, memory: memory * 1e6, licence: 'MIT', recommended: i === 0,
+    installed: !!local && ['pronto', 'lento', 'placa', 'abrindo', 'erro'].includes(local) && (i === 0 || i === 4),
+  }))
+  const saved = new Map<string, number>()
+  let fallback = local === 'placa'
+  let opening = local === 'abrindo'
+  let cancelled = false
+  const changed = () => emit('local', undefined)
+  const prepare = async () => {
+    opening = true
+    changed()
+    await wait(450)
+    opening = false
+    changed()
+  }
+
   const commands: { [K in keyof Commands]: (...a: Parameters<Commands[K]>) => ReturnType<Commands[K]> | Promise<ReturnType<Commands[K]>> } = {
     get_config: () => structuredClone(config),
-    set_config: ({ config: c }) => void Object.assign(config, structuredClone(c)),
+    set_config: ({ config: c }) => {
+      const different = JSON.stringify(config.stt) !== JSON.stringify(c.stt)
+      Object.assign(config, structuredClone(c))
+      if (different) changed()
+    },
+    local_status: () => {
+      const chosen = models.find(m => m.installed && m.id === config.stt.model) ?? models.find(m => m.installed)
+      const error = local === 'erro' ? 'O arquivo do modelo está danificado.' : null
+      const ready = config.stt.kind === 'local' && !!(chosen || config.stt.local_model_path) && !opening && !error
+      return {
+        models: models.map(m => ({ ...m, chosen: chosen === m })),
+        devices: [{ id: 'gpu', name: 'Apple M2' }, { id: 'cpu', name: 'Processador' }],
+        device: ready ? (fallback ? 'cpu' : config.stt.local_device || 'gpu') : null,
+        ready, opening, error, fell_back: fallback,
+        lighter: local === 'lento' && chosen === models[0] ? models[2].id : null,
+        free: local === 'espaco' ? 1e8 : local === 'desconhecido' ? null : 20e9,
+      }
+    },
+    local_retry_gpu: () => { fallback = false; void prepare() },
+    local_delete: ({ id }) => {
+      models.find(m => m.id === id)!.installed = false
+      changed()
+    },
+    local_download_cancel: () => { cancelled = true },
+    local_download: async ({ id }) => {
+      cancelled = false
+      if (local === 'rede') throw { kind: 'network', detail: 'o servidor dos modelos' }
+      const model = models.find(m => m.id === id)!
+      const total = model.size
+      while ((saved.get(id) ?? 0) < total) {
+        await wait(100)
+        if (cancelled) throw { kind: 'cancelled' }
+        const done = Math.min(total, (saved.get(id) ?? 0) + Math.ceil(total / 15))
+        saved.set(id, done)
+        emit('download', { id, done, total })
+      }
+      saved.delete(id)
+      model.installed = true
+      void prepare()
+    },
     get_status: () => ({ ...state, card: answer }),
     toggle: ({ mode }) => void (state.phase === 'recording' ? finish() : record(mode)),
     cancel: () => {
@@ -288,7 +357,7 @@ export function create() {
     has_key: ({ provider }) => keys.has(provider) && (!provider.startsWith('custom_') || keys.get(provider) === origin(provider)),
     test_stt: async () => {
       await wait(700)
-      if (config.stt.kind !== 'groq') throw { kind: 'auth', detail: 'provedor' }
+      if (config.stt.kind !== 'groq' && config.stt.kind !== 'local') throw { kind: 'auth', detail: 'provedor' }
       return 'Testando a transcrição.'
     },
     test_llm: async () => {
