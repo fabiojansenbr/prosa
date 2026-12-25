@@ -1,0 +1,30 @@
+[package]
+name = "prosa-local"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Whisper dentro do Prosa: transcrição nesta máquina, com GPU quando houver"
+links = "prosa_whisper"
+build = "build.rs"
+
+[features]
+default = ["gpu"]
+# Metal no macOS e Vulkan no Linux e no Windows. Sem isto, só processador.
+gpu = []
+# Só para placas NVIDIA; exige o CUDA Toolkit para compilar e as bibliotecas dele para abrir.
+cuda = []
+
+[dependencies]
+sha2 = "0.10"
+thiserror = "2"
+ureq = "3"
+
+[build-dependencies]
+cmake = "0.1"
+
+[dev-dependencies]
+serde_json = "1"
+tempfile = "3"
+
+[target.'cfg(unix)'.dev-dependencies]
+libc = "0.2"

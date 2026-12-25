@@ -2,6 +2,7 @@
 name = "prosa"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 description = "Ditado por voz com revisão, tradução e perguntas"
 default-run = "prosa"
 
@@ -31,6 +32,7 @@ cpal = { version = "0.18", features = ["pulseaudio"] }
 dirs = "6"
 interprocess = "2.4"
 prosa-core.workspace = true
+prosa-local.workspace = true
 prosa-platform.workspace = true
 serde.workspace = true
 serde_json.workspace = true

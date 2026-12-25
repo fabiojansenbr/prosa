@@ -1,7 +1,8 @@
-//! Transcrição de fala: provedores de nuvem, servidor próprio e whisper.cpp local.
+//! Transcrição de fala: provedores de nuvem, servidor próprio e o Whisper deste computador.
 use crate::{
+    audio,
     config::{SttConfig, SttKind},
-    llm::find_program,
+    local,
     text::clean,
     Error, Result,
 };
@@ -9,21 +10,15 @@ use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 use serde_json::{json, Value};
 use std::{
     borrow::Cow,
-    ffi::{OsStr, OsString},
-    fs,
-    io::{Read, Write},
-    path::{Path, PathBuf},
-    process::{Command, Stdio},
     sync::{
         atomic::{AtomicBool, Ordering},
         mpsc, OnceLock,
     },
     thread,
-    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 use url::{Host, Url};
 
-const LOCAL_SERVER: &str = "http://127.0.0.1:8080";
 const POLL: Duration = Duration::from_millis(40);
 /// Mais termos que isso encarece ou atrasa a chamada em alguns provedores.
 const MAX_HINTS: usize = 100;
@@ -161,7 +156,7 @@ fn provider_name(kind: SttKind) -> &'static str {
         SttKind::ElevenLabs => "ElevenLabs",
         SttKind::Gemini => "Gemini",
         SttKind::Custom => "seu servidor",
-        SttKind::Local => "whisper.cpp",
+        SttKind::Local => "este computador",
     }
 }
 
@@ -791,7 +786,7 @@ fn is_silence_artifact(text: &str) -> bool {
         && credit.iter().any(|c| lower.starts_with(c))
 }
 
-// ---------------------------------------------------------------- whisper.cpp
+// ---------------------------------------------------------------- neste computador
 
 fn local(
     cfg: &SttConfig,
@@ -801,231 +796,14 @@ fn local(
     cancel: &AtomicBool,
 ) -> Result<String> {
     check(cancel)?;
-    let prompt = whisper_prompt(hints);
-    let language = match &base_languages(languages)[..] {
-        [one] => one.clone(),
-        _ => "auto".into(),
-    };
-    let model = cfg.local_model_path.trim();
-    if let Some(base) = local_server(cfg, LOCAL_SERVER) {
-        if let Some(text) = ask_server(base, wav, prompt.as_deref(), &language, cancel)? {
-            return finish_local(&text, hints);
-        }
-    }
-
-    if model.is_empty() {
-        return Err(Error::NotConfigured(
-            "arquivo do modelo do whisper.cpp, ou um whisper-server aberto".into(),
-        ));
-    }
-    if !Path::new(model).is_file() {
-        return Err(Error::NotConfigured(format!(
-            "modelo do whisper.cpp (não encontrei {model})"
-        )));
-    }
-    let cli = find_program("whisper-cli").ok_or_else(|| {
-        Error::NotConfigured("whisper.cpp (não encontrei o programa whisper-cli)".into())
-    })?;
-    let text = run_cli(&cli, model, wav, prompt.as_deref(), &language, cancel)?;
-    finish_local(&text, hints)
+    let pcm = audio::decode_wav(wav).ok_or(Error::Internal)?;
+    let text = local::transcribe(cfg, &pcm, hints, languages, cancel)?;
+    finish(&text, hints)
 }
 
-/// O endereço que a pessoa informou ou, sem ele nem arquivo de modelo, um whisper-server na
-/// porta de costume. Com arquivo, ninguém que esteja nessa porta recebe o áudio.
-fn local_server<'a>(cfg: &'a SttConfig, usual: &'a str) -> Option<&'a str> {
-    // `base_url` pode ter sobrado de um servidor remoto: o modo local a ignora.
-    let configured = cfg.base_url.trim().trim_end_matches('/');
-    if is_loopback(configured) {
-        return Some(configured);
-    }
-    (cfg.local_model_path.trim().is_empty() && is_whisper_server(usual)).then_some(usual)
-}
-
-/// Com ruído, o whisper.cpp inventa rótulos como `[Balão]`. Só vale aqui: na
-/// nuvem, `[TODO]` pode ter sido ditado.
-fn finish_local(text: &str, hints: &[String]) -> Result<String> {
-    let labels_only = text
-        .trim()
-        .split_inclusive(']')
-        .all(|s| s.trim().starts_with('[') && s.ends_with(']'));
-    if labels_only {
-        return Err(Error::NoSpeech);
-    }
-    finish(text, hints)
-}
-
-/// A porta 8080 é comum: só envia áudio a quem se apresenta como whisper.cpp.
-fn is_whisper_server(base: &str) -> bool {
-    let reply = agent()
-        .get(base)
-        .config()
-        .proxy(None)
-        .timeout_global(Some(Duration::from_millis(500)))
-        .build()
-        .call();
-    reply.is_ok_and(|mut r| {
-        r.body_mut()
-            .with_config()
-            .limit(256 << 10)
-            .read_to_string()
-            .is_ok_and(|page| page.contains("Whisper.cpp Server"))
-    })
-}
-
-/// `None` quando não há um whisper-server pronto nesse endereço.
-fn ask_server(
-    base: &str,
-    wav: &[u8],
-    prompt: Option<&str>,
-    language: &str,
-    cancel: &AtomicBool,
-) -> Result<Option<String>> {
-    let name = provider_name(SttKind::Local);
-    let mut form = Form::new();
-    form.text("response_format", "json");
-    form.text("language", language);
-    if let Some(prompt) = prompt {
-        form.text("prompt", prompt);
-    }
-    let call = form.into_call(format!("{base}/inference"), wav, None);
-    match post(name, call, timeout_for(wav.len(), true), cancel) {
-        Ok((200, body)) => {
-            // Cada trecho vem numa linha e já traz o próprio espaço inicial.
-            let text = extract(SttKind::Local, name, &body)?;
-            Ok(Some(text.replace(['\r', '\n'], "")))
-        }
-        Ok((404 | 405 | 503, _)) => Ok(None),
-        Ok((status, body)) => Err(status_error(name, status, &body, None)),
-        Err(Error::Network(detail)) if detail == name => Ok(None),
-        Err(e) => Err(e),
-    }
-}
-
-/// Arquivo temporário legível só pelo usuário, apagado em qualquer saída.
-struct TempFile(PathBuf);
-
-impl TempFile {
-    fn new(extension: &str, bytes: &[u8]) -> Result<Self> {
-        let dir = std::env::var_os("XDG_RUNTIME_DIR")
-            .map(PathBuf::from)
-            .filter(|d| d.is_dir())
-            .unwrap_or_else(std::env::temp_dir);
-        let path = dir.join(format!("prosa-{}.{extension}", unique()));
-        let mut options = fs::OpenOptions::new();
-        options.write(true).create_new(true);
-        #[cfg(unix)]
-        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-        let fail = |e: std::io::Error| Error::Storage(e.to_string());
-        let mut file = options.open(&path).map_err(fail)?;
-        let temp = Self(path);
-        file.write_all(bytes).map_err(fail)?;
-        Ok(temp)
-    }
-}
-
-impl Drop for TempFile {
-    fn drop(&mut self) {
-        let _ = fs::remove_file(&self.0);
-    }
-}
-
-fn run_cli(
-    cli: &Path,
-    model: &str,
-    wav: &[u8],
-    prompt: Option<&str>,
-    language: &str,
-    cancel: &AtomicBool,
-) -> Result<String> {
-    let fail = |message: String| Error::Provider {
-        provider: provider_name(SttKind::Local).into(),
-        message,
-    };
-    let audio = TempFile::new("wav", wav)?;
-    let threads = thread::available_parallelism().map_or(4, |n| n.get().min(8));
-    let threads = threads.to_string();
-    // Mantém as marcas de tempo: sem elas o whisper.cpp avança em blocos fixos de
-    // 30 s e corta palavras. `strip_timestamps` as remove.
-    let mut args = ["-np", "-t", &threads, "-l", language, "-m", model, "-f"]
-        .map(OsStr::new)
-        .to_vec();
-    args.push(audio.0.as_os_str());
-    if let Some(prompt) = prompt {
-        args.extend(["--prompt", prompt].map(OsStr::new));
-    }
-    let mut command = Command::new(cli);
-    // Os nomes do dicionário não vão na linha de comando, que as outras contas do computador
-    // podem ler. O whisper-cli aceita os argumentos num arquivo, um por linha. No Windows ela
-    // já é privada, e o arquivo mudaria a codificação dos caminhos.
-    let _file = if cfg!(windows) {
-        command.args(&args);
-        None
-    } else {
-        let lines = args.join(OsStr::new("\n"));
-        let file = TempFile::new("args", lines.as_encoded_bytes())?;
-        let mut arg = OsString::from("@");
-        arg.push(&file.0);
-        command.arg(arg);
-        Some(file)
-    };
-    command
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    #[cfg(windows)]
-    std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0800_0000);
-
-    let mut child = command.spawn().map_err(|e| fail(e.to_string()))?;
-    let stdout = drain(child.stdout.take());
-    let stderr = drain(child.stderr.take());
-    let deadline = Instant::now() + timeout_for(wav.len(), true);
-    let status = loop {
-        let stop = match child.try_wait() {
-            Ok(Some(status)) => break status,
-            Ok(None) if cancel.load(Ordering::Relaxed) => Error::Cancelled,
-            Ok(None) if Instant::now() >= deadline => fail("tempo esgotado".into()),
-            Ok(None) => {
-                thread::sleep(POLL);
-                continue;
-            }
-            Err(e) => fail(e.to_string()),
-        };
-        let _ = child.kill();
-        let _ = child.wait();
-        return Err(stop);
-    };
-    let (stdout, stderr) = (
-        stdout.join().unwrap_or_default(),
-        stderr.join().unwrap_or_default(),
-    );
-    if !status.success() {
-        let last = stderr.lines().rev().find(|l| !l.trim().is_empty());
-        let detail = last.map_or_else(|| status.to_string(), |l| l.trim().to_owned());
-        return Err(fail(detail.chars().take(300).collect()));
-    }
-    Ok(strip_timestamps(&stdout))
-}
-
-/// Lê em paralelo para o processo não travar com o canal cheio.
-fn drain(pipe: Option<impl Read + Send + 'static>) -> thread::JoinHandle<String> {
-    thread::spawn(move || {
-        let mut out = Vec::new();
-        if let Some(mut pipe) = pipe {
-            let _ = pipe.read_to_end(&mut out);
-        }
-        String::from_utf8_lossy(&out).into_owned()
-    })
-}
-
-/// `[00:00:00.000 --> 00:00:02.000]   Olá` vira ` Olá`; os trechos são colados
-/// porque cada um já começa com espaço quando o idioma usa espaços.
-fn strip_timestamps(out: &str) -> String {
-    out.lines()
-        .map(|line| match line.split_once("]  ") {
-            Some((time, text)) if time.starts_with('[') && time.contains(" --> ") => text,
-            _ => line,
-        })
-        .collect()
+/// O texto que já veio pronto da gravação, com as mesmas conferências de `transcribe`.
+pub fn finish_live(live: local::Live, words: &[String], cancel: &AtomicBool) -> Result<String> {
+    finish(&live.finish(cancel)?, &clean_hints(words))
 }
 
 #[cfg(test)]
@@ -1033,8 +811,9 @@ mod tests {
     use super::*;
     use crate::audio::encode_wav;
     use std::{
-        io::{BufRead, BufReader},
+        io::{BufRead, BufReader, Read, Write},
         net::TcpListener,
+        time::Instant,
     };
 
     struct Seen {
@@ -1432,12 +1211,6 @@ mod tests {
         ] {
             assert_eq!(finish(t, &[]).unwrap(), t);
         }
-        for t in ["[Balão]", " [Ruja] [Som de chuva]"] {
-            assert!(matches!(finish_local(t, &[]), Err(Error::NoSpeech)), "{t}");
-        }
-        for t in ["[Balão] Olá.", "Olá. [Balão]", "Oi"] {
-            assert_eq!(finish_local(t, &[]).unwrap(), t);
-        }
         let hints = strings(&["Prosa", "Omarchy", "Hyprland"]);
         assert!(finish("Prosa, Omarchy, Hyprland.", &hints).is_err());
         assert!(finish("Prosa.", &hints[..1]).is_ok());
@@ -1483,58 +1256,7 @@ mod tests {
     }
 
     #[test]
-    fn whisper_server_reply_is_joined() {
-        let (base, server) = serve(vec![(200, r#"{"text":" Olá,\n mundo.\n"}"#)]);
-        let cfg = SttConfig {
-            base_url: base,
-            ..config(SttKind::Local)
-        };
-        let out = call(&cfg, "", &["Prosa"], &["pt-BR"]);
-        assert_eq!(out.unwrap(), "Olá, mundo.");
-        let seen = server.join().unwrap().remove(0);
-        assert!(seen.head.starts_with("POST /inference "));
-        assert_eq!(seen.field("language"), ["pt"]);
-        assert_eq!(seen.field("prompt"), ["Prosa."]);
-        assert!(!seen.head.contains("chave-secreta"));
-    }
-
-    #[test]
-    fn local_without_server_or_model_asks_for_setup() {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let base = format!("http://{}", listener.local_addr().unwrap());
-        drop(listener);
-        for path in ["", "/nao/existe.bin"] {
-            let cfg = SttConfig {
-                base_url: base.clone(),
-                local_model_path: path.into(),
-                ..config(SttKind::Local)
-            };
-            let err = call(&cfg, "", &[], &[]).unwrap_err();
-            assert!(matches!(err, Error::NotConfigured(_)), "{err}");
-        }
-    }
-
-    #[test]
-    fn the_model_file_wins_over_whoever_is_on_the_usual_port() {
-        let page = (200, "<h1>Whisper.cpp Server</h1>");
-        let (usual, server) = serve(vec![page]);
-        let cfg = |base: &str, model: &str| SttConfig {
-            base_url: base.into(),
-            local_model_path: model.into(),
-            ..config(SttKind::Local)
-        };
-        assert_eq!(local_server(&cfg("", "/m.bin"), &usual), None);
-        let remote = cfg("https://exemplo.com", "/m.bin");
-        assert_eq!(local_server(&remote, &usual), None);
-        // O servidor falso atende um pedido só: chegar aqui prova que nada foi perguntado antes.
-        assert_eq!(local_server(&cfg("", " "), &usual), Some(&*usual));
-        assert_eq!(server.join().unwrap().len(), 1);
-        let own = cfg("http://localhost:9000/", "/m.bin");
-        assert_eq!(local_server(&own, &usual), Some("http://localhost:9000"));
-    }
-
-    #[test]
-    fn loopback_and_whisper_identity() {
+    fn only_this_computer_is_loopback() {
         assert!(is_loopback("http://localhost:8080"));
         assert!(is_loopback("http://[::1]:8080/x"));
         for far in [
@@ -1547,63 +1269,5 @@ mod tests {
             assert!(!is_loopback(far), "{far}");
         }
         assert!(!is_loopback(""));
-        let (base, _h) = serve(vec![(200, "<h1>Whisper.cpp Server</h1>")]);
-        assert!(is_whisper_server(&base));
-        let (base, _h) = serve(vec![(200, "<h1>Meu projeto</h1>")]);
-        assert!(!is_whisper_server(&base));
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn whisper_cli_output_failure_cancel_and_cleanup() {
-        use std::os::unix::fs::PermissionsExt;
-        let dir = std::env::temp_dir().join(format!("prosa-teste-{}", unique()));
-        fs::create_dir(&dir).unwrap();
-        let script = |name: &str, body: &str| {
-            let path = dir.join(name);
-            fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
-            fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
-            path
-        };
-        let log = dir.join("log");
-        let record = format!(
-            "echo \"$*\" > {0}; ls -l \"${{1#@}}\" >> {0}; cat \"${{1#@}}\" >> {0}; \
-             echo >> {0}; ls -l \"$(sed -n 9p \"${{1#@}}\")\" >> {0}",
-            log.display()
-        );
-        let wav = encode_wav(&[0.1; 160]);
-        let cancel = AtomicBool::new(false);
-        let run = |cli: &Path| run_cli(cli, "m.bin", &wav, Some("Prosa."), "pt", &cancel);
-
-        let ok = script(
-            "ok",
-            &format!(
-                "{record}\nprintf '\\n[00:00:00.000 --> 00:00:01.000]   Olá,\\n[00:00:01.000 --> 00:00:02.000]   mundo.\\n'"
-            ),
-        );
-        assert_eq!(run(&ok).unwrap().trim(), "Olá, mundo.");
-        let seen = fs::read_to_string(&log).unwrap();
-        let lines: Vec<_> = seen.lines().collect();
-        // Só o nome do arquivo aparece na lista de processos.
-        let file = lines[0].strip_prefix('@').unwrap();
-        assert!(!Path::new(file).exists() && !lines[0].contains("Prosa"));
-        assert!(lines[1].starts_with("-rw-------"), "{seen}");
-        assert_eq!(lines[5..9], ["-l", "pt", "-m", "m.bin"]);
-        assert!(lines[9] == "-f" && !Path::new(lines[10]).exists());
-        assert_eq!(lines[11..13], ["--prompt", "Prosa."]);
-        assert!(lines[13].starts_with("-rw-------"), "{seen}");
-
-        let bad = script("bad", "echo 'modelo corrompido' >&2; exit 3");
-        assert!(matches!(
-            run(&bad).unwrap_err(),
-            Error::Provider { message, .. } if message == "modelo corrompido"
-        ));
-
-        let slow = script("slow", &format!("{record}\nexec sleep 30"));
-        cancel.store(true, Ordering::Relaxed);
-        let started = Instant::now();
-        assert!(matches!(run(&slow).unwrap_err(), Error::Cancelled));
-        assert!(started.elapsed() < Duration::from_secs(5));
-        fs::remove_dir_all(&dir).unwrap();
     }
 }

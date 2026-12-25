@@ -91,6 +91,10 @@ fn main() -> ExitCode {
             commands::has_key,
             commands::test_stt,
             commands::test_llm,
+            commands::local_status,
+            commands::local_download,
+            commands::local_download_cancel,
+            commands::local_delete,
             commands::cli_status,
             commands::copy,
             commands::omarchy_setup,
@@ -175,6 +179,7 @@ fn platform() -> Arc<dyn Platform> {
 }
 
 fn start(handle: &AppHandle, hidden: bool) -> Result<(), Box<dyn Error>> {
+    prosa_core::local::set_dir(paths::data_dir().join("modelos"));
     let (to_engine, inbox) = mpsc::channel();
     let app = Arc::new(App::new(handle.clone(), platform(), to_engine)?);
     handle.manage(Arc::clone(&app));
@@ -187,6 +192,7 @@ fn start(handle: &AppHandle, hidden: bool) -> Result<(), Box<dyn Error>> {
         eprintln!("prosa: bandeja: {e}");
     }
     app.housekeeping();
+    app.open_local();
     #[cfg(target_os = "linux")]
     {
         let theme_app = Arc::clone(&app);

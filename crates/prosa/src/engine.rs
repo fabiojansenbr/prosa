@@ -225,6 +225,7 @@ impl Engine {
                 return;
             }
         };
+        let live = pipeline::listen(&self.app, &cfg, capture.tap());
         let hush = hush.unwrap_or_else(|| {
             let platform = Arc::clone(&self.app.platform);
             thread::spawn(move || {
@@ -246,6 +247,7 @@ impl Engine {
             sensed,
             hush,
             language: None,
+            live,
         });
         self.beats = 0;
         self.app.recording(mode, at, limit);

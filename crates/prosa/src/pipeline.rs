@@ -1,14 +1,15 @@
 //! Do áudio gravado ao texto entregue: transcreve, revisa, guarda no histórico e só então cola.
 use crate::{
     app::{self, App, Card, Failure},
-    capture::Capture,
+    capture::{Capture, Tap},
     engine::Msg,
     sounds::{self, Sound},
 };
 use prosa_core::{
     audio,
-    config::{Cleanup, Config, Retention},
+    config::{Cleanup, Config, Retention, SttKind},
     llm::{self, Prompt},
+    local::Live,
     platform::{Delivery, Platform, Target},
     session::Mode,
     store::{Entry, Status, Store, WordFilter},
@@ -44,6 +45,8 @@ pub struct Recording {
     /// Aviso sonoro e silêncio dos outros apps; soltar o guarda devolve o som.
     pub hush: JoinHandle<Option<Box<dyn Send>>>,
     pub language: Option<String>,
+    /// Transcrição local que acompanha a fala; `None` na nuvem ou se o modelo não abriu.
+    pub live: Option<JoinHandle<Option<Live>>>,
 }
 
 /// O que estava na tela quando a gravação começou.
@@ -68,10 +71,44 @@ enum Outcome {
 
 struct Spoken {
     samples: Vec<f32>,
+    live: Option<JoinHandle<Option<Live>>>,
     entry: Entry,
     language: Option<String>,
     target: Target,
     selection: Option<String>,
+}
+
+fn words(app: &App) -> Vec<String> {
+    let words = app.store.words(WordFilter::All, "").unwrap_or_default();
+    words.into_iter().map(|w| w.word).collect()
+}
+
+/// Começa a transcrever junto com a gravação. Tudo numa thread: abrir o modelo pode levar segundos,
+/// e o microfone já está gravando.
+pub fn listen(app: &Arc<App>, cfg: &Config, tap: Tap) -> Option<JoinHandle<Option<Live>>> {
+    #[derive(Clone, serde::Serialize)]
+    struct Partial<'a> {
+        text: &'a str,
+    }
+    if cfg.stt.kind != SttKind::Local {
+        return None;
+    }
+    let (app, cfg) = (Arc::clone(app), cfg.clone());
+    Some(thread::spawn(move || {
+        let screen = Arc::clone(&app);
+        let show = move |text: &str| screen.emit("partial", Partial { text });
+        let partial = cfg.live_text.then(|| Box::new(show) as _);
+        match Live::start(&cfg.stt, &words(&app), partial) {
+            Ok(live) => {
+                tap.attach(live.feeder());
+                Some(live)
+            }
+            Err(e) => {
+                eprintln!("prosa: transcrição local: {e}");
+                None
+            }
+        }
+    }))
 }
 
 /// Para a captura e reúne o que as threads auxiliares descobriram.
@@ -97,6 +134,7 @@ fn stop(app: &App, recording: Recording, tail: Duration) -> Spoken {
     };
     Spoken {
         samples,
+        live: recording.live,
         entry,
         language: recording.language,
         target,
@@ -177,6 +215,7 @@ pub fn run(
 ) -> After {
     let Spoken {
         samples,
+        live,
         mut entry,
         language,
         target,
@@ -196,8 +235,9 @@ pub fn run(
             app,
             &cfg,
             &mut entry,
-            &Request {
+            Request {
                 wav: Some(&wav),
+                live,
                 target: &target,
                 selection: selection.as_deref(),
                 language: language.as_deref(),
@@ -354,6 +394,8 @@ fn capitalized(text: &str) -> String {
 struct Request<'a> {
     /// `None` reaproveita a transcrição que já está no item.
     wav: Option<&'a [u8]>,
+    /// A transcrição que acompanhou a gravação.
+    live: Option<JoinHandle<Option<Live>>>,
     target: &'a Target,
     selection: Option<&'a str>,
     language: Option<&'a str>,
@@ -363,14 +405,8 @@ struct Request<'a> {
 }
 
 /// Preenche `raw` e `text` do item e diz o que fazer com o texto.
-fn compose(app: &Arc<App>, cfg: &Config, entry: &mut Entry, r: &Request) -> Result<Outcome> {
-    let words: Vec<String> = app
-        .store
-        .words(WordFilter::All, "")
-        .unwrap_or_default()
-        .into_iter()
-        .map(|w| w.word)
-        .collect();
+fn compose(app: &Arc<App>, cfg: &Config, entry: &mut Entry, mut r: Request) -> Result<Outcome> {
+    let words = words(app);
     entry.cleanup = (entry.mode == Mode::Dictate).then(|| cfg.cleanup_for(&r.target.app));
     if let Some(wav) = r.wav {
         let request = stt::Request {
@@ -379,7 +415,14 @@ fn compose(app: &Arc<App>, cfg: &Config, entry: &mut Entry, r: &Request) -> Resu
             languages: &cfg.stt.languages,
         };
         let key = app.stt_key(&cfg.stt)?;
-        entry.raw = stt::transcribe(&cfg.stt, key.as_deref(), &request, r.cancel)?;
+        let live = r.live.take().and_then(|l| l.join().ok().flatten());
+        let ready = live.map(|l| stt::finish_live(l, &words, r.cancel));
+        entry.raw = match ready {
+            Some(Err(e)) if matches!(e, Error::Cancelled | Error::NoSpeech) => return Err(e),
+            Some(Ok(text)) => text,
+            // Sem ela, ou se falhou no caminho, vale o áudio inteiro.
+            _ => stt::transcribe(&cfg.stt, key.as_deref(), &request, r.cancel)?,
+        };
         if r.job.is_some() {
             save(&app.store, entry)?;
         }
@@ -399,7 +442,7 @@ fn compose(app: &Arc<App>, cfg: &Config, entry: &mut Entry, r: &Request) -> Resu
     };
     let outcome = match entry.mode {
         Mode::Dictate => Outcome::Write(match text::dictate_prompt(&entry.raw, &ctx) {
-            Some(prompt) => text::tidy(&think(app, cfg, &prompt, r)?.text, cfg),
+            Some(prompt) => text::tidy(&think(app, cfg, &prompt, &r)?.text, cfg),
             None => text::clean(entry.raw.trim()),
         }),
         Mode::Translate => {
@@ -407,11 +450,11 @@ fn compose(app: &Arc<App>, cfg: &Config, entry: &mut Entry, r: &Request) -> Resu
             let lang = r.language.or(first).unwrap_or("en");
             entry.language = lang.into();
             let prompt = text::translate_prompt(&entry.raw, lang, &ctx);
-            Outcome::Write(text::tidy(&think(app, cfg, &prompt, r)?.text, cfg))
+            Outcome::Write(text::tidy(&think(app, cfg, &prompt, &r)?.text, cfg))
         }
         Mode::Ask => {
             let prompt = text::ask_prompt(&entry.raw, r.selection, &ctx);
-            let reply = think(app, cfg, &prompt, r)?;
+            let reply = think(app, cfg, &prompt, &r)?;
             match text::parse_ask(&reply.text, r.selection, &ctx) {
                 AskOutcome::Replace(t) | AskOutcome::Insert(t) => Outcome::Write(t),
                 AskOutcome::Answer(t) => Outcome::Show(with_sources(t, &reply.sources)),
@@ -493,8 +536,9 @@ pub fn retry(app: &Arc<App>, id: i64) -> Result<Entry> {
         app,
         &cfg,
         &mut entry,
-        &Request {
+        Request {
             wav: wav.as_deref(),
+            live: None,
             target: &target,
             selection,
             language,

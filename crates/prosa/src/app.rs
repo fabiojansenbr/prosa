@@ -6,6 +6,7 @@ use crate::{
 };
 use prosa_core::{
     config::{Cleanup, Config, LlmConfig, LlmKind, SttConfig, SttKind},
+    local,
     platform::{HotkeyEvent, Platform, Target},
     session::{Event, Mode},
     store::Store,
@@ -269,6 +270,9 @@ impl App {
         if new.shortcuts != old.shortcuts {
             self.listen();
         }
+        if new.stt != old.stt {
+            self.open_local();
+        }
         if new.theme != old.theme {
             panels::retheme(&self.handle);
         }
@@ -276,6 +280,22 @@ impl App {
             self.store.purge(new.retention, now_ms())?;
         }
         Ok(())
+    }
+
+    /// Deixa o modelo local pronto, para o primeiro ditado não esperar por ele, ou devolve a memória
+    /// se a transcrição agora é na nuvem.
+    pub fn open_local(&self) {
+        let cfg = self.config().stt;
+        thread::spawn(move || {
+            if cfg.kind != SttKind::Local {
+                return local::release();
+            }
+            // Sem modelo baixado não há o que abrir, e a tela de modelos já diz isso.
+            let ready = local::engine(&cfg).and_then(|e| Ok(e.warm_up()?));
+            if let Err(e) = ready {
+                eprintln!("prosa: modelo local: {e}");
+            }
+        });
     }
 
     /// Toda transcrição passa por aqui antes, e por isso aqui o endereço também é conferido.

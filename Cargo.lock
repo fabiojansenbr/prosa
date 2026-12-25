@@ -3280,6 +3280,7 @@ dependencies = [
  "objc2",
  "objc2-app-kit",
  "prosa-core",
+ "prosa-local",
  "prosa-platform",
  "serde",
  "serde_json",
@@ -3297,6 +3298,7 @@ dependencies = [
  "base64 0.23.1",
  "csv",
  "libc",
+ "prosa-local",
  "rusqlite",
  "serde",
  "serde_json",
@@ -3305,6 +3307,19 @@ dependencies = [
  "unicode-normalization",
  "ureq",
  "url",
+]
+
+[[package]]
+name = "prosa-local"
+version = "0.1.0"
+dependencies = [
+ "cmake",
+ "libc",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "thiserror 2.0.24",
+ "ureq",
 ]
 
 [[package]]

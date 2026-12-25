@@ -2,7 +2,7 @@
 //! quê, em `capabilities/`. Tudo que toca disco, rede ou outro processo é `async`, isto é,
 //! roda fora da thread principal.
 use crate::{
-    app::{App, Status},
+    app::{lock, App, Status},
     capture::{self, Microphone},
     engine::Msg,
     panels, pipeline,
@@ -11,16 +11,25 @@ use base64::{prelude::BASE64_STANDARD, Engine as _};
 use prosa_core::{
     config::{Config, LlmKind},
     llm::{self, CliStatus, Prompt},
+    local,
     platform::Permissions,
     session::{Event, Mode},
     store::{Entry, HistoryFilter, Import, Stats, Style, Word, WordFilter, WordSource},
     stt, Error, Result,
 };
+use prosa_local::{
+    devices,
+    model::{self, MODELS},
+};
 use prosa_platform::omarchy_theme::{self, SystemTheme};
+use serde::Serialize;
 use std::{
     fs,
     path::PathBuf,
-    sync::{atomic::AtomicBool, mpsc, Arc},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc, Arc, Mutex,
+    },
 };
 use tauri::{AppHandle, State};
 use tauri_plugin_dialog::DialogExt;
@@ -230,6 +239,114 @@ pub fn test_stt(app: Shared) -> Result<String> {
         languages: &["pt-BR".into()],
     };
     stt::transcribe(&cfg, key.as_deref(), &request, &AtomicBool::new(false))
+}
+
+/// O que a tela de modelos mostra da transcrição local.
+#[derive(Serialize)]
+pub struct LocalStatus {
+    models: Vec<LocalModel>,
+    devices: Vec<LocalDevice>,
+    /// `id` do aparelho em uso; nulo enquanto nenhum modelo está aberto.
+    device: Option<String>,
+}
+
+#[derive(Serialize)]
+struct LocalModel {
+    id: &'static str,
+    name: &'static str,
+    note: &'static str,
+    size: u64,
+    memory: u64,
+    licence: &'static str,
+    installed: bool,
+    recommended: bool,
+    /// É o que os ditados usam agora.
+    chosen: bool,
+}
+
+#[derive(Serialize)]
+struct LocalDevice {
+    id: String,
+    name: String,
+}
+
+#[tauri::command(async)]
+pub fn local_status(app: Shared) -> LocalStatus {
+    let found = devices();
+    let best = model::recommended(&found[0]);
+    let chosen = local::chosen(&app.config().stt);
+    let models = MODELS.iter().map(|m| LocalModel {
+        id: m.id,
+        name: m.name,
+        note: m.note,
+        size: m.size,
+        memory: m.memory,
+        licence: m.licence,
+        installed: m.installed(local::dir()),
+        recommended: m == best,
+        chosen: Some(m) == chosen,
+    });
+    LocalStatus {
+        models: models.collect(),
+        device: local::current().map(|e| e.device().id),
+        devices: found
+            .into_iter()
+            .map(|d| LocalDevice {
+                id: d.id,
+                name: d.name,
+            })
+            .collect(),
+    }
+}
+
+/// O download em andamento; um por vez.
+static DOWNLOAD: Mutex<Option<Arc<AtomicBool>>> = Mutex::new(None);
+
+/// Volta quando o modelo está pronto para uso. O progresso vai no evento `download`.
+#[tauri::command(async)]
+pub fn local_download(app: Shared, id: String) -> Result<()> {
+    #[derive(Clone, Serialize)]
+    struct Progress {
+        id: &'static str,
+        done: u64,
+        total: u64,
+    }
+    let model = model::by_id(&id).ok_or(Error::Internal)?;
+    let cancel = Arc::<AtomicBool>::default();
+    if let Some(old) = lock(&DOWNLOAD).replace(Arc::clone(&cancel)) {
+        old.store(true, Ordering::Relaxed);
+    }
+    let mut tell = |done, total| {
+        app.emit(
+            "download",
+            Progress {
+                id: model.id,
+                done,
+                total,
+            },
+        )
+    };
+    prosa_local::download(model, local::dir(), &cancel, &mut tell)?;
+    app.open_local();
+    Ok(())
+}
+
+/// O que já chegou fica guardado para continuar depois.
+#[tauri::command]
+pub fn local_download_cancel() {
+    if let Some(cancel) = lock(&DOWNLOAD).take() {
+        cancel.store(true, Ordering::Relaxed);
+    }
+}
+
+#[tauri::command(async)]
+pub fn local_delete(app: Shared, id: String) -> Result<()> {
+    let model = model::by_id(&id).ok_or(Error::Internal)?;
+    // No Windows, um arquivo aberto não pode ser apagado.
+    local::release();
+    fs::remove_file(local::dir().join(model.file)).map_err(storage)?;
+    app.open_local();
+    Ok(())
 }
 
 #[tauri::command(async)]

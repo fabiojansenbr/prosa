@@ -168,4 +168,6 @@ Os detalhes e os testes estão em
 - [Arquitetura](docs/ARQUITETURA.md), [contratos internos](docs/CONTRATOS.md) e
   [mapa funcional](docs/MAPA-FUNCIONAL.md)
 
-A licença ainda não foi definida.
+## Licença
+
+[MIT](LICENSE). O motor local inclui o [whisper.cpp](crates/prosa-local/vendor/whisper.cpp/LICENSE), também MIT.

@@ -13,7 +13,7 @@ pub enum SttKind {
     Gemini,
     /// Qualquer endpoint no formato da OpenAI, com URL própria.
     Custom,
-    /// whisper.cpp nesta máquina.
+    /// Whisper neste computador, dentro do próprio Prosa.
     Local,
 }
 
@@ -51,7 +51,12 @@ pub struct SttConfig {
     pub base_url: String,
     /// Códigos ISO/BCP-47; vazio detecta automaticamente.
     pub languages: Vec<String>,
+    /// Arquivo próprio no formato do whisper.cpp, no lugar dos modelos que o Prosa baixa.
     pub local_model_path: String,
+    /// `id` do aparelho que roda o modelo local; vazio escolhe o melhor, `cpu` não usa a placa.
+    pub local_device: String,
+    /// Minutos sem uso até o modelo local sair da memória; zero o mantém aberto.
+    pub local_idle_minutes: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -160,6 +165,8 @@ pub struct Config {
     pub sites: Vec<Site>,
     pub theme: String,
     pub strip_edge: Edge,
+    /// Mostra na faixa o texto enquanto a pessoa fala. Só na transcrição local.
+    pub live_text: bool,
     pub autostart: bool,
 }
 
@@ -171,6 +178,8 @@ impl Default for SttConfig {
             base_url: String::new(),
             languages: vec![],
             local_model_path: String::new(),
+            local_device: String::new(),
+            local_idle_minutes: 30,
         }
     }
 }
@@ -252,6 +261,7 @@ impl Default for Config {
             ],
             theme: "system".into(),
             strip_edge: Edge::Top,
+            live_text: false,
             autostart: false,
         }
     }

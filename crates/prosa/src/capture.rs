@@ -7,9 +7,10 @@ use prosa_core::{
     audio::{self, Resampler, TARGET_RATE},
     Error, Result,
 };
+use prosa_local::Feeder;
 use serde::Serialize;
 use std::{
-    env, fs, mem,
+    env, fs,
     sync::{
         atomic::{AtomicBool, AtomicU32, Ordering},
         Arc, Mutex, MutexGuard, PoisonError,
@@ -21,22 +22,50 @@ use std::{
 /// Modo de teste: um arquivo WAV toma o lugar do microfone, em tempo real.
 const TEST_WAV: &str = "PROSA_TEST_WAV";
 
+/// O que já foi gravado e quem mais precisa ouvir.
+#[derive(Default)]
+struct Heard {
+    pcm: Vec<f32>,
+    feeder: Option<Feeder>,
+    closed: bool,
+}
+
 #[derive(Default)]
 struct Shared {
-    samples: Mutex<Vec<f32>>,
+    samples: Mutex<Heard>,
     level: AtomicU32,
     broken: AtomicBool,
 }
 
 impl Shared {
-    fn samples(&self) -> MutexGuard<'_, Vec<f32>> {
+    fn samples(&self) -> MutexGuard<'_, Heard> {
         self.samples.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn push(&self, resampler: &mut Resampler, mono: &[f32]) {
         self.level
             .store(audio::rms(mono).to_bits(), Ordering::Relaxed);
-        resampler.push(mono, &mut self.samples());
+        let mut heard = self.samples();
+        let before = heard.pcm.len();
+        resampler.push(mono, &mut heard.pcm);
+        if let Some(feeder) = &heard.feeder {
+            feeder.push(&heard.pcm[before..]);
+        }
+    }
+}
+
+/// Liga à gravação quem transcreve enquanto a pessoa fala.
+pub struct Tap(Arc<Shared>);
+
+impl Tap {
+    /// Entrega o que já foi gravado e, daí em diante, cada bloco novo. O modelo pode ter demorado a
+    /// abrir: nada do começo se perde, nem se a gravação já acabou.
+    pub fn attach(self, feeder: Feeder) {
+        let mut heard = self.0.samples();
+        feeder.push(&heard.pcm);
+        if !heard.closed {
+            heard.feeder = Some(feeder);
+        }
     }
 }
 
@@ -87,9 +116,17 @@ impl Capture {
         self.shared.broken.load(Ordering::Relaxed)
     }
 
+    pub fn tap(&self) -> Tap {
+        Tap(Arc::clone(&self.shared))
+    }
+
     pub fn finish(self) -> Vec<f32> {
         drop(self.source);
-        mem::take(&mut self.shared.samples())
+        let mut heard = self.shared.samples();
+        heard.closed = true;
+        heard.feeder = None;
+        // Quem ainda vai ligar um ouvinte precisa do áudio; por isso ele não sai daqui.
+        heard.pcm.clone()
     }
 }
 
@@ -224,6 +261,42 @@ mod tests {
             let shown = explain(cpal::Error::with_message(kind, RAW)).to_string();
             assert!(shown.starts_with("Microfone indisponível: "), "{shown}");
             assert!(!shown.contains("ALSA") && !shown.contains('('), "{shown}");
+        }
+    }
+
+    /// PROSA_TEST_MODEL=ggml-small-q8_0.bin cargo test -p prosa -- --ignored microphone
+    #[test]
+    #[ignore = "precisa de modelo"]
+    fn what_the_microphone_hears_reaches_the_model_even_if_it_opens_late() {
+        use prosa_core::{config::SttConfig, local::Live};
+        let cfg = SttConfig {
+            local_model_path: env::var("PROSA_TEST_MODEL").expect("defina PROSA_TEST_MODEL"),
+            languages: vec!["pt-BR".into()],
+            ..SttConfig::default()
+        };
+        let wav = include_bytes!("../../prosa-local/tests/audio/fala3.wav");
+        let speech = audio::decode_wav(wav).unwrap();
+        let seconds = speech.len() as f32 / TARGET_RATE as f32 + 0.3;
+        for late in [0.0, seconds / 2.0, seconds + 0.2] {
+            let shared = Arc::<Shared>::default();
+            let source = play_file(speech.clone(), Arc::clone(&shared));
+            let capture = Capture { source, shared };
+            let tap = capture.tap();
+            let opening = {
+                let cfg = cfg.clone();
+                thread::spawn(move || {
+                    thread::sleep(Duration::from_secs_f32(late));
+                    let live = Live::start(&cfg, &[], None).unwrap();
+                    tap.attach(live.feeder());
+                    live
+                })
+            };
+            thread::sleep(Duration::from_secs_f32(seconds));
+            assert!(capture.finish().len() >= speech.len());
+            let live = opening.join().unwrap();
+            let text = live.finish(&AtomicBool::new(false)).unwrap();
+            let text = text.to_lowercase();
+            assert!(text.contains("maior ilha do mar"), "{late}: {text}");
         }
     }
 }

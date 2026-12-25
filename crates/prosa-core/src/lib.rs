@@ -3,6 +3,7 @@ pub mod audio;
 pub mod config;
 pub mod error;
 pub mod llm;
+pub mod local;
 pub mod platform;
 pub mod session;
 pub mod store;
