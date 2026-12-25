@@ -1,0 +1,8 @@
+#!/bin/sh
+# Cada tarefa do CMake gera várias variantes em paralelo. Uma por vez por fonte.
+for arg in "$@"; do
+    case "$arg" in
+        *.comp) exec flock "/tmp/${arg##*/}.lock" /usr/bin/glslc-real "$@" ;;
+    esac
+done
+exec /usr/bin/glslc-real "$@"

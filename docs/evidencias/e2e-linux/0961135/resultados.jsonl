@@ -1,0 +1,147 @@
+{"etapa":"principal","modelo":"base-q8_0","clipes":{"curto":["cv82"],"10s":["fl1907"],"30s":["fl1937"],"120s":["fl1860","fl1907","fl1776","fl1937","fl1690","fl1832","fl1931","fl1786"],"silencio":[],"ruido":[]},"carga":[5.31,11.36,7.5]}
+{"teste":"abertura","colado":"Não.","ms":2336,"item":{"id":1,"app":"foot","raw":"Não.","text":"Não.","failed":0,"error":null,"duration_ms":5033},"wer":66.7,"carga":[5.28,11.15,7.47]}
+{"caso":"abertura","passou":true,"carga":[5.28,11.15,7.47]}
+{"teste":"foot-curto","colado":"Não.","ms":1178,"item":{"id":2,"app":"foot","raw":"Não.","text":"Não.","failed":0,"error":null,"duration_ms":4993},"wer":66.7,"carga":[5.1,11.01,7.45]}
+{"caso":"foot-curto","passou":true,"carga":[5.1,11.01,7.45]}
+{"teste":"gtk-curto","colado":"Não sei.","ms":1321,"item":{"id":3,"app":"gtk application","raw":"Não sei.","text":"Não sei.","failed":0,"error":null,"duration_ms":4964},"wer":66.7,"carga":[4.85,10.86,7.42]}
+{"caso":"gtk-curto","passou":true,"carga":[4.85,10.86,7.42]}
+{"teste":"foot-10s","ms":669,"item":{"id":4,"app":"foot","failed":0,"error":null,"duration_ms":12193},"wer":20.0,"carga":[4.99,10.59,7.39],"caracteres":88,"igual_ao_historico":true}
+{"caso":"foot-10s","passou":true,"carga":[4.99,10.59,7.39]}
+{"teste":"gtk-10s","ms":623,"item":{"id":5,"app":"gtk application","failed":0,"error":null,"duration_ms":12256},"wer":20.0,"carga":[5.63,10.54,7.4],"caracteres":88,"igual_ao_historico":true}
+{"caso":"gtk-10s","passou":true,"carga":[5.63,10.54,7.4]}
+{"gravando":"foot-30s","cpu_whisper_s":11.72,"carga":[5.87,10.08,7.36]}
+{"teste":"foot-30s","ms":1518,"item":{"id":6,"app":"foot","failed":0,"error":null,"duration_ms":31921},"wer":16.7,"carga":[5.87,10.08,7.36],"caracteres":370,"igual_ao_historico":true}
+{"caso":"foot-30s","passou":true,"carga":[5.87,10.08,7.36]}
+{"gravando":"gtk-30s","cpu_whisper_s":14.48,"carga":[5.94,9.66,7.33]}
+{"teste":"gtk-30s","ms":580,"item":{"id":7,"app":"gtk application","failed":0,"error":null,"duration_ms":35072},"wer":20.0,"carga":[5.94,9.66,7.33],"caracteres":366,"igual_ao_historico":true}
+{"caso":"gtk-30s","passou":true,"carga":[5.94,9.66,7.33]}
+{"gravando":"foot-120s","cpu_whisper_s":50.46,"carga":[3.07,7.25,6.73]}
+{"teste":"foot-120s","ms":482,"item":{"id":8,"app":"foot","failed":0,"error":null,"duration_ms":122386},"wer":11.6,"carga":[3.07,7.25,6.73],"caracteres":1394,"igual_ao_historico":true}
+{"caso":"foot-120s","passou":true,"carga":[3.07,7.25,6.73]}
+{"gravando":"gtk-120s","cpu_whisper_s":52.77,"carga":[4.79,6.32,6.43]}
+{"teste":"gtk-120s","ms":629,"item":{"id":9,"app":"gtk application","failed":0,"error":null,"duration_ms":122447},"wer":12.1,"carga":[4.88,6.31,6.43],"caracteres":1395,"igual_ao_historico":true}
+{"caso":"gtk-120s","passou":true,"carga":[4.88,6.31,6.43]}
+{"teste":"silencio","colado":"","ms":null,"item":{"id":10,"app":"foot","raw":"","text":"","failed":1,"error":"Microfone indisponível: não chegou nenhum som; veja se ele está mudo ou sem permissão","duration_ms":7589},"carga":[4.81,6.27,6.42]}
+{"caso":"silencio","passou":true,"carga":[4.81,6.27,6.42]}
+{"teste":"ruido","colado":"","ms":null,"item":{"id":11,"app":"foot","raw":"","text":"","failed":1,"error":"Não ouvi nenhuma fala","duration_ms":7591},"carga":[4.77,6.21,6.4]}
+{"caso":"ruido","passou":true,"carga":[4.77,6.21,6.4]}
+{"teste":"cancelar","colado":"","ms":null,"item":{"id":12,"app":"foot","raw":"","text":"","failed":1,"error":"Cancelado","duration_ms":4798},"carga":[4.55,6.14,6.37]}
+{"caso":"cancelar","passou":true,"carga":[4.55,6.14,6.37]}
+{"teste":"processando","colado":"","ms":null,"item":{"id":13,"app":"foot","raw":"","text":"","failed":1,"error":"Cancelado","duration_ms":5035},"carga":[4.42,6.09,6.35]}
+{"caso":"processando","passou":true,"carga":[4.42,6.09,6.35]}
+{"teste":"atalho","colado":"Não sei.","ms":980,"item":{"id":14,"app":"foot","raw":"Não sei.","text":"Não sei.","failed":0,"error":null,"duration_ms":4973},"wer":66.7,"carga":[4.13,5.97,6.31]}
+{"caso":"atalho","passou":true,"carga":[4.13,5.97,6.31]}
+{"teste":"rapido-1","colado":"Não sei.","ms":1189,"item":{"id":15,"app":"foot","raw":"Não sei.","text":"Não sei.","failed":0,"error":null,"duration_ms":4952},"wer":66.7,"carga":[4.44,6.01,6.32]}
+{"caso":"rapido-1","passou":true,"carga":[4.44,6.01,6.32]}
+{"teste":"rapido-2","colado":"Não.","ms":1029,"item":{"id":16,"app":"foot","raw":"Não.","text":"Não.","failed":0,"error":null,"duration_ms":5021},"wer":66.7,"carga":[4.49,5.99,6.31]}
+{"caso":"rapido-2","passou":true,"carga":[4.49,5.99,6.31]}
+{"teste":"ausente","colado":"","ms":null,"item":{"id":17,"app":"foot","raw":"","text":"","failed":1,"error":"Falta configurar: o modelo de transcrição, em Modelos","duration_ms":5038},"carga":[4.93,6.04,6.33]}
+{"caso":"ausente","passou":true,"carga":[4.93,6.04,6.33]}
+{"teste":"danificado","colado":"","ms":null,"item":{"id":18,"app":"foot","raw":"","text":"","failed":1,"error":"Falta configurar: o modelo de transcrição, em Modelos","duration_ms":4987},"carga":[5.18,6.07,6.33]}
+{"caso":"danificado","passou":true,"carga":[5.18,6.07,6.33]}
+{"durante":{"tocador":true},"carga":[5.18,6.07,6.33]}
+{"teste":"restaurar","colado":"Não.","ms":1097,"item":{"id":19,"app":"foot","raw":"Não.","text":"Não.","failed":0,"error":null,"duration_ms":5080},"wer":66.7,"carga":[5.16,6.05,6.33]}
+{"depois":{"tocador":false},"clipboard":"Não.","carga":[5.16,6.05,6.33]}
+{"caso":"restaurar","passou":false,"motivo":"não restaurou","carga":[5.16,6.05,6.33]}
+{"teste":"sem-placa","colado":"Não.","ms":1166,"item":{"id":20,"app":"foot","raw":"Não.","text":"Não.","failed":0,"error":null,"duration_ms":5036},"wer":66.7,"carga":[5.5,6.1,6.34]}
+{"caso":"sem-placa","passou":true,"carga":[5.5,6.1,6.34]}
+{"teste":"ia","colado":"Correção local confirmada.","ms":1084,"item":{"id":21,"app":"gtk application","raw":"Não.","text":"Correção local confirmada.","failed":0,"error":null,"duration_ms":5028},"wer":100.0,"carga":[6.03,6.2,6.37]}
+{"caso":"ia","passou":true,"carga":[6.03,6.2,6.37]}
+{"teste":"ia-erro","colado":"","ms":null,"item":{"id":22,"app":"gtk application","raw":"Não.","text":"","failed":1,"error":"Servidor próprio respondeu com erro: HTTP 503","duration_ms":4996},"carga":[6.58,6.31,6.41]}
+{"caso":"ia-erro","passou":true,"carga":[6.58,6.31,6.41]}
+{"caso":"historico","passou":false,"motivo":"não encontrei Buscar em lista","carga":[7.26,6.46,6.45]}
+{"aberturas":12,"durante_abertura":6,"erros":[],"carga":[8.36,6.7,6.53]}
+{"caso":"reiniciar","passou":true,"carga":[8.36,6.7,6.53]}
+{"ditados":0,"rss_kib":235004,"carga":[8.36,6.7,6.53]}
+{"teste":"mem-1","ms":1526,"item":{"id":23,"app":"foot","failed":0,"error":null,"duration_ms":4999},"wer":66.7,"carga":[9.69,7,6.63],"caracteres":4,"igual_ao_historico":true}
+{"ditados":1,"rss_kib":466904,"carga":[9.69,7,6.63]}
+{"teste":"mem-2","ms":1175,"item":{"id":24,"app":"foot","failed":0,"error":null,"duration_ms":5014},"wer":66.7,"carga":[10.44,7.2,6.7],"caracteres":4,"igual_ao_historico":true}
+{"ditados":2,"rss_kib":473020,"carga":[10.44,7.2,6.7]}
+{"teste":"mem-3","ms":1171,"item":{"id":25,"app":"foot","failed":0,"error":null,"duration_ms":4970},"wer":66.7,"carga":[13.06,7.87,6.92],"caracteres":8,"igual_ao_historico":true}
+{"ditados":3,"rss_kib":473744,"carga":[13.06,7.87,6.92]}
+{"teste":"mem-4","ms":1265,"item":{"id":26,"app":"foot","failed":0,"error":null,"duration_ms":4971},"wer":66.7,"carga":[13.54,8.05,6.99],"caracteres":8,"igual_ao_historico":true}
+{"ditados":4,"rss_kib":477860,"carga":[13.54,8.05,6.99]}
+{"teste":"mem-5","ms":1225,"item":{"id":27,"app":"foot","failed":0,"error":null,"duration_ms":4993},"wer":66.7,"carga":[14.06,8.25,7.06],"caracteres":4,"igual_ao_historico":true}
+{"ditados":5,"rss_kib":480164,"carga":[14.06,8.25,7.06]}
+{"teste":"mem-6","ms":1263,"item":{"id":28,"app":"foot","failed":0,"error":null,"duration_ms":4999},"wer":66.7,"carga":[14.04,8.44,7.13],"caracteres":4,"igual_ao_historico":true}
+{"ditados":6,"rss_kib":482224,"carga":[14.04,8.44,7.13]}
+{"teste":"mem-7","ms":1176,"item":{"id":29,"app":"foot","failed":0,"error":null,"duration_ms":5009},"wer":66.7,"carga":[14.04,8.54,7.17],"caracteres":4,"igual_ao_historico":true}
+{"ditados":7,"rss_kib":482304,"carga":[14.04,8.54,7.17]}
+{"teste":"mem-8","ms":1182,"item":{"id":30,"app":"foot","failed":0,"error":null,"duration_ms":5011},"wer":66.7,"carga":[14.52,8.73,7.24],"caracteres":4,"igual_ao_historico":true}
+{"ditados":8,"rss_kib":482288,"carga":[14.52,8.73,7.24]}
+{"teste":"mem-9","ms":1155,"item":{"id":31,"app":"foot","failed":0,"error":null,"duration_ms":5015},"wer":66.7,"carga":[14.07,8.73,7.25],"caracteres":4,"igual_ao_historico":true}
+{"ditados":9,"rss_kib":482292,"carga":[14.07,8.73,7.25]}
+{"teste":"mem-10","ms":1045,"item":{"id":32,"app":"foot","failed":0,"error":null,"duration_ms":4997},"wer":66.7,"carga":[12.53,8.57,7.21],"caracteres":4,"igual_ao_historico":true}
+{"ditados":10,"rss_kib":482296,"carga":[12.53,8.57,7.21]}
+{"teste":"mem-11","ms":961,"item":{"id":33,"app":"foot","failed":0,"error":null,"duration_ms":4980},"wer":66.7,"carga":[11.61,8.45,7.18],"caracteres":8,"igual_ao_historico":true}
+{"ditados":11,"rss_kib":482296,"carga":[11.61,8.45,7.18]}
+{"teste":"mem-12","ms":957,"item":{"id":34,"app":"foot","failed":0,"error":null,"duration_ms":4941},"wer":66.7,"carga":[10.76,8.32,7.15],"caracteres":8,"igual_ao_historico":true}
+{"ditados":12,"rss_kib":482296,"carga":[10.76,8.32,7.15]}
+{"teste":"mem-13","ms":933,"item":{"id":35,"app":"foot","failed":0,"error":null,"duration_ms":5015},"wer":66.7,"carga":[9.98,8.2,7.11],"caracteres":4,"igual_ao_historico":true}
+{"ditados":13,"rss_kib":482296,"carga":[9.98,8.2,7.11]}
+{"teste":"mem-14","ms":924,"item":{"id":36,"app":"foot","failed":0,"error":null,"duration_ms":5012},"wer":66.7,"carga":[9.26,8.08,7.08],"caracteres":4,"igual_ao_historico":true}
+{"ditados":14,"rss_kib":482296,"carga":[9.26,8.08,7.08]}
+{"teste":"mem-15","ms":946,"item":{"id":37,"app":"foot","failed":0,"error":null,"duration_ms":4980},"wer":66.7,"carga":[8.15,7.88,7.02],"caracteres":8,"igual_ao_historico":true}
+{"ditados":15,"rss_kib":482296,"carga":[8.15,7.88,7.02]}
+{"teste":"mem-16","ms":965,"item":{"id":38,"app":"foot","failed":0,"error":null,"duration_ms":5224},"wer":66.7,"carga":[7.57,7.77,6.99],"caracteres":10,"igual_ao_historico":true}
+{"ditados":16,"rss_kib":482296,"carga":[7.57,7.77,6.99]}
+{"teste":"mem-17","ms":961,"item":{"id":39,"app":"foot","failed":0,"error":null,"duration_ms":5026},"wer":66.7,"carga":[7.05,7.66,6.96],"caracteres":4,"igual_ao_historico":true}
+{"ditados":17,"rss_kib":482296,"carga":[7.05,7.66,6.96]}
+{"teste":"mem-18","ms":1006,"item":{"id":40,"app":"foot","failed":0,"error":null,"duration_ms":4976},"wer":66.7,"carga":[6.56,7.54,6.93],"caracteres":8,"igual_ao_historico":true}
+{"ditados":18,"rss_kib":482296,"carga":[6.56,7.54,6.93]}
+{"teste":"mem-19","ms":1064,"item":{"id":41,"app":"foot","failed":0,"error":null,"duration_ms":5002},"wer":66.7,"carga":[6.03,7.4,6.89],"caracteres":4,"igual_ao_historico":true}
+{"ditados":19,"rss_kib":485948,"carga":[6.03,7.4,6.89]}
+{"teste":"mem-20","ms":1150,"item":{"id":42,"app":"foot","failed":0,"error":null,"duration_ms":5022},"wer":66.7,"carga":[5.95,7.35,6.88],"caracteres":4,"igual_ao_historico":true}
+{"ditados":20,"rss_kib":492412,"carga":[5.95,7.35,6.88]}
+{"teste":"mem-21","ms":955,"item":{"id":43,"app":"foot","failed":0,"error":null,"duration_ms":4979},"wer":66.7,"carga":[5.55,7.25,6.84],"caracteres":8,"igual_ao_historico":true}
+{"ditados":21,"rss_kib":498532,"carga":[5.55,7.25,6.84]}
+{"teste":"mem-22","ms":929,"item":{"id":44,"app":"foot","failed":0,"error":null,"duration_ms":4983},"wer":66.7,"carga":[5.18,7.15,6.81],"caracteres":4,"igual_ao_historico":true}
+{"ditados":22,"rss_kib":497940,"carga":[5.18,7.15,6.81]}
+{"teste":"mem-23","ms":933,"item":{"id":45,"app":"foot","failed":0,"error":null,"duration_ms":5001},"wer":66.7,"carga":[4.76,6.99,6.77],"caracteres":4,"igual_ao_historico":true}
+{"ditados":23,"rss_kib":498988,"carga":[4.76,6.99,6.77]}
+{"teste":"mem-24","ms":964,"item":{"id":46,"app":"foot","failed":0,"error":null,"duration_ms":4938},"wer":66.7,"carga":[4.46,6.89,6.73],"caracteres":8,"igual_ao_historico":true}
+{"ditados":24,"rss_kib":498988,"carga":[4.46,6.89,6.73]}
+{"teste":"mem-25","ms":941,"item":{"id":47,"app":"foot","failed":0,"error":null,"duration_ms":4973},"wer":66.7,"carga":[4.18,6.79,6.7],"caracteres":8,"igual_ao_historico":true}
+{"ditados":25,"rss_kib":499604,"carga":[4.18,6.79,6.7]}
+{"teste":"mem-26","ms":930,"item":{"id":48,"app":"foot","failed":0,"error":null,"duration_ms":5005},"wer":66.7,"carga":[3.93,6.7,6.67],"caracteres":4,"igual_ao_historico":true}
+{"ditados":26,"rss_kib":499604,"carga":[3.93,6.7,6.67]}
+{"teste":"mem-27","ms":1139,"item":{"id":49,"app":"foot","failed":0,"error":null,"duration_ms":4978},"wer":66.7,"carga":[3.77,6.62,6.65],"caracteres":4,"igual_ao_historico":true}
+{"ditados":27,"rss_kib":498332,"carga":[3.77,6.62,6.65]}
+{"teste":"mem-28","ms":1186,"item":{"id":50,"app":"foot","failed":0,"error":null,"duration_ms":4978},"wer":66.7,"carga":[3.81,6.53,6.62],"caracteres":8,"igual_ao_historico":true}
+{"ditados":28,"rss_kib":498592,"carga":[3.81,6.53,6.62]}
+{"teste":"mem-29","ms":1121,"item":{"id":51,"app":"foot","failed":0,"error":null,"duration_ms":5008},"wer":66.7,"carga":[3.75,6.47,6.6],"caracteres":4,"igual_ao_historico":true}
+{"ditados":29,"rss_kib":498604,"carga":[3.75,6.47,6.6]}
+{"teste":"mem-30","ms":1138,"item":{"id":52,"app":"foot","failed":0,"error":null,"duration_ms":5035},"wer":66.7,"carga":[3.69,6.42,6.58],"caracteres":4,"igual_ao_historico":true}
+{"ditados":30,"rss_kib":498604,"carga":[3.69,6.42,6.58]}
+{"caso":"memoria","passou":true,"carga":[3.69,6.42,6.58]}
+{"inicio":"normal","abertura_controlada":false,"carga":[3.69,6.42,6.58]}
+{"captura":"cauda-normal","latencia":"96000/48000","bloco":"768000","formato":"float32le 2ch 48000Hz","carga":[3.79,6.39,6.57]}
+{"teste":"cauda-normal","colado":"Não.","ms":994,"item":{"id":53,"app":"foot","raw":"Não.","text":"Não.","failed":0,"error":null,"duration_ms":5037},"wer":66.7,"carga":[4.21,6.44,6.58]}
+{"captura":"cauda-pausa","latencia":"96000/48000","bloco":"768000","formato":"float32le 2ch 48000Hz","carga":[4.21,6.44,6.58]}
+{"teste":"cauda-pausa","colado":"Não seja bobo.","ms":230,"item":{"id":54,"app":"foot","raw":"Não seja bobo.","text":"Não seja bobo.","failed":0,"error":null,"duration_ms":7186},"wer":0.0,"carga":[3.95,6.34,6.55]}
+{"wav_normal_s":0.452,"wav_pausa_s":1.48,"carga":[3.95,6.34,6.55]}
+{"caso":"cauda","passou":false,"motivo":"o áudio guardado perdeu mais de 250 ms","carga":[3.95,6.34,6.55]}
+{"inicio":"normal","abertura_controlada":false,"carga":[3.88,6.29,6.53]}
+{"durante":{"tocador":true},"carga":[3.81,6.23,6.51]}
+{"teste":"restaurar","colado":"Não.","ms":1100,"item":{"id":55,"app":"foot","raw":"Não.","text":"Não.","failed":0,"error":null,"duration_ms":5015},"wer":66.7,"carga":[3.81,6.23,6.51]}
+{"depois":{"tocador":false},"clipboard":"anterior","carga":[3.74,6.18,6.5]}
+{"caso":"restaurar","passou":true,"carga":[3.74,6.18,6.5]}
+{"inicio":"ia","abertura_controlada":false,"carga":[3.74,6.18,6.5]}
+{"teste":"ia-erro","colado":"","ms":null,"item":{"id":56,"app":"gtk application","raw":"Não sei.","text":"","failed":1,"error":"Servidor próprio respondeu com erro: HTTP 503","duration_ms":5005},"carga":[3.68,6.13,6.48]}
+{"caso":"ia-erro","passou":true,"carga":[3.68,6.13,6.48]}
+{"caso":"historico","passou":false,"motivo":"não encontrei Buscar em lista","carga":[3.79,6.11,6.47]}
+{"inicio":"ia","abertura_controlada":false,"carga":[2.96,5.62,6.29]}
+{"caso":"historico","passou":false,"motivo":"não encontrei Falhou em busca","carga":[2.73,5.53,6.25]}
+{"inicio":"ia","abertura_controlada":false,"carga":[2.68,5.42,6.21]}
+{"caso":"historico","passou":false,"motivo":"sem resposta em 30 s","carga":[1.7,4.82,5.98]}
+{"inicio":"ia","abertura_controlada":false,"carga":[1.56,4.74,5.94]}
+{"teste":"ia-erro","colado":"","ms":null,"item":{"id":57,"app":"gtk application","raw":"Logo após o início das hostilidades, a Gran Bretânia começou um bloqueio naval à Alemanha.","text":"","failed":1,"error":"Servidor próprio respondeu com erro: HTTP 503","duration_ms":14386},"carga":[2.38,4.78,5.94]}
+{"caso":"ia-erro","passou":true,"carga":[2.38,4.78,5.94]}
+{"repetido":{"id":57,"app":"gtk application","raw":"Logo após o início das hostilidades, a Gran Bretânia começou um bloqueio naval à Alemanha.","text":"Correção local confirmada.","failed":0,"error":null,"duration_ms":14386},"carga":[2.09,4.64,5.88]}
+{"caso":"historico","passou":true,"carga":[2.09,4.64,5.88]}
+{"etapa":"sem-vulkan","modelo":"base-q8_0","clipes":{"curto":["cv82"],"10s":["fl1907"],"30s":["fl1937"],"120s":["fl1860","fl1907","fl1776","fl1937","fl1690","fl1832","fl1931","fl1786"],"silencio":[],"ruido":[]},"carga":[1.93,4.57,5.85]}
+{"inicio":"normal","abertura_controlada":false,"carga":[1.93,4.57,5.85]}
+{"teste":"sem-vulkan","colado":"Não.","ms":1113,"item":{"id":58,"app":"foot","raw":"Não.","text":"Não.","failed":0,"error":null,"duration_ms":5077},"wer":66.7,"carga":[2.1,4.51,5.82]}
+{"caso":"sem-vulkan","passou":true,"carga":[2.1,4.51,5.82]}
+{"palavras_na_faixa":[],"carga":[1.59,3.54,5.27]}
+{"caso":"parciais","passou":false,"motivo":"não confirmei a prévia na faixa por OCR","carga":[1.59,3.54,5.27]}
