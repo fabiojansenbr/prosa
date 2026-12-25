@@ -75,9 +75,15 @@ fn download_from(
         .truncate(false)
         .open(&part)
         .map_err(storage)?;
-    // Dois downloads do mesmo modelo escreveriam um por cima do outro.
-    file.try_lock()
-        .map_err(|_| Error::Storage("este modelo já está sendo baixado".into()))?;
+    // Dois downloads do mesmo modelo escreveriam um por cima do outro. A trava do anterior pode durar
+    // mais um instante: um programa que o Prosa esteja abrindo a herda até começar.
+    let asked = Instant::now();
+    while file.try_lock().is_err() {
+        if asked.elapsed() > Duration::from_secs(1) {
+            return Err(Error::Storage("este modelo já está sendo baixado".into()));
+        }
+        thread::sleep(Duration::from_millis(5));
+    }
 
     let mut hash = Sha256::new();
     let mut done = resume(&mut file, model.size, &mut hash, cancel)?;
@@ -356,7 +362,8 @@ mod tests {
             assert_eq!(fs::read(&part).unwrap(), &BODY[..10]);
         }
         let (url, server) = serve(true, usize::MAX);
-        assert!(run(&url, &model, dir.path()).is_ok());
+        let got = run(&url, &model, dir.path());
+        assert!(got.is_ok(), "{got:?}");
         assert_eq!(server.join().unwrap().as_deref(), Some("10-"));
     }
 
