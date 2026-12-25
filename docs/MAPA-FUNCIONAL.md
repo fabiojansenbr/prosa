@@ -30,12 +30,13 @@ Legenda: ✔ mesma função · ★ o Prosa vai além · — fora do escopo (serv
 | Boas-vindas | Permissões, teste de microfone, prática dos três modos | ✔ ★ sem conta |
 | Falhas | Microfone indisponível; repetir pelo histórico | ✔ |
 | Fala sussurrada | Listada, sem explicação pública | ✔ ganho automático |
-| Processamento | Só em nuvem | ★ nuvem com sua chave, sua assinatura ou local |
+| Processamento | Só em nuvem | ★ transcrição com chave ou Whisper integrado. Revisão com chave, assinatura ou local |
 | Sincronização, equipes, SSO, cobrança | Serviço deles | — |
 
 ## Queixas públicas que viraram requisito
 1. Reescrita excessiva: nível de correção por app e texto bruto a um clique.
-2. Só nuvem: transcrição local, com indicação de para onde o áudio vai.
+2. Só nuvem: o Prosa baixa o modelo e transcreve enquanto você fala, na placa ou no processador.
+   A faixa indica onde o áudio é tratado e pode mostrar o texto provisório.
 3. No Hyprland: colagem dada como certa sem ter chegado, janela que rouba o foco, resposta
    gerada e nunca exibida, captura exclusiva do teclado, queda ao sair pela bandeja.
 4. Espaço indevido entre japonês e latim.

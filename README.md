@@ -24,7 +24,7 @@ você escolhe, ou programas rodando na sua própria máquina.
 - **Transcrever e revisar são duas etapas, com duas escolhas.** A primeira recebe a sua voz; a
   segunda, só o texto.
 - **Nenhuma assinatura cobre a transcrição.** Claude, ChatGPT e Google AI não incluem esse uso. Para
-  ela você precisa de uma chave de API, cobrada à parte, ou do whisper.cpp na sua máquina.
+  ela você precisa de uma chave de API, cobrada à parte, ou pode baixar um modelo no próprio Prosa.
 - **Usar a assinatura do Claude na revisão não é algo que a Anthropic autorize de forma explícita.**
   Funciona pelo programa oficial dela, mas a decisão e o risco são seus.
   [Leia os detalhes](docs/INSTALACAO.md#usar-uma-assinatura-que-você-já-paga).
@@ -47,8 +47,8 @@ não está no AUR nem em nenhuma loja: peça o arquivo a quem compilou ou
    omarchy-install-dictation-prosa
    ```
 
-3. Abra o Prosa pelo menu de aplicativos ou com `prosa`. As boas-vindas levam você pelas escolhas; use
-   o botão **Testar** nas etapas de Transcrição e Revisão.
+3. Abra o Prosa pelo menu de aplicativos ou com `prosa`. Em **Transcrição**, escolha **Neste computador**
+   e clique em **Baixar o modelo recomendado**. Espere o download terminar para praticar.
 4. Clique num campo de texto, segure o `Alt direito`, fale e solte.
 
 Fechar a janela não encerra o Prosa: ele fica na bandeja. O que esperar em cada passo e o que fazer
@@ -62,21 +62,30 @@ Cada etapa tem a sua escolha na página **Modelos**, e dá para misturar.
 |---|---|---|---|
 | Chave de API | Groq, OpenAI, Mistral, Deepgram, ElevenLabs, Gemini, OpenRouter | Anthropic, OpenAI, Gemini, Groq, OpenRouter | **Criar uma chave**, colar, **Guardar**, **Testar**. O provedor cobra pelo uso |
 | Assinatura | Não existe | Claude, ChatGPT ou Google AI | Instalar o programa oficial (`claude`, `codex` ou `agy`), entrar na conta e escolher a linha dele |
-| Na sua máquina | whisper.cpp | Ollama | Instalar os dois e baixar um modelo para cada |
+| Na sua máquina | Whisper incluído no Prosa | Ollama | Baixar o modelo no Prosa. Para revisar localmente, instalar também o Ollama e baixar o modelo dele |
 
-Para transcrever sem que a voz saia do computador:
+## Ditar sem enviar a voz
 
-```bash
-sudo pacman -S whisper-cpp
-mkdir -p ~/.local/share/whisper && cd ~/.local/share/whisper
-curl -L --fail -O https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin
-realpath ggml-large-v3-turbo-q5_0.bin
-```
+Em **Modelos > Transcrição > Neste computador**, clique em **Baixar** e depois em **Usar**.
+Só precisa de internet para baixar o modelo. Para manter também o texto na máquina, escolha
+**Estilo > Revisão > Literal** para ditar ou configure o Ollama local.
 
-Em **Modelos > Transcrição**, escolha **Neste computador** e cole em **Arquivo do modelo** o caminho que
-a última linha mostrou. Com o nível **Literal**, em **Estilo > Revisão**, nenhuma IA é necessária para
-ditar. O guia traz [os outros modelos, o Ollama e como deixar tudo mais
-rápido](docs/INSTALACAO.md#fazer-tudo-na-sua-máquina).
+Reserve no disco o tamanho de cada download, com alguma folga. A memória abaixo foi medida num
+Mac mini M2 de 24 GB e varia de um computador para outro.
+
+| Para quem | Modelo | Disco | Memória no M2 |
+|---|---|---|---|
+| Placa dedicada ou Apple Silicon | Preciso | 874 MB | 1,21 GB |
+| Placa com pouca memória ou Mac de 8 GB | Preciso compacto | 574 MB | 840 MB |
+| Processador ou vídeo integrado de PC | Equilibrado | 264 MB | 840 MB |
+| Processador com pouca memória livre | Equilibrado compacto | 190 MB | 730 MB |
+| Computador lento, aceitando mais erros | Leve | 82 MB | 420 MB |
+
+No Omarchy, a placa usa `vulkan-icd-loader` e o driver da marca, `vulkan-radeon` (AMD),
+`vulkan-intel` (Intel) ou `nvidia-utils` (NVIDIA). Sem Vulkan, o Prosa usa o processador.
+Se a placa der problema, escolha **Onde rodar > Só o processador**. Se o ditado demorar,
+experimente o **Equilibrado** ou o **Leve**. Em PCs x86_64, o motor requer AVX2.
+Veja [drivers, downloads e ajustes](docs/INSTALACAO.md#fazer-tudo-na-sua-máquina).
 
 ## Atalhos de fábrica
 
@@ -94,7 +103,7 @@ Omarchy, clique depois em **Gravar atalhos no Hyprland**. Pelo terminal, `prosa 
 ## Privacidade
 
 - O Prosa não tem servidor, conta nem coleta de uso. O que sai vai direto para quem você escolheu.
-- Quem transcreve com chave recebe o áudio e até 100 palavras do dicionário. Com whisper.cpp, nada sai.
+- Quem transcreve com chave recebe o áudio e até 100 palavras do dicionário. Na transcrição local, a voz fica aqui.
 - Quem revisa recebe o texto, o dicionário, o perfil de estilo, o nome do programa e o título da janela.
   Ao **Perguntar**, recebe também o trecho que estiver selecionado na tela. O título pode ser desligado
   em **Ajustes > Informar o app em foco à IA**.
@@ -118,7 +127,11 @@ A lista completa está em [o que sai do computador](docs/INSTALACAO.md#privacida
 
 ## Em que pé está
 
-Versão 0.1.0, em desenvolvimento. Até aqui a fala foi sempre sintética.
+Versão 0.1.0, em desenvolvimento. O motor integrado foi medido num [Mac mini M2 com gravações em
+português](crates/prosa-local/INTEGRACAO.md#8-o-que-foi-medido). Ainda falta testar com microfone
+real, em Omarchy instalado, em Windows de verdade e em placas AMD, Intel e NVIDIA.
+
+Os resultados abaixo são de antes da integração do motor, com fala sintética.
 
 - **Com IA de verdade:** ditado, tradução, perguntas e busca na web foram testados num Mac com as
   assinaturas do Claude (Claude Code) e do ChatGPT (Codex), com whisper.cpp e sem colar o resultado em
@@ -150,8 +163,9 @@ cd packaging/aur
 makepkg -si
 ```
 
-No Windows e no macOS, com [Rust](https://rustup.rs), Node.js 24 e as ferramentas de compilação do
-sistema:
+No Windows e no macOS, com [Rust](https://rustup.rs), Node.js 24, CMake e as ferramentas de
+compilação do sistema. No Windows, instale também o [Vulkan SDK 1.4](https://vulkan.lunarg.com/sdk/home)
+e use uma pasta curta para compilar, como `C:\t` em `CARGO_TARGET_DIR`.
 
 ```bash
 npm --prefix ui ci
