@@ -621,11 +621,11 @@ impl App {
         let app = Arc::clone(self);
         thread::spawn(move || {
             let start = Instant::now();
-            let (mut last, mut moved) = (None, start);
+            let (mut seen, mut moved) = (Readings::default(), start);
             while start.elapsed() < Duration::from_secs(120) {
                 // Quem está digitando pode enviar a qualquer momento, e aí o campo se esvazia.
                 let fast = moved.elapsed() < Duration::from_secs(10);
-                thread::sleep(Duration::from_millis(if fast { 500 } else { 3000 }));
+                thread::sleep(Duration::from_millis(if fast { 300 } else { 3000 }));
                 if app.corrections.load(Ordering::Relaxed) != turn
                     || !app
                         .config
@@ -639,14 +639,14 @@ impl App {
                 let Some(text) = app.platform.field_text(&target).ok().flatten() else {
                     continue;
                 };
-                if last.as_ref() != Some(&text) {
+                if seen.last.as_ref() != Some(&text) {
                     moved = Instant::now();
                 }
-                if !observe(&inserted, &mut last, text) {
+                if !seen.observe(&inserted, text) {
                     break;
                 }
             }
-            if let Some(edited) = last {
+            if let Some(edited) = seen.settled {
                 app.learn(&inserted, &edited);
             }
         });
@@ -687,16 +687,27 @@ impl App {
     }
 }
 
-/// Ao enviar a mensagem, vale a última leitura antes de o campo mudar.
-fn observe(inserted: &str, last: &mut Option<String>, text: String) -> bool {
-    if last.as_ref() == Some(&text) {
-        return true;
+/// O que já foi lido do campo depois de colar.
+#[derive(Default)]
+struct Readings {
+    last: Option<String>,
+    /// Lido duas vezes seguidas: a pessoa não estava no meio de uma palavra.
+    settled: Option<String>,
+}
+
+impl Readings {
+    /// `false` quando o campo já é outro: a mensagem foi enviada ou apagada.
+    fn observe(&mut self, inserted: &str, text: String) -> bool {
+        if self.last.as_ref() == Some(&text) {
+            self.settled = Some(text);
+            return true;
+        }
+        if !related(inserted, &text) {
+            return self.last.is_none();
+        }
+        self.last = Some(text);
+        true
     }
-    if !related(inserted, &text) {
-        return last.is_none();
-    }
-    *last = Some(text);
-    true
 }
 
 /// Evita calcular a diferença inteira a cada tecla. Em ditados curtos, até todas
@@ -730,23 +741,42 @@ mod tests {
         let original = "Fala com a Tays amanhã cedo";
         let corrected = "Fala com a Thaís amanhã cedo";
         for next in ["  ", "Outra mensagem para a equipe"] {
-            let mut last = None;
-            assert!(observe(original, &mut last, original.into()));
-            assert!(observe(original, &mut last, corrected.into()));
-            assert!(!observe(original, &mut last, next.into()));
-            assert_eq!(last.as_deref(), Some(corrected));
+            let mut seen = Readings::default();
+            for text in [
+                original,
+                original,
+                "Fala com a Thaí amanhã cedo",
+                corrected,
+                corrected,
+            ] {
+                assert!(seen.observe(original, text.into()));
+            }
+            assert!(!seen.observe(original, next.into()));
+            assert_eq!(seen.settled.as_deref(), Some(corrected));
         }
         assert!(related("type script", "TypeScript"));
     }
 
     #[test]
+    fn a_half_typed_word_is_not_a_correction() {
+        let original = "manda isso pro Joao";
+        let mut seen = Readings::default();
+        for text in [original, original, "manda isso pro Joã"] {
+            assert!(seen.observe(original, text.into()));
+        }
+        assert!(!seen.observe(original, String::new()));
+        assert_eq!(seen.settled.as_deref(), Some(original));
+    }
+
+    #[test]
     fn reverting_a_correction_clears_it() {
         let original = "manda pro joao";
-        let mut last = None;
-        assert!(observe(original, &mut last, "manda pro João".into()));
-        assert!(observe(original, &mut last, original.into()));
-        assert!(!observe(original, &mut last, String::new()));
-        assert_eq!(last.as_deref(), Some(original));
+        let mut seen = Readings::default();
+        for text in ["manda pro João", "manda pro João", original, original] {
+            assert!(seen.observe(original, text.into()));
+        }
+        assert!(!seen.observe(original, String::new()));
+        assert_eq!(seen.settled.as_deref(), Some(original));
     }
 
     #[test]

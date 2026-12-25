@@ -527,8 +527,37 @@ fn reason(kind: ErrorKind) -> &'static str {
     }
 }
 
+/// Conexão com o serviço de som, uma para a vida toda. No PulseAudio e no PipeWire, a biblioteca só
+/// encerra uma conexão quando o servidor manda algo, e cada consulta deixaria uma thread, três
+/// descritores e um cliente abertos.
+pub struct Sound(Mutex<Option<Arc<cpal::Host>>>);
+
+impl Sound {
+    pub const fn new() -> Self {
+        Self(Mutex::new(None))
+    }
+
+    pub fn host(&self) -> Arc<cpal::Host> {
+        let kept = lock(&self.0).clone();
+        // O serviço pode ter reiniciado desde a última vez.
+        if let Some(host) = kept.filter(|host| host.devices().is_ok()) {
+            return host;
+        }
+        let host = Arc::new(cpal::default_host());
+        // Sem o PulseAudio vale o ALSA, mas só até ele aparecer.
+        #[cfg(target_os = "linux")]
+        let keep = host.id() == cpal::HostId::PulseAudio;
+        #[cfg(not(target_os = "linux"))]
+        let keep = false;
+        *lock(&self.0) = keep.then(|| Arc::clone(&host));
+        host
+    }
+}
+
+static INPUT: Sound = Sound::new();
+
 fn open(microphone: &str, shared: &Arc<Shared>) -> std::result::Result<cpal::Stream, cpal::Error> {
-    let host = cpal::default_host();
+    let host = INPUT.host();
     let chosen = microphone
         .parse()
         .ok()
@@ -674,7 +703,7 @@ pub struct Microphone {
 }
 
 pub fn microphones() -> Result<Vec<Microphone>> {
-    let devices = cpal::default_host().input_devices().map_err(explain)?;
+    let devices = INPUT.host().input_devices().map_err(explain)?;
     Ok(devices
         .filter_map(|d| {
             Some(Microphone {

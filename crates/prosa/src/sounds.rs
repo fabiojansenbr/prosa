@@ -11,6 +11,9 @@ const NOTE: f32 = 0.075;
 const TAIL: f32 = 0.09;
 const VOLUME: f32 = 0.11;
 
+/// Separada da do microfone: tocar um aviso não pode atrasar a gravação.
+static OUTPUT: crate::capture::Sound = crate::capture::Sound::new();
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Sound {
     Start,
@@ -46,7 +49,7 @@ fn render(sound: Sound, rate: u32) -> Vec<f32> {
 
 /// Toca e espera acabar. Sem saída de áudio, não faz nada: o som é só um aviso.
 pub fn play(sound: Sound) {
-    let host = cpal::default_host();
+    let host = OUTPUT.host();
     let Some(device) = host.default_output_device() else {
         return;
     };

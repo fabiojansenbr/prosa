@@ -772,7 +772,7 @@ fn one_line(text: &str, max: usize) -> String {
 /// resposta fora do combinado nunca substitua nem insira onde não devia.
 pub fn parse_ask(reply: &str, selection: Option<&str>, ctx: &Context) -> AskOutcome {
     let reply = first_action(without_thinking(reply).trim_start(), selection);
-    let unfenced = without_fence(reply);
+    let unfenced = first_action(without_fence(reply), selection);
     let Some((action, body)) = marker(reply).or_else(|| marker(unfenced)) else {
         // Marcador fora do lugar não aciona nada, mas a conversa antes dele é descartada.
         let body = reply
@@ -1727,6 +1727,10 @@ mod tests {
         let twice = "[[prosa:replace]]\nOi, Bia.\n[[prosa:answer]]\nCorrigi a vírgula.";
         assert_eq!(
             ask(twice, Some("Oi Bia"), Some(true)),
+            AskOutcome::Replace("Oi, Bia.".into())
+        );
+        assert_eq!(
+            ask(&format!("```\n{twice}\n```"), Some("Oi Bia"), Some(true)),
             AskOutcome::Replace("Oi, Bia.".into())
         );
         for end in ["[/prosa:insert]]", "[[/prosa:insert]]", "[[prosa:insert]]"] {

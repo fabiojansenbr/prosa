@@ -456,13 +456,42 @@ def reiniciar():
     exigir(not erros, str(erros))
 
 
+def som_reiniciado():
+    """O Prosa guarda uma conexão com o serviço de som, que pode reiniciar a qualquer momento."""
+    abrir()
+    ditar("antes-de-reiniciar-o-som")
+    executar("pkill", "-x", "pipewire-pulse")
+    pausa(1)
+    sp.Popen(["pipewire-pulse"], stdout=log, stderr=log)
+    esperar(lambda: sp.run(["pactl", "info"], capture_output=True).returncode == 0)
+    fontes = executar("pactl", "list", "sources", "short")
+    if "entrada" not in fontes:
+        executar("pactl", "load-module", "module-null-sink", "sink_name=microfone")
+        executar("pactl", "load-module", "module-remap-source", "master=microfone.monitor",
+                 "source_name=entrada")
+        pausa(.5)
+    executar("pactl", "set-default-source", "entrada")
+    executar("pactl", "set-default-sink", "microfone")
+    ditar("depois-de-reiniciar-o-som")
+
+
 def memoria():
     abrir()
     for i in range(31):
         if i:
             ditar(f"mem-{i}")
         status = Path(f"/proc/{app.pid}/status").read_text()
-        registrar(ditados=i, rss_kib=int(re.search(r"VmRSS:\s+(\d+)", status)[1]))
+        abertos = len(os.listdir(f"/proc/{app.pid}/fd"))
+        registrar(ditados=i, rss_kib=int(re.search(r"VmRSS:\s+(\d+)", status)[1]),
+                  threads=int(re.search(r"Threads:\s+(\d+)", status)[1]), descritores=abertos,
+                  clientes=executar("pactl", "list", "clients").count("cpal-pulseaudio"))
+        if i == 1:
+            base = abertos
+    # A bandeja relê os microfones a cada 30 s.
+    pausa(95)
+    abertos = len(os.listdir(f"/proc/{app.pid}/fd"))
+    registrar(parado_s=95, descritores=abertos)
+    exigir(abertos <= base + 6, f"descritores: {base} no começo, {abertos} no fim")
 
 
 def cauda():
@@ -556,6 +585,7 @@ def principal():
         servidor.shutdown()
     fechar()
     caso("reiniciar", reiniciar)
+    caso("som-reiniciado", som_reiniciado)
     caso("memoria", memoria)
 
 
