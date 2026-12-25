@@ -523,6 +523,13 @@ No macOS, o `CI=true` evita que o empacotador comande o Finder para
 arrumar a janela do dmg, o que pode pedir permissão ou travar.
 O resultado sai em `target/release/bundle` no macOS ou em `C:\t\release\bundle` no Windows.
 
+### Neste Mac, sem o GitHub Actions
+
+`scripts/pacotes linux` gera o pacote do Arch x86_64 num contêiner do Docker e roda os testes.
+`scripts/pacotes macos` gera os dmg para chip Apple e Intel. Sem nada depois do nome, faz os dois. Ele
+compila o último commit e guarda tudo em `release/local-COMMIT`. O do Windows só sai no Windows ou
+pelo GitHub Actions, que em repositório privado gasta os minutos da conta.
+
 ### Pelo GitHub Actions
 
 O arquivo [`.github/workflows/pacotes.yml`](../.github/workflows/pacotes.yml) gera o pacote do Arch, o

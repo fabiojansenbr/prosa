@@ -1,0 +1,73 @@
+#!/bin/bash
+# Gera os pacotes neste Mac, sem usar o GitHub Actions. Compila o último commit, não o que está solto.
+# Uso: scripts/pacotes [linux|macos|todos]
+#   linux  pacote do Arch x86_64, com os testes, num contêiner (precisa do Docker aberto)
+#   macos  dmg para chip Apple e para Intel (precisa do Xcode, Rust, Node.js 24 e CMake)
+# O do Windows só sai no Windows ou no GitHub Actions; veja docs/INSTALACAO.md.
+set -euo pipefail
+sistema=${1:-todos}
+case $sistema in linux | macos | todos) ;; *) sed -n '2,6s/^# //p' "$0"; exit 2 ;; esac
+cd "$(dirname "$0")/.."
+raiz=$PWD
+commit=$(git rev-parse --short HEAD)
+saida=$raiz/release/local-$commit
+# Sem o atalho /var do macOS, com que o npm se perde.
+fonte=$(cd "$(mktemp -d)" && pwd -P)
+trap 'rm -rf "$fonte"' EXIT
+git archive HEAD | tar -xf - -C "$fonte"
+[ -z "$(git status --porcelain)" ] || echo "Aviso: há mudanças sem commit; elas ficam de fora." >&2
+
+# A pasta só tem o pacote; o nome vai sem caminho, para conferir em qualquer lugar.
+somas() { (cd "$1" && shasum -a 256 -- [Pp]rosa* | tee SHA256SUMS); }
+
+linux() {
+    local pasta=$saida/prosa-arch-x86_64
+    rm -rf "$pasta" && mkdir -p "$pasta"
+    # As dependências do Rust ficam guardadas de uma vez para a outra. O --init recolhe processos
+    # órfãos, que um dos testes procura.
+    docker run --rm --init --platform linux/amd64 -v "$fonte:/fonte:ro" -v "$pasta:/pacote" \
+        -v prosa-pacotes-cargo:/cargo archlinux:base-devel bash -euc '
+        # O isolamento do pacman não funciona dentro do contêiner.
+        sed -i "/^\[options\]/a DisableSandbox" /etc/pacman.conf
+        pacman -Syu --noconfirm --needed git
+        . /fonte/packaging/aur/PKGBUILD
+        pacman -S --noconfirm --needed --asdeps "${depends[@]}" "${makedepends[@]}"
+        useradd --create-home montador
+        cp -r /fonte /home/montador/prosa
+        chown -R montador: /home/montador /cargo
+        su montador -c "cd ~/prosa/packaging/aur && CARGO_HOME=/cargo makepkg --noconfirm"
+        cp /home/montador/prosa/packaging/aur/prosa-[0-9]*-x86_64.pkg.tar.zst /pacote/
+        pacman -U --noconfirm /pacote/*.pkg.tar.zst
+        prosa --version
+        /usr/lib/prosa/prosa --version
+        readelf -d /usr/lib/prosa/prosa > /tmp/dependencias
+        if grep -F libvulkan.so /tmp/dependencias; then exit 1; fi
+    '
+    somas "$pasta"
+}
+
+macos() {
+    export MACOSX_DEPLOYMENT_TARGET=13.0 CARGO_TARGET_DIR=$raiz/target/pacotes CI=true
+    rustup target add aarch64-apple-darwin x86_64-apple-darwin
+    npm --prefix "$fonte/ui" ci --no-audit --no-fund
+    local par alvo pasta ponto
+    for par in arm64:aarch64 x64:x86_64; do
+        alvo=${par#*:}-apple-darwin
+        pasta=$saida/prosa-macos-${par%:*}
+        rm -rf "$pasta" "$CARGO_TARGET_DIR/$alvo/release/bundle" && mkdir -p "$pasta"
+        (cd "$fonte/crates/prosa" &&
+            npx --yes @tauri-apps/cli@2.13.1 build --target "$alvo" --bundles dmg -- --locked)
+        cp "$CARGO_TARGET_DIR/$alvo"/release/bundle/dmg/*.dmg "$pasta/"
+        ponto=$(mktemp -d)
+        hdiutil attach -quiet -readonly -nobrowse -mountpoint "$ponto" "$pasta"/*.dmg
+        lipo -archs "$ponto/Prosa.app/Contents/MacOS/prosa"
+        cmp LICENSE "$ponto/Prosa.app/Contents/Resources/licencas/Prosa.txt"
+        hdiutil detach -quiet "$ponto"
+        somas "$pasta"
+    done
+}
+
+# Com "|| linux", o Bash ignoraria os erros dentro da função.
+if [ "$sistema" != macos ]; then linux; fi
+if [ "$sistema" != linux ]; then macos; fi
+echo "Pacotes em $saida"
