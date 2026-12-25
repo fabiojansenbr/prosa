@@ -146,7 +146,8 @@ def abrir(modo="normal", lento=False, mudo=False, **extra):
                stt=dict(kind="local", model=motor, languages=["pt"]),
                cleanup="full" if modo.startswith("ia") else "verbatim",
                short_words=0 if modo == "ia" else 5,
-               llm=dict(kind="custom", base_url="http://127.0.0.1:18765/v1", model="teste"), **extra)
+               llm=dict(kind="custom", base_url="http://127.0.0.1:18765/v1", model="teste"))
+    cfg.update(extra)
     (perfil / "config.json").write_text(json.dumps(cfg))
     env = os.environ.copy()
     if lento:
@@ -577,6 +578,13 @@ def principal():
         caso("historico", historico)
         abrir("ia-curto")
         caso("ia-curto", curto)
+        servidor.shutdown()
+    recentes()
+
+
+def recentes():
+    with http.server.HTTPServer(("127.0.0.1", 18765), Servidor) as servidor:
+        threading.Thread(target=servidor.serve_forever, daemon=True).start()
         abrir("ia", indicator="glow", translate_targets=["en", "es"])
         caso("linhas-no-cartao", linhas, False)
         caso("idioma", idioma)
@@ -595,6 +603,8 @@ if __name__ == "__main__":
     try:
         if sys.argv[1] == "principal":
             principal()
+        elif sys.argv[1] == "recentes":
+            recentes()
         elif sys.argv[1] == "formatos":
             abrir()
             caso("formatos", formatos)

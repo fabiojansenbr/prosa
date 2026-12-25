@@ -1,5 +1,6 @@
 #!/bin/bash
 # Uso: scripts/e2e-linux/rodar PASTA_MODELOS PASTA_CLIPS [PASTA_NOVA_DE_RESULTADOS]
+# ETAPA=recentes roda só do meio para o fim: terminal, idioma, reinícios e memória.
 set -euo pipefail
 modelos=$(cd "${1:?Informe a pasta dos modelos}" && pwd)
 clips=$(cd "${2:?Informe a pasta dos clipes}" && pwd)
@@ -23,11 +24,11 @@ docker exec "$nome" nice -n 15 bash "$teste/compilar.sh"
 docker update --cpus 4 "$nome"
 docker network disconnect bridge "$nome"
 docker exec -d -u dev "$nome" nice -n 15 dbus-run-session -- bash "$teste/sessao.sh"
-docker exec -u dev "$nome" nice -n 15 bash -ec '
+docker exec -u dev -e ETAPA="${ETAPA:-principal}" "$nome" nice -n 15 bash -ec '
     for i in {1..200}; do test -s ambiente && break; sleep .2; done
     test -s ambiente
     bash /src/scripts/e2e-linux/auxiliares.sh
-    set -a; source ambiente; python -u /src/scripts/e2e-linux/teste.py principal
+    set -a; source ambiente; python -u /src/scripts/e2e-linux/teste.py "$ETAPA"
 ' || falhou=1
 # Só o contêiner descartável perde o carregador.
 docker exec "$nome" bash -ec 'mkdir /sem-vulkan; mv /usr/lib/libvulkan.so* /sem-vulkan/'
