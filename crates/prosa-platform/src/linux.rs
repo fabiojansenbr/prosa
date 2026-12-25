@@ -94,6 +94,16 @@ impl Output {
 /// segundo plano (wl-copy, xclip), que manteria a saída aberta. O grupo próprio deixa esse filho
 /// sobreviver ao fim do app e, no prazo esgotado, leva junto o `cat` que o wl-paste abre.
 fn run(cmd: &mut Command, input: Option<&[u8]>, capture: bool) -> io::Result<Output> {
+    run_limited(cmd, input, capture, u64::MAX, COMMAND_TIMEOUT)
+}
+
+fn run_limited(
+    cmd: &mut Command,
+    input: Option<&[u8]>,
+    capture: bool,
+    limit: u64,
+    timeout: Duration,
+) -> io::Result<Output> {
     let piped = |on| if on { Stdio::piped() } else { Stdio::null() };
     let mut child = cmd
         .stdin(piped(input.is_some()))
@@ -113,13 +123,13 @@ fn run(cmd: &mut Command, input: Option<&[u8]>, capture: bool) -> io::Result<Out
         if let (Some(mut pipe), Some(data)) = (stdin, input) {
             s.spawn(move || pipe.write_all(data));
         }
-        let reader = stdout.map(|mut out| {
+        let reader = stdout.map(|out| {
             s.spawn(move || {
                 let mut bytes = vec![];
-                out.read_to_end(&mut bytes).map(|_| bytes)
+                out.take(limit).read_to_end(&mut bytes).map(|_| bytes)
             })
         });
-        let deadline = Instant::now() + COMMAND_TIMEOUT;
+        let deadline = Instant::now() + timeout;
         let status = loop {
             match child.try_wait() {
                 Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(2)),
@@ -712,6 +722,11 @@ impl Platform for Linux {
         Ok(Target { editable, ..target })
     }
 
+    fn still_focused(&self, target: &Target) -> bool {
+        // A leitura do campo já consulta a acessibilidade.
+        self.desktop.active().is_ok_and(|t| t.id == target.id)
+    }
+
     fn selected_text(&self, target: &Target) -> Result<Option<String>> {
         let (_, pid) = self.desktop.window().map_err(insert_error)?;
         if field::focused(pid) == Some(Field::Password) {
@@ -747,12 +762,44 @@ impl Platform for Linux {
         Ok(Some(text))
     }
 
-    /// Sem leitura do campo pelo Wayland, vale o trecho que o usuário selecionar nele.
     fn field_text(&self, target: &Target) -> Result<Option<String>> {
-        match self.desktop {
-            Desktop::Hyprland | Desktop::Sway => self.selected_text(target),
-            _ => Ok(None),
+        const LIMIT: Duration = Duration::from_millis(300);
+        if target.id.is_empty() || target.terminal {
+            return Ok(None);
         }
+        let desktop = self.desktop;
+        let target = target.clone();
+        let origin = Arc::clone(&self.selected_in);
+        let deadline = Instant::now() + LIMIT;
+        // Até a conexão ao D-Bus pode travar. O prazo inclui a consulta ao compositor.
+        let read = move || {
+            let (current, pid) = desktop.window().ok()?;
+            if current.id != target.id || current.terminal {
+                return None;
+            }
+            let text = match field::read(pid, deadline)? {
+                field::Reading::Text(text) => text,
+                field::Reading::Selection => {
+                    if !matches!(desktop, Desktop::Hyprland | Desktop::Sway)
+                        || !lock(&origin).as_ref()?.covers(&target, Instant::now())
+                    {
+                        return None;
+                    }
+                    let mut cmd = Command::new("wl-paste");
+                    cmd.args(["--primary", "--no-newline", "--type", "text"]);
+                    let left = deadline.checked_duration_since(Instant::now())?;
+                    let out = run_limited(&mut cmd, None, true, 60_001, left).ok()?;
+                    if !out.ok || out.bytes.len() > 60_000 {
+                        return None;
+                    }
+                    out.text()
+                }
+            };
+            (desktop.active().ok()?.id == target.id).then_some(text)
+        };
+        let (answer, wait) = mpsc::channel();
+        thread::spawn(move || answer.send(read()));
+        Ok(wait.recv_timeout(LIMIT).ok().flatten())
     }
 
     fn insert(&self, target: &Target, text: &str, cancel: &AtomicBool) -> Result<Delivery> {
@@ -1672,6 +1719,23 @@ mod tests {
                 (t.title == kind && t.editable.is_some()).then_some(t)
             });
             (Helper(child), target)
+        }
+
+        #[test]
+        #[ignore = "precisa de uma sessão gráfica"]
+        fn live_reads_gtk_text_but_never_passwords() {
+            let p = Linux::new();
+            let (entry, target) = dialog(&p, "--entry");
+            assert_eq!(p.field_text(&target).unwrap().as_deref(), Some(""));
+            let text = "Fala com a Thaís";
+            assert_eq!(insert(&p, &target, text).unwrap(), Delivery::Pasted);
+            until(|| (p.field_text(&target).unwrap().as_deref() == Some(text)).then_some(()));
+            drop(entry);
+            let (_password, password) = dialog(&p, "--password");
+            assert_eq!(password.editable, Some(false));
+            assert!(query("wtype", &["teste"]).unwrap().ok);
+            assert_eq!(p.field_text(&password).unwrap(), None);
+            assert_eq!(p.field_text(&target).unwrap(), None);
         }
 
         #[test]

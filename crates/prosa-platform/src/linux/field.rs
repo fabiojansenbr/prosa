@@ -64,7 +64,65 @@ fn search(pid: u32, deadline: Instant) -> Option<Field> {
     if input_method(&session).is_some_and(|report| typing_password(&report)) {
         return Some(Field::Password);
     }
-    Bus::open(&session, deadline)?.focused(pid)
+    let bus = Bus::open(&session, deadline)?;
+    let found = bus.focused(pid)?;
+    // Alguns apps marcam também o miolo do campo.
+    let kinds: Vec<Field> = found.iter().filter_map(|n| bus.kind(n)).collect();
+    [Field::Password, Field::Editable, Field::Fixed]
+        .into_iter()
+        .find(|kind| kinds.contains(kind))
+}
+
+/// Só a falta de suporte permite tentar a seleção. Senha e falha de verificação não.
+pub enum Reading {
+    Text(String),
+    Selection,
+}
+
+const MAX_CHARS: i32 = 60_000;
+
+pub fn read(pid: u32, deadline: Instant) -> Option<Reading> {
+    let session = Connection::new_session().ok()?;
+    if pid == 0 || input_method(&session).is_some_and(|report| typing_password(&report)) {
+        return None;
+    }
+    let Some(bus) = Bus::open(&session, deadline) else {
+        return Some(Reading::Selection);
+    };
+    let Some(found) = bus.focused(pid) else {
+        return Some(Reading::Selection);
+    };
+    // Confira todos os papéis antes do primeiro GetText.
+    let mut editable = None;
+    for node in found {
+        let (role,): (u32,) = bus.call(&node, ACCESSIBLE, "GetRole", ())?;
+        let states = bus.states(&node)?;
+        if role == PASSWORD_TEXT || !states.has(FOCUSED) {
+            return None;
+        }
+        if classify(role, states) == Some(Field::Editable) {
+            editable = Some(node);
+        }
+    }
+    let Some(node) = editable else {
+        return Some(Reading::Selection);
+    };
+    let Some((text,)): Option<(String,)> = bus.call(
+        &node,
+        "org.a11y.atspi.Text",
+        "GetText",
+        (0i32, MAX_CHARS + 1),
+    ) else {
+        return Some(Reading::Selection);
+    };
+    checked_text(text)
+}
+
+fn checked_text(text: String) -> Option<Reading> {
+    if masked(&text) || text.chars().count() > MAX_CHARS as usize {
+        return None;
+    }
+    Some(Reading::Text(text))
 }
 
 /// Relatório do Fcitx5 sobre quem está recebendo o que se digita. Não contém texto do usuário.
@@ -198,7 +256,7 @@ impl Bus {
         self.call(&daemon, DBUS, "GetConnectionUnixProcessID", (name,)) == Some((pid,))
     }
 
-    fn focused(&self, pid: u32) -> Option<Field> {
+    fn focused(&self, pid: u32) -> Option<Vec<Node>> {
         let registry = (
             "org.a11y.atspi.Registry".to_owned(),
             Path::from("/org/a11y/atspi/accessible/root"),
@@ -225,11 +283,7 @@ impl Bus {
         if found.is_empty() {
             self.walk(&window, 0, &mut found)?;
         }
-        // Alguns apps marcam também o miolo do campo; vale a resposta mais específica.
-        let kinds: Vec<Field> = found.iter().filter_map(|n| self.kind(n)).collect();
-        [Field::Password, Field::Editable, Field::Fixed]
-            .into_iter()
-            .find(|kind| kinds.contains(kind))
+        Some(found)
     }
 
     /// Busca feita dentro do app, numa chamada só.
@@ -324,6 +378,14 @@ mod tests {
         assert_eq!(classify(TEXT, on), Some(Field::Editable));
         assert!(masked("●●●"));
         assert!(!masked("") && !masked("● item") && !masked("texto"));
+    }
+
+    #[test]
+    fn a_clear_is_distinct_from_hidden_or_truncated_text() {
+        assert!(matches!(checked_text(String::new()), Some(Reading::Text(t)) if t.is_empty()));
+        assert!(checked_text("●●●".into()).is_none());
+        assert!(checked_text("á".repeat(MAX_CHARS as usize)).is_some());
+        assert!(checked_text("a".repeat(MAX_CHARS as usize + 1)).is_none());
     }
 
     #[test]

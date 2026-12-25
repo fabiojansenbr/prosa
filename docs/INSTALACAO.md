@@ -391,8 +391,11 @@ enquanto grava e em que borda da tela.
   segundo. Uma imagem copiada volta em um só formato.
 - **Terminais** recebem `Ctrl+Shift+V`. Um que use outra tecla para colar não vai receber o texto. Texto
   de mais de uma linha vai para o cartão.
-- **Aprender com correções**, no Hyprland, só enxerga o trecho que você seleciona ao corrigir; o Linux
-  não deixa ler o campo inteiro.
+- **Aprender com as minhas correções** acompanha o campo na janela de origem por até dois minutos
+  depois de colar. No Linux, o Prosa usa a acessibilidade (AT-SPI). Se o app não mostrar o campo,
+  no Hyprland e no Sway também vale selecionar o trecho corrigido. Terminais ficam de fora e muitos
+  apps Electron ou Chromium sem acessibilidade não mostram o texto. Nesses casos, abra o item no
+  **Histórico**, selecione o nome ou digite a grafia certa e clique em **Adicionar ao dicionário**.
 - **GNOME, KDE e outros ambientes Wayland** não deixam colar automaticamente. O texto vai para o cartão
   e você copia.
 - **Fala sussurrada** só tem o volume aumentado. O resultado depende do modelo.

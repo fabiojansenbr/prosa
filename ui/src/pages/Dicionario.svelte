@@ -112,7 +112,7 @@
   <input type="file" accept=".csv,.tsv,.txt,text/csv" hidden bind:this={file} onchange={importCsv} />
 </form>
 <p id="erro-palavra" class="erro miudo" role="alert">{addError}</p>
-<Chave bind:checked={config.learn_words} label="Aprender com as minhas correções" hint="Quando você corrige um nome logo depois de ditar, ele entra aqui. Um aviso aparece e permite desfazer." />
+<Chave bind:checked={config.learn_words} label="Aprender com as minhas correções" hint="Depois de colar, o Prosa tenta ler o campo por até dois minutos para aprender nomes corrigidos. Você pode desfazer pelo aviso. No Linux, terminais e muitos apps Electron ou Chromium sem acessibilidade ficam de fora. Também dá para adicionar pelo Histórico." />
 
 <div class="barra">
   <input type="search" class="cresce" aria-label="Buscar no dicionário" placeholder="Buscar" bind:value={query} oninput={search} />
