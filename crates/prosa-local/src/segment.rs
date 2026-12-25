@@ -132,7 +132,8 @@ impl Segmenter {
             .unwrap_or(now);
         let start = first.saturating_sub(HEAD).max(self.from);
         self.from = cut;
-        self.first = Some(cut);
+        // Sem fala depois do corte, o próximo trecho começa quando ela voltar.
+        self.first = (cut < self.last).then_some(cut);
         Some(Span {
             start: start * FRAME,
             end: (cut + 1) * FRAME,

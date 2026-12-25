@@ -266,6 +266,7 @@ mod tests {
         assert!(cpu_supported());
         let logical = std::thread::available_parallelism().unwrap().get();
         assert!((1..=logical).contains(&default_threads()));
-        assert!((1..=logical).contains(&cores().unwrap()));
+        // Num contêiner com limite, a máquina tem mais núcleos do que ele pode usar.
+        assert!(cores().unwrap() >= 1);
     }
 }

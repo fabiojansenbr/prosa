@@ -33,8 +33,10 @@ const POLL: Duration = Duration::from_millis(20);
 /// Espera até tentar de novo uma placa que falhou. Dobra a cada vez, até o limite de tentativas.
 const RETRY_GPU: Duration = Duration::from_secs(300);
 const MAX_RETRIES: u32 = 5;
-/// Trechos à espera são lidos juntos até este tanto de amostras.
+/// Trechos à espera são lidos juntos até este tanto de amostras. Com o áudio inteiro à mão, menos:
+/// quem lê a janela toda é a releitura, e trechos curtos mostram o que ela pular.
 const TOGETHER: usize = 20 * RATE;
+const TOGETHER_WHOLE: usize = 10 * RATE;
 /// Uma leitura mais demorada que isto atrasa as outras: só se faz a que não dá para evitar.
 const SLOW: Duration = Duration::from_millis(1_000);
 /// Demora no fim do ditado que vai para o registro, com o que o motor fez nela.
@@ -501,6 +503,7 @@ impl Worker {
             language: None,
             guess: None,
             draft: None,
+            beyond: None,
             shown: String::new(),
             looked: Instant::now(),
             reads: vec![],
@@ -527,13 +530,13 @@ impl Worker {
                 return Err(Error::Cancelled);
             }
             if !live.closed.is_empty() {
-                self.catch_up(live, out, whole);
+                Self::catch_up(live, out, whole);
                 let span = live.closed.pop_front().ok_or(Error::Internal)?;
                 // Com o áudio inteiro à mão, cada janela é relida quando enche.
                 if whole && out.transcript.is_full(span) {
                     self.revise(live, out, whole)?;
                 }
-                self.commit(live, out, span)?;
+                self.commit(live, out, span, whole)?;
                 continue;
             }
             if live.ended.is_some() {
@@ -559,16 +562,16 @@ impl Worker {
         }
     }
 
-    /// Trechos que se acumularam custam menos lidos de uma vez, e o Whisper acerta mais. Com o áudio
-    /// inteiro à mão, só num aparelho lento: a releitura de cada janela já junta todos.
-    fn catch_up(&self, live: &mut Live, out: &Dictated, whole: bool) {
+    /// Trechos que se acumularam custam menos lidos de uma vez, e o Whisper acerta mais.
+    fn catch_up(live: &mut Live, out: &Dictated, whole: bool) {
+        let limit = if whole { TOGETHER_WHOLE } else { TOGETHER };
         let ready = out.guess.as_ref().is_some_and(|g| live.next() == Some(g.0));
         while !ready && live.closed.len() > 1 {
             let both = Span {
                 start: live.closed[0].start,
                 end: live.closed[1].end,
             };
-            if both.end - both.start > TOGETHER || whole && !self.is_slow(both) {
+            if both.end - both.start > limit {
                 return;
             }
             live.closed.pop_front();
@@ -615,17 +618,33 @@ impl Worker {
     }
 
     /// Texto de um trecho fechado, aproveitando o palpite se ele já o cobria.
-    fn commit(&mut self, live: &mut Live, out: &mut Dictated, span: Span) -> Result<()> {
-        let done = match out.guess.take() {
+    fn commit(
+        &mut self,
+        live: &mut Live,
+        out: &mut Dictated,
+        span: Span,
+        whole: bool,
+    ) -> Result<()> {
+        let mut done = match out.guess.take() {
             Some((guessed, done)) if guessed == span => done,
             _ => loop {
-                match self.read(live, out, &out.transcript.quick(span), Purpose::Commit) {
+                match self.read(
+                    live,
+                    out,
+                    &out.transcript.quick(span),
+                    Purpose::Commit { whole },
+                ) {
                     Ok(done) => break done,
                     Err(Failure::Stopped) => return Err(Error::Cancelled),
                     Err(Failure::Device) => self.give_up_on_device()?,
                 }
             },
         };
+        if let Some(longer) = out.beyond.take() {
+            out.transcript.mend(&longer, &mut done.text);
+        }
+        let ahead = |(of, _): &(Span, Decoded)| of.start == span.start && of.end > span.end;
+        out.beyond = out.draft.take_if(|d| ahead(d)).map(|(_, done)| done.text);
         if !done.text.is_empty() {
             out.language = done.language;
             out.transcript.add(span, done.text);
@@ -671,10 +690,15 @@ impl Worker {
             before: &reading.before,
             languages: &out.settings.languages,
             language: out.language,
+            patience: match purpose {
+                Purpose::Reread { whole: true } | Purpose::Commit { whole: true } => Duration::MAX,
+                _ if live.ended.is_none() => SLOW * 2,
+                _ => SLOW,
+            },
         };
         let draft = match (&out.draft, purpose) {
             (_, Purpose::Reread { .. }) => &[],
-            (Some((start, tokens)), _) if *start == span.start => &tokens[..],
+            (Some((of, done)), _) if of.start == span.start => &done.tokens[..],
             _ => &[],
         };
         let result = whisper.run(&pcm, &hint, draft, &mut || {
@@ -682,7 +706,7 @@ impl Worker {
             // O que já não serve atrasaria o texto de verdade.
             live.cancelled()
                 || match purpose {
-                    Purpose::Commit => false,
+                    Purpose::Commit { .. } => false,
                     Purpose::Guess { slow } => {
                         let paused = live.segmenter.quiet() >= GUESS_AFTER;
                         let waiting = live.ended.is_some() || !live.closed.is_empty();
@@ -692,7 +716,7 @@ impl Worker {
                 }
         });
         if let (Ok(done), Purpose::Guess { .. }) = (&result, purpose) {
-            out.draft = Some((span.start, done.tokens.clone()));
+            out.draft = Some((span, done.clone()));
         }
         out.reads.push(Read {
             purpose,
@@ -709,7 +733,7 @@ impl Worker {
 #[derive(Debug, Clone, Copy)]
 enum Purpose {
     /// Trecho fechado: vai até o fim.
-    Commit,
+    Commit { whole: bool },
     /// Trecho em aberto. Se a fala continua, ainda serve de rascunho; num aparelho lento, não.
     Guess { slow: bool },
     /// Releitura do que já tem texto.
@@ -800,8 +824,10 @@ struct Dictated {
     language: Option<usize>,
     /// Texto adiantado do trecho em aberto.
     guess: Option<(Span, Decoded)>,
-    /// Começo do trecho em aberto e os tokens da última leitura dele.
-    draft: Option<(usize, Vec<i32>)>,
+    /// A última leitura do trecho em aberto.
+    draft: Option<(Span, Decoded)>,
+    /// O que se leu além do fim do último trecho, quando ele foi cortado no meio da fala.
+    beyond: Option<String>,
     shown: String,
     looked: Instant,
     reads: Vec<Read>,

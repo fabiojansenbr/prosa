@@ -29,10 +29,12 @@ fn words(text: &str) -> Vec<String> {
 }
 
 /// Junta duas leituras do mesmo áudio. Vale a nova, que viu a frase inteira, menos onde ela pulou
-/// fala: um trecho todo ou três palavras seguidas de `known`, que é a leitura antiga de cada trecho.
-pub fn merge(known: &[&str], new: &str) -> String {
+/// fala: um trecho todo, três palavras seguidas ou um número de `known`, que é a leitura antiga de cada
+/// trecho. O fim de um trecho cortado no meio da fala, os que levam `true`, não conta: ali o Whisper
+/// inventa.
+pub fn merge(known: &[(&str, bool)], new: &str) -> String {
     let mut old = vec![];
-    for (part, text) in known.iter().enumerate() {
+    for (part, (text, _)) in known.iter().enumerate() {
         old.extend(
             text.split_whitespace()
                 .map(|w| (part, w, words(w).concat())),
@@ -68,7 +70,13 @@ pub fn merge(known: &[&str], new: &str) -> String {
         if i == old.len() || j == new.len() {
             (i, j) = (old.len(), new.len());
         }
-        if skipped(&old, from..i, &new[heard..j]) {
+        let part = |i: usize| old.get(i).map(|w| w.0);
+        let same = from.checked_sub(1).and_then(part);
+        let invented = same.is_some_and(|p| {
+            let ends = part(i) != Some(p);
+            known[p].1 && ends && part(i - 1) == Some(p)
+        });
+        if !invented && skipped(&old, from..i, &new[heard..j]) {
             out.extend(old[from..i].iter().map(|w| w.1));
         } else {
             out.extend(new[heard..j].iter().map(|w| w.0));
@@ -101,7 +109,11 @@ fn skipped(old: &[(usize, &str, String)], gap: Range<usize>, heard: &[(&str, Str
         let end = (i..old.len()).find(|&k| part(k) != part(i));
         starts && end.unwrap_or(old.len()) <= gap.end
     });
-    gap.len() >= heard.len() + 3 || heard.is_empty() && whole_part
+    // Um número que some sem nada no lugar faz falta, mesmo sozinho.
+    let number = old[gap.clone()]
+        .iter()
+        .any(|w| w.2.contains(char::is_numeric));
+    gap.len() >= heard.len() + 3 || heard.is_empty() && (whole_part || number)
 }
 
 /// Tira do fim o bloco de duas palavras ou mais que se repete logo depois de si mesmo.
@@ -129,6 +141,36 @@ pub fn undouble(text: &mut String) {
     text.truncate(from(first));
     text.push_str(&tail);
     *text = text.trim().to_owned();
+}
+
+/// Emenda um corte feito no meio da fala. Sem ouvir o resto da frase, o Whisper põe um ponto ou inventa
+/// um fim para ela. `longer` leu o mesmo começo e passou do corte: se ali ele concorda com `after`, o
+/// que `before` tem de diferente no fim não foi dito. Devolve os dois lados corrigidos.
+pub fn mend(before: &str, longer: &str, after: &str) -> Option<(String, String)> {
+    let split = |t: &str| -> Vec<(String, String)> {
+        let all = t
+            .split_whitespace()
+            .map(|w| (w.to_owned(), words(w).concat()));
+        all.collect()
+    };
+    let (before, longer, after) = (split(before), split(longer), split(after));
+    let same = |a: &[(String, String)], b: &[(String, String)]| {
+        a.iter().zip(b).take_while(|(a, b)| a.1 == b.1).count()
+    };
+    let from = (0..before.len()).rfind(|&i| same(&before[i..], &longer) >= 3)?;
+    let kept = same(&before[from..], &longer);
+    let shared = same(&longer[kept..], &after);
+    let whole = from + kept == before.len();
+    if shared < if whole { 1 } else { 2 } {
+        return None;
+    }
+    let text =
+        |w: &[(String, String)]| w.iter().map(|w| w.0.as_str()).collect::<Vec<_>>().join(" ");
+    let mut left = text(&before[..from + kept - 1]);
+    join(&mut left, &longer[kept - 1].0);
+    let mut right = text(&longer[kept..kept + shared]);
+    join(&mut right, &text(&after[shared..]));
+    Some((left, right))
 }
 
 /// O texto é um pedaço do que foi dado como contexto, com três palavras ou mais?
@@ -258,7 +300,61 @@ mod tests {
     }
 
     #[test]
+    fn a_cut_in_the_middle_of_a_sentence_leaves_no_mark() {
+        let mended = |a, b, c| mend(a, b, c).map(|(a, b)| format!("{a} | {b}"));
+        assert_eq!(
+            mended(
+                "É difícil porque eu compro o fluxo.",
+                "É difícil porque o comportamento do",
+                "O comportamento do motorista muda.",
+            )
+            .unwrap(),
+            "É difícil porque | o comportamento do motorista muda."
+        );
+        assert_eq!(
+            mended(
+                "O meio mais eficiente.",
+                "O meio mais eficiente para",
+                "Para mover bens."
+            )
+            .unwrap(),
+            "O meio mais eficiente | para mover bens."
+        );
+        // Sem acordo depois do corte, nada muda.
+        assert_eq!(
+            mended(
+                "Eu fui ao mercado.",
+                "Eu fui ao cinema ontem",
+                "Depois voltei."
+            ),
+            None
+        );
+        assert_eq!(
+            mended("Eu fui ao mercado.", "Eu fui ao mercado.", "Depois voltei."),
+            None
+        );
+        assert_eq!(mended("", "", ""), None);
+    }
+
+    #[test]
+    fn words_invented_at_a_cut_do_not_stay() {
+        let known = [
+            ("É difícil porque eu compro pão.", true),
+            ("O comportamento muda.", false),
+        ];
+        let new = "É difícil porque o comportamento muda.";
+        assert_eq!(merge(&known, new), new);
+        // Um trecho inteiro nunca é invenção do corte.
+        let all = "É difícil porque eu compro pão. O comportamento muda.";
+        assert_eq!(merge(&known, "O comportamento muda."), all);
+    }
+
+    #[test]
     fn a_new_reading_corrects_words_but_does_not_skip_speech() {
+        let merge = |known: &[&str], new: &str| {
+            let known: Vec<_> = known.iter().map(|k| (*k, false)).collect();
+            merge(&known, new)
+        };
         // Conserta e pontua.
         let known = ["Eu fui ao.", "Mercado ontem."];
         let new = "Eu fui ao mercado ontem.";
@@ -297,6 +393,13 @@ mod tests {
                 "Pedi visto várias vezes."
             ),
             "Pedi visto várias vezes."
+        );
+        assert_eq!(
+            merge(
+                &["Como já se disse.", "Sobre isso. Oravec 2002."],
+                "Como já se disse. Sobre isso."
+            ),
+            "Como já se disse. Sobre isso. Oravec 2002."
         );
         assert_eq!(merge(&[], "Oi."), "Oi.");
     }

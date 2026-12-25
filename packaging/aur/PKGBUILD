@@ -2,7 +2,7 @@
 #   cd packaging/aur && makepkg -si
 pkgname=prosa
 pkgver=0.1.0
-pkgrel=3
+pkgrel=4
 pkgdesc='Ditado por voz com revisão, tradução e perguntas, para Omarchy e Hyprland'
 arch=(x86_64 aarch64)
 license=(MIT)

@@ -30,14 +30,14 @@ Você precisa de:
 
 - Omarchy 4.5 ou mais novo, que é quando ele passou a aceitar outros programas de ditado. Para
   conferir, rode `omarchy version`.
-- O arquivo do pacote, `prosa-0.1.0-3-x86_64.pkg.tar.zst`. Ele não está em nenhuma loja: vem de quem
+- O arquivo do pacote, `prosa-0.1.0-4-x86_64.pkg.tar.zst`. Ele não está em nenhuma loja: vem de quem
   compilou, ou [de você mesmo](#compilar-a-partir-do-código).
 
 **1. Instale o pacote.** Supondo que ele esteja em Downloads:
 
 ```bash
 cd ~/Downloads
-sudo pacman -U ./prosa-0.1.0-3-x86_64.pkg.tar.zst
+sudo pacman -U ./prosa-0.1.0-4-x86_64.pkg.tar.zst
 ```
 
 O computador pede a sua senha e baixa o que faltar. Se vier também um arquivo `SHA256SUMS`, confira

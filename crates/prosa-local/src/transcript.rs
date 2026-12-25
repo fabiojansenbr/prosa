@@ -43,6 +43,18 @@ impl Transcript {
         self.recent.push((span, text));
     }
 
+    /// Conserta o fim do que já se leu, cortado no meio da fala, e o começo de `next`, que vem em
+    /// seguida; ver [`text::mend`].
+    pub fn mend(&mut self, longer: &str, next: &mut String) {
+        let last = match self.recent.last_mut() {
+            Some((_, text)) => text,
+            None => &mut self.revised,
+        };
+        if let Some((before, after)) = text::mend(last, longer, next) {
+            (*last, *next) = (before, after);
+        }
+    }
+
     /// Áudio a reler, se houver trecho ainda não revisado.
     pub fn revision(&mut self) -> Option<Reading> {
         let first = self.recent.first()?.0;
@@ -78,9 +90,22 @@ impl Transcript {
 
     /// Troca o texto da janela pelo revisado, sem perder a fala que ele tenha pulado.
     pub fn revise(&mut self, reading: &Reading, text: &str) {
-        let mut known = vec![self.revised.as_str()];
-        known.extend(self.recent.iter().map(|(_, heard)| heard.as_str()));
-        self.revised = text::merge(&known, text);
+        let mut known = vec![(self.window, self.revised.as_str())];
+        known.extend(
+            self.recent
+                .iter()
+                .map(|(span, heard)| (Some(*span), heard.as_str())),
+        );
+        // Um trecho que passa do começo do seguinte foi cortado no meio da fala.
+        let next = known.iter().skip(1).map(|k| k.0).chain([None]);
+        let cut =
+            |(a, b): (Option<Span>, Option<Span>)| a.zip(b).is_some_and(|(a, b)| a.end > b.start);
+        let parts: Vec<_> = known
+            .iter()
+            .zip(next)
+            .map(|(k, next)| (k.1, cut((k.0, next))))
+            .collect();
+        self.revised = text::merge(&parts, text);
         self.recent.clear();
         self.window = Some(reading.span);
     }

@@ -26,14 +26,15 @@ const MAY_END: f32 = 0.005;
 const ENDS: f32 = 0.2;
 /// Abaixo desta nota de fala, vale reler com uma janela maior.
 const UNSURE: f32 = 2.5;
-/// A janela da segunda leitura, em quadros, e o máximo que se espera por ela numa leitura duvidosa.
+/// A janela da segunda leitura, em quadros.
 const WIDE: usize = 768;
-const PATIENCE: Duration = Duration::from_millis(1_000);
 const SHORT: usize = RATE * 6 / 5;
 /// Caracteres por segundo que ninguém passa falando.
 const FASTEST: f32 = 20.0;
-/// Logaritmo da certeza que faz de uma palavra nova mais fala, e não fim.
+/// Logaritmo da certeza que faz de uma palavra nova mais fala, e não fim. Se o texto ainda é curto
+/// demais para tanta fala, em caracteres por segundo, qualquer certeza serve.
 const GOES_ON: f32 = -0.7;
+const SLOWEST: f32 = 7.0;
 /// A nota que se exige das frases que o Whisper mais inventa.
 const STOCK: f32 = 3.7;
 
@@ -47,6 +48,8 @@ pub struct Hint<'a> {
     pub languages: &'a [usize],
     /// Idioma do trecho anterior.
     pub language: Option<usize>,
+    /// Quanto se aceita esperar por uma segunda leitura, quando a primeira deixa dúvida.
+    pub patience: Duration,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -64,7 +67,6 @@ pub struct Decoded {
     pub seconds: f32,
     looped: bool,
     capped: bool,
-    pub note: String,
     /// Por que o trecho foi lido mais de uma vez, se foi.
     pub again: &'static str,
 }
@@ -213,25 +215,13 @@ impl Whisper {
         let wide = if ctx < WIDE { WIDE.min(full) } else { full };
         let unsure = best.unsure()
             && (alone || large && !short && ctx < WIDE)
-            && self.cost * wide as f32 <= PATIENCE.as_secs_f32();
+            && self.cost * wide as f32 <= hint.patience.as_secs_f32();
         if ctx < wide && (best.suspicious() || unsure) {
             self.encode(pcm, wide, stop)?;
             let third = self.attempt(pcm.len(), &bare, &[], stop)?;
             best = better(best, third);
             best.again = "e de novo com janela maior";
         }
-        best.note = format!(
-            "{ctx}\tn={:.2}\tfam={:.2}\topen={:.2}\tconf={:.2}\tseg={:.2}\tl{}c{}\t{}\t{:?}",
-            best.speech_score(),
-            best.familiar,
-            best.opening,
-            best.confidence,
-            best.seconds,
-            best.looped as u8,
-            best.capped as u8,
-            if best.is_silence(place) { "FORA" } else { "ok" },
-            best.text
-        );
         if best.is_silence(place) {
             best.text.clear();
         }
@@ -363,27 +353,12 @@ impl Whisper {
             if token != s.end && !said.is_empty() && may_end {
                 let last = [said[said.len() - 1]];
                 if let Some(sure) = self.second_look(&last, start + said.len() - 1)? {
-                    if std::env::var_os("TRACO").is_some() {
-                        let txt =
-                            |t: i32| String::from_utf8_lossy(&self.pieces[t as usize]).into_owned();
-                        eprintln!(
-                            "@fim\t{}\t{:.2}\tnormal={:?} p={:.3}\tsil={:?} p={:.3}\t{}",
-                            self.chars(&said),
-                            out.seconds,
-                            txt(token),
-                            log.exp(),
-                            if sure.0 == s.end {
-                                "FIM".into()
-                            } else {
-                                txt(sure.0)
-                            },
-                            sure.1.exp(),
-                            said.len()
-                        );
-                    }
                     // Quem repete volta ao começo da frase. Uma palavra nova é mais fala, depois de
-                    // uma pausa.
-                    let goes_on = sure.0 == s.end && log > GOES_ON && self.is_new(token, &said);
+                    // uma pausa ou de um "Dr.".
+                    let missing =
+                        out.seconds >= 2.0 && (self.chars(&said) as f32) < SLOWEST * out.seconds;
+                    let goes_on =
+                        sure.0 == s.end && (log > GOES_ON || missing) && self.is_new(token, &said);
                     if !goes_on {
                         (token, log) = sure;
                     }
