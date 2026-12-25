@@ -1,22 +1,21 @@
 # Compila a cópia do projeto em que este arquivo está, com ou sem commit:
 #   cd packaging/aur && makepkg -si
-#
-# O projeto ainda não tem endereço público nem arquivo de licença. Para publicar no AUR: definir
-# `url`, trocar `source` pelo pacote da versão, tirar a cópia em prepare() e, com a licença
-# escolhida pelo dono, trocar `custom` pelo identificador SPDX e instalar o arquivo LICENSE.
 pkgname=prosa
 pkgver=0.1.0
 pkgrel=1
 pkgdesc='Ditado por voz com revisão, tradução e perguntas, para Omarchy e Hyprland'
 arch=(x86_64 aarch64)
-license=(custom)
+license=(MIT)
 depends=(alsa-lib dbus gtk-layer-shell gtk3 hicolor-icon-theme libayatana-appindicator webkit2gtk-4.1 wl-clipboard xdg-utils)
-makedepends=(cargo clang cmake nodejs npm)
+makedepends=(cargo clang cmake nodejs npm shaderc spirv-headers vulkan-headers)
 optdepends=(
   'fcitx5: reconhecer campos de senha no Chromium e em apps Electron'
   'libpulse: silenciar os outros aplicativos durante a gravação'
   'org.freedesktop.secrets: guardar as chaves dos provedores (gnome-keyring, KWallet, KeePassXC)'
-  'whisper-cpp: transcrição nesta máquina, sem nuvem'
+  'vulkan-icd-loader: transcrição local na placa de vídeo'
+  'vulkan-radeon: driver Vulkan para AMD'
+  'vulkan-intel: driver Vulkan para Intel'
+  'nvidia-utils: driver Vulkan para NVIDIA'
   'wtype: colar no Sway e no Hyprland anterior à configuração em Lua'
   'xclip: área de transferência no X11'
   'xdotool: janela em foco e colagem no X11'
@@ -37,17 +36,23 @@ prepare() {
   npm --prefix ui ci --no-audit --no-fund
 }
 
+_cargo() {
+  local -x CARGO_TARGET_DIR=target
+  # O ggml usa __FILE__ nas mensagens de erro. Evite gravar a pasta de quem compilou.
+  local -x CFLAGS="$CFLAGS -ffile-prefix-map=$srcdir/="
+  local -x CXXFLAGS="$CXXFLAGS -ffile-prefix-map=$srcdir/="
+  cargo "$@"
+}
+
 build() {
   cd "$pkgname-$pkgver"
-  export CARGO_TARGET_DIR=target
   npm --prefix ui run build
-  cargo build --frozen --release -p prosa --features cli
+  _cargo build --frozen --release -p prosa --features cli
 }
 
 check() {
   cd "$pkgname-$pkgver"
-  export CARGO_TARGET_DIR=target
-  cargo test --frozen --release --workspace
+  _cargo test --frozen --release --workspace
 }
 
 package() {
@@ -58,6 +63,8 @@ package() {
   install -Dm755 packaging/omarchy/omarchy-{dictation,install-dictation}-prosa -t "$pkgdir/usr/bin"
   install -Dm644 packaging/omarchy/{shortcuts.lua,hyprland.lua,menu.jsonc} -t "$pkgdir/usr/share/prosa/omarchy"
   install -Dm644 "$startdir/prosa.desktop" -t "$pkgdir/usr/share/applications"
+  install -Dm644 LICENSE -t "$pkgdir/usr/share/licenses/$pkgname"
+  install -Dm644 crates/prosa-local/vendor/whisper.cpp/LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE-whisper.cpp"
   local size
   for size in 32 128; do
     install -Dm644 "crates/prosa/icons/${size}x$size.png" "$pkgdir/usr/share/icons/hicolor/${size}x$size/apps/prosa.png"

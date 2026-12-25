@@ -30,6 +30,10 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "resources": {
+      "../../LICENSE": "licencas/Prosa.txt",
+      "../prosa-local/vendor/whisper.cpp/LICENSE": "licencas/whisper.cpp.txt"
+    },
     "category": "Productivity",
     "shortDescription": "Ditado por voz",
     "longDescription": "Fale e receba o texto pronto no campo em foco, com revisão, tradução e perguntas.",

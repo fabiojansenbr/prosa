@@ -8,6 +8,7 @@ não tem registro de ter sido visto funcionando no Prosa. Conferido em 25/12/202
 
 - [Instalar no Omarchy](#instalar-no-omarchy)
 - [Escolher quem transcreve e quem revisa](#escolher-quem-transcreve-e-quem-revisa)
+- [Ditar sem internet](#fazer-tudo-na-sua-máquina)
 - [Usar no dia a dia](#usar-no-dia-a-dia)
 - [Atalhos](#atalhos)
 - [Privacidade: o que sai do computador](#privacidade-o-que-sai-do-computador)
@@ -58,8 +59,9 @@ prosa
 ```
 
 **4. Siga as boas-vindas.** São seis etapas: Começo, Transcrição, Revisão, Microfone, Atalhos e
-Prática. Nas de Transcrição e Revisão, escolha quem faz cada trabalho e clique em **Testar** antes de
-continuar. A próxima seção ajuda nessa escolha.
+Prática. Para manter a voz no computador, escolha **Neste computador** em **Transcrição** e clique
+em **Baixar o modelo recomendado**. Pode continuar enquanto baixa. Espere o modelo ficar pronto para
+praticar. Se escolher um serviço na nuvem, use **Testar** antes de confiar nele.
 
 **5. Deixe-o aberto.** Fechar a janela não encerra o Prosa: ele continua na bandeja, a área de ícones
 da barra. Para que abra sozinho ao ligar o computador, use **Ajustes > Abrir o Prosa ao entrar no
@@ -82,10 +84,11 @@ O Prosa trabalha em duas etapas, e cada uma tem a sua escolha na página **Model
 |---|---|---|---|
 | Chave de API | Sim | Sim | Quer o mais simples. Paga pelo uso |
 | Assinatura que você já paga | **Não existe** | Sim, com ressalvas | Já assina Claude, ChatGPT ou Google AI |
-| Na sua máquina | Sim, com whisper.cpp | Sim, com Ollama | Não quer que nada saia do computador |
+| Na sua máquina | Sim, com Whisper integrado | Sim, com Ollama | Não quer que nada saia do computador |
 
-O whisper.cpp e as assinaturas do Claude e do ChatGPT foram testados de verdade num Mac, com fala
-sintética em português: ditado, tradução, perguntas e busca na web, sem colar em outro programa. Os
+Antes da integração do motor, os testes num Mac usaram o whisper.cpp e as assinaturas do Claude e
+do ChatGPT, com fala sintética em português. Cobriram ditado, tradução, perguntas e busca na web,
+sem colar em outro programa. Os
 provedores com chave, o Ollama e a assinatura do Google AI, não **[não testado]**. Por isso existe o
 botão **Testar**: use-o antes de confiar.
 
@@ -95,7 +98,7 @@ em casa e manda para fora só o texto.
 > **Nenhuma assinatura cobre a transcrição.** Pagar Claude, ChatGPT ou Google AI não dá direito a
 > transcrever pelo Prosa. A OpenAI, por exemplo, cobra a API
 > [separada do ChatGPT](https://help.openai.com/en/articles/8156019). Você precisa de uma chave de API
-> ou do whisper.cpp.
+> ou de um modelo baixado no Prosa.
 
 ### Usar uma chave de API
 
@@ -156,52 +159,59 @@ O que cada fornecedor diz sobre isso:
 
 ### Fazer tudo na sua máquina
 
-**Transcrição com whisper.cpp.** É o programa que transcreve sem internet. Instale-o; no Arch e no
-Omarchy o pacote se chama `whisper-cpp`, com hífen:
+**Transcrição.** O Whisper já vem no Prosa. Depois de baixar um modelo, dá para transcrever sem
+internet. A voz fica no computador. Se escolher uma revisão na nuvem, o texto vai para o serviço
+escolhido. Para ditar sem mandar nenhum dos dois, use **Estilo > Revisão > Literal** ou o Ollama local.
 
-```bash
-sudo pacman -S whisper-cpp
-```
+1. Abra **Modelos > Transcrição > Neste computador**. Comece pelo modelo recomendado.
+2. Confira o espaço livre e clique em **Baixar**. O arquivo vem do Hugging Face. O Prosa confere a
+   soma SHA-256 antes de liberar o modelo. Se cancelar ou perder a conexão, clique em **Baixar** de
+   novo para retomar.
+3. Clique em **Usar**. Para trocar, baixe outro e escolha **Usar** na linha dele. Use **Apagar** no
+   antigo para recuperar espaço. Quem já tem um modelo compatível pode abrir **Usar um arquivo meu**
+   e informar o caminho completo do arquivo. Modelos com `.en` no nome só entendem inglês.
 
-Ele não traz nenhum modelo, que é o arquivo com o que ele aprendeu. Baixe um da
-[página indicada pelo projeto](https://huggingface.co/ggerganov/whisper.cpp/tree/main):
+**Qual escolher?** Basta baixar um. Reserve cerca de 1 GB livre para o maior. Se guardar vários,
+some os tamanhos e deixe espaço também para o histórico de áudio.
 
-| Arquivo | Tamanho | Quando usar |
-|---|---|---|
-| `ggml-large-v3-turbo.bin` | 1,6 GB | Melhor resultado desta lista; pede uma máquina boa |
-| `ggml-large-v3-turbo-q5_0.bin` | 574 MB | Bom começo: o mesmo modelo, compactado |
-| `ggml-small.bin` | 488 MB | Se o anterior ficar lento |
-| `ggml-base.bin` | 148 MB | Computador modesto; erra mais |
+| Modelo | Download e disco | Memória medida | Quando escolher |
+|---|---|---|---|
+| Preciso | 874 MB | 1,21 GB | Placa dedicada ou Mac com Apple Silicon |
+| Preciso compacto | 574 MB | 840 MB | Placa com menos memória ou Mac com Apple Silicon de 8 GB |
+| Equilibrado | 264 MB | 840 MB | Processador, Mac Intel ou vídeo integrado de PC |
+| Equilibrado compacto | 190 MB | 730 MB | Pouca memória livre no processador |
+| Leve | 82 MB | 420 MB | Se o Equilibrado demorar demais. Erra mais |
 
-Evite os que têm `.en` no nome: só entendem inglês. Para baixar o segundo e conferir se chegou inteiro:
+A memória foi medida num Mac mini M2 de 24 GB, na placa para os dois primeiros e no processador
+para os outros. Com gravações em português de 5 segundos, a espera mediana do fim da fala ao texto
+foi de 293 ms no Preciso na placa e 197 ms no Equilibrado no processador. A revisão leva tempo à
+parte. [Veja as condições da medição](../crates/prosa-local/INTEGRACAO.md#8-o-que-foi-medido).
+Os resultados variam. Faltam testes com microfone real, Omarchy instalado, Windows de verdade e
+placas AMD, Intel e NVIDIA.
 
-```bash
-mkdir -p ~/.local/share/whisper
-cd ~/.local/share/whisper
-curl -L --fail -O https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin
-echo "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2  ggml-large-v3-turbo-q5_0.bin" | sha256sum -c
-realpath ggml-large-v3-turbo-q5_0.bin
-```
+**Onde rodar.** Deixe em **Automático** para o Prosa escolher. Sem uma placa compatível ou se
+faltar memória nela, ele tenta o processador. Para evitar a placa, selecione **Só o processador**.
+Em computadores x86_64, o motor requer AVX2, FMA, F16C e BMI2. No Linux aarch64,
+requer dotprod e FP16.
 
-A última linha mostra o caminho completo, algo como `/home/voce/.local/share/whisper/ggml-…bin`. Em
-**Modelos > Transcrição**, escolha **Neste computador**, cole esse caminho em **Arquivo do modelo** e
-clique em **Testar**. Cole o caminho inteiro: `~` não funciona nesse campo.
+No Omarchy, só precisa de Vulkan para usar a placa. Se o driver ainda não estiver instalado,
+use a linha da sua placa **[não testado]**. Na NVIDIA, confira se a versão do `nvidia-utils`
+corresponde ao driver do sistema.
 
-*Mais rápido:* desse jeito o modelo é carregado a cada ditado. Se deixar o servidor do whisper.cpp
-aberto, ele fica na memória:
+| Placa | Comando |
+|---|---|
+| AMD | `sudo pacman -S --needed vulkan-icd-loader vulkan-radeon` |
+| Intel | `sudo pacman -S --needed vulkan-icd-loader vulkan-intel` |
+| NVIDIA | `sudo pacman -S --needed vulkan-icd-loader nvidia-utils` |
 
-```bash
-whisper-server -m ~/.local/share/whisper/ggml-large-v3-turbo-q5_0.bin
-```
+Encerre o Prosa e abra de novo. Em **Onde rodar**, confira se a placa aparece. O primeiro ditado
+pode demorar enquanto o Prosa prepara a placa. Em **Soltar a memória depois de**, escolha 5, 30
+ou 60 minutos sem uso, ou nunca. O padrão é 30 minutos. Depois disso, o próximo ditado precisa
+carregar o modelo de novo.
 
-O terminal precisa ficar aberto. Não acrescente `--host`: sem ele, só o seu computador fala com o
-servidor. Depois escreva `http://localhost:8080` no campo **whisper-server**, logo abaixo do arquivo do
-modelo. Se os dois campos estiverem preenchidos, vale o servidor; se só o arquivo estiver, o Prosa não
-procura servidor nenhum; se os dois estiverem vazios, ele procura um na porta 8080.
-
-*Fala sempre no mesmo idioma?* Aceite a sugestão de fixá-lo, que aparece ali mesmo. O whisper.cpp deixa
-de fazer uma passada só para descobrir a língua, e os ditados curtos saem mais rápido. Quem mistura
-idiomas deve deixar a detecção ligada.
+**Enquanto fala.** Ligue **Mostrar o texto enquanto falo** para ver uma prévia na faixa. As
+palavras podem mudar até o fim da frase. Só o resultado final é colado. Se sempre dita na mesma
+língua, fixe o idioma para evitar erros em frases curtas.
 
 **Revisão com Ollama.** O download do modelo passa de 6 GB, e ele precisa caber na memória. O serviço
 fica ligado depois do segundo comando:
@@ -324,7 +334,7 @@ Cuidados:
 | | Linux | macOS | Windows |
 |---|---|---|---|
 | Preferências | `~/.config/prosa` | `~/Library/Application Support/prosa` | `%APPDATA%\prosa` |
-| Histórico, áudios, dicionário e estilo | `~/.local/share/prosa` | a mesma pasta | `%LOCALAPPDATA%\prosa` |
+| Modelos, histórico, áudios, dicionário e estilo | `~/.local/share/prosa` | a mesma pasta | `%LOCALAPPDATA%\prosa` |
 | Chaves | Cofre de senhas da sessão | Chaves (Keychain) | Gerenciador de Credenciais |
 
 O histórico e os áudios não são criptografados, embora só o seu usuário possa abri-los no Linux e no
@@ -374,14 +384,16 @@ Prefere o visual próprio do Prosa? Em **Ajustes > Aparência e início**, troqu
 | "o cofre de senhas do sistema está bloqueado" ou "não está disponível" | As chaves precisam de um cofre como o `gnome-keyring`, que vem no Omarchy. Saia da sessão, entre de novo e desbloqueie-o se pedir senha. Sem cofre, ainda funcionam as opções sem chave |
 | "Chave ou login recusado por …" | Chave errada ou apagada: em **Modelos**, clique em **Trocar**. Na assinatura, rode de novo o comando de entrada, como `claude` ou `codex login` |
 | "Limite de uso atingido em …" | Acabou o crédito ou o limite do plano naquele provedor. Espere ou troque |
-| "Falta configurar: whisper.cpp (não encontrei o programa whisper-cli)" | `sudo pacman -S whisper-cpp` |
-| "modelo do whisper.cpp (não encontrei …)" | O caminho está errado ou começa com `~`. Cole a saída do `realpath` |
+| O download parou | Confira a conexão e o espaço livre. Clique em **Baixar** de novo |
+| O modelo não abre | Se usou um arquivo seu, confira o caminho. Para um modelo do catálogo, apague e baixe de novo |
+| A placa não aparece | Confira os drivers em [Onde rodar](#fazer-tudo-na-sua-máquina). O Prosa ignora placas emuladas |
+| O Prosa fecha ao usar a placa | Em **Onde rodar**, escolha **Só o processador**. Se nem abrir, com o app fechado edite `config.json` na pasta de preferências e defina `"local_device": "cpu"` dentro de `"stt"` |
+| Demora para transcrever | Experimente o Equilibrado ou o Leve. Se só demora depois de uma pausa, aumente o tempo até soltar a memória |
 | "Microfone indisponível: não chegou nenhum som" | O microfone está mudo ou é o errado. Teste em **Ajustes > Microfone** |
 | "Não ouvi nenhuma fala" | Fale mais perto ou deixe ligado **Reforçar fala baixa** |
 | O texto foi para o cartão | O cartão diz o motivo: a janela mudou, a tela bloqueou, uma tecla ficou presa ou o cursor não estava num campo |
 | Transcreve no idioma errado | Marque os idiomas em **Ajustes > Idiomas que você fala** |
 | "Silenciar outros apps" não silencia | Precisa do `pactl`: `sudo pacman -S libpulse` |
-| Está lento com whisper.cpp | Fixe um só idioma, deixe o `whisper-server` aberto e com o endereço em **Modelos**, ou use um modelo menor |
 
 Nada disso resolveu? Encerre com `prosa quit`, rode `prosa` num terminal e tente de novo: os erros
 internos aparecem ali.
@@ -394,9 +406,8 @@ programa só foi visto abrindo e respondendo aos comandos no **Wine**, que imita
 Windows de verdade rodaram apenas os testes automáticos, e nenhuma janela dele foi vista. Os instaladores
 saem do GitHub Actions ou de uma [compilação sua](#compilar-a-partir-do-código).
 
-**Windows.** Rode `Prosa_0.1.0_x64-setup.exe`. Se preferir não instalar, descompacte
-`Prosa_0.1.0_x64-portatil.zip` e abra `prosa.exe`, sem separar os dois arquivos da pasta; essa versão
-precisa do [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/), que o Windows 11 já
+**Windows.** Rode `Prosa_0.1.0_x64-setup.exe`. O Prosa precisa do
+[WebView2](https://developer.microsoft.com/microsoft-edge/webview2/), que o Windows 11 já
 traz. O programa não tem assinatura digital, então o Windows deve
 alertar; só siga em frente se confiar em quem lhe deu o arquivo. Se o microfone estiver bloqueado, o
 Prosa abre a tela de privacidade certa. O texto não entra em programas abertos como administrador, e
@@ -409,8 +420,8 @@ menus, sem ícone no Dock, e pede duas permissões: **Microfone** e **Acessibili
 o atalho e colar o texto. Depois de atualizar, pode ser preciso conceder a Acessibilidade de novo. Se
 a tecla `Fn` abrir os emojis, desligue isso em Ajustes do Sistema > Teclado.
 
-Nos dois, o whisper.cpp também serve para transcrever sem nuvem, com o programa `whisper-cli` ou com um
-`whisper-server` aberto.
+Nos dois, [baixe o modelo no Prosa](#fazer-tudo-na-sua-máquina). No Windows, o driver de vídeo
+fornece o Vulkan. No Mac com Apple Silicon, a aceleração usa Metal. No Mac Intel, só o processador.
 
 ## Outros Linux
 
@@ -441,7 +452,7 @@ prosa quit
 sudo pacman -R prosa
 ```
 
-Isso não toca nos seus textos. Para apagar também preferências, histórico, áudios e dicionário, sem
+Isso não toca nos seus textos. Para apagar também preferências, modelos, histórico, áudios e dicionário, sem
 volta:
 
 ```bash
@@ -464,11 +475,16 @@ makepkg -si
 O `makepkg` instala as ferramentas que faltam, baixa as dependências, compila, roda os testes e
 instala. O pacote fica nessa mesma pasta. Para só gerar o arquivo, sem instalar, use `makepkg -s`.
 Ele compila a pasta como ela está, inclusive mudanças que ainda não estão em um commit.
+A compilação usa CMake, Clang, `shaderc`, `spirv-headers` e `vulkan-headers`, mesmo em máquinas
+sem placa. A primeira compilação dos programas da placa pode demorar.
 
 ### Windows e macOS
 
-É preciso [Rust](https://rustup.rs) atual, Node.js 24 e as ferramentas de compilação do sistema: no
-Windows, as "C++ Build Tools" do Visual Studio; no macOS, `xcode-select --install`. Na pasta do projeto:
+É preciso [Rust](https://rustup.rs) atual, Node.js 24 e CMake. No macOS, instale as ferramentas
+do Xcode com `xcode-select --install`. No Windows, instale as C++ Build Tools do Visual Studio e o
+[Vulkan SDK 1.4 para x64](https://vulkan.lunarg.com/sdk/home). Abra um novo PowerShell e defina
+`$env:CARGO_TARGET_DIR = 'C:\t'` para evitar caminhos longos. Na pasta do projeto, rode os dois
+primeiros comandos e a linha do seu sistema.
 
 ```bash
 npm --prefix ui ci
@@ -477,18 +493,16 @@ npx @tauri-apps/cli@2.13.1 build --bundles nsis          # Windows
 CI=true npx @tauri-apps/cli@2.13.1 build --bundles dmg   # macOS
 ```
 
-Rode só a linha do seu sistema. No macOS, o `CI=true` evita que o empacotador comande o Finder para
+No macOS, o `CI=true` evita que o empacotador comande o Finder para
 arrumar a janela do dmg, o que pode pedir permissão ou travar.
-O resultado sai em `target/release/bundle`, na raiz do projeto.
+O resultado sai em `target/release/bundle` no macOS ou em `C:\t\release\bundle` no Windows.
 
 ### Pelo GitHub Actions
 
 O arquivo [`.github/workflows/pacotes.yml`](../.github/workflows/pacotes.yml) gera o pacote do Arch, o
 instalador do Windows e os dois dmg, cada um com um `SHA256SUMS`. Ele roda quando alguém pede, em
 Actions > Pacotes > Run workflow, ou quando uma tag como `v0.1.0` é enviada. Não usa segredos nem
-publica nada: os arquivos ficam na página da execução. Em 25/12/2026 cada parte já passou, em duas
-execuções, porque na primeira a do Linux falhou: testes no Arch x86_64 e no Windows, o pacote, o
-instalador e os dois dmg. No macOS ele só monta o dmg, sem rodar os testes.
+publica nada: os arquivos ficam na página da execução. No macOS ele só monta o dmg, sem rodar os testes.
 
 ### Testes e desenvolvimento
 
