@@ -300,6 +300,7 @@ async function tauri(p, path) {
       stats: { sessions: 0, words: 0, minutes: 0, avg_wpm: 0, saved_minutes: 0, typing_wpm: 45, active_days: 0, current_streak: 0, longest_streak: 0, heatmap: [] },
       save_file: '/tmp/prosa.csv',
       system_theme: { mode: 'dark', colors: { background: '#1a1b26', foreground: '#a9b1d6', accent: '#7aa2f7' } },
+      strip_ready: true,
     }
     window.calls = []
     window.handlers = {}
@@ -310,7 +311,8 @@ async function tauri(p, path) {
       invoke: async (cmd, args) => {
         window.calls.push([cmd, args])
         if (cmd === 'plugin:event|listen') window.handlers[args.event] = args.handler
-        return structuredClone(reply[cmd] ?? null)
+        if (window.slow) await new Promise((done) => setTimeout(done, window.slow))
+        return structuredClone({ ...reply, ...window.instead?.(reply) }[cmd] ?? null)
       },
     }
     window.fire = (event, payload) => window.cb[window.handlers[event]]({ event, id: 1, payload })
@@ -375,6 +377,56 @@ for (const page of ['?pagina=ajustes', 'faixa.html', 'cartao.html'])
     await p.getByRole('radio', { name: 'Como o Omarchy' }).check({ force: true })
     assert.deepEqual(await paint(p), ['light', 'rgb(251, 241, 199)'])
   })
+// O mesmo script que o app roda antes da página: nenhum quadro, do primeiro ao último, sai em outro tema.
+const firstLook = await readFile(resolve(import.meta.dirname, '../../crates/prosa/src/tema.js'), 'utf8')
+const omarchy = { mode: 'dark', colors: { background: '#1a1b26', foreground: '#a9b1d6', accent: '#7aa2f7' } }
+for (const [theme, system, paper] of [
+  ['system', omarchy, 'dark rgb(26, 27, 38)'],
+  ['dark', null, 'dark rgb(18, 23, 38)'],
+  ['light', omarchy, 'light rgb(248, 249, 246)'],
+  ['system', null, 'light rgb(248, 249, 246)'],
+])
+  await flow(`primeiro quadro já no tema: ${theme}${system ? ', no Omarchy' : ''}`, '', async (p) => {
+    await p.addInitScript(`(${firstLook})(${JSON.stringify({ theme, system })})`)
+    await p.addInitScript(([theme, system]) => {
+      window.slow = 80
+      window.instead = (reply) => ({ system_theme: system, get_config: { ...reply.get_config, theme } })
+      const seen = (window.seen = new Set())
+      const watch = () => {
+        const root = document.documentElement
+        if (root && document.styleSheets.length) seen.add(`${root.dataset.tema} ${getComputedStyle(root).backgroundColor}`)
+        requestAnimationFrame(watch)
+      }
+      watch()
+    }, [theme, system])
+    await tauri(p, 'faixa.html')
+    assert.deepEqual(await p.evaluate(() => [...window.seen]), [paper])
+  })
+await flow('faixa: gravação que já corria não é trocada pelo ensaio', '', async (p) => {
+  await p.addInitScript(() => {
+    window.instead = () => ({ get_status: { phase: 'recording', mode: 'translate', elapsed_ms: 900, remaining_ms: 9e5, where: 'local', text_where: 'local', card: null } })
+  })
+  const calls = await tauri(p, 'faixa.html')
+  await p.waitForTimeout(200)
+  assert.equal((await calls('strip_painted')).length, 1)
+  await p.getByText('Traduzir', { exact: true }).waitFor()
+  await button(p, 'Encerrar').waitFor()
+})
+await flow('faixa à vista: não ensaia, e o app só entrega o aviso com os ouvintes prontos', '', async (p) => {
+  await p.addInitScript(() => {
+    window.instead = () => ({ strip_ready: false })
+    window.shown = []
+    new MutationObserver(() => window.shown.push(document.querySelector('.faixa')?.textContent ?? '')).observe(document, { childList: true, subtree: true })
+  })
+  const calls = await tauri(p, 'faixa.html')
+  await p.waitForTimeout(200)
+  assert.equal((await calls('strip_painted')).length, 0)
+  const order = await p.evaluate(() => window.calls.map(([cmd, args]) => (cmd === 'plugin:event|listen' ? args.event : cmd)))
+  for (const event of ['state', 'error', 'notice']) assert.ok(order.indexOf(event) >= 0 && order.indexOf(event) < order.indexOf('strip_ready'), event)
+  await p.evaluate(() => window.fire('error', { kind: 'microphone', detail: '' }))
+  await button(p, 'Fechar').waitFor()
+  assert.ok(!(await p.evaluate(() => window.shown)).some((t) => t.includes('Encerrar')))
+})
 await flow('ponte do Tauri: faixa e cartão', '', async (p) => {
   const calls = await tauri(p, 'faixa.html')
   await p.waitForTimeout(200)

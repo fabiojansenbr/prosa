@@ -3,7 +3,9 @@ import { palette, type SystemTheme } from './paleta'
 
 const dark = matchMedia('(prefers-color-scheme: dark)')
 const root = document.documentElement
-let theme = 'system'
+/** O app entrega o tema antes de a página existir (`first_look`, em panels.rs). */
+const first = (window as { __PROSA_TEMA__?: { theme: string; system: SystemTheme | null } }).__PROSA_TEMA__
+let theme = first?.theme ?? 'system'
 let system: { mode: string; vars: Record<string, string> } | null = null
 
 /** Há um tema do Omarchy para seguir neste computador. */
@@ -27,7 +29,7 @@ export function setTheme(value = 'system') {
   apply()
 }
 
-setTheme()
+follow(first?.system ?? null)
 dark.addEventListener('change', apply)
 let changed = false
 on('system_theme', (found) => {

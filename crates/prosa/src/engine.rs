@@ -26,8 +26,6 @@ const BEAT: Duration = Duration::from_millis(50);
 
 pub enum Msg {
     Event(Event, Instant),
-    /// `prosa stop`: soltar a tecla, ou encerrar o que estiver gravando.
-    Stop(Instant),
     /// Idioma escolhido na faixa, só para a gravação atual.
     Language(String),
     /// O provedor começou ou terminou uma busca na web.
@@ -82,7 +80,7 @@ impl Engine {
     }
 
     fn run(&mut self) {
-        // Antes de qualquer gravação, que mexeria nos mesmos volumes.
+        // Antes de qualquer gravação, que mexeria nos mesmos volumes. O que demora segue sozinho.
         self.app.platform.recover_audio();
         let mut beat = Instant::now();
         loop {
@@ -121,11 +119,6 @@ impl Engine {
     fn receive(&mut self, msg: Msg) {
         match msg {
             Msg::Event(event, at) => self.event(event, at),
-            Msg::Stop(at) => match self.session.state {
-                State::Held { mode, .. } => self.event(Event::Release(mode), at),
-                State::HandsFree { mode, .. } => self.event(Event::Toggle(mode), at),
-                State::Idle | State::Processing { .. } => {}
-            },
             Msg::Language(lang) => {
                 if let Some(recording) = &mut self.recording {
                     recording.language = Some(lang);
@@ -198,7 +191,7 @@ impl Engine {
         }
         if broken {
             // O microfone sumiu no meio: aproveita o que já foi falado.
-            self.receive(Msg::Stop(Instant::now() + Duration::from_secs(1)));
+            self.event(Event::Stop(None), Instant::now() + Duration::from_secs(1));
         } else {
             self.event(Event::Tick, Instant::now());
         }

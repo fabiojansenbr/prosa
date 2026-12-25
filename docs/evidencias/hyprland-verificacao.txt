@@ -22,6 +22,8 @@ historico: 1 | dictate | 0 |  | 11388 | Oiana, a reunião o dia manhã é as 3, 
 == 2. Outro atalho no meio de um ditado longo: vm-segundo-atalho
 Alt direito segurado por 11 s, Alt+Shift+Espaço, mais 5 s, solta.
 3 | dictate | falhou 0 | 11396 ms | "Oiana, a reunião o dia manhã é as 3, não, melhor, as 4 da tarde. [...]" colado no foot
+[Era um defeito: o segundo atalho encerrou a gravação aos 11 s e os 5 s seguintes se perderam. Corrigido
+depois; ver sway-atalhos-e-abertura.txt. Não foi repetido nesta máquina virtual.]
 
 == 3. Cancelar entre o histórico e a tecla de colar
 Shift preso faz a colagem esperar; `prosa cancel` nesse instante.
@@ -69,6 +71,8 @@ Com o atalho apertado ANTES de o aquecimento terminar ela ainda aparece vazia e 
 aqui, em três de três tentativas. O áudio é gravado do mesmo jeito.
 Sem emular o processador inteiro (pacote x86_64 traduzido pelo Rosetta, Sway sem tela), com o atalho no
 primeiro instante em que o app responde: desenhada 3,5, 3,0 e 3,0 s depois de abrir o app.
+[Mudou depois deste registro: a faixa espera a página e aparece já desenhada, no tema ativo; ver
+sway-atalhos-e-abertura.txt. Não foi medido de novo nesta máquina virtual.]
 
 == 13. O pacote aarch64 de release/ (sha256 e97ea92f...), ditado literal
 Mesmo roteiro do item 1. A faixa saiu vazia, pelo motivo do item 12.

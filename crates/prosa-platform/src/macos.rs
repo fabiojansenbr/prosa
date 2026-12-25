@@ -1323,6 +1323,52 @@ mod tests {
         assert!(rx.try_recv().is_err());
     }
 
+    /// As teclas cruas do macOS até a gravação, com os atalhos de fábrica e o relógio de verdade.
+    #[test]
+    fn second_shortcut_in_a_long_dictation_does_not_end_it() {
+        use prosa_core::session::{
+            Action::{Finish, Start},
+            Mode::*,
+        };
+        let (mut feed, actions) = crate::keys::with_session(&Shortcuts {
+            dictate: vec!["Fn".into()],
+            ask: vec!["Fn+Space".into()],
+            translate: vec!["Fn+Shift".into()],
+            cancel: vec!["Escape".into()],
+        });
+        let mut send = |kind, code: u16, flags, after: u64| {
+            let event = CGEvent::new_keyboard_event(None, code, true).unwrap();
+            CGEvent::set_type(Some(&event), kind);
+            CGEvent::set_flags(Some(&event), flags);
+            CGEvent::set_integer_value_field(
+                Some(&event),
+                CGEventField::EventSourceUnixProcessID,
+                0,
+            );
+            let taken = read_event(&mut feed, kind, &event);
+            // O que `serve_tap` faz entre um evento e outro.
+            let end = Instant::now() + Duration::from_millis(after);
+            while Instant::now() < end {
+                let left = end - Instant::now();
+                thread::sleep(feed.wait().map_or(left, |w| w.min(left)));
+                feed.tick();
+            }
+            taken
+        };
+        let (none, held) = (CGEventFlags(0), CGEventFlags::MaskSecondaryFn);
+        let shift = CGEventFlags(held.0 | CGEventFlags::MaskShift.0 | 0x2);
+        let next = || actions.recv_timeout(Duration::from_secs(2)).unwrap();
+        send(CGEventType::FlagsChanged, 63, held, 800);
+        assert_eq!(next(), Start(Dictate));
+        assert!(send(CGEventType::KeyDown, 49, held, 100));
+        assert!(send(CGEventType::KeyUp, 49, held, 100));
+        send(CGEventType::FlagsChanged, 56, shift, 300);
+        send(CGEventType::FlagsChanged, 56, held, 100);
+        assert!(actions.try_recv().is_err());
+        send(CGEventType::FlagsChanged, 63, none, 0);
+        assert_eq!(next(), Finish(Dictate));
+    }
+
     #[test]
     fn own_events_are_ignored() {
         let shortcuts = Shortcuts {

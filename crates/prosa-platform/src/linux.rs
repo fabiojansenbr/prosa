@@ -824,18 +824,32 @@ impl Platform for Linux {
 
     fn mute_others(&self) -> Result<Box<dyn Send>> {
         // Espera a gravação anterior terminar de devolver o som.
-        let _turn = lock(&AUDIO);
+        let mut turn = lock(&AUDIO);
         let streams = streams().map_err(|e| Error::NotConfigured(format!("pactl ({e})")))?;
         let own = std::process::id().to_string();
-        let mut muted = Muted::take(streams, &own, Muted::load());
+        let file = state_file();
+        let left = file.as_deref().and_then(Muted::load);
+        let muted = Muted::take(streams, &own, left);
+        if !muted.streams.is_empty() {
+            *turn += 1;
+        }
         // Anotado antes de silenciar: uma queda no meio do caminho também é desfeita.
-        muted.save(state_file().as_deref());
-        muted.streams.retain(|s| set_mute(s.index, true));
+        muted.save(file.as_deref());
+        // Mesmo com o `pactl` falhando, nenhum sai da lista: ele pode ter silenciado antes de
+        // travar, e o que veio de uma queda já estava mudo. Devolver só mexe no que está mudo.
+        for stream in &muted.streams {
+            set_mute(stream.index, true);
+        }
         Ok(Box::new(Hush(muted)))
     }
 
+    /// Com o `pactl` travado isto leva uns 10 s, e quem chama é a thread que atende os atalhos.
     fn recover_audio(&self) {
-        drop(Muted::load().map(Hush));
+        let Some(file) = state_file().filter(|f| f.exists()) else {
+            return;
+        };
+        let turn = *lock(&AUDIO);
+        thread::spawn(move || recover(&AUDIO, turn, &file, streams, |i| set_mute(i, false)));
     }
 
     /// Vazio: no Hyprland e no Sway quem chama o Prosa é o atalho do compositor, e no X11 o do
@@ -995,8 +1009,9 @@ fn state_file() -> Option<PathBuf> {
         .map(|dir| dir.join("prosa-mudos.json"))
 }
 
-/// Um de cada vez: silenciar no meio de uma devolução deixaria um app mudo.
-static AUDIO: Mutex<()> = Mutex::new(());
+/// Um de cada vez: silenciar no meio de uma devolução deixaria um app mudo. O número conta as
+/// gravações que silenciaram algo e, com isso, assumiram a anotação.
+static AUDIO: Mutex<u64> = Mutex::new(0);
 /// Com a máquina ocupada transcrevendo, o `pactl` pode passar do prazo.
 const RESTORE_TRIES: u32 = 4;
 const RESTORE_PAUSE: Duration = Duration::from_millis(400);
@@ -1022,8 +1037,8 @@ impl Muted {
         }
     }
 
-    fn load() -> Option<Self> {
-        serde_json::from_slice(&fs::read(state_file()?).ok()?).ok()
+    fn load(file: &Path) -> Option<Self> {
+        serde_json::from_slice(&fs::read(file).ok()?).ok()
     }
 
     fn give_back(
@@ -1068,6 +1083,35 @@ impl Muted {
     }
 }
 
+/// Devolve o que uma queda deixou mudo. A trava é solta entre as tentativas para uma gravação que
+/// comece agora não esperar por todas; se ela silenciar algo, o que sobrou passa a ser dela, e
+/// mexer aqui devolveria o som no meio da fala.
+fn recover(
+    audio: &Mutex<u64>,
+    turn: u64,
+    file: &Path,
+    streams: impl Fn() -> io::Result<Vec<Stream>>,
+    unmute: impl Fn(u64) -> bool,
+) {
+    for i in 0..RESTORE_TRIES {
+        thread::sleep(RESTORE_PAUSE * i);
+        let now = lock(audio);
+        if *now != turn {
+            return;
+        }
+        let Some(left) = Muted::load(file) else {
+            return;
+        };
+        if left.give_back(&streams, &unmute) {
+            let _ = fs::remove_file(file);
+            return;
+        }
+    }
+    eprintln!("prosa: {NOT_GIVEN_BACK}");
+}
+
+const NOT_GIVEN_BACK: &str = "não consegui devolver o som dos outros apps";
+
 /// Soltar devolve o som e apaga a anotação.
 struct Hush(Muted);
 
@@ -1087,7 +1131,7 @@ impl Drop for Hush {
             }
         }
         // A anotação fica para a próxima gravação ou abertura.
-        eprintln!("prosa: não consegui devolver o som dos outros apps");
+        eprintln!("prosa: {NOT_GIVEN_BACK}");
     }
 }
 
@@ -1273,6 +1317,83 @@ mod tests {
         // A gravação seguinte encontra o 7 ainda mudo e fica responsável por ele.
         let next = Muted::take(now().unwrap(), "1", Some(muted));
         assert_eq!(next.to_release(&now().unwrap()), [7]);
+    }
+
+    /// Uma anotação deixada por uma queda, numa pasta só do teste.
+    fn note(name: &str, index: u64) -> PathBuf {
+        let file = env::temp_dir().join(format!("prosa-{}-{name}.json", std::process::id()));
+        left_muted(index).save(Some(&file));
+        file
+    }
+
+    fn left_muted(index: u64) -> Muted {
+        let stream = Stream {
+            index,
+            muted: false,
+            pid: "9".into(),
+            app: "player".into(),
+        };
+        Muted::take(vec![stream], "1", None)
+    }
+
+    fn muted_now(index: u64) -> Vec<Stream> {
+        let mut now = left_muted(index).streams;
+        now[0].muted = true;
+        now
+    }
+
+    #[test]
+    fn recovery_insists_and_then_forgets_the_note() {
+        let file = note("insiste", 7);
+        let tries = Mutex::new(0);
+        let streams = || {
+            *lock(&tries) += 1;
+            match *lock(&tries) {
+                1 => Err(ErrorKind::TimedOut.into()),
+                _ => Ok(muted_now(7)),
+            }
+        };
+        let given = Mutex::new(vec![]);
+        let unmute = |i| {
+            lock(&given).push(i);
+            true
+        };
+        recover(&Mutex::new(0), 0, &file, streams, unmute);
+        assert_eq!((*lock(&tries), lock(&given).clone()), (2, vec![7]));
+        assert!(!file.exists());
+    }
+
+    #[test]
+    fn recording_that_starts_during_the_recovery_takes_over() {
+        let file = note("assume", 7);
+        let audio = Mutex::new(0);
+        let (asked, hung) = mpsc::channel();
+        thread::scope(|s| {
+            let recovery = s.spawn(|| {
+                let streams = move || {
+                    asked.send(()).unwrap();
+                    Err(ErrorKind::TimedOut.into())
+                };
+                recover(&audio, 0, &file, streams, |_| {
+                    panic!("devolveu no meio da fala")
+                });
+            });
+            hung.recv().unwrap();
+            // O `pactl` não respondeu; a gravação entra entre uma tentativa e outra.
+            let started = Instant::now();
+            let mut turn = lock(&audio);
+            assert!(started.elapsed() < RESTORE_PAUSE);
+            let next = Muted::take(muted_now(7), "1", Muted::load(&file));
+            assert_eq!(next.streams.len(), 1);
+            next.save(Some(&file));
+            *turn += 1;
+            drop(turn);
+            recovery.join().unwrap();
+        });
+        // Quem devolve agora é o fim da gravação, que ainda precisa da anotação.
+        assert!(hung.try_recv().is_err());
+        assert!(file.exists());
+        fs::remove_file(file).unwrap();
     }
 
     #[test]
@@ -1711,7 +1832,7 @@ mod tests {
             std::mem::forget(Linux::new().mute_others().unwrap());
             assert!(muted("player") && file.exists());
             Linux::new().recover_audio();
-            assert!(!muted("player") && !file.exists());
+            until(|| (!muted("player") && !file.exists()).then_some(()));
             assert!(muted("silenciado"));
             for mut child in players {
                 child.kill().unwrap();

@@ -96,7 +96,8 @@ Omarchy, clique depois em **Gravar atalhos no Hyprland**. Pelo terminal, `prosa 
 - O Prosa não tem servidor, conta nem coleta de uso. O que sai vai direto para quem você escolheu.
 - Quem transcreve com chave recebe o áudio e até 100 palavras do dicionário. Com whisper.cpp, nada sai.
 - Quem revisa recebe o texto, o dicionário, o perfil de estilo, o nome do programa e o título da janela.
-  O título pode ser desligado em **Ajustes > Informar o app em foco à IA**.
+  Ao **Perguntar**, recebe também o trecho que estiver selecionado na tela. O título pode ser desligado
+  em **Ajustes > Informar o app em foco à IA**.
 - As chaves ficam no cofre de senhas do sistema. O histórico e os áudios ficam no seu computador, sem
   criptografia e, de fábrica, para sempre. O prazo muda em **Histórico > O que fica guardado**.
 
@@ -108,7 +109,8 @@ A lista completa está em [o que sai do computador](docs/INSTALACAO.md#privacida
   nem todos avisam: o terminal nunca, o Firefox só com a acessibilidade ligada.
 - **Terminal** recebe só textos de uma linha. Os maiores vão para um cartão, com botão de copiar.
 - **GNOME, KDE e outros Wayland** não deixam colar: o texto vai para o cartão.
-- **Logo depois de abrir o app**, a primeira faixa pode aparecer vazia por uns segundos. A gravação vale.
+- **Logo depois de abrir o app**, a primeira faixa pode demorar a aparecer, até uns segundos num
+  computador lento. Em sessões X11, ela pode aparecer vazia por um instante. A gravação já vale desde a tecla.
 - **"Colado"** quer dizer que a tecla de colar foi enviada. Se o texto não apareceu, está no Histórico.
 - **Windows e macOS**: os instaladores não têm assinatura reconhecida, e o sistema vai alertar.
 
@@ -116,18 +118,27 @@ A lista completa está em [o que sai do computador](docs/INSTALACAO.md#privacida
 
 ## Em que pé está
 
-Versão 0.1.0, em desenvolvimento. Até aqui a fala foi sempre sintética, e nenhum provedor com chave,
-assinatura ou Ollama foi testado: a IA da revisão era um servidor de mentira.
+Versão 0.1.0, em desenvolvimento. Até aqui a fala foi sempre sintética.
+
+- **Com IA de verdade:** ditado, tradução, perguntas e busca na web foram testados num Mac com as
+  assinaturas do Claude (Claude Code) e do ChatGPT (Codex), com whisper.cpp e sem colar o resultado em
+  outro programa. Nos testes em Linux, a IA da revisão era um servidor de mentira.
+- **Nunca testados:** os provedores com chave de API, o Ollama e a assinatura do Google AI.
+- **No GitHub**, em 25/12/2026, os testes automáticos passaram num Windows de verdade e num Arch x86_64, e
+  de lá saíram os instaladores do Windows e do macOS (Apple e Intel). Ninguém os instalou ainda.
 
 | Sistema | O que já foi visto funcionando | O que falta |
 |---|---|---|
 | Hyprland (aarch64) | O caminho inteiro numa máquina virtual com Hyprland 0.57.2 e whisper.cpp: atalhos do teclado, colagem, pergunta com seleção, tradução, repetição, limite de tempo, senha recusada, troca de tema e silenciar outros apps | Um Omarchy instalado de verdade, com microfone e placa de vídeo |
 | Arch x86_64 | O pacote instala e faz um ditado literal inteiro no Sway, sem tela física e com o processador traduzido | O Hyprland num PC x86_64 |
-| macOS (Apple Silicon) | Perguntar, comandado pelo terminal, com whisper.cpp; faixa e cartão na tela | Atalhos, permissões e colagem |
-| Windows (x64) | Comandos do terminal e testes automáticos, no Wine | O instalador, as janelas, os atalhos e a colagem |
+| macOS (Apple Silicon) | Ditar, traduzir e perguntar, comandados pelo terminal, com whisper.cpp; faixa e cartão na tela | Atalhos, permissões e colagem |
+| Windows (x64) | O programa abre e responde aos comandos do terminal, só no Wine | O instalador, as janelas, os atalhos e a colagem |
 
-O roteiro do Hyprland, com as respostas de cada passo, está em
-[hyprland-verificacao.txt](docs/evidencias/hyprland-verificacao.txt), ao lado das imagens.
+**Só a linha do Hyprland tem registro guardado**: o roteiro, com as respostas de cada passo, está em
+[hyprland-verificacao.txt](docs/evidencias/hyprland-verificacao.txt), ao lado das imagens. O que dizem as
+linhas do Arch x86_64, do macOS e do Windows foi visto durante o desenvolvimento, mas não foi gravado; do
+macOS há só uma imagem da faixa e uma do cartão. Os atalhos num ditado longo, a abertura do app e o som
+devolvido têm um registro à parte, no Sway: [sway-atalhos-e-abertura.txt](docs/evidencias/sway-atalhos-e-abertura.txt).
 
 ## Compilar
 

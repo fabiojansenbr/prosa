@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import Traco from './components/Traco.svelte'
-  import { call, hideWindow, on, type AppError, type Config, type Notice, type State } from './lib/api'
+  import { call, hideWindow, listening, on, type AppError, type Config, type Notice, type State } from './lib/api'
   import { clock, errorText, loudness, MODE, whereParts } from './lib/format'
   import { langName } from './lib/langs'
   import { withoutBold } from './lib/markdown'
@@ -104,16 +104,24 @@
     // Escondida, a página não recebe quadros: isto só passa daqui com a janela na tela.
     const frame = () => new Promise(requestAnimationFrame)
     await frame()
-    if (status.phase !== 'idle' || error || notice) return
     const idle = status
     const scene: State = { ...idle, phase: 'recording', remaining_ms: 900_000 }
-    status = scene
+    // Quem apertou o atalho logo ao abrir já espera pela faixa: vale a gravação dele.
+    if (idle.phase === 'idle' && !error && !notice) status = scene
     // As fontes só são pedidas quando o texto aparece, e o segundo quadro só começa com o primeiro pronto.
     await frame()
     await document.fonts.ready
     await frame()
     await frame()
     if (status === scene) status = idle
+  }
+
+  /** Só com os ouvintes registrados: o app entrega aqui o aviso que ficou esperando a página. */
+  async function start() {
+    await Promise.all([prefs(), listening()])
+    if (!(await call('strip_ready'))) return
+    await rehearse()
+    await call('strip_painted')
   }
 
   function report() {
@@ -128,7 +136,6 @@
   onMount(() => {
     const changes = new MutationObserver(report)
     changes.observe(strip, { childList: true, subtree: true, characterData: true })
-    void prefs().then(rehearse).then(() => call('strip_painted')).catch(() => {})
     call('get_status').then(set).catch(() => {})
     const offs = [
       on('state', set),
@@ -139,6 +146,7 @@
         leaveIn(n.undo?.length ? 9_000 : 5_000)
       }),
     ]
+    void start().catch(() => {})
     const tick = setInterval(() => recording && (now = performance.now()), 200)
     return () => (offs.forEach((off) => off()), changes.disconnect(), clearInterval(tick), clearTimeout(timer))
   })

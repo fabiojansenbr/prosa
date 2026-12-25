@@ -1168,6 +1168,40 @@ mod tests {
         assert_eq!(received(rx, 3), [Press(Ask), Release(Ask), Cancel]);
     }
 
+    /// As teclas cruas do Windows até a gravação, com os atalhos de fábrica e o relógio de verdade.
+    #[test]
+    fn second_shortcut_in_a_long_dictation_does_not_end_it() {
+        use prosa_core::session::Action::{Finish, Start};
+        let (feed, actions) = crate::keys::with_session(&Shortcuts {
+            dictate: vec!["AltRight".into()],
+            ask: vec!["AltRight+Space".into()],
+            translate: vec!["AltRight+Shift".into()],
+            cancel: vec!["Escape".into()],
+        });
+        let mut h = Hooks::new(feed, |k| k != VIRTUAL_KEY(0x20));
+        let mut send = |vk: u32, scan: u32, extended: bool, down: bool, after: u64| {
+            let taken = h.event(Key::from_windows(vk, scan, extended), vk, down);
+            // O que o laço de mensagens faz entre um evento e outro.
+            let end = Instant::now() + Duration::from_millis(after);
+            while Instant::now() < end {
+                let left = end - Instant::now();
+                thread::sleep(h.feed.wait().map_or(left, |w| w.min(left)));
+                h.feed.tick();
+            }
+            taken
+        };
+        let next = || actions.recv_timeout(Duration::from_secs(2)).unwrap();
+        send(0xA5, 0x38, true, true, 800);
+        assert_eq!(next(), Start(Dictate));
+        assert!(send(0x20, 0x39, false, true, 100));
+        assert!(send(0x20, 0x39, false, false, 100));
+        send(0xA0, 0x2A, false, true, 300);
+        send(0xA0, 0x2A, false, false, 100);
+        assert!(actions.try_recv().is_err());
+        send(0xA5, 0x38, true, false, 0);
+        assert_eq!(next(), Finish(Dictate));
+    }
+
     #[test]
     fn release_lost_on_the_lock_screen_is_noticed() {
         let (mut h, rx) = hooks(|_| false);

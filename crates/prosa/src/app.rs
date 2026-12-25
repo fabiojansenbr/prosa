@@ -6,7 +6,7 @@ use crate::{
 };
 use prosa_core::{
     config::{Cleanup, Config, LlmConfig, LlmKind, SttConfig, SttKind},
-    platform::{Platform, Target},
+    platform::{HotkeyEvent, Platform, Target},
     session::{Event, Mode},
     store::Store,
     stt::is_loopback,
@@ -269,6 +269,9 @@ impl App {
         if new.shortcuts != old.shortcuts {
             self.listen();
         }
+        if new.theme != old.theme {
+            panels::retheme(&self.handle);
+        }
         if new.retention != old.retention {
             self.store.purge(new.retention, now_ms())?;
         }
@@ -342,14 +345,8 @@ impl App {
         let mut listener = lock(&self.listener);
         *listener = None;
         let engine = self.to_engine.clone();
-        let on = Box::new(move |e| {
-            use prosa_core::platform::HotkeyEvent;
-            let event = match e {
-                HotkeyEvent::Press(m) => Event::Press(m),
-                HotkeyEvent::Release(m) => Event::Release(m),
-                HotkeyEvent::Cancel => Event::Cancel,
-            };
-            let _ = engine.send(Msg::Event(event, Instant::now()));
+        let on = Box::new(move |e: HotkeyEvent| {
+            let _ = engine.send(Msg::Event(e.into(), Instant::now()));
         });
         *listener = self.platform.listen(&self.config().shortcuts, on).ok();
         listener.is_some()
@@ -437,13 +434,11 @@ impl App {
     }
 
     pub fn show_error(&self, failure: Failure) {
-        panels::show_strip(&self.handle, panels::Strip::Message);
-        self.emit("error", failure);
+        panels::show_message(&self.handle, "error", failure);
     }
 
     pub fn show_notice(&self, notice: Notice) {
-        panels::show_strip(&self.handle, panels::Strip::Message);
-        self.emit("notice", notice);
+        panels::show_message(&self.handle, "notice", notice);
     }
 
     /// Formato de módulo do Waybar, com os campos de `state` junto.

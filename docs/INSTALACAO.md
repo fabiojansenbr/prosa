@@ -64,7 +64,7 @@ continuar. A próxima seção ajuda nessa escolha.
 **5. Deixe-o aberto.** Fechar a janela não encerra o Prosa: ele continua na bandeja, a área de ícones
 da barra. Para que abra sozinho ao ligar o computador, use **Ajustes > Abrir o Prosa ao entrar no
 sistema** **[não testado]**. Se ele estiver fechado quando você apertar o atalho de ditar, o Omarchy o
-abre. Nesse caso, e logo depois de entrar na sessão, a faixa pode aparecer vazia por uns segundos: a
+abre. Nesse caso, e logo depois de entrar na sessão, a faixa pode demorar uns segundos a aparecer: a
 gravação já está valendo.
 
 Opcional: para o Prosa aparecer no menu em Setup > Defaults > Dictation, copie a entrada de
@@ -84,9 +84,10 @@ O Prosa trabalha em duas etapas, e cada uma tem a sua escolha na página **Model
 | Assinatura que você já paga | **Não existe** | Sim, com ressalvas | Já assina Claude, ChatGPT ou Google AI |
 | Na sua máquina | Sim, com whisper.cpp | Sim, com Ollama | Não quer que nada saia do computador |
 
-O whisper.cpp foi testado de verdade, com fala sintética em português. Nenhum provedor com chave,
-assinatura ou Ollama tem registro de teste no Prosa **[não testado]**. Por isso existe o botão
-**Testar**: use-o antes de confiar.
+O whisper.cpp e as assinaturas do Claude e do ChatGPT foram testados de verdade num Mac, com fala
+sintética em português: ditado, tradução, perguntas e busca na web, sem colar em outro programa. Os
+provedores com chave, o Ollama e a assinatura do Google AI, não **[não testado]**. Por isso existe o
+botão **Testar**: use-o antes de confiar.
 
 Dá para misturar. Transcrever na própria máquina e revisar com uma chave, por exemplo, mantém a voz
 em casa e manda para fora só o texto.
@@ -264,6 +265,9 @@ Outras coisas úteis:
   encerrar. No Omarchy, segurar só vale para ditar; perguntar e traduzir são um toque para começar e
   outro para encerrar.
 - **O atalho de ditar encerra qualquer modo.**
+- **Segurando um atalho, outro só troca o modo no primeiro meio segundo.** Depois disso ele não faz nada:
+  a gravação segue até você soltar a tecla que a começou. A exceção é o de ditar, que encerra os outros
+  modos.
 - **`Esc` cancela** sem inserir nada. Fora da gravação, a tecla é dos outros programas.
 - **Teclado com AltGr** (ABNT2 e internacional): no Omarchy, segure o `Alt direito` sozinho por um
   instante. Junto com outra tecla, ele continua digitando os caracteres dele.
@@ -280,7 +284,8 @@ no Prosa não os desliga.
 |---|---|
 | `prosa` | Abre o Prosa, ou mostra a janela se já estiver aberto |
 | `prosa toggle ditar` | Começa a gravar ou encerra. Também `perguntar` e `traduzir` |
-| `prosa start ditar` e `prosa stop` | Só começa, só encerra |
+| `prosa start ditar` e `prosa stop ditar` | O apertar e o soltar de um atalho segurado. O segundo só encerra a gravação que é dele |
+| `prosa stop` | Encerra a gravação, seja qual for |
 | `prosa cancel` | Descarta a gravação ou o que está sendo escrito |
 | `prosa status --json` | Estado atual, para mostrar numa barra |
 | `prosa show` | Mostra a janela |
@@ -383,10 +388,11 @@ internos aparecem ali.
 
 ## Windows e macOS
 
-**[não testado]** nos dois sistemas, da instalação ao uso completo. No macOS, só o modo Perguntar foi
-visto funcionando, comandado pelo terminal. No Windows, o programa abre e responde aos comandos, mas
-nenhuma janela dele foi vista. Os instaladores saem do GitHub Actions ou de uma
-[compilação sua](#compilar-a-partir-do-código).
+**[não testado]** nos dois sistemas, da instalação ao uso completo. No macOS, ditar, traduzir e perguntar
+foram vistos funcionando, comandados pelo terminal; atalhos, permissões e colagem, não. No Windows, o
+programa só foi visto abrindo e respondendo aos comandos no **Wine**, que imita o Windows no Linux: num
+Windows de verdade rodaram apenas os testes automáticos, e nenhuma janela dele foi vista. Os instaladores
+saem do GitHub Actions ou de uma [compilação sua](#compilar-a-partir-do-código).
 
 **Windows.** Rode `Prosa_0.1.0_x64-setup.exe`. Se preferir não instalar, descompacte
 `Prosa_0.1.0_x64-portatil.zip` e abra `prosa.exe`, sem separar os dois arquivos da pasta; essa versão
@@ -480,7 +486,9 @@ O resultado sai em `target/release/bundle`, na raiz do projeto.
 O arquivo [`.github/workflows/pacotes.yml`](../.github/workflows/pacotes.yml) gera o pacote do Arch, o
 instalador do Windows e os dois dmg, cada um com um `SHA256SUMS`. Ele roda quando alguém pede, em
 Actions > Pacotes > Run workflow, ou quando uma tag como `v0.1.0` é enviada. Não usa segredos nem
-publica nada: os arquivos ficam na página da execução. **[não testado]**: ainda não rodou no GitHub.
+publica nada: os arquivos ficam na página da execução. Em 25/12/2026 cada parte já passou, em duas
+execuções, porque na primeira a do Linux falhou: testes no Arch x86_64 e no Windows, o pacote, o
+instalador e os dois dmg. No macOS ele só monta o dmg, sem rodar os testes.
 
 ### Testes e desenvolvimento
 

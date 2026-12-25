@@ -17,6 +17,7 @@
     "allow-words-delete",
     "allow-copy",
     "allow-strip-controls",
+    "allow-strip-ready",
     "allow-strip-painted"
   ]
 }

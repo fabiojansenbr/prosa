@@ -2,7 +2,7 @@
 //! Nada daqui inicia a interface, para a CLI voltar em poucos milissegundos.
 use crate::paths;
 use interprocess::local_socket::{prelude::*, Listener, ListenerOptions, Name, Stream};
-use prosa_core::session::Mode;
+use prosa_core::session::{Event, Mode};
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::{
@@ -15,7 +15,8 @@ use std::{
 const USAGE: &str = "\
 Uso: prosa [comando]
 
-  start|stop|toggle [ditar|perguntar|traduzir]   grava; sem o modo, dita
+  start|toggle [ditar|perguntar|traduzir]        grava; sem o modo, dita
+  stop [ditar|perguntar|traduzir]                encerra; com o modo, só a gravação dele
   cancel                                         descarta a gravação ou o processamento
   status [--json]                                estado atual, para barras
   show                                           abre a janela
@@ -31,10 +32,13 @@ const TIMEOUT: Duration = Duration::from_secs(2);
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Request {
     Start(Mode),
-    Stop,
+    /// Com modo, só a gravação dele: é o soltar daquele atalho.
+    Stop(Option<Mode>),
     Toggle(Mode),
     Cancel,
-    Status { json: bool },
+    Status {
+        json: bool,
+    },
     Show,
     Quit,
 }
@@ -84,9 +88,8 @@ impl Request {
             ["start", m] => Self::Start(mode(m)?),
             ["toggle"] => Self::Toggle(Mode::Dictate),
             ["toggle", m] => Self::Toggle(mode(m)?),
-            ["stop"] => Self::Stop,
-            // O modo é aceito por simetria com `start`; quem encerra é sempre a gravação atual.
-            ["stop", m] => mode(m).map(|_| Self::Stop)?,
+            ["stop"] => Self::Stop(None),
+            ["stop", m] => Self::Stop(Some(mode(m)?)),
             ["cancel"] => Self::Cancel,
             ["status"] => Self::Status { json: false },
             ["status", "--json"] => Self::Status { json: true },
@@ -99,7 +102,8 @@ impl Request {
     fn line(self) -> String {
         match self {
             Self::Start(m) => format!("start {}", mode_name(m)),
-            Self::Stop => "stop".into(),
+            Self::Stop(None) => "stop".into(),
+            Self::Stop(Some(m)) => format!("stop {}", mode_name(m)),
             Self::Toggle(m) => format!("toggle {}", mode_name(m)),
             Self::Cancel => "cancel".into(),
             Self::Status { json: false } => "status".into(),
@@ -107,6 +111,17 @@ impl Request {
             Self::Show => "show".into(),
             Self::Quit => "quit".into(),
         }
+    }
+
+    /// O que o pedido faz com a gravação; `None` para os que não mexem nela.
+    pub fn event(self) -> Option<Event> {
+        Some(match self {
+            Self::Start(m) => Event::Press(m),
+            Self::Stop(m) => Event::Stop(m),
+            Self::Toggle(m) => Event::Toggle(m),
+            Self::Cancel => Event::Cancel,
+            Self::Status { .. } | Self::Show | Self::Quit => return None,
+        })
     }
 }
 
@@ -253,7 +268,9 @@ mod tests {
             parse("start perguntar"),
             Some(Command::Send(Request::Start(Mode::Ask)))
         );
-        assert_eq!(parse("stop ditar"), Some(Command::Send(Request::Stop)));
+        for (line, mode) in [("stop", None), ("stop ditar", Some(Mode::Dictate))] {
+            assert_eq!(parse(line), Some(Command::Send(Request::Stop(mode))));
+        }
         for wrong in [
             "gravar",
             "toggle voar",
@@ -265,11 +282,68 @@ mod tests {
         }
     }
 
+    /// O caminho do Hyprland: cada aperto e cada soltar chega como uma linha de comando.
+    #[test]
+    fn only_the_held_shortcut_ends_a_long_dictation() {
+        use prosa_core::session::{Action, Session, State};
+        let play = |lines: &[(&str, u64)]| {
+            let mut session = Session::new(300, 900_000);
+            let mut done = vec![];
+            for &(line, at) in lines {
+                let words: Vec<_> = line.split_whitespace().collect();
+                let event = Request::parse(&words).unwrap().event().unwrap();
+                match session.handle(event, at) {
+                    Action::None => {}
+                    action => done.push((action, at)),
+                }
+            }
+            (done, session.state)
+        };
+        use Action::*;
+        use Mode::*;
+        // Alt direito segurado; no meio da fala, os atalhos de perguntar e de traduzir.
+        let (done, _) = play(&[
+            ("start ditar", 0),
+            ("toggle perguntar", 11_000),
+            ("toggle traduzir", 12_000),
+            ("start perguntar", 13_000),
+            ("stop perguntar", 14_000),
+            ("stop ditar", 40_000),
+        ]);
+        assert_eq!(done, [(Start(Dictate), 0), (Finish(Dictate), 40_000)]);
+        // Cedo, o segundo atalho ainda troca o modo, e soltar o primeiro não o encerra.
+        let (done, _) = play(&[
+            ("start ditar", 0),
+            ("toggle perguntar", 200),
+            ("stop ditar", 900),
+            ("toggle perguntar", 9_000),
+        ]);
+        let want = [(Start(Dictate), 0), (Start(Ask), 200), (Finish(Ask), 9_000)];
+        assert_eq!(done, want);
+        // Ditar encerra os outros modos, e nas mãos livres qualquer atalho encerra.
+        for lines in [
+            [("start perguntar", 0), ("start ditar", 9_000)],
+            [("start perguntar", 0), ("toggle ditar", 9_000)],
+            [("toggle perguntar", 0), ("start ditar", 9_000)],
+            [("toggle perguntar", 0), ("toggle traduzir", 9_000)],
+        ] {
+            let want = [(Start(Ask), 0), (Finish(Ask), 9_000)];
+            assert_eq!(play(&lines).0, want, "{lines:?}");
+        }
+        // O `stop` do soltar se perdeu: o próprio atalho, de novo, ou `prosa stop` encerram.
+        for end in ["toggle ditar", "stop", "stop ditar"] {
+            let (done, state) = play(&[("start ditar", 0), ("start ditar", 9_000), (end, 9_500)]);
+            assert_eq!(done.last(), Some(&(Finish(Dictate), 9_500)), "{end}");
+            assert_eq!(state, State::Processing { mode: Dictate });
+        }
+    }
+
     #[test]
     fn requests_survive_the_wire() {
         for request in [
             Request::Start(Mode::Translate),
-            Request::Stop,
+            Request::Stop(None),
+            Request::Stop(Some(Mode::Ask)),
             Request::Toggle(Mode::Ask),
             Request::Cancel,
             Request::Status { json: true },

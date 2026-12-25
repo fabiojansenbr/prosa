@@ -1,0 +1,41 @@
+Verificação de 25/12/2026, Sway 1.12 sem tela física (Arch aarch64 em contêiner, sem GPU, desenho por
+software, 3 processadores). Compilação de desenvolvimento; "antes" é o commit aa12e43. O microfone é um
+arquivo e os atalhos entram pela linha de comando, com as linhas que o Hyprland manda ao apertar e soltar.
+O Hyprland não foi usado aqui.
+
+== 1. Outro atalho no meio de um ditado longo
+start ditar; 2 s; toggle perguntar; 1 s; toggle traduzir; 3 s; stop ditar
+antes   grava 2,1 s e encerra; os 3 s seguintes viram outra gravação, de traduzir
+agora   uma gravação só, "dictate", 6236 ms no histórico
+
+start ditar; 0,2 s; toggle perguntar; 0,6 s; stop ditar; 3,2 s; toggle perguntar
+antes   encerra o ditado com 384 ms
+agora   troca para perguntar e grava 4012 ms
+
+toggle perguntar; 2 s; start ditar              encerra a pergunta com 2183 ms, como antes
+start ditar; o stop se perde; start ditar; stop encerra com 3210 ms, como antes
+
+== 2. Abrir com som a devolver e o pactl travado
+prosa-mudos.json de uma queda anterior e um pactl que nunca responde. Do atalho até gravar:
+antes   10,36 s
+agora    0,06 s; a devolução segue tentando e a anotação fica para a próxima vez
+Com o PipeWire de verdade, live_mutes_and_restores_each_stream: ok
+
+== 3. Atalho no primeiro instante em que o app responde: sway-abertura.png
+Tempos desde a abertura. "Vazia" é a faixa sem nada escrito.
+
+                              antes                                     agora
+tema tokyo-night              vazia 0,38 s, desenhada 0,84 s            desenhada 0,32 s, sem faixa vazia
+Papel escuro, sem Omarchy     vazia e clara 0,20 s, clara 0,27 s,       desenhada e escura 0,41 s
+                              escura 0,33 s
+tokyo-night, 0,6 processador  vazia 0,79 s, clara 1,12 s, escura 1,21 s desenhada e escura 1,18 s
+Nos três casos de agora a gravação começou antes da faixa: 0,20, 0,29 e 0,76 s.
+
+Na imagem, de cima para baixo: o primeiro quadro da faixa no 0,6 processador, o do Papel escuro, e o do
+erro de microfone que aconteceu antes de a página ficar pronta.
+
+Preparo da faixa sem ninguém apertar nada, com 0,8 processador, 6 aberturas de antes e 12 de agora:
+antes   0,68 0,69 0,60 0,61 0,69 0,71 s
+agora   0,56 0,58 0,54 0,63 0,58 0,59 0,58 0,61 0,64 0,60 0,62 0,62 s
+Cancelar antes de a página ficar pronta: nada aparece, e a gravação seguinte sai desenhada.
+Tema trocado com a faixa escondida: a seguinte já sai no tema novo.

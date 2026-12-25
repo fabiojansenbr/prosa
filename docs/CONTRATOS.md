@@ -41,7 +41,12 @@ menos os de apps que hoje são literais.
 `field_text(&Target) -> Result<Option<String>>`: conteúdo do campo, para aprender correções
 `shutdown(&self)`: devolve o sistema como estava antes de sair
 `recover_audio(&self)`: desfaz o mudo que uma queda deixou nos outros apps; roda na abertura, antes de
-qualquer gravação
+qualquer gravação, na thread que atende os atalhos: o que puder demorar segue em outra, sem atrapalhar uma
+gravação que comece enquanto isso
+
+## prosa_core::session
+`Session::handle(Event, agora_ms) -> Action`. `Event::from(HotkeyEvent)` para o teclado e `cli::Request::event`
+para a linha de comando. `Stop(Some(modo))` é o soltar daquele atalho; `Stop(None)` encerra o que houver.
 
 `insert(&Target, text, cancel: &AtomicBool) -> Result<Delivery>` confere o campo e o cancelamento logo antes da
 tecla de colar, e devolve `Err(Error::Cancelled)` se foi cancelado. `Target.id` é opaco: no macOS é
@@ -49,7 +54,7 @@ tecla de colar, e devolve `Err(Error::Cancelled)` se foi cancelado. `Target.id` 
 
 ## IPC da interface (comandos Tauri, JSON em snake_case)
 `get_config` `set_config{config}` `get_status` `toggle{mode}` `cancel` `set_translate_target{lang}`
-`strip_controls{controls}` (áreas da faixa que recebem cliques) `strip_painted` (a faixa já desenhou uma vez; ver ARQUITETURA)
+`strip_controls{controls}` (áreas da faixa que recebem cliques) `strip_ready` (a faixa já recebe eventos; devolve se deve ensaiar) `strip_painted` (a faixa já desenhou uma vez; ver ARQUITETURA)
 `system_theme` (cores do tema do Omarchy, ou nulo; o evento de mesmo nome avisa a troca)
 `history_list{filter,query,offset}` `history_delete{ids}` `history_clear` `history_retry{id}` `history_export_audio{id}`
 `words_list{filter,query}` `word_add{word}` `word_update{id,word}` `words_delete{ids}` `words_import{csv}`

@@ -3,7 +3,8 @@
 //!
 //! Um modificador sozinho pode ser o começo de outra combinação (Fn → Fn+Space) ou de um
 //! caractere (AltGr+Q). Por isso ele espera [`CHORD_MS`] antes de valer. Se a segunda tecla
-//! vier depois disso, sai um `Press` do novo modo e a sessão troca de modo.
+//! vier depois disso, sai um `Press` do novo modo sem que o primeiro atalho deixe de valer. Quem
+//! sabe se ainda é cedo para trocar de modo é a sessão.
 use prosa_core::{
     config::Shortcuts,
     platform::HotkeyEvent::{self, Cancel, Press, Release},
@@ -381,8 +382,10 @@ pub struct Matcher {
     held: Vec<Key>,
     /// Combinação completa que ainda pode virar outra, e quando passa a valer.
     pending: Option<(usize, u64)>,
-    /// Combinação cujo `Press` já saiu e cujo `Release` ainda não.
-    active: Option<usize>,
+    /// Combinações cujo `Press` já saiu e cujo `Release` ainda não, na ordem. Com "Fn" e
+    /// "Fn+Espaço" valendo ao mesmo tempo, é a sessão que decide qual delas segura a gravação;
+    /// aqui cada uma avisa o próprio soltar.
+    active: Vec<usize>,
     /// Teclas que completaram um atalho e ainda não foram soltas. O app em foco não recebe
     /// nem o apertar, nem a repetição, nem o soltar delas.
     taken: Vec<Key>,
@@ -418,7 +421,7 @@ impl Matcher {
             cancel,
             held: vec![],
             pending: None,
-            active: None,
+            active: vec![],
             taken: vec![],
             recording: &RECORDING,
         })
@@ -439,7 +442,7 @@ impl Matcher {
 
     /// Há combinação valendo ou prestes a valer.
     pub fn engaged(&self) -> bool {
-        self.pending.is_some() || self.active.is_some()
+        self.pending.is_some() || !self.active.is_empty()
     }
 
     /// Instante em que [`Matcher::tick`] precisa ser chamado.
@@ -483,7 +486,7 @@ impl Matcher {
         let cancels = |c: &Combo| c.held_in(&self.held) && c.0.iter().any(|p| p.matches(key));
         if self.cancel.iter().any(cancels) {
             self.pending = None;
-            self.active = None;
+            self.active.clear();
             if self.recording.load(Ordering::Relaxed) {
                 self.take(key);
             }
@@ -498,16 +501,15 @@ impl Matcher {
         self.pending = None;
         let Some(i) = best else { return vec![] };
         self.take(key);
-        if self
-            .active
-            .is_some_and(|a| self.modes[a].0 == self.modes[i].0)
-        {
+        let mode = self.modes[i].0;
+        if self.active.last().is_some_and(|&a| self.modes[a].0 == mode) {
             return vec![];
         }
         // Modificador vem antes da tecla: "Mouse4" não espera por "Ctrl+Mouse4".
-        let extendable = self.modes.iter().any(|(m, c)| {
-            *m != self.modes[i].0 && c.covers(&self.held) && c.misses_key(&self.held)
-        });
+        let extendable = self
+            .modes
+            .iter()
+            .any(|(m, c)| *m != mode && c.covers(&self.held) && c.misses_key(&self.held));
         let wait = extendable || self.modes[i].1.only_modifiers();
         self.pending = Some((i, now + if wait { CHORD_MS } else { 0 }));
         self.tick(now)
@@ -527,19 +529,22 @@ impl Matcher {
     fn released(&mut self) -> Vec<HotkeyEvent> {
         // Toque mais curto que a espera: vale como apertar e soltar.
         let mut out: Vec<_> = self.commit().into_iter().collect();
-        if let Some(a) = self.active {
-            let (mode, combo) = &self.modes[a];
-            if !combo.held_in(&self.held) {
-                out.push(Release(*mode));
-                self.active = None;
+        let (held, gone): (Vec<_>, Vec<_>) = std::mem::take(&mut self.active)
+            .into_iter()
+            .partition(|&a| self.modes[a].1.held_in(&self.held));
+        for mode in gone.into_iter().map(|a| self.modes[a].0) {
+            // Outro atalho do mesmo modo pode continuar segurado.
+            if !held.iter().any(|&a| self.modes[a].0 == mode) && !out.contains(&Release(mode)) {
+                out.push(Release(mode));
             }
         }
+        self.active = held;
         out
     }
 
     fn commit(&mut self) -> Option<HotkeyEvent> {
         let (i, _) = self.pending.take()?;
-        self.active = Some(i);
+        self.active.push(i);
         Some(Press(self.modes[i].0))
     }
 }
@@ -610,10 +615,30 @@ impl Feed {
     }
 }
 
+/// Os atalhos de um sistema ligados a uma sessão, como no app: cada tecla crua entra por um lado
+/// e o que aconteceu com a gravação sai pelo outro.
+#[cfg(all(test, not(target_os = "linux")))]
+pub(crate) fn with_session(
+    shortcuts: &Shortcuts,
+) -> (Feed, mpsc::Receiver<prosa_core::session::Action>) {
+    use prosa_core::session::{Action, Session};
+    let (done, actions) = mpsc::channel();
+    let session = std::sync::Mutex::new(Session::new(300, 900_000));
+    let start = Instant::now();
+    let on = move |e: HotkeyEvent| {
+        let now = start.elapsed().as_millis() as u64;
+        match session.lock().unwrap().handle(e.into(), now) {
+            Action::None => {}
+            action => done.send(action).unwrap(),
+        }
+    };
+    (Feed::new(shortcuts, Box::new(on)).unwrap(), actions)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use prosa_core::session::{Action, Event, Session, State};
+    use prosa_core::session::{Action, Session, State};
     use Mode::*;
 
     fn key(name: &str) -> Key {
@@ -788,37 +813,189 @@ mod tests {
                 ("-Fn", 2100),
             ],
         );
-        assert_eq!(events, [Press(Dictate), Press(Ask), Release(Ask)]);
+        assert_eq!(
+            events,
+            [Press(Dictate), Press(Ask), Release(Ask), Release(Dictate)]
+        );
+    }
+
+    /// As mesmas teclas passando também pela sessão: o que aconteceu com a gravação, e quando.
+    fn record(m: &mut Matcher, script: &[(&str, u64)]) -> (Vec<(Action, u64)>, State) {
+        let mut session = Session::new(300, 900_000);
+        let mut done = vec![];
+        let mut run = |events: Vec<HotkeyEvent>, at| {
+            for e in events {
+                match session.handle(e.into(), at) {
+                    Action::None => {}
+                    action => done.push((action, at)),
+                }
+            }
+        };
+        for &(step, at) in script {
+            if let Some(due) = m.deadline().filter(|&d| d <= at) {
+                run(m.tick(due), due);
+            }
+            run(play(m, &[(step, at)]), at);
+        }
+        (done, session.state)
+    }
+
+    /// Os atalhos de fábrica de cada sistema que escuta o teclado.
+    fn systems() -> [(Matcher, &'static str); 2] {
+        let windows = shortcuts(&["AltRight"], &["AltRight+Space"], &["AltRight+Shift"]);
+        [
+            (fn_keys(), "Fn"),
+            (Matcher::new(&windows).unwrap(), "AltRight"),
+        ]
+    }
+
+    fn with_main<'a>(script: &[(&'a str, u64)], main: &'a [String; 2]) -> Vec<(&'a str, u64)> {
+        let name = |step| match step {
+            "+" => main[0].as_str(),
+            "-" => main[1].as_str(),
+            step => step,
+        };
+        script.iter().map(|&(s, at)| (name(s), at)).collect()
     }
 
     #[test]
-    fn late_switch_through_the_session_finishes_in_the_new_mode() {
-        let mut session = Session::new(300, 60_000);
-        let mut run = |events: Vec<HotkeyEvent>, at| -> Vec<Action> {
-            events
-                .into_iter()
-                .map(|e| match e {
-                    Press(m) => session.handle(Event::Press(m), at),
-                    Release(m) => session.handle(Event::Release(m), at),
-                    Cancel => session.handle(Event::Cancel, at),
-                })
-                .collect()
-        };
-        let mut m = fn_keys();
-        assert_eq!(
-            run(play(&mut m, &[("+Fn", 0), (".", 200)]), 200),
-            [Action::Start(Dictate)]
-        );
-        assert_eq!(
-            run(play(&mut m, &[("+Space", 600)]), 600),
-            [Action::Start(Ask)]
-        );
-        assert_eq!(
-            run(play(&mut m, &[("-Space", 2000)]), 2000),
-            [Action::Finish(Ask)]
-        );
-        assert_eq!(run(play(&mut m, &[("-Fn", 2100)]), 2100), []);
-        assert_eq!(session.state, State::Processing { mode: Ask });
+    fn second_shortcut_in_a_long_dictation_does_not_end_it() {
+        for second in ["Space", "ShiftLeft", "ShiftRight"] {
+            for (mut m, main) in systems() {
+                let main = [format!("+{main}"), format!("-{main}")];
+                let (down, up) = (format!("+{second}"), format!("-{second}"));
+                let script = [
+                    ("+", 0),
+                    (&down, 11_000),
+                    (".", 12_000), // passa da espera de um modificador
+                    (&up, 13_000),
+                    (&down, 20_000),
+                    (&up, 20_050),
+                    ("-", 40_000),
+                ];
+                let (done, state) = record(&mut m, &with_main(&script, &main));
+                let want = [
+                    (Action::Start(Dictate), CHORD_MS),
+                    (Action::Finish(Dictate), 40_000),
+                ];
+                assert_eq!(done, want, "{main:?} {second}");
+                assert_eq!(state, State::Processing { mode: Dictate });
+                assert!(!m.engaged());
+            }
+        }
+    }
+
+    #[test]
+    fn releasing_the_main_key_first_ends_it_too() {
+        for (mut m, main) in systems() {
+            let main = [format!("+{main}"), format!("-{main}")];
+            let script = [
+                ("+", 0),
+                ("+Space", 9_000),
+                ("-", 15_000),
+                ("-Space", 15_100),
+            ];
+            let (done, _) = record(&mut m, &with_main(&script, &main));
+            assert_eq!(done[1..], [(Action::Finish(Dictate), 15_000)]);
+            // E o próximo ditado começa do zero.
+            let (done, _) = record(&mut m, &with_main(&[("+", 0), ("-", 5_000)], &main));
+            assert_eq!(done.last(), Some(&(Action::Finish(Dictate), 5_000)));
+        }
+    }
+
+    #[test]
+    fn quick_second_key_switches_and_then_holds_the_recording() {
+        for (mut m, main) in systems() {
+            let main = [format!("+{main}"), format!("-{main}")];
+            let script = [("+", 0), ("+Space", 600), ("-Space", 9_000), ("-", 9_100)];
+            let (done, state) = record(&mut m, &with_main(&script, &main));
+            let want = [
+                (Action::Start(Dictate), CHORD_MS),
+                (Action::Start(Ask), 600),
+                (Action::Finish(Ask), 9_000),
+            ];
+            assert_eq!(done, want);
+            assert_eq!(state, State::Processing { mode: Ask });
+            // Solta a principal primeiro: a combinação se desfez, e uma vez só.
+            let script = [("+", 0), ("+Space", 600), ("-", 9_000), ("-Space", 9_100)];
+            let (done, _) = record(&mut m, &with_main(&script, &main));
+            assert_eq!(done, want);
+        }
+    }
+
+    /// Quem decide se ainda é cedo é só a sessão: em nenhum instante o segundo atalho pode ser
+    /// ignorado e, mesmo assim, o soltar dele encerrar ou o do primeiro se perder.
+    #[test]
+    fn no_moment_of_the_second_key_loses_the_recording() {
+        for at in (CHORD_MS + 1..=CHORD_MS + 1_000).step_by(7) {
+            let script = [
+                ("+Fn", 0),
+                ("+Space", at),
+                ("-Space", 9_000),
+                ("-Fn", 15_000),
+            ];
+            let (done, state) = record(&mut fn_keys(), &script);
+            let want = match done[1] {
+                (Action::Start(Ask), _) => (Action::Finish(Ask), 9_000),
+                _ => (Action::Finish(Dictate), 15_000),
+            };
+            assert_eq!(done.last(), Some(&want), "{at}");
+            assert!(matches!(state, State::Processing { .. }), "{at}");
+        }
+    }
+
+    #[test]
+    fn main_shortcut_ends_the_other_modes_and_any_ends_hands_free() {
+        let mut m = Matcher::new(&shortcuts(&["Fn+Space"], &["Fn"], &["Fn+Shift"])).unwrap();
+        let script = [
+            ("+Fn", 0),
+            ("+Space", 9_000),
+            ("-Space", 9_100),
+            ("-Fn", 12_000),
+        ];
+        let want = [(Action::Start(Ask), CHORD_MS), (Action::Finish(Ask), 9_000)];
+        assert_eq!(record(&mut m, &script).0, want);
+        // Toque curto, mãos livres, e depois o atalho de outro modo.
+        let script = [("+Fn", 0), ("-Fn", 90), ("+Fn", 9_000), ("+Space", 9_050)];
+        let want = [
+            (Action::Start(Dictate), 90),
+            (Action::Finish(Dictate), 9_050),
+        ];
+        assert_eq!(record(&mut fn_keys(), &script).0, want);
+    }
+
+    #[test]
+    fn lost_release_ends_the_recording_even_with_a_second_shortcut() {
+        for still_down in [None, Some("Space")] {
+            let mut m = fn_keys();
+            let mut session = Session::new(300, 900_000);
+            for (step, at) in [("+Fn", 0), (".", 180), ("+Space", 9_000)] {
+                for e in play(&mut m, &[(step, at)]) {
+                    session.handle(e.into(), at);
+                }
+            }
+            assert!(matches!(session.state, State::Held { mode: Dictate, .. }));
+            for e in m.sync(|k| still_down.is_some_and(|name| k == key(name)), 15_000) {
+                session.handle(e.into(), 15_000);
+            }
+            assert_eq!(session.state, State::Processing { mode: Dictate });
+        }
+    }
+
+    #[test]
+    fn another_shortcut_of_the_same_mode_keeps_holding() {
+        let mut m =
+            Matcher::new(&shortcuts(&["Fn", "Fn+Space+Shift"], &["Fn+Space"], &[])).unwrap();
+        let script = [
+            ("+Fn", 0),
+            ("+Space", 9_000),
+            ("+ShiftLeft", 9_100),
+            ("-ShiftLeft", 9_200),
+            ("-Space", 9_300),
+            ("-Fn", 15_000),
+        ];
+        let (done, _) = record(&mut m, &script);
+        assert_eq!(done[1..], [(Action::Finish(Dictate), 15_000)]);
     }
 
     #[test]
@@ -964,12 +1141,13 @@ mod tests {
         assert_eq!(feed.wait(), None);
         assert!(feed.key(key("Space"), true));
         assert!(feed.key(key("Space"), false));
-        let got: Vec<_> = (0..3)
+        assert!(!feed.key(key("Fn"), false));
+        let got: Vec<_> = (0..4)
             .map(|_| rx.recv_timeout(Duration::from_secs(2)).unwrap())
             .collect();
         assert_eq!(
             got.iter().map(|g| g.0).collect::<Vec<_>>(),
-            [Press(Dictate), Press(Ask), Release(Ask)]
+            [Press(Dictate), Press(Ask), Release(Ask), Release(Dictate)]
         );
         assert_ne!(got[0].1, thread::current().id());
         drop(feed);

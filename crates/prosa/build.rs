@@ -33,6 +33,7 @@ const COMMANDS: &[&str] = &[
     "open_url",
     "save_file",
     "strip_controls",
+    "strip_ready",
     "strip_painted",
     "system_theme",
 ];

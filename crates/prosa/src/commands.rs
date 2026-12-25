@@ -77,6 +77,11 @@ pub fn strip_controls(handle: AppHandle, controls: Vec<[f64; 4]>) {
 }
 
 #[tauri::command]
+pub fn strip_ready(window: tauri::WebviewWindow) -> bool {
+    panels::strip_ready(&window)
+}
+
+#[tauri::command]
 pub fn strip_painted(handle: AppHandle) {
     panels::strip_painted(&handle);
 }

@@ -17,7 +17,7 @@ mod vault;
 use app::App;
 use cli::Request;
 use engine::{Engine, Msg};
-use prosa_core::{platform::Platform, session::Event};
+use prosa_core::platform::Platform;
 use std::{
     env,
     error::Error,
@@ -67,6 +67,7 @@ fn main() -> ExitCode {
             commands::cancel,
             commands::set_translate_target,
             commands::strip_controls,
+            commands::strip_ready,
             commands::strip_painted,
             commands::system_theme,
             commands::history_list,
@@ -141,6 +142,10 @@ fn main() -> ExitCode {
                 app.send(Msg::MicTest(false, mpsc::channel().0));
             }
         }
+        RunEvent::WindowEvent {
+            event: WindowEvent::ThemeChanged(_),
+            ..
+        } => panels::retheme(handle),
         #[cfg(target_os = "macos")]
         RunEvent::Reopen { .. } => panels::show_main(handle),
         _ => {}
@@ -185,7 +190,10 @@ fn start(handle: &AppHandle, hidden: bool) -> Result<(), Box<dyn Error>> {
     #[cfg(target_os = "linux")]
     {
         let theme_app = Arc::clone(&app);
-        prosa_platform::omarchy_theme::watch(move |theme| theme_app.emit("system_theme", theme));
+        prosa_platform::omarchy_theme::watch(move |theme| {
+            theme_app.emit("system_theme", theme);
+            panels::retheme(&theme_app.handle);
+        });
     }
     #[cfg(unix)]
     exit_on_signal(handle.clone());
@@ -196,12 +204,10 @@ fn start(handle: &AppHandle, hidden: bool) -> Result<(), Box<dyn Error>> {
 }
 
 fn answer(app: &App, request: Request) -> String {
-    let now = Instant::now();
+    if let Some(event) = request.event() {
+        app.event(event);
+    }
     match request {
-        Request::Start(mode) => app.send(Msg::Event(Event::Press(mode), now)),
-        Request::Toggle(mode) => app.send(Msg::Event(Event::Toggle(mode), now)),
-        Request::Stop => app.send(Msg::Stop(now)),
-        Request::Cancel => app.send(Msg::Event(Event::Cancel, now)),
         Request::Show => panels::show_main(&app.handle),
         Request::Quit => app.handle.exit(0),
         Request::Status { json: true } => return app.bar_json(),
@@ -214,6 +220,7 @@ fn answer(app: &App, request: Request) -> String {
             }
             .into()
         }
+        _ => {}
     }
     String::new()
 }

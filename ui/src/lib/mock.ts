@@ -226,6 +226,7 @@ export function create() {
     },
     set_translate_target: () => {},
     strip_controls: () => {},
+    strip_ready: () => true,
     strip_painted: () => {},
     system_theme: () => JSON.parse(url.get('omarchy') ?? 'null') as SystemTheme | null,
     history_list: ({ filter, query, offset }) => {

@@ -118,6 +118,8 @@ export interface Commands {
   system_theme(): SystemTheme | null
   /** Retângulos [x, y, largura, altura] dos botões da faixa; o resto dela deixa o clique passar. */
   strip_controls(a: { controls: number[][] }): void
+  /** Os ouvintes estão registrados. Devolve se é para ensaiar o desenho, com a faixa fora da vista. */
+  strip_ready(): boolean
   strip_painted(): void
   history_list(a: { filter: HistoryFilter; query: string; offset: number }): Entry[]
   history_delete(a: { ids: number[] }): void
@@ -177,11 +179,16 @@ export async function call<K extends keyof Commands>(cmd: K, ...args: Args<K>): 
   return invoke(cmd, args[0] as Record<string, unknown> | undefined)
 }
 
+const registering: Promise<unknown>[] = []
+/** Todos os `on` já feitos passaram a receber eventos. */
+export const listening = () => Promise.all(registering)
+
 /** Devolve a função que para de escutar; pode ser chamada antes de o registro terminar. */
 export function on<K extends keyof Events>(event: K, fn: (payload: Events[K]) => void): () => void {
   const off = inTauri
     ? import('@tauri-apps/api/event').then((m) => m.listen<Events[K]>(event, (e) => fn(e.payload)))
     : fake().then((m) => m.on(event, fn))
+  registering.push(off)
   return () => void off.then((f) => f())
 }
 

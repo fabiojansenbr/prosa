@@ -2,7 +2,10 @@
 //! sobre tudo, em todas as áreas de trabalho, e nunca tiram o foco do campo do usuário.
 use crate::app::App;
 use prosa_core::config::Edge;
+use serde::Serialize;
+use serde_json::{json, Value};
 use std::{
+    cell::RefCell,
     sync::{
         atomic::{AtomicBool, Ordering},
         Arc,
@@ -10,8 +13,8 @@ use std::{
     thread,
 };
 use tauri::{
-    utils::config::Color, webview::PageLoadEvent, AppHandle, Manager, Result, WebviewUrl,
-    WebviewWindow, WebviewWindowBuilder,
+    utils::config::Color, webview::PageLoadEvent, AppHandle, Emitter, Manager, Result, Theme,
+    WebviewUrl, WebviewWindow, WebviewWindowBuilder,
 };
 
 const MAIN: &str = "main";
@@ -31,21 +34,93 @@ pub enum Strip {
 /// A página do cartão pode terminar de carregar depois de uma gravação já o ter dispensado.
 static CARD_WANTED: AtomicBool = AtomicBool::new(false);
 
-/// Cor da janela até a página desenhar; sem isto, um clarão branco num tema escuro.
-fn backdrop() -> Option<Color> {
-    #[cfg(target_os = "linux")]
-    return prosa_platform::omarchy_theme::read()?
-        .colors
-        .get("background")?
-        .parse()
-        .ok();
-    #[cfg(not(target_os = "linux"))]
-    None
+/// Segura a faixa enquanto a página não tem o que mostrar: uma faixa vazia parece defeito. O
+/// microfone não espera por isto. Só a thread principal mexe aqui.
+#[derive(Default)]
+struct Gate {
+    open: bool,
+    wanted: Option<(Strip, Edge)>,
+    /// Aviso ou erro que a página talvez ainda não estivesse escutando.
+    message: Option<(&'static str, Value)>,
+}
+
+impl Gate {
+    /// `true` se a faixa pode aparecer já; senão, ela aparece quando a página ficar pronta.
+    fn show(&mut self, kind: Strip, edge: Edge) -> bool {
+        self.wanted = (!self.open).then_some((kind, edge));
+        self.message = None;
+        self.open
+    }
+
+    /// `true` se a janela pode sumir; escondê-la durante o preparo o interromperia.
+    fn hide(&mut self) -> bool {
+        (self.wanted, self.message) = (None, None);
+        self.open
+    }
+
+    /// A página está pronta. Devolve o que ficou esperando, só na primeira vez.
+    fn open(&mut self) -> Option<Self> {
+        let ready = Self {
+            open: true,
+            ..Self::default()
+        };
+        (!self.open).then(|| std::mem::replace(self, ready))
+    }
+}
+
+thread_local! {
+    static GATE: RefCell<Gate> = RefCell::default();
+}
+
+/// Fundo de cada tema próprio; os mesmos `--papel` de `ui/src/estilo.css`.
+const LIGHT: &str = "#f8f9f6";
+const DARK: &str = "#121726";
+
+/// O tema em uso, como a página o recebe antes de desenhar.
+fn look(app: &AppHandle) -> Value {
+    let theme = app
+        .try_state::<Arc<App>>()
+        .map_or("system".into(), |app| app.config().theme);
+    json!({ "theme": theme, "system": prosa_platform::omarchy_theme::read() })
+}
+
+/// Fundo da janela. `system` é a aparência do sistema, que só vale sem um tema escolhido nem o
+/// do Omarchy.
+fn ground(look: &Value, system: Theme) -> Color {
+    let own = match (look["theme"].as_str(), system) {
+        (Some("dark"), _) => DARK,
+        (Some("light"), _) => LIGHT,
+        (_, system) => look["system"]["colors"]["background"]
+            .as_str()
+            .unwrap_or(match system {
+                Theme::Dark => DARK,
+                _ => LIGHT,
+            }),
+    };
+    own.parse().unwrap_or_default()
+}
+
+/// Script que põe a página no tema certo antes do primeiro quadro.
+fn first_look(look: &Value) -> String {
+    format!("(\n{}\n)({look})", include_str!("tema.js"))
+}
+
+/// Põe no fundo das janelas a cor do tema ativo: é o que aparece antes de cada página desenhar.
+pub fn retheme(app: &AppHandle) {
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        let look = look(&handle);
+        for window in handle.webview_windows().values() {
+            let color = ground(&look, native::appearance(window));
+            let _ = window.set_background_color(Some(color));
+        }
+    });
 }
 
 fn panel(app: &AppHandle, label: &str, title: &str, size: (i32, i32)) -> Result<WebviewWindow> {
     let strip = label == STRIP;
-    let mut window =
+    let look = look(app);
+    let window =
         WebviewWindowBuilder::new(app, label, WebviewUrl::App(format!("{label}.html").into()))
             .title(title)
             .inner_size(size.0.into(), size.1.into())
@@ -58,21 +133,21 @@ fn panel(app: &AppHandle, label: &str, title: &str, size: (i32, i32)) -> Result<
             .visible_on_all_workspaces(true)
             .skip_taskbar(true)
             .accept_first_mouse(true)
+            .background_color(ground(&look, Theme::Light))
+            .initialization_script(first_look(&look))
             .on_page_load(move |window, load| {
-                if load.event() == PageLoadEvent::Finished {
-                    if strip {
-                        native::warm_up(&window);
-                    } else if CARD_WANTED.load(Ordering::Relaxed) {
-                        native::show_card(&window);
-                    }
+                let finished = load.event() == PageLoadEvent::Finished;
+                if finished && !strip && CARD_WANTED.load(Ordering::Relaxed) {
+                    native::show_card(&window);
                 }
-            });
-    if let Some(color) = backdrop() {
-        window = window.background_color(color);
-    }
-    let window = window.build()?;
+            })
+            .build()?;
     let prepared = window.clone();
-    window.run_on_main_thread(move || native::prepare(&prepared, strip, size))?;
+    window.run_on_main_thread(move || {
+        let color = ground(&look, native::appearance(&prepared));
+        let _ = prepared.set_background_color(Some(color));
+        native::prepare(&prepared, strip, size);
+    })?;
     Ok(window)
 }
 
@@ -86,13 +161,45 @@ pub fn show_strip(app: &AppHandle, kind: Strip) {
         let edge = app
             .try_state::<Arc<App>>()
             .map_or(Edge::Top, |app| app.config().strip_edge);
-        let _ = app.run_on_main_thread(move || native::show_strip(&window, kind, edge));
+        let _ = app.run_on_main_thread(move || {
+            if GATE.with_borrow_mut(|gate| gate.show(kind, edge)) {
+                native::show_strip(&window, kind, edge);
+            }
+        });
     }
+}
+
+/// Aviso ou erro na faixa.
+pub fn show_message(app: &AppHandle, event: &'static str, message: impl Serialize) {
+    let message = json!(message);
+    show_strip(app, Strip::Message);
+    let _ = app.emit(event, message.clone());
+    let _ = app.run_on_main_thread(move || {
+        GATE.with_borrow_mut(|gate| gate.message = (!gate.open).then_some((event, message)));
+    });
 }
 
 pub fn hide_strip(app: &AppHandle) {
     if let Some(window) = app.get_webview_window(STRIP) {
-        let _ = window.hide();
+        let _ = app.run_on_main_thread(move || {
+            if GATE.with_borrow_mut(Gate::hide) {
+                let _ = window.hide();
+            }
+        });
+    }
+}
+
+/// A página tem o que mostrar: aparece a faixa que esperava, ou some a do preparo.
+fn open_gate(window: &WebviewWindow) {
+    let Some(waited) = GATE.with_borrow_mut(Gate::open) else {
+        return;
+    };
+    match waited.wanted {
+        Some((kind, edge)) => native::show_strip(window, kind, edge),
+        None => drop(window.hide()),
+    }
+    if let Some((event, message)) = waited.message {
+        let _ = window.emit(event, message);
     }
 }
 
@@ -121,10 +228,20 @@ pub fn set_strip_controls(app: &AppHandle, controls: Vec<[f64; 4]>) {
     }
 }
 
+/// A página da faixa já recebe eventos. Devolve se ela deve ensaiar o desenho: só quando ninguém
+/// vê, porque o ensaio mostra uma gravação que não existe.
+pub fn strip_ready(window: &WebviewWindow) -> bool {
+    let rehearse = native::warms_up();
+    if !rehearse {
+        open_gate(window);
+    }
+    rehearse
+}
+
 /// A página da faixa desenhou o primeiro quadro.
 pub fn strip_painted(app: &AppHandle) {
     if let Some(window) = app.get_webview_window(STRIP) {
-        let _ = app.run_on_main_thread(move || native::end_warm_up(&window));
+        let _ = app.run_on_main_thread(move || open_gate(&window));
     }
 }
 
@@ -140,7 +257,10 @@ pub fn show_main(app: &AppHandle) {
         #[cfg(target_os = "macos")]
         let _ = app.set_activation_policy(tauri::ActivationPolicy::Regular);
         // Só aparece com a página pronta, sem piscar em branco.
+        let look = look(&app);
         let built = WebviewWindowBuilder::new(&app, MAIN, WebviewUrl::App("index.html".into()))
+            .initialization_script(first_look(&look))
+            .background_color(ground(&look, Theme::Light))
             .title("Prosa")
             .inner_size(1080.0, 720.0)
             .min_inner_size(420.0, 420.0)
@@ -152,7 +272,15 @@ pub fn show_main(app: &AppHandle) {
                 }
             })
             .build();
-        if let Err(e) = built {
+        // A aparência do sistema só pode ser lida com a janela criada e na thread principal; a
+        // página ainda está carregando, então a janela aparece já com o fundo certo.
+        let themed = built.and_then(|window| {
+            window.clone().run_on_main_thread(move || {
+                let color = ground(&look, native::appearance(&window));
+                let _ = window.set_background_color(Some(color));
+            })
+        });
+        if let Err(e) = themed {
             eprintln!("prosa: janela: {e}");
         }
     });
@@ -205,7 +333,7 @@ mod native {
     const CARD_MARGIN: c_int = 64;
 
     thread_local! {
-        /// `None` antes da primeira faixa de verdade.
+        /// O que a faixa mostrou por último; `None` antes da primeira de verdade.
         static SHOWN: Cell<Option<Strip>> = const { Cell::new(None) };
     }
 
@@ -263,31 +391,43 @@ mod native {
                 gtk_layer_set_margin(window, EDGE_TOP, CARD_MARGIN);
             }
         }
+        if strip {
+            warm_up(webview);
+        }
+    }
+
+    /// Só numa layer dá para preparar o desenho sem que ninguém veja.
+    pub fn warms_up() -> bool {
+        layered()
     }
 
     /// O WebKit só prepara o desenho quando a janela aparece pela primeira vez, e isso deixaria
     /// a primeira faixa em branco. Ela fica com um só pixel dentro da tela até a página avisar
-    /// que desenhou, o que no início da sessão pode levar vários segundos.
-    pub fn warm_up(webview: &WebviewWindow) {
+    /// que desenhou, o que no início da sessão pode levar vários segundos. Começa antes mesmo de
+    /// a página carregar, para as duas coisas andarem juntas.
+    fn warm_up(webview: &WebviewWindow) {
         const LIMIT: Duration = Duration::from_secs(20);
         let Ok(window) = webview.gtk_window() else {
             return;
         };
-        if !layered() || window.is_visible() {
-            return;
-        }
-        SHOWN.set(None);
         // Medido da borda da tela; ao lado da barra, ela seria coberta.
         attach(&window, Edge::Top, 1 - STRIP_SIZE.1, OVER_BARS);
         set_namespace(&window, Strip::Message);
         window.show_all();
         let webview = webview.clone();
-        glib::timeout_add_local_once(LIMIT, move || end_warm_up(&webview));
+        glib::timeout_add_local_once(LIMIT, move || open_gate(&webview));
     }
 
-    pub fn end_warm_up(window: &WebviewWindow) {
-        if SHOWN.get().is_none() {
-            let _ = window.hide();
+    /// O mesmo critério do WebKit para `prefers-color-scheme`.
+    pub fn appearance(_: &WebviewWindow) -> Theme {
+        let dark = gtk::Settings::default().is_some_and(|s| {
+            let name = s.gtk_theme_name().unwrap_or_default().to_lowercase();
+            s.is_gtk_application_prefer_dark_theme() || name.ends_with("-dark")
+        });
+        if dark {
+            Theme::Dark
+        } else {
+            Theme::Light
         }
     }
 
@@ -434,9 +574,13 @@ mod native {
 
     pub fn set_controls(_: &WebviewWindow, _: &[[f64; 4]]) {}
 
-    pub fn warm_up(_: &WebviewWindow) {}
+    pub fn warms_up() -> bool {
+        false
+    }
 
-    pub fn end_warm_up(_: &WebviewWindow) {}
+    pub fn appearance(window: &WebviewWindow) -> Theme {
+        window.theme().unwrap_or(Theme::Light)
+    }
 
     #[cfg(target_os = "macos")]
     pub fn prepare(window: &WebviewWindow, _: bool, _: (i32, i32)) {
@@ -472,5 +616,74 @@ mod native {
     #[cfg(windows)]
     fn present(window: &WebviewWindow) {
         let _ = window.show();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const RECORDING: (Strip, Edge) = (Strip::Recording, Edge::Top);
+
+    #[test]
+    fn strip_waits_for_the_page_and_appears_as_soon_as_it_is_ready() {
+        let mut gate = Gate::default();
+        assert!(!gate.show(RECORDING.0, RECORDING.1));
+        assert_eq!(gate.open().unwrap().wanted, Some(RECORDING));
+        // Pronta, ela aparece e some na hora; o segundo aviso da página não esconde nada.
+        assert!(gate.show(RECORDING.0, RECORDING.1));
+        assert!(gate.open().is_none());
+        assert!(gate.hide());
+        assert!(gate.show(RECORDING.0, RECORDING.1));
+    }
+
+    #[test]
+    fn recording_that_ended_while_waiting_does_not_appear() {
+        let mut gate = Gate::default();
+        gate.show(RECORDING.0, RECORDING.1);
+        // A janela do preparo continua: escondê-la deixaria a próxima faixa vazia.
+        assert!(!gate.hide());
+        assert_eq!(gate.open().unwrap().wanted, None);
+        assert!(gate.show(RECORDING.0, RECORDING.1));
+    }
+
+    #[test]
+    fn message_waits_with_its_text() {
+        let mut gate = Gate::default();
+        gate.show(Strip::Message, Edge::Bottom);
+        gate.message = Some(("error", json!({ "kind": "microphone" })));
+        let waited = gate.open().unwrap();
+        assert_eq!(waited.wanted, Some((Strip::Message, Edge::Bottom)));
+        assert_eq!(waited.message.unwrap().0, "error");
+        // Uma gravação que começa enquanto o aviso espera toma o lugar dele.
+        let mut gate = Gate {
+            message: Some(("error", Value::Null)),
+            ..Gate::default()
+        };
+        gate.show(RECORDING.0, RECORDING.1);
+        assert!(gate.open().unwrap().message.is_none());
+    }
+
+    #[test]
+    fn ground_follows_the_theme() {
+        let color = |theme: &str, own: Option<&str>, system| {
+            let system_theme =
+                own.map(|c| json!({ "mode": "dark", "colors": { "background": c } }));
+            let look = json!({ "theme": theme, "system": system_theme });
+            ground(&look, system)
+        };
+        let is = |hex: &str| hex.parse::<Color>().unwrap();
+        assert_eq!(color("dark", None, Theme::Light), is(DARK));
+        assert_eq!(color("light", Some("#1a1b26"), Theme::Dark), is(LIGHT));
+        assert_eq!(
+            color("system", Some("#1a1b26"), Theme::Light),
+            is("#1a1b26")
+        );
+        assert_eq!(color("system", None, Theme::Dark), is(DARK));
+        assert_eq!(color("system", None, Theme::Light), is(LIGHT));
+        let css = include_str!("../../../ui/src/estilo.css");
+        for paper in [LIGHT, DARK] {
+            assert!(css.contains(&format!("--papel: {paper};")), "{paper}");
+        }
     }
 }

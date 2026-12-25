@@ -1,5 +1,9 @@
 //! Contrato entre o app e cada sistema operacional.
-use crate::{config::Shortcuts, session::Mode, Result};
+use crate::{
+    config::Shortcuts,
+    session::{Event, Mode},
+    Result,
+};
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::AtomicBool;
 
@@ -32,6 +36,16 @@ pub enum HotkeyEvent {
     Cancel,
 }
 
+impl From<HotkeyEvent> for Event {
+    fn from(hotkey: HotkeyEvent) -> Self {
+        match hotkey {
+            HotkeyEvent::Press(m) => Self::Press(m),
+            HotkeyEvent::Release(m) => Self::Release(m),
+            HotkeyEvent::Cancel => Self::Cancel,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct Permissions {
     /// `None` quando o SO não exige a permissão.
@@ -55,6 +69,7 @@ pub trait Platform: Send + Sync {
     /// Silencia os outros apps; soltar o guarda devolve o estado anterior de cada um.
     fn mute_others(&self) -> Result<Box<dyn Send>>;
     /// Chamado ao abrir: devolve o som dos apps que uma queda durante a gravação deixou mudos.
+    /// Roda na thread que atende os atalhos: o que puder demorar segue em outra.
     fn recover_audio(&self) {}
     /// Escuta os atalhos sem capturar o teclado. No Hyprland é vazio: quem chama é o compositor.
     fn listen(

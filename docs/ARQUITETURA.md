@@ -23,7 +23,8 @@
 - Microfone aberto só durante a gravação.
 - Mudo dos outros apps: o que foi silenciado é anotado antes, em `prosa-mudos.json`. Se o `pactl` não
   responder na hora de devolver, há novas tentativas; se nenhuma der certo, a gravação ou a abertura
-  seguinte devolve. O que o usuário já tinha silenciado não é tocado.
+  seguinte devolve. O que o usuário já tinha silenciado não é tocado. Na abertura isso segue em outra
+  thread, e uma gravação que silencie algo nesse meio-tempo assume a anotação e a devolução.
 
 ## Identidade
 Nome Prosa. Faixa horizontal no alto ou no pé da tela (`strip_edge`), ao lado da barra do sistema, com a onda desenhada como linha de
@@ -38,15 +39,28 @@ Papel, tinta e açafrão.
 - Chave para `http://` fora deste computador pede confirmação na interface.
 - Com retenção "nunca", a contagem de uso só é gravada depois da entrega.
 
+## Quem segura a gravação
+- Só soltar o atalho que segura a gravação a encerra. Um segundo atalho nos primeiros 500 ms troca o modo e
+  passa a segurar; depois disso não faz nada, menos o de ditar, que encerra os outros modos.
+- Quem decide é só `Session`. O `Matcher` avisa o apertar e o soltar de cada combinação, mesmo com duas
+  valendo ao mesmo tempo ("Fn" e "Fn+Espaço"), e nunca descarta a primeira.
+- No Hyprland, `prosa stop ditar` é o soltar daquele atalho e `prosa stop` encerra o que houver. Um `toggle`
+  que troca o modo no começo deixa a gravação nas mãos livres: ninguém segura um comando.
+
 ## Faixa de gravação: regras de foco no Hyprland
 - Não usar a regra de janela `no_focus`: ela também impede clicar nos botões.
 - Layer-shell com teclado `none` e região de entrada limitada aos controles visíveis; o resto
   deixa o clique passar para o app de baixo. Superfície destruída ou desmapeada em repouso.
 - Clicar em Encerrar ou Cancelar não pode mudar a janela ativa nem mover o cursor.
 - A posição usa o espaço que as barras reservam no compositor; nenhuma altura fica escrita no código.
-- O WebKit só prepara o desenho com a janela na tela. Por isso a faixa passa a abertura com um pixel
-  visível, a página ensaia a cena de gravação e chama `strip_painted`, que a esconde (limite de 20 s).
-  Sem o ensaio, a primeira faixa depois do login ficava vazia por vários segundos.
+- O WebKit só prepara o desenho com a janela na tela. Por isso a faixa nasce com um pixel visível, a
+  página ensaia a cena de gravação e chama `strip_painted`, que a esconde (limite de 20 s).
+- Uma faixa pedida antes disso espera e aparece já desenhada; o microfone abre na hora e não espera. Até
+  lá o Esc ainda não cancela no Hyprland, que o liga pela faixa; `prosa cancel` sim. Fora do layer-shell
+  não há como preparar sem mostrar: a faixa espera só a página avisar, com `strip_ready`, que já recebe
+  eventos, não ensaia, e a primeira ainda pode aparecer vazia por um instante.
+- O fundo das janelas e o primeiro quadro das páginas já saem no tema ativo: o Rust o entrega em `tema.js`,
+  que roda antes da página. O fundo muda junto com o tema.
 
 - Nomes das superfícies: `prosa-faixa` (gravando ou processando; é ela que liga o Esc),
   `prosa-aviso` (erro ou aviso) e `prosa-cartao`.

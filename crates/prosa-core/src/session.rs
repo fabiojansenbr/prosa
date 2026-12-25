@@ -16,7 +16,8 @@ pub enum Mode {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum State {
     Idle,
-    /// Tecla pressionada: ainda pode ser um toque curto ou uma fala segurada.
+    /// Tecla pressionada: ainda pode ser um toque curto ou uma fala segurada. Quem segura a
+    /// gravação é o atalho de `mode`, e só soltar esse a encerra.
     Held {
         mode: Mode,
         since: u64,
@@ -37,6 +38,9 @@ pub enum Event {
     Release(Mode),
     /// Início e fim pelo mesmo comando (interface, Waybar ou CLI).
     Toggle(Mode),
+    /// `prosa stop`: só encerra. Com modo, é o soltar do atalho dele e não mexe na gravação de
+    /// outro; sem modo, encerra a que houver.
+    Stop(Option<Mode>),
     Cancel,
     Tick,
     /// O processamento acabou, com sucesso ou erro.
@@ -55,6 +59,17 @@ pub enum Action {
     Discard,
 }
 
+impl Event {
+    /// Solta o atalho deste modo.
+    fn releases(self, mode: Mode) -> bool {
+        match self {
+            Self::Release(m) => m == mode,
+            Self::Stop(m) => m.is_none_or(|m| m == mode),
+            _ => false,
+        }
+    }
+}
+
 /// Só neste começo um segundo atalho ainda troca o modo; depois disso, trocar jogaria fora o
 /// que já foi falado.
 const SWITCH_MS: u64 = 500;
@@ -62,9 +77,6 @@ const SWITCH_MS: u64 = 500;
 #[derive(Debug)]
 pub struct Session {
     pub state: State,
-    /// Atalho apertado por cima do que está segurado. Quem escuta o teclado passa a
-    /// acompanhar este, então é o soltar dele que vale.
-    over: Option<Mode>,
     /// Abaixo disso (ms), pressionar e soltar conta como toque.
     pub tap_ms: u64,
     pub max_ms: u64,
@@ -74,7 +86,6 @@ impl Session {
     pub fn new(tap_ms: u64, max_ms: u64) -> Self {
         Self {
             state: State::Idle,
-            over: None,
             tap_ms,
             max_ms,
         }
@@ -88,8 +99,8 @@ impl Session {
             (State::Idle, Event::Toggle(mode)) => {
                 (State::HandsFree { mode, since: now }, Action::Start(mode))
             }
-            (State::Held { mode, since }, Event::Release(m))
-                if m == mode || self.over == Some(m) =>
+            (State::Held { mode, since }, Event::Release(_) | Event::Stop(_))
+                if event.releases(mode) =>
             {
                 if now.saturating_sub(since) < self.tap_ms {
                     (State::HandsFree { mode, since }, Action::None)
@@ -97,7 +108,7 @@ impl Session {
                     (State::Processing { mode }, Action::Finish(mode))
                 }
             }
-            // "Fn" segurado virou "Fn+Space": vale o último atalho.
+            // "Fn" segurado virou "Fn+Space": vale o último atalho, e é ele que segura.
             (State::Held { mode, since }, Event::Press(m))
                 if m != mode && now.saturating_sub(since) <= SWITCH_MS =>
             {
@@ -109,13 +120,33 @@ impl Session {
                     Action::Start(m),
                 )
             }
-            // O atalho principal encerra qualquer modo, mesmo com outro ainda segurado.
+            // O mesmo com um comando de liga e desliga, que ninguém segura: soltar a tecla do
+            // começo não encerra o modo novo.
+            (State::Held { mode, since }, Event::Toggle(m))
+                if m != mode && now.saturating_sub(since) <= SWITCH_MS =>
+            {
+                (
+                    State::HandsFree {
+                        mode: m,
+                        since: now,
+                    },
+                    Action::Start(m),
+                )
+            }
+            // O atalho principal encerra qualquer modo, mesmo com outro ainda segurado. O botão
+            // Encerrar chega como o comando do próprio modo. Qualquer outro atalho fica sem
+            // efeito: aqui ele jogaria fora o resto da fala.
             (State::Held { mode, .. }, Event::Press(Mode::Dictate)) if mode != Mode::Dictate => {
                 (State::Processing { mode }, Action::Finish(mode))
             }
+            (State::Held { mode, .. }, Event::Toggle(m)) if m == mode || m == Mode::Dictate => {
+                (State::Processing { mode }, Action::Finish(mode))
+            }
             // Nas mãos livres, qualquer atalho de gravação encerra; o modo é o do início.
-            (State::HandsFree { mode, .. }, Event::Press(_) | Event::Toggle(_))
-            | (State::Held { mode, .. }, Event::Toggle(_)) => {
+            (State::HandsFree { mode, .. }, Event::Press(_) | Event::Toggle(_)) => {
+                (State::Processing { mode }, Action::Finish(mode))
+            }
+            (State::HandsFree { mode, .. }, Event::Stop(m)) if m.is_none_or(|m| m == mode) => {
                 (State::Processing { mode }, Action::Finish(mode))
             }
             (State::Held { mode, since } | State::HandsFree { mode, since }, Event::Tick)
@@ -126,13 +157,9 @@ impl Session {
             (State::Idle, Event::Cancel) => (State::Idle, Action::None),
             (_, Event::Cancel) => (State::Idle, Action::Discard),
             (State::Processing { .. }, Event::Done) => (State::Idle, Action::None),
-            // Inclui a repetição automática da tecla e o soltar tardio.
+            // Inclui a repetição automática da tecla, o segundo atalho apertado tarde e o soltar
+            // de quem não segura a gravação.
             (state, _) => (state, Action::None),
-        };
-        self.over = match (next, event) {
-            (State::Held { mode, .. }, Event::Press(m)) if m != mode => Some(m),
-            (State::Held { .. }, _) => self.over,
-            _ => None,
         };
         self.state = next;
         action
@@ -195,18 +222,52 @@ mod tests {
     }
 
     #[test]
-    fn late_second_key_keeps_what_was_said() {
+    fn late_second_shortcut_changes_nothing() {
+        for late in [Event::Press(Translate), Event::Toggle(Translate)] {
+            let mut s = session();
+            s.handle(Event::Press(Dictate), 0);
+            assert_eq!(s.handle(late, 501), Action::None, "{late:?}");
+            for release in [Event::Release(Translate), Event::Stop(Some(Translate))] {
+                assert_eq!(s.handle(release, 20_000), Action::None, "{release:?}");
+            }
+            assert_eq!(
+                s.handle(Event::Release(Dictate), 40_000),
+                Action::Finish(Dictate)
+            );
+        }
+    }
+
+    #[test]
+    fn quick_command_switches_mode_and_nobody_holds_it() {
         let mut s = session();
         s.handle(Event::Press(Dictate), 0);
-        assert_eq!(s.handle(Event::Press(Translate), 59_000), Action::None);
-        // Nada mais avisa que a primeira tecla foi solta: o soltar da segunda encerra.
-        assert_eq!(
-            s.handle(Event::Release(Translate), 59_100),
-            Action::Finish(Dictate)
-        );
-        s.handle(Event::Done, 60_000);
-        s.handle(Event::Press(Dictate), 61_000);
-        assert_eq!(s.handle(Event::Release(Translate), 63_000), Action::None);
+        assert_eq!(s.handle(Event::Toggle(Ask), 400), Action::Start(Ask));
+        assert_eq!(s.handle(Event::Stop(Some(Dictate)), 900), Action::None);
+        assert_eq!(s.handle(Event::Toggle(Ask), 9_000), Action::Finish(Ask));
+    }
+
+    #[test]
+    fn own_command_ends_a_held_recording() {
+        for mode in [Dictate, Ask, Translate] {
+            let mut s = session();
+            s.handle(Event::Press(mode), 0);
+            assert_eq!(s.handle(Event::Toggle(mode), 9_000), Action::Finish(mode));
+        }
+    }
+
+    #[test]
+    fn stop_without_a_mode_ends_whatever_is_recording() {
+        let mut s = session();
+        assert_eq!(s.handle(Event::Stop(None), 0), Action::None);
+        s.handle(Event::Press(Ask), 10);
+        assert_eq!(s.handle(Event::Stop(None), 100), Action::None); // toque
+        assert!(matches!(s.state, State::HandsFree { .. }));
+        assert_eq!(s.handle(Event::Stop(Some(Dictate)), 5_000), Action::None);
+        assert_eq!(s.handle(Event::Stop(None), 6_000), Action::Finish(Ask));
+        assert_eq!(s.handle(Event::Stop(None), 6_100), Action::None);
+        s.handle(Event::Done, 7_000);
+        s.handle(Event::Press(Ask), 8_000);
+        assert_eq!(s.handle(Event::Stop(None), 9_000), Action::Finish(Ask));
     }
 
     #[test]
@@ -217,6 +278,10 @@ mod tests {
             assert_eq!(s.handle(Event::Press(Dictate), 501), Action::Finish(mode));
             assert_eq!(s.handle(Event::Release(mode), 600), Action::None);
             assert_eq!(s.handle(Event::Release(Dictate), 700), Action::None);
+
+            let mut s = session();
+            s.handle(Event::Press(mode), 0);
+            assert_eq!(s.handle(Event::Toggle(Dictate), 501), Action::Finish(mode));
 
             let mut s = session();
             s.handle(Event::Toggle(mode), 0);
