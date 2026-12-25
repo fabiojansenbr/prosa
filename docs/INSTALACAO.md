@@ -91,7 +91,7 @@ O Prosa trabalha em duas etapas, e cada uma tem a sua escolha na página **Model
 Antes da integração do motor, os testes num Mac usaram o whisper.cpp e as assinaturas do Claude e
 do ChatGPT, com fala sintética em português. Cobriram ditado, tradução, perguntas e busca na web,
 sem colar em outro programa. Os
-provedores com chave, o Ollama e a assinatura do Google AI, não **[não testado]**. Por isso existe o
+provedores com chave e a assinatura do Google AI, não **[não testado]**. Por isso existe o
 botão **Testar**: use-o antes de confiar.
 
 Dá para misturar. Transcrever na própria máquina e revisar com uma chave, por exemplo, mantém a voz
@@ -218,7 +218,7 @@ aparece com **Faixa** escolhida em **Ajustes > Aparência e início > Enquanto g
 palavras podem mudar até o fim da frase. Só o resultado final é colado. Se sempre dita na mesma
 língua, fixe o idioma para evitar erros em frases curtas.
 
-**Revisão com Ollama.** O download do modelo passa de 6 GB, e ele precisa caber na memória. O serviço
+**Revisão com Ollama.** O download do modelo passa de 6 GB (9,5 GB no Mac), e ele precisa caber na memória. O serviço
 fica ligado depois do segundo comando:
 
 ```bash
