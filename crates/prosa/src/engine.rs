@@ -185,12 +185,15 @@ impl Engine {
         #[derive(Clone, serde::Serialize)]
         struct Level {
             rms: f32,
+            /// O microfone já está ouvindo; antes disso, falar é perder palavras.
+            open: bool,
         }
         let (broken, refused) = (capture.broken(), capture.refused());
         self.app.emit(
             "level",
             Level {
                 rms: capture.level(),
+                open: capture.opened(),
             },
         );
         if self.recording.is_none() {
@@ -222,9 +225,10 @@ impl Engine {
         self.session.max_ms = limit.as_millis() as u64;
         self.mic_test = None;
         // Trocar de modo no meio recomeça a gravação, mas não o silêncio dos outros apps.
-        let hush = self.recording.take().map(|r| {
+        let before = self.recording.take().map(|r| {
+            let opened = r.capture.opened();
             r.cancel.store(true, Ordering::Relaxed);
-            r.hush
+            (r.hush, opened)
         });
 
         // Antes de tudo que demora: a janela em foco e a seleção são as deste instante.
@@ -257,9 +261,19 @@ impl Engine {
             Arc::clone(&cancel),
             reservation.clone(),
         );
-        let hush = hush.unwrap_or_else(|| {
-            let platform = Arc::clone(&self.app.platform);
-            thread::spawn(move || {
+        let (platform, open) = (Arc::clone(&self.app.platform), capture.tap());
+        let stopped = Arc::clone(&cancel);
+        let hush = match before {
+            Some((hush, true)) => hush,
+            before => thread::spawn(move || {
+                // A gravação anterior foi trocada antes de o microfone abrir: o aviso é desta.
+                if let Some(quiet) = before.and_then(|(hush, _)| hush.join().ok().flatten()) {
+                    return Some(quiet);
+                }
+                // O aviso diz que já dá para falar.
+                if !open.wait_open(&stopped) {
+                    return None;
+                }
                 // Silenciar depois do aviso: no macOS o silêncio vale para a saída inteira.
                 if cfg.sounds {
                     sounds::play(Sound::Start);
@@ -267,8 +281,8 @@ impl Engine {
                 cfg.mute_others
                     .then(|| platform.mute_others().ok())
                     .flatten()
-            })
-        });
+            }),
+        };
         // Um cartão com o teclado receberia o texto no lugar do campo do usuário.
         panels::hide_card(&self.app.handle);
         self.recording = Some(Recording {
@@ -325,6 +339,8 @@ impl Engine {
             let after = panic::catch_unwind(run)
                 .unwrap_or_else(|_| pipeline::crashed(&app, kept.load(Ordering::Relaxed)));
             app.send(Msg::Done(id, after));
+            // Quem cancelou já viu a lista com este item em andamento.
+            app.emit("history", ());
         });
     }
 

@@ -85,6 +85,13 @@ class App {
     return (this.#queue = this.#queue.then(save))
   }
 
+  /** A janela vai fechar: não dá para esperar a mudança anterior ser confirmada. */
+  leave() {
+    clearTimeout(this.#timer)
+    const text = JSON.stringify(this.config)
+    if (text && text !== this.#stored) void call('set_config', { config: JSON.parse(text) }).catch(() => {})
+  }
+
   say(text: string, more: Partial<Toast> = {}) {
     const toast = { id: this.#next++, text, ...more }
     this.toasts.push(toast)

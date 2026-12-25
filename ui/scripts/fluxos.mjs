@@ -630,6 +630,41 @@ await flow('literal: mostra os apps que ainda passam pela IA e deixa mudar', '?p
   await button(p, 'Deixar literais também').click()
   await gone(p.getByText('Com regra própria'))
 })
+await flow('faixa: só chama a pessoa para falar quando o microfone abre', 'faixa.html?cena=abrindo', async (p) => {
+  await p.getByText('Abrindo o microfone. Espere para falar').waitFor()
+  await p.goto(base + 'faixa.html?cena=gravando')
+  await p.waitForTimeout(300)
+  assert.equal(await p.getByText('Abrindo o microfone').count(), 0)
+})
+await flow('ponte do Tauri: o item cancelado deixa de estar em andamento', '', async (p) => {
+  const entry = { id: 7, created_at: Date.now(), mode: 'dictate', app: 'slack', title: '', raw: '', text: '', status: 'failed', error: 'Em andamento', audio: '7.wav', duration_ms: 900 }
+  await p.addInitScript((entry) => {
+    window.instead = () => ({ history_list: [entry] })
+  }, entry)
+  const calls = await tauri(p, '?pagina=historico')
+  await p.getByText('Em andamento').first().waitFor()
+  const before = (await calls('history_list')).length
+  await p.evaluate(() => window.fire('history', null))
+  await p.waitForTimeout(100)
+  assert.equal((await calls('history_list')).length, before + 1)
+})
+await flow('ponte do Tauri: o teste do microfone termina quando ele não responde', '?pagina=ajustes', async (p) => {
+  const calls = await tauri(p, '?pagina=ajustes')
+  await button(p, 'Testar').first().click()
+  await button(p, 'Parar teste').waitFor()
+  assert.equal((await calls('mic_test')).length, 1)
+  await p.evaluate(() => window.fire('error', { kind: 'microphone', detail: 'ele não respondeu', entry: null }))
+  await gone(button(p, 'Parar teste'))
+})
+await flow('ponte do Tauri: fechar a janela não perde a última mudança', '', async (p) => {
+  const calls = await tauri(p, '?pagina=modelos')
+  await p.evaluate(() => (window.slow = 600))
+  const s = p.getByRole('region', { name: 'Transcrição' })
+  await s.getByRole('radio', { name: /Neste computador/ }).check()
+  await s.getByRole('radio', { name: /OpenAI/ }).check()
+  await p.evaluate(() => window.dispatchEvent(new Event('pagehide')))
+  assert.equal((await calls('set_config')).at(-1).config.stt.kind, 'open_ai')
+})
 
 await browser.close()
 await server.close()

@@ -71,6 +71,8 @@ export interface Status extends State { card?: Card | null }
 export type HistoryFilter = 'all' | Mode | 'failed'
 /** Itens por página de `history_list`; página menor que isto é a última. */
 export const PAGE = 50
+/** O que `history_list` põe em `error` enquanto o item ainda está sendo escrito. */
+export const UNDER_WAY = 'Em andamento'
 
 export interface Entry {
   id: number
@@ -196,12 +198,14 @@ export interface Commands {
 
 export interface Events {
   local: void
+  /** Um item que estava em andamento terminou, depois de a lista poder ter sido lida. */
+  history: void
   download: { id: string; done: number; total: number }
   partial: { text: string }
   state: State
   /** Um pedido terminou bem; falha e cancelamento não passam por aqui. */
   finished: { mode: Mode }
-  level: { rms: number }
+  level: { rms: number; open: boolean }
   card: Card
   notice: Notice
   error: AppError

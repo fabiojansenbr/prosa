@@ -14,6 +14,7 @@
   let now = $state(0)
   let partial = $state('')
   let level = $state(0)
+  let open = $state(true)
   let target = $state('')
   let error = $state('')
   let notice = $state.raw<Notice | null>(null)
@@ -27,12 +28,15 @@
   const recording = $derived(status.phase === 'recording')
   const drift = $derived(recording ? Math.max(0, now - got) : 0)
   const left = $derived(status.remaining_ms - drift)
+  // Abrir costuma ser instantâneo; só o microfone lento, como o Bluetooth, precisa do recado.
+  const opening = $derived(recording && !open && status.elapsed_ms + drift > 400)
   const ending = $derived(recording && left <= 60_000)
 
   function set(s: State) {
     const started = s.phase === 'recording' && status.phase !== 'recording'
     // Durante a gravação o estado chega a cada segundo; a prévia só cai com outra gravação.
     if (started || s.phase !== 'recording' || s.mode !== status.mode) partial = ''
+    if (started) open = true
     got = now = performance.now()
     status = s
     if (s.phase === 'idle') return
@@ -145,7 +149,7 @@
       on('partial', ({ text }) => {
         if (recording && status.where === 'local' && config?.live_text) partial = text
       }),
-      on('level', ({ rms }) => (level = loudness(rms))),
+      on('level', (l) => ((level = loudness(l.rms)), (open = l.open))),
       on('error', (e) => (e.kind === 'cancelled' ? undefined : fail(e))),
       on('notice', (n) => {
         notice = n
@@ -181,7 +185,7 @@
     <button class="botao" onclick={close}>Fechar</button>
   {:else}
     <span class="so-leitor" role="status">
-      {recording ? `${MODE[status.mode]}, gravando` : status.phase === 'processing' ? 'Escrevendo o texto' : status.phase === 'searching' ? 'Pesquisando na web' : ''}
+      {opening ? 'Abrindo o microfone' : recording ? `${MODE[status.mode]}, gravando` : status.phase === 'processing' ? 'Escrevendo o texto' : status.phase === 'searching' ? 'Pesquisando na web' : ''}
     </span>
     <strong class={{ marca: recording }}>{status.phase === 'idle' ? 'Prosa' : MODE[status.mode]}</strong>
     {#if recording}
@@ -190,7 +194,8 @@
       </span>
     {/if}
     <div class="onda">
-      {#if recording && partial}<span class="parcial" aria-hidden="true">{partial}</span>
+      {#if opening}<span class="fazendo">Abrindo o microfone. Espere para falar</span><i></i>
+      {:else if recording && partial}<span class="parcial" aria-hidden="true">{partial}</span>
       {:else if recording}<Traco {level} />
       {:else if status.phase !== 'idle'}
         <span class="fazendo">{status.phase === 'searching' ? 'Pesquisando na web' : status.mode === 'ask' ? 'Pensando na resposta' : status.mode === 'translate' ? 'Traduzindo' : status.text_where ? 'Passando a limpo' : 'Escrevendo'}</span><i></i>

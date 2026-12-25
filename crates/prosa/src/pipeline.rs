@@ -219,6 +219,7 @@ fn finish_config(mut cfg: Config, now: &Config, app: &str) -> Config {
     cfg.learn_words &= now.learn_words;
     cfg.send_app_context &= now.send_app_context;
     cfg.keep_audio &= now.keep_audio;
+    cfg.llm.web_search &= now.llm.web_search;
     cfg
 }
 
@@ -758,6 +759,8 @@ mod tests {
         let cloud = finish_config(now.clone(), &start, "");
         assert_eq!(cloud.stt, now.stt);
         assert_eq!(cloud.retention, Retention::Never);
+        now.llm.web_search = false;
+        assert!(start.llm.web_search && !finish_config(start, &now, "").llm.web_search);
     }
 
     #[test]

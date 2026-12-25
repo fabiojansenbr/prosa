@@ -39,7 +39,7 @@
   const act = (run: Promise<unknown>) => run.catch((e) => app.fail(e))
 </script>
 
-<svelte:window onkeydown={key} onfocus={() => app.refresh()} onpagehide={() => app.flush()} />
+<svelte:window onkeydown={key} onfocus={() => app.refresh()} onpagehide={() => app.leave()} />
 
 {#if !app.config}
   <main class="espera"><Estado loading={!app.failure} error={app.failure} retry={() => app.load()} /></main>
