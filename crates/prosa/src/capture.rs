@@ -2,7 +2,7 @@
 use crate::app::lock;
 use cpal::{
     traits::{DeviceTrait, HostTrait, StreamTrait},
-    ErrorKind, FromSample, Sample, SampleFormat, SizedSample,
+    ErrorKind, FromSample, SampleFormat, SizedSample, I24, U24,
 };
 use prosa_core::{
     audio::{self, Resampler, TARGET_RATE},
@@ -538,36 +538,85 @@ fn open(microphone: &str, shared: &Arc<Shared>) -> std::result::Result<cpal::Str
         .ok_or(ErrorKind::DeviceNotAvailable)?;
     let config = device.default_input_config()?;
     let (format, config) = (config.sample_format(), config.config());
-    let build = |config| match format {
-        SampleFormat::F32 => listen::<f32>(&device, config, shared),
-        SampleFormat::I32 => listen::<i32>(&device, config, shared),
-        SampleFormat::I16 => listen::<i16>(&device, config, shared),
-        SampleFormat::U16 => listen::<u16>(&device, config, shared),
-        SampleFormat::U8 => listen::<u8>(&device, config, shared),
-        _ => Err(ErrorKind::UnsupportedConfig.into()),
+    // No Linux o servidor de som converte: pedir sempre o mesmo formato serve para todo microfone.
+    let formats = match cfg!(target_os = "linux") {
+        true => vec![SampleFormat::F32, format],
+        false => vec![format],
     };
     // No Linux, sem pedir, o PipeWire pode entregar o som de 2 em 2 segundos.
     let short = cpal::StreamConfig {
         buffer_size: cpal::BufferSize::Fixed(config.sample_rate / BLOCKS_PER_SECOND),
         ..config
     };
-    let stream = if cfg!(target_os = "linux") {
-        build(short).or_else(|_| build(config))?
-    } else {
-        build(config)?
+    let sizes = match cfg!(target_os = "linux") {
+        true => vec![short, config],
+        false => vec![config],
     };
+    let mut opened = Err(ErrorKind::UnsupportedConfig.into());
+    for (format, config) in formats
+        .iter()
+        .flat_map(|format| sizes.iter().map(move |size| (*format, *size)))
+    {
+        opened = listen_as(format, &device, config, shared);
+        // Um servidor que não responde não vai responder a outro pedido.
+        let gone = |e: &cpal::Error| e.kind() == ErrorKind::DeviceNotAvailable;
+        if opened.as_ref().err().is_none_or(gone) {
+            break;
+        }
+        if let Err(e) = &opened {
+            eprintln!("prosa: microfone em {format}, {config:?}: {e}");
+        }
+    }
+    let stream = opened?;
     stream.play()?;
     Ok(stream)
 }
 
-fn listen<T: SizedSample>(
+fn listen_as(
+    format: SampleFormat,
     device: &cpal::Device,
     config: cpal::StreamConfig,
     shared: &Arc<Shared>,
-) -> std::result::Result<cpal::Stream, cpal::Error>
-where
-    f32: FromSample<T>,
-{
+) -> std::result::Result<cpal::Stream, cpal::Error> {
+    fn plain<T>(sample: T) -> f32
+    where
+        f32: FromSample<T>,
+    {
+        f32::from_sample_(sample)
+    }
+    match format {
+        SampleFormat::I8 => listen(device, config, shared, plain::<i8>),
+        SampleFormat::I16 => listen(device, config, shared, plain::<i16>),
+        SampleFormat::I24 => listen(device, config, shared, from_i24),
+        SampleFormat::I32 => listen(device, config, shared, plain::<i32>),
+        SampleFormat::I64 => listen(device, config, shared, plain::<i64>),
+        SampleFormat::U8 => listen(device, config, shared, plain::<u8>),
+        SampleFormat::U16 => listen(device, config, shared, plain::<u16>),
+        SampleFormat::U24 => listen(device, config, shared, from_u24),
+        SampleFormat::U32 => listen(device, config, shared, plain::<u32>),
+        SampleFormat::U64 => listen(device, config, shared, plain::<u64>),
+        SampleFormat::F32 => listen(device, config, shared, plain::<f32>),
+        SampleFormat::F64 => listen(device, config, shared, plain::<f64>),
+        _ => Err(ErrorKind::UnsupportedConfig.into()),
+    }
+}
+
+/// São 24 bits guardados em 32, e o sistema pode deixar lixo ou zero nos oito de cima, onde
+/// estaria o sinal.
+fn from_i24(sample: I24) -> f32 {
+    (sample.inner() << 8) as f32 / 2_147_483_648.0
+}
+
+fn from_u24(sample: U24) -> f32 {
+    ((sample.inner() & 0xff_ffff) - 0x80_0000) as f32 / 8_388_608.0
+}
+
+fn listen<T: SizedSample + 'static>(
+    device: &cpal::Device,
+    config: cpal::StreamConfig,
+    shared: &Arc<Shared>,
+    convert: fn(T) -> f32,
+) -> std::result::Result<cpal::Stream, cpal::Error> {
     let (rate, channels) = (config.sample_rate, config.channels);
     let mut resampler = Resampler::new(rate);
     let (audio, status) = (Arc::clone(shared), Arc::clone(shared));
@@ -579,7 +628,7 @@ where
             let (stamp, frames) = (info.timestamp(), data.len() / usize::from(channels.max(1)));
             let spoken = Duration::from_secs_f64(frames as f64 / f64::from(rate));
             let latency = (stamp.callback - stamp.capture).saturating_sub(spoken);
-            let samples: Vec<f32> = data.iter().map(|s| f32::from_sample(*s)).collect();
+            let samples: Vec<f32> = data.iter().map(|s| convert(*s)).collect();
             let mono = audio::to_mono(&samples, channels);
             audio.push(&mut resampler, &mono, at, latency);
         },
@@ -896,6 +945,22 @@ mod tests {
             Err(ErrorKind::DeviceBusy.into())
         });
         assert!(refused.is_err());
+    }
+
+    #[test]
+    fn som_de_24_bits_vale_com_e_sem_o_sinal_nos_bits_de_cima() {
+        for (raw, wanted) in [
+            (0, 0.0),
+            (0x40_0000, 0.5),
+            (-0x40_0000, -0.5),
+            (0xc0_0000, -0.5),
+            (0x7f00_0000 | 0x40_0000, 0.5),
+        ] {
+            assert_eq!(from_i24(I24::new_unchecked(raw)), wanted, "{raw:x}");
+        }
+        for (raw, wanted) in [(0, -1.0), (0x80_0000, 0.0), (0xc0_0000, 0.5)] {
+            assert_eq!(from_u24(U24::new_unchecked(raw)), wanted, "{raw:x}");
+        }
     }
 
     #[test]

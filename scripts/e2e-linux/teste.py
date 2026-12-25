@@ -420,6 +420,24 @@ def cauda():
     exigir(duracoes[0] + .25 >= duracoes[1], "o áudio guardado perdeu mais de 250 ms")
 
 
+def formatos():
+    # Microfones USB costumam informar 24 bits.
+    for formato in ("u8", "s16le", "s24le", "s24-32le", "s32le", "float32le"):
+        fonte = "entrada-" + formato
+        modulo = executar("pactl", "load-module", "module-remap-source", "master=microfone.monitor",
+                          "source_name=" + fonte, "format=" + formato).strip()
+        try:
+            pausa(.5)
+            executar("pactl", "set-default-source", fonte)
+            exigir(executar("pactl", "get-default-source").strip() == fonte, "fonte padrão não mudou")
+            fontes = json.loads(executar("pactl", "-f", "json", "list", "sources"))
+            registrar(fonte=fonte, formato=[f["sample_specification"] for f in fontes if f["name"] == fonte])
+            ditar("formato-" + formato)
+        finally:
+            executar("pactl", "set-default-source", "entrada")
+            executar("pactl", "unload-module", modulo)
+
+
 def modelo_invalido(modo):
     abrir(modo)
     ditar(modo, acao="erro")
@@ -449,6 +467,7 @@ def principal():
     for acao in ("cancelar", "processando", "atalho", "rapido-1", "rapido-2"):
         caso(acao, ditar, acao, acao="colar" if acao.startswith("rapido") else acao)
     caso("cauda", cauda)
+    caso("formatos", formatos)
     for modo in ("ausente", "danificado"):
         caso(modo, modelo_invalido, modo)
     caso("restaurar", restaurar)
@@ -471,6 +490,9 @@ if __name__ == "__main__":
     try:
         if sys.argv[1] == "principal":
             principal()
+        elif sys.argv[1] == "formatos":
+            abrir()
+            caso("formatos", formatos)
         else:
             caso("sem-vulkan", vulkan, False)
     finally:
