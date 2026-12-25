@@ -16,7 +16,8 @@ nenhum dos dois, procura um whisper-server na porta 8080.
 `Prompt { system: String, user: String, web_search: bool }`
 `complete(cfg: &LlmConfig, key: Option<&str>, p: &Prompt, cancel: &AtomicBool) -> Result<String>`
 `default_model(LlmKind) -> &'static str` · `cli_status(LlmKind) -> CliStatus { installed, logged_in: Option<bool>, path }`
-`answer(...)`: como `complete`, com as fontes da busca
+`answer(cfg, key, prompt, cancel, on_search: &dyn Fn(bool)) -> Result<Reply>`: como `complete`, com as
+fontes. `on_search` só é chamado quando o provedor avisa que começou ou terminou uma busca.
 
 ## prosa_core::text (puro, sem rede)
 `Context { target: &Target, words: &[String], style: &str, cfg: &Config }`
@@ -39,37 +40,24 @@ menos os de apps que hoje são literais.
 ## prosa_core::platform::Platform (acréscimos com implementação padrão)
 `field_text(&Target) -> Result<Option<String>>`: conteúdo do campo, para aprender correções
 `shutdown(&self)`: devolve o sistema como estava antes de sair
+`recover_audio(&self)`: desfaz o mudo que uma queda deixou nos outros apps; roda na abertura, antes de
+qualquer gravação
+
+`insert(&Target, text, cancel: &AtomicBool) -> Result<Delivery>` confere o campo e o cancelamento logo antes da
+tecla de colar, e devolve `Err(Error::Cancelled)` se foi cancelado. `Target.id` é opaco: no macOS é
+`<pid>:<janela>`, e nada fora de `macos.rs` pode ler o campo como PID.
 
 ## IPC da interface (comandos Tauri, JSON em snake_case)
 `get_config` `set_config{config}` `get_status` `toggle{mode}` `cancel` `set_translate_target{lang}`
-`strip_controls{controls}` (áreas da faixa que recebem cliques)
+`strip_controls{controls}` (áreas da faixa que recebem cliques) `strip_painted` (a faixa já desenhou uma vez; ver ARQUITETURA)
+`system_theme` (cores do tema do Omarchy, ou nulo; o evento de mesmo nome avisa a troca)
 `history_list{filter,query,offset}` `history_delete{ids}` `history_clear` `history_retry{id}` `history_export_audio{id}`
 `words_list{filter,query}` `word_add{word}` `word_update{id,word}` `words_delete{ids}` `words_import{csv}`
 `stats` `style_get` `style_reset` `microphones` `mic_test{on}` `permissions` `request_permissions`
-`set_key{provider,key}` `has_key{provider}` `test_stt` `test_llm` `cli_status{kind}` `copy{text}` `omarchy_setup`
+`set_key{provider,key}` `has_key{provider}` (servidor próprio: `custom_stt` e `custom_llm`, cada chave presa ao endereço) `test_stt` `test_llm` `cli_status{kind}` `copy{text}` `omarchy_setup`
 `open_url{url}` `save_file{name,base64}` (pergunta onde salvar; o WebView não baixa arquivos sozinho)
 Tipos de cada argumento e resposta: `ui/src/lib/api.ts`. `get_status` devolve também o último `card`.
 Eventos: `state{phase,mode,elapsed_ms,remaining_ms,where,text_where}` `level{rms}` `card{title,source,body,markdown}` `notice{text,undo}` `error{kind,detail,entry}`
 `where` é o destino do áudio e `text_where` o do texto: `local`, o identificador do provedor ou, no texto
 literal, vazio. `card.markdown` é `true` nas respostas; sem ele, `body` é exibido e copiado como está.
 `set_config` e todo uso de um provedor recusam endereço com usuário ou senha.
-
-## Ligações obrigatórias entre `prosa` e `prosa-platform`
-Pedidas pela correção de macOS e Windows. Quem integra confere cada uma antes de empacotar e
-apaga esta seção quando todas estiverem no código com teste.
-
-- [ ] `prosa_platform::keys::set_recording(bool)`: `true` em `App::recording()` e
-      `phase != Phase::Idle` em `App::set_phase()`. Todo caminho de volta ao repouso (cancelar,
-      erro, pânico, encerramento) passa `false`; senão o Esc continua retido nos outros apps.
-- [ ] `--hidden` sozinho na linha de comando: abre só na bandeja, como `PROSA_HIDDEN=1`. Com o
-      Prosa já aberto, não mostra a janela. Sem isso, iniciar com o Windows termina em erro de uso.
-- [ ] macOS, no `setup` do Tauri: `hidden || prosa_platform::macos::launched_at_login()`.
-- [ ] `Target.id` no macOS é `<pid>:<janela>`; nada pode ler o campo como PID puro.
-- [ ] `recover_audio()` roda na abertura, antes de qualquer gravação.
-
-## SEGUNDA LEVA DE CORREÇÕES: EM ANDAMENTO
-Dois agentes estão corrigindo `crates/prosa-core`, `crates/prosa` e `ui` (ruído tratado como
-fala, privacidade do nível literal, colagem em terminal, proxy local). Quem for verificar e
-empacotar: comece pelo que não depende desses arquivos e só gere os pacotes finais quando o
-arquivo `docs/.leva2-concluida` existir (confira a cada poucos minutos, por até 60 min). Depois
-rode de novo todos os testes, inclua essas correções na verificação e apague esta seção e o arquivo.

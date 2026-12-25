@@ -213,6 +213,7 @@ await flow('trecho de uma pergunta aparece no histórico', '?pagina=historico', 
   await p.locator('article .cabeca').nth(1).click()
   await p.getByText('Trecho que estava selecionado').click()
   await p.getByText('readers do not block writers').waitFor()
+  assert.equal((await p.locator('.integra').innerText()).includes('**'), false)
 })
 await flow('cartão com números sai em PNG 1200x630', '', async (p) => {
   await button(p, 'Fazer cartão').click()
@@ -376,6 +377,8 @@ for (const page of ['?pagina=ajustes', 'faixa.html', 'cartao.html'])
   })
 await flow('ponte do Tauri: faixa e cartão', '', async (p) => {
   const calls = await tauri(p, 'faixa.html')
+  await p.waitForTimeout(200)
+  assert.equal((await calls('strip_painted')).length, 1)
   await p.evaluate(() => window.fire('state', { phase: 'recording', mode: 'ask', elapsed_ms: 0, remaining_ms: 9e5, where: 'local', text_where: 'local' }))
   await p.getByText('neste computador').first().waitFor()
   await button(p, 'Encerrar').click()

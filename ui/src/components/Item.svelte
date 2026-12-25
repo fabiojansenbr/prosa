@@ -22,7 +22,8 @@
   const dropped = $derived(failed && entry.error === 'Cancelado')
   const ask = $derived(entry.mode === 'ask')
   const both = $derived(!!entry.raw && !!entry.text && entry.raw !== entry.text)
-  const shown = $derived(view === 'raw' && both ? entry.raw : entry.text || entry.raw)
+  const text = $derived(ask ? withoutBold(entry.text) : entry.text)
+  const shown = $derived(view === 'raw' && both ? entry.raw : text || entry.raw)
 
   async function retry() {
     busy = true
@@ -76,7 +77,7 @@
         {clock(entry.duration_ms)} de fala{entry.words ? `, ${count(entry.words, 'palavra', 'palavras')}` : ''}{entry.language ? `, ${langName(entry.language).toLowerCase()}` : ''}{entry.provider ? `, por ${providerName(entry.provider)}` : ''}
       </p>
       <div class="linha">
-        {#if shown}<button class="botao" onclick={() => app.copy(ask && view !== 'raw' ? withoutBold(shown) : shown)}>{view === 'raw' && both && !ask ? 'Copiar bruto' : 'Copiar'}</button>{/if}
+        {#if shown}<button class="botao" onclick={() => app.copy(shown)}>{view === 'raw' && both && !ask ? 'Copiar bruto' : 'Copiar'}</button>{/if}
         {#if entry.audio}
           <button class="botao" disabled={busy} onclick={retry}>{busy ? 'Repetindo…' : 'Repetir'}</button>
           <button class="botao" onclick={exportAudio}>Salvar áudio</button>

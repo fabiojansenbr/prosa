@@ -76,6 +76,11 @@ pub fn strip_controls(handle: AppHandle, controls: Vec<[f64; 4]>) {
     panels::set_strip_controls(&handle, controls);
 }
 
+#[tauri::command]
+pub fn strip_painted(handle: AppHandle) {
+    panels::strip_painted(&handle);
+}
+
 #[tauri::command(async)]
 pub fn history_list(
     app: Shared,

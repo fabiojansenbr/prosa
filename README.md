@@ -31,19 +31,52 @@ você escolhe, ou programas rodando na sua própria máquina.
 
 ## Instalar no Omarchy
 
-É preciso o Omarchy 4.5 ou mais novo e o arquivo do pacote. O Prosa ainda não está no AUR nem em
-nenhuma loja: peça o arquivo a quem compilou ou
-[compile você mesmo](docs/INSTALACAO.md#compilar-a-partir-do-código).
+É preciso o Omarchy 4.5 ou mais novo (`omarchy version` mostra) e o arquivo do pacote. O Prosa ainda
+não está no AUR nem em nenhuma loja: peça o arquivo a quem compilou ou
+[compile você mesmo](#compilar).
+
+1. Na pasta em que o pacote está, instale:
+
+   ```bash
+   sudo pacman -U ./prosa-0.1.0-1-x86_64.pkg.tar.zst
+   ```
+
+2. Faça dele o ditado do Omarchy, sem `sudo`. Isso liga os atalhos e recarrega o Hyprland:
+
+   ```bash
+   omarchy-install-dictation-prosa
+   ```
+
+3. Abra o Prosa pelo menu de aplicativos ou com `prosa`. As boas-vindas levam você pelas escolhas; use
+   o botão **Testar** nas etapas de Transcrição e Revisão.
+4. Clique num campo de texto, segure o `Alt direito`, fale e solte.
+
+Fechar a janela não encerra o Prosa: ele fica na bandeja. O que esperar em cada passo e o que fazer
+quando algo dá errado está no **[guia de instalação e uso](docs/INSTALACAO.md)**.
+
+## Quem transcreve e quem revisa
+
+Cada etapa tem a sua escolha na página **Modelos**, e dá para misturar.
+
+| Caminho | Transcrição (recebe a voz) | Revisão (recebe só texto) | O que fazer |
+|---|---|---|---|
+| Chave de API | Groq, OpenAI, Mistral, Deepgram, ElevenLabs, Gemini, OpenRouter | Anthropic, OpenAI, Gemini, Groq, OpenRouter | **Criar uma chave**, colar, **Guardar**, **Testar**. O provedor cobra pelo uso |
+| Assinatura | Não existe | Claude, ChatGPT ou Google AI | Instalar o programa oficial (`claude`, `codex` ou `agy`), entrar na conta e escolher a linha dele |
+| Na sua máquina | whisper.cpp | Ollama | Instalar os dois e baixar um modelo para cada |
+
+Para transcrever sem que a voz saia do computador:
 
 ```bash
-sudo pacman -U ./prosa-0.1.0-1-x86_64.pkg.tar.zst
-omarchy-install-dictation-prosa
-prosa
+sudo pacman -S whisper-cpp
+mkdir -p ~/.local/share/whisper && cd ~/.local/share/whisper
+curl -L --fail -O https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin
+realpath ggml-large-v3-turbo-q5_0.bin
 ```
 
-O primeiro comando instala, o segundo faz do Prosa o ditado do Omarchy e o terceiro abre a janela de
-boas-vindas, que leva você pelas escolhas. O passo a passo, com o que esperar em cada um, está em
-**[docs/INSTALACAO.md](docs/INSTALACAO.md)**.
+Em **Modelos > Transcrição**, escolha **Neste computador** e cole em **Arquivo do modelo** o caminho que
+a última linha mostrou. Com o nível **Literal**, em **Estilo > Revisão**, nenhuma IA é necessária para
+ditar. O guia traz [os outros modelos, o Ollama e como deixar tudo mais
+rápido](docs/INSTALACAO.md#fazer-tudo-na-sua-máquina).
 
 ## Atalhos de fábrica
 
@@ -54,23 +87,73 @@ boas-vindas, que leva você pelas escolhas. O passo a passo, com o que esperar e
 | Traduzir | `Ctrl+Alt+Espaço` | `Alt direito+Shift` | `Fn+Shift` |
 | Cancelar | `Esc` | `Esc` | `Esc` |
 
-`Esc` só é do Prosa enquanto ele grava ou escreve. Todos podem ser trocados em **Ajustes**.
+`Esc` só é do Prosa enquanto ele grava ou escreve. Para trocar um atalho, vá em **Ajustes > Atalhos**; no
+Omarchy, clique depois em **Gravar atalhos no Hyprland**. Pelo terminal, `prosa toggle ditar`,
+`prosa cancel` e `prosa status --json` fazem o mesmo papel.
+
+## Privacidade
+
+- O Prosa não tem servidor, conta nem coleta de uso. O que sai vai direto para quem você escolheu.
+- Quem transcreve com chave recebe o áudio e até 100 palavras do dicionário. Com whisper.cpp, nada sai.
+- Quem revisa recebe o texto, o dicionário, o perfil de estilo, o nome do programa e o título da janela.
+  O título pode ser desligado em **Ajustes > Informar o app em foco à IA**.
+- As chaves ficam no cofre de senhas do sistema. O histórico e os áudios ficam no seu computador, sem
+  criptografia e, de fábrica, para sempre. O prazo muda em **Histórico > O que fica guardado**.
+
+A lista completa está em [o que sai do computador](docs/INSTALACAO.md#privacidade-o-que-sai-do-computador).
+
+## Limites conhecidos
+
+- **Não dite com o cursor numa senha.** O Prosa recusa o campo quando o programa avisa que é de senha, e
+  nem todos avisam: o terminal nunca, o Firefox só com a acessibilidade ligada.
+- **Terminal** recebe só textos de uma linha. Os maiores vão para um cartão, com botão de copiar.
+- **GNOME, KDE e outros Wayland** não deixam colar: o texto vai para o cartão.
+- **Logo depois de abrir o app**, a primeira faixa pode aparecer vazia por uns segundos. A gravação vale.
+- **"Colado"** quer dizer que a tecla de colar foi enviada. Se o texto não apareceu, está no Histórico.
+- **Windows e macOS**: os instaladores não têm assinatura reconhecida, e o sistema vai alertar.
+
+[Os demais limites](docs/INSTALACAO.md#limites-conhecidos) estão no guia.
 
 ## Em que pé está
 
-Versão 0.1.0, em desenvolvimento.
+Versão 0.1.0, em desenvolvimento. Até aqui a fala foi sempre sintética, e nenhum provedor com chave,
+assinatura ou Ollama foi testado: a IA da revisão era um servidor de mentira.
 
 | Sistema | O que já foi visto funcionando | O que falta |
 |---|---|---|
-| Hyprland | Gravar, transcrever, revisar, colar num terminal e num app GTK, perguntar e repetir pelo histórico. Foi num Arch em contêiner, com um arquivo de áudio no lugar do microfone e um servidor na própria máquina no lugar dos provedores | Um Omarchy instalado de verdade, com microfone, teclado e os provedores reais |
-| macOS | A faixa e o cartão na tela | O uso completo, do atalho à colagem |
-| Windows | Nada registrado aqui | Tudo: instalador, atalhos e colagem |
+| Hyprland (aarch64) | O caminho inteiro numa máquina virtual com Hyprland 0.57.2 e whisper.cpp: atalhos do teclado, colagem, pergunta com seleção, tradução, repetição, limite de tempo, senha recusada, troca de tema e silenciar outros apps | Um Omarchy instalado de verdade, com microfone e placa de vídeo |
+| Arch x86_64 | O pacote instala e faz um ditado literal inteiro no Sway, sem tela física e com o processador traduzido | O Hyprland num PC x86_64 |
+| macOS (Apple Silicon) | Perguntar, comandado pelo terminal, com whisper.cpp; faixa e cartão na tela | Atalhos, permissões e colagem |
+| Windows (x64) | Comandos do terminal e testes automáticos, no Wine | O instalador, as janelas, os atalhos e a colagem |
 
-As imagens dessas verificações estão em [docs/evidencias](docs/evidencias).
+O roteiro do Hyprland, com as respostas de cada passo, está em
+[hyprland-verificacao.txt](docs/evidencias/hyprland-verificacao.txt), ao lado das imagens.
+
+## Compilar
+
+No Omarchy ou no Arch, dentro da pasta do projeto. O `makepkg` baixa o que falta, roda os testes e
+instala:
+
+```bash
+cd packaging/aur
+makepkg -si
+```
+
+No Windows e no macOS, com [Rust](https://rustup.rs), Node.js 24 e as ferramentas de compilação do
+sistema:
+
+```bash
+npm --prefix ui ci
+cd crates/prosa
+npx @tauri-apps/cli@2.13.1 build --bundles nsis          # Windows
+CI=true npx @tauri-apps/cli@2.13.1 build --bundles dmg   # macOS
+```
+
+Os detalhes e os testes estão em
+[Compilar a partir do código](docs/INSTALACAO.md#compilar-a-partir-do-código).
 
 ## Para quem programa
 
-- [Compilar a partir do código](docs/INSTALACAO.md#compilar-a-partir-do-código)
 - [Arquitetura](docs/ARQUITETURA.md), [contratos internos](docs/CONTRATOS.md) e
   [mapa funcional](docs/MAPA-FUNCIONAL.md)
 

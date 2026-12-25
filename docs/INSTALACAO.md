@@ -22,7 +22,7 @@ não tem registro de ter sido visto funcionando no Prosa. Conferido em 25/12/202
 ## Instalar no Omarchy
 
 **[não testado]** em um Omarchy instalado de verdade. O que já foi visto funcionando rodou num Arch
-com Hyprland, dentro de um contêiner, com um arquivo de áudio no lugar do
+com Hyprland 0.57.2, em máquina virtual, com teclado e mouse virtuais e um arquivo de áudio no lugar do
 microfone.
 
 Você precisa de:
@@ -64,7 +64,8 @@ continuar. A próxima seção ajuda nessa escolha.
 **5. Deixe-o aberto.** Fechar a janela não encerra o Prosa: ele continua na bandeja, a área de ícones
 da barra. Para que abra sozinho ao ligar o computador, use **Ajustes > Abrir o Prosa ao entrar no
 sistema** **[não testado]**. Se ele estiver fechado quando você apertar o atalho de ditar, o Omarchy o
-abre; o primeiro ditado demora um pouco mais.
+abre. Nesse caso, e logo depois de entrar na sessão, a faixa pode aparecer vazia por uns segundos: a
+gravação já está valendo.
 
 Opcional: para o Prosa aparecer no menu em Setup > Defaults > Dictation, copie a entrada de
 `/usr/share/prosa/omarchy/menu.jsonc` para dentro das chaves de
@@ -83,8 +84,9 @@ O Prosa trabalha em duas etapas, e cada uma tem a sua escolha na página **Model
 | Assinatura que você já paga | **Não existe** | Sim, com ressalvas | Já assina Claude, ChatGPT ou Google AI |
 | Na sua máquina | Sim, com whisper.cpp | Sim, com Ollama | Não quer que nada saia do computador |
 
-Nenhuma combinação com provedor real tem registro de teste no Prosa **[não testado]**. Por isso existe
-o botão **Testar**: use-o antes de confiar.
+O whisper.cpp foi testado de verdade, com fala sintética em português. Nenhum provedor com chave,
+assinatura ou Ollama tem registro de teste no Prosa **[não testado]**. Por isso existe o botão
+**Testar**: use-o antes de confiar.
 
 Dá para misturar. Transcrever na própria máquina e revisar com uma chave, por exemplo, mantém a voz
 em casa e manda para fora só o texto.
@@ -381,10 +383,15 @@ internos aparecem ali.
 
 ## Windows e macOS
 
-**[não testado]** nos dois sistemas, da instalação ao uso completo. Os instaladores saem do GitHub
-Actions ou de uma [compilação sua](#compilar-a-partir-do-código).
+**[não testado]** nos dois sistemas, da instalação ao uso completo. No macOS, só o modo Perguntar foi
+visto funcionando, comandado pelo terminal. No Windows, o programa abre e responde aos comandos, mas
+nenhuma janela dele foi vista. Os instaladores saem do GitHub Actions ou de uma
+[compilação sua](#compilar-a-partir-do-código).
 
-**Windows.** Rode `Prosa_0.1.0_x64-setup.exe`. Ele não tem assinatura digital, então o Windows deve
+**Windows.** Rode `Prosa_0.1.0_x64-setup.exe`. Se preferir não instalar, descompacte
+`Prosa_0.1.0_x64-portatil.zip` e abra `prosa.exe`, sem separar os dois arquivos da pasta; essa versão
+precisa do [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/), que o Windows 11 já
+traz. O programa não tem assinatura digital, então o Windows deve
 alertar; só siga em frente se confiar em quem lhe deu o arquivo. Se o microfone estiver bloqueado, o
 Prosa abre a tela de privacidade certa. O texto não entra em programas abertos como administrador, e
 a tecla `Fn` não serve de atalho.
@@ -401,7 +408,8 @@ Nos dois, o whisper.cpp também serve para transcrever sem nuvem, com o programa
 
 ## Outros Linux
 
-O pacote serve para Arch com Hyprland sem Omarchy **[não testado]**. Com a configuração em Lua, do
+O pacote serve para Arch com Hyprland sem Omarchy; foi assim que ele foi testado, em máquina
+virtual. Com a configuração em Lua, do
 Hyprland 0.57 em diante, acrescente esta linha ao seu `~/.config/hypr/hyprland.lua`:
 
 ```lua
@@ -410,8 +418,8 @@ dofile("/usr/share/prosa/omarchy/hyprland.lua")
 
 Se depois você trocar os atalhos no Prosa, ele diz qual linha usar no lugar dela.
 
-No Sway e no X11 **[não testado]**, ligue você mesmo os atalhos do ambiente aos comandos
-`prosa toggle …`. Para colar, o Sway precisa do `wtype`, e o X11, do `xclip` e do `xdotool`.
+No Sway, ditar e colar num terminal foi testado sem tela física; no X11, não **[não testado]**. Nos
+dois, ligue você mesmo os atalhos do ambiente aos comandos `prosa toggle …`. Para colar, o Sway precisa do `wtype`, e o X11, do `xclip` e do `xdotool`.
 
 ## Atualizar e desinstalar
 

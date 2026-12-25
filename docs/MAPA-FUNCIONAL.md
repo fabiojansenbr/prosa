@@ -51,5 +51,6 @@ Legenda: ✔ mesma função · ★ o Prosa vai além · — fora do escopo (serv
 - **Limite de tempo**: contagem no último minuto; no fim, o texto vai para o histórico e é entregue.
 - **Erros** (sem fala, rede, tempo esgotado, provedor, microfone): mensagem clara, nada é
   inserido e o áudio fica disponível para Repetir.
-- **Campo de senha**: nunca inserir nem ler; mostrar o cartão.
+- **Campo de senha**: nunca inserir nem ler; mostrar o cartão. Parcial: depende de o programa informar
+  o tipo do campo. No Linux, a tabela do que é percebido está em ARQUITETURA.md, "Inserção no Linux".
 - **Sem detecção de campo**: o tom usa só o nome do app.

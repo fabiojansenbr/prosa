@@ -21,8 +21,9 @@ optdepends=(
   'xclip: área de transferência no X11'
   'xdotool: janela em foco e colagem no X11'
 )
-# O LTO do makepkg quebra a ligação do C embutido (SQLite, criptografia) com o Rust.
-options=(!lto)
+# O LTO do makepkg quebra a ligação do C embutido (SQLite, criptografia) com o Rust; o Cargo já
+# tira os símbolos, e o pacote de depuração sairia vazio.
+options=(!lto !debug)
 source=()
 
 prepare() {

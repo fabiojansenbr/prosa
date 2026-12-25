@@ -98,6 +98,24 @@
     if (ids?.length) await run(() => call('words_delete', { ids }))
   }
 
+  /** Desenha a cena de gravação uma vez antes de precisar dela: letras, onda e botões custam
+      caro na primeira vez, e a primeira faixa apareceria vazia. */
+  async function rehearse() {
+    // Escondida, a página não recebe quadros: isto só passa daqui com a janela na tela.
+    const frame = () => new Promise(requestAnimationFrame)
+    await frame()
+    if (status.phase !== 'idle' || error || notice) return
+    const idle = status
+    const scene: State = { ...idle, phase: 'recording', remaining_ms: 900_000 }
+    status = scene
+    // As fontes só são pedidas quando o texto aparece, e o segundo quadro só começa com o primeiro pronto.
+    await frame()
+    await document.fonts.ready
+    await frame()
+    await frame()
+    if (status === scene) status = idle
+  }
+
   function report() {
     const controls = [...strip.querySelectorAll('button')].map((b) => {
       const r = b.getBoundingClientRect()
@@ -110,7 +128,7 @@
   onMount(() => {
     const changes = new MutationObserver(report)
     changes.observe(strip, { childList: true, subtree: true, characterData: true })
-    void prefs()
+    void prefs().then(rehearse).then(() => call('strip_painted')).catch(() => {})
     call('get_status').then(set).catch(() => {})
     const offs = [
       on('state', set),

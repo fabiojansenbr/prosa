@@ -2,10 +2,16 @@
 //! sobre tudo, em todas as áreas de trabalho, e nunca tiram o foco do campo do usuário.
 use crate::app::App;
 use prosa_core::config::Edge;
-use std::{sync::Arc, thread};
+use std::{
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    },
+    thread,
+};
 use tauri::{
-    webview::PageLoadEvent, AppHandle, Manager, Result, WebviewUrl, WebviewWindow,
-    WebviewWindowBuilder,
+    utils::config::Color, webview::PageLoadEvent, AppHandle, Manager, Result, WebviewUrl,
+    WebviewWindow, WebviewWindowBuilder,
 };
 
 const MAIN: &str = "main";
@@ -22,9 +28,24 @@ pub enum Strip {
     Message,
 }
 
+/// A página do cartão pode terminar de carregar depois de uma gravação já o ter dispensado.
+static CARD_WANTED: AtomicBool = AtomicBool::new(false);
+
+/// Cor da janela até a página desenhar; sem isto, um clarão branco num tema escuro.
+fn backdrop() -> Option<Color> {
+    #[cfg(target_os = "linux")]
+    return prosa_platform::omarchy_theme::read()?
+        .colors
+        .get("background")?
+        .parse()
+        .ok();
+    #[cfg(not(target_os = "linux"))]
+    None
+}
+
 fn panel(app: &AppHandle, label: &str, title: &str, size: (i32, i32)) -> Result<WebviewWindow> {
     let strip = label == STRIP;
-    let window =
+    let mut window =
         WebviewWindowBuilder::new(app, label, WebviewUrl::App(format!("{label}.html").into()))
             .title(title)
             .inner_size(size.0.into(), size.1.into())
@@ -41,12 +62,15 @@ fn panel(app: &AppHandle, label: &str, title: &str, size: (i32, i32)) -> Result<
                 if load.event() == PageLoadEvent::Finished {
                     if strip {
                         native::warm_up(&window);
-                    } else {
+                    } else if CARD_WANTED.load(Ordering::Relaxed) {
                         native::show_card(&window);
                     }
                 }
-            })
-            .build()?;
+            });
+    if let Some(color) = backdrop() {
+        window = window.background_color(color);
+    }
+    let window = window.build()?;
     let prepared = window.clone();
     window.run_on_main_thread(move || native::prepare(&prepared, strip, size))?;
     Ok(window)
@@ -74,6 +98,7 @@ pub fn hide_strip(app: &AppHandle) {
 
 /// Não pode ser chamada da thread principal: no Windows, criar a janela travaria.
 pub fn show_card(app: &AppHandle) {
+    CARD_WANTED.store(true, Ordering::Relaxed);
     if let Some(window) = app.get_webview_window(CARD) {
         let _ = app.run_on_main_thread(move || native::show_card(&window));
     } else if let Err(e) = panel(app, CARD, "Prosa: resposta", CARD_SIZE) {
@@ -83,6 +108,7 @@ pub fn show_card(app: &AppHandle) {
 }
 
 pub fn hide_card(app: &AppHandle) {
+    CARD_WANTED.store(false, Ordering::Relaxed);
     if let Some(window) = app.get_webview_window(CARD) {
         let _ = window.hide();
     }
@@ -92,6 +118,13 @@ pub fn hide_card(app: &AppHandle) {
 pub fn set_strip_controls(app: &AppHandle, controls: Vec<[f64; 4]>) {
     if let Some(window) = app.get_webview_window(STRIP) {
         let _ = app.run_on_main_thread(move || native::set_controls(&window, &controls));
+    }
+}
+
+/// A página da faixa desenhou o primeiro quadro.
+pub fn strip_painted(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(STRIP) {
+        let _ = app.run_on_main_thread(move || native::end_warm_up(&window));
     }
 }
 
@@ -233,10 +266,11 @@ mod native {
     }
 
     /// O WebKit só prepara o desenho quando a janela aparece pela primeira vez, e isso deixaria
-    /// a primeira faixa em branco. Ela passa um instante com um só pixel dentro da tela.
-    pub fn warm_up(window: &WebviewWindow) {
-        const TIME: Duration = Duration::from_millis(1500);
-        let Ok(window) = window.gtk_window() else {
+    /// a primeira faixa em branco. Ela fica com um só pixel dentro da tela até a página avisar
+    /// que desenhou, o que no início da sessão pode levar vários segundos.
+    pub fn warm_up(webview: &WebviewWindow) {
+        const LIMIT: Duration = Duration::from_secs(20);
+        let Ok(window) = webview.gtk_window() else {
             return;
         };
         if !layered() || window.is_visible() {
@@ -247,11 +281,14 @@ mod native {
         attach(&window, Edge::Top, 1 - STRIP_SIZE.1, OVER_BARS);
         set_namespace(&window, Strip::Message);
         window.show_all();
-        glib::timeout_add_local_once(TIME, move || {
-            if SHOWN.get().is_none() {
-                window.hide();
-            }
-        });
+        let webview = webview.clone();
+        glib::timeout_add_local_once(LIMIT, move || end_warm_up(&webview));
+    }
+
+    pub fn end_warm_up(window: &WebviewWindow) {
+        if SHOWN.get().is_none() {
+            let _ = window.hide();
+        }
     }
 
     fn raw(window: &gtk::ApplicationWindow) -> *mut GtkWindow {
@@ -398,6 +435,8 @@ mod native {
     pub fn set_controls(_: &WebviewWindow, _: &[[f64; 4]]) {}
 
     pub fn warm_up(_: &WebviewWindow) {}
+
+    pub fn end_warm_up(_: &WebviewWindow) {}
 
     #[cfg(target_os = "macos")]
     pub fn prepare(window: &WebviewWindow, _: bool, _: (i32, i32)) {

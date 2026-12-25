@@ -118,6 +118,7 @@ export interface Commands {
   system_theme(): SystemTheme | null
   /** Retângulos [x, y, largura, altura] dos botões da faixa; o resto dela deixa o clique passar. */
   strip_controls(a: { controls: number[][] }): void
+  strip_painted(): void
   history_list(a: { filter: HistoryFilter; query: string; offset: number }): Entry[]
   history_delete(a: { ids: number[] }): void
   history_clear(): void

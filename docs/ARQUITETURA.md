@@ -21,9 +21,12 @@
   oferecido: cada linha colada poderia ser executada sem Enter. De todo texto inserido saem os
   caracteres de controle.
 - Microfone aberto só durante a gravação.
+- Mudo dos outros apps: o que foi silenciado é anotado antes, em `prosa-mudos.json`. Se o `pactl` não
+  responder na hora de devolver, há novas tentativas; se nenhuma der certo, a gravação ou a abertura
+  seguinte devolve. O que o usuário já tinha silenciado não é tocado.
 
 ## Identidade
-Nome Prosa. Faixa horizontal colada à borda superior, com a onda desenhada como linha de
+Nome Prosa. Faixa horizontal no alto ou no pé da tela (`strip_edge`), ao lado da barra do sistema, com a onda desenhada como linha de
 escrita e o destino sempre visível: o do áudio enquanto grava e, enquanto escreve, também o do texto.
 Papel, tinta e açafrão.
 
@@ -40,6 +43,10 @@ Papel, tinta e açafrão.
 - Layer-shell com teclado `none` e região de entrada limitada aos controles visíveis; o resto
   deixa o clique passar para o app de baixo. Superfície destruída ou desmapeada em repouso.
 - Clicar em Encerrar ou Cancelar não pode mudar a janela ativa nem mover o cursor.
+- A posição usa o espaço que as barras reservam no compositor; nenhuma altura fica escrita no código.
+- O WebKit só prepara o desenho com a janela na tela. Por isso a faixa passa a abertura com um pixel
+  visível, a página ensaia a cena de gravação e chama `strip_painted`, que a esconde (limite de 20 s).
+  Sem o ensaio, a primeira faixa depois do login ficava vazia por vários segundos.
 
 - Nomes das superfícies: `prosa-faixa` (gravando ou processando; é ela que liga o Esc),
   `prosa-aviso` (erro ou aviso) e `prosa-cartao`.

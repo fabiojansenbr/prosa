@@ -1,0 +1,76 @@
+Verificação de 25/12/2026, Hyprland 0.57.2 (Arch aarch64) numa máquina virtual QEMU com o
+processador emulado, sem GPU. O Prosa instalado pelo pacote é aberto pelo hyprland.start de
+packaging/omarchy/hyprland.lua; teclas e mouse entram pelo teclado e mouse virtuais da máquina.
+O item 13 rodou no arquivo de release/. Os outros, em compilações anteriores da mesma sessão.
+
+Transcrição real em todos os ditados: whisper-server do whisper.cpp com ggml-small-q5_1.bin e
+fala sintética em português (voz Luciana do macOS). O whisper-server roda no contêiner que
+hospeda a máquina virtual, e a porta 8080 dela leva até ele: emulado, ele leva 8 minutos para
+3,5 s de áudio. A IA da revisão é um servidor de mentira com respostas fixas.
+
+== 1. Ditado literal inteiro: whisper-1 a whisper-3
+[Alt direito segurado por 11 s, no teclado da VM]
+{"class":"recording","elapsed_ms":4935,"mode":"dictate","phase":"recording","remaining_ms":895064,"text":"0:04","text_where":"","tooltip":"Ditar: gravando","where":"local"}
+xywh: 0 0 1280 26, a: 1, namespace: waybar, pid: 521
+xywh: 160 26 960 48, a: 1, namespace: prosa-faixa, pid: 317
+gravando: som [{"app":"tocador","mudo":true}]; janela ativa foot / foot
+recebido no foot: [Oiana, a reunião o dia manhã é as 3, não, melhor, as 4 da tarde. Você consegue avisar o pessoal?]
+area de transferencia: [conteudo que eu tinha copiado]
+depois: som [{"app":"tocador","mudo":false}]
+historico: 1 | dictate | 0 |  | 11388 | Oiana, a reunião o dia manhã é as 3, não, melhor, as 4 da tarde. Você consegue avisar o pessoal? | Oiana, a reunião o dia manhã é as 3, não, melhor, as 4 da tarde. Você consegue avisar o pessoal? | foot | 1798167974151.wav
+
+== 2. Outro atalho no meio de um ditado longo: vm-segundo-atalho
+Alt direito segurado por 11 s, Alt+Shift+Espaço, mais 5 s, solta.
+3 | dictate | falhou 0 | 11396 ms | "Oiana, a reunião o dia manhã é as 3, não, melhor, as 4 da tarde. [...]" colado no foot
+
+== 3. Cancelar entre o histórico e a tecla de colar
+Shift preso faz a colagem esperar; `prosa cancel` nesse instante.
+foot: []   4 | dictate | Cancelado | texto guardado | área de transferência intacta
+Controle, sem cancelar: 5 | "Não colado. Uma tecla modificadora continuou pressionada", texto no cartão
+
+== 4. Campo de senha GTK 4 (zenity): vm-senha-recusada; campo comum: vm-campo-comum
+senha recebeu: []       6 | Não colado. O cursor não estava num campo que aceite texto
+comum recebeu: o texto  7 | colado
+Esc com a faixa na tela cancela; fora dela chega ao foot (^[).
+
+== 5. Troca de tema com a faixa e a janela abertas: vm-tema-escuro, vm-tema-claro
+Pasta ~/.local/state/omarchy/current/theme trocada de tokyo-night para catppuccin-latte e de volta.
+
+== 6. Traduzir (Ctrl+Alt+Espaço): vm-traduzir
+O pedido à IA leva "Target language: English (en)"; a resposta foi colada no foot.
+
+== 7. Limite de 1 minuto com fala de 2: vm-limite
+{"phase":"recording","elapsed_ms":52212,"remaining_ms":7787}; parou sozinho em 60 s, transcreveu e
+entregou no cartão, porque a resposta tinha várias linhas e o destino era um terminal.
+
+== 8. Pergunta com seleção, falha e Repetir: vm-pergunta-falhou, vm-pergunta-repetida
+Trecho selecionado com o mouse no foot, IA fora do ar, outra seleção feita depois, clique em Repetir na
+faixa. O segundo pedido levou <selection> O pedido 4417 sai do galpao de Sorocaba na terca. </selection>
+Repetido também pelo Histórico depois de reabrir o app, com o mesmo resultado.
+
+== 9. Cinco segundos de ventilador: vm-ruido
+"Não ouvi nenhuma fala"; nada colado.
+
+== 10. Barra e faixa no pé da tela: vm-embaixo
+waybar em y=760 com 40 px; faixa em y=712 com 48 px.
+
+== 11. Silenciar e devolver, com o pactl travando de propósito
+                   tocador   já mudo pelo usuário
+gravando           mudo      mudo
+pactl travado      mudo      mudo
+destravado         com som   mudo
+4 tentativas falham mudo     mudo   (prosa-mudos.json fica)
+gravação seguinte  com som   mudo   (anotação apagada)
+
+== 12. Primeira faixa depois de abrir o app
+Com o aquecimento terminado (37 s depois de o app abrir nesta máquina emulada): completa na primeira
+medida, 0,8 a 1,3 s após o atalho. Antes do conserto ficava vazia por mais de 12 s mesmo assim.
+Com o atalho apertado ANTES de o aquecimento terminar ela ainda aparece vazia e clara: cerca de 12 s
+aqui, em três de três tentativas. O áudio é gravado do mesmo jeito.
+Sem emular o processador inteiro (pacote x86_64 traduzido pelo Rosetta, Sway sem tela), com o atalho no
+primeiro instante em que o app responde: desenhada 3,5, 3,0 e 3,0 s depois de abrir o app.
+
+== 13. O pacote aarch64 de release/ (sha256 e97ea92f...), ditado literal
+Mesmo roteiro do item 1. A faixa saiu vazia, pelo motivo do item 12.
+foot: [Oiana, a reunião o dia manhã é as 3, não, melhor, as 4 da tarde. Você consegue avisar o pessoal?]
+área de transferência: [conteudo que eu tinha copiado]; som do outro app: mudo gravando, de volta depois

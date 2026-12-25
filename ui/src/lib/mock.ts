@@ -57,7 +57,7 @@ const seeds: Seed[] = [
     ago: 0.08, app: 'firefox', title: 'Documentação do SQLite', mode: 'ask', duration_ms: 5_100,
     raw: 'o que quer dizer esse trecho sobre WAL em uma frase',
     selection: 'WAL provides more concurrency as readers do not block writers and a writer does not block readers.',
-    text: 'O modo WAL grava as mudanças num arquivo separado, e por isso quem lê não bloqueia quem escreve.',
+    text: 'O modo **WAL** grava as mudanças num arquivo separado, e por isso quem lê não bloqueia quem escreve.',
   },
   {
     ago: 0.3, app: 'thunderbird', title: 'Re: Proposta', mode: 'translate', duration_ms: 12_800, language: 'pt',
@@ -226,6 +226,7 @@ export function create() {
     },
     set_translate_target: () => {},
     strip_controls: () => {},
+    strip_painted: () => {},
     system_theme: () => JSON.parse(url.get('omarchy') ?? 'null') as SystemTheme | null,
     history_list: ({ filter, query, offset }) => {
       const terms = fold(query).split(/\s+/).filter(Boolean)

@@ -16,6 +16,7 @@
     "allow-history-retry",
     "allow-words-delete",
     "allow-copy",
-    "allow-strip-controls"
+    "allow-strip-controls",
+    "allow-strip-painted"
   ]
 }

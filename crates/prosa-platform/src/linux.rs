@@ -823,27 +823,19 @@ impl Platform for Linux {
     }
 
     fn mute_others(&self) -> Result<Box<dyn Send>> {
+        // Espera a gravação anterior terminar de devolver o som.
+        let _turn = lock(&AUDIO);
         let streams = streams().map_err(|e| Error::NotConfigured(format!("pactl ({e})")))?;
         let own = std::process::id().to_string();
-        let mut muted = Muted {
-            known: streams.iter().map(|s| s.index).collect(),
-            streams: streams
-                .into_iter()
-                .filter(|s| !s.muted && s.pid != own)
-                .collect(),
-        };
+        let mut muted = Muted::take(streams, &own, Muted::load());
         // Anotado antes de silenciar: uma queda no meio do caminho também é desfeita.
         muted.save(state_file().as_deref());
         muted.streams.retain(|s| set_mute(s.index, true));
-        Ok(Box::new(muted))
+        Ok(Box::new(Hush(muted)))
     }
 
     fn recover_audio(&self) {
-        let Some(json) = state_file().and_then(|file| fs::read(file).ok()) else {
-            return;
-        };
-        // Soltar devolve o som e apaga a anotação.
-        drop(serde_json::from_slice::<Muted>(&json));
+        drop(Muted::load().map(Hush));
     }
 
     /// Vazio: no Hyprland e no Sway quem chama o Prosa é o atalho do compositor, e no X11 o do
@@ -1003,7 +995,13 @@ fn state_file() -> Option<PathBuf> {
         .map(|dir| dir.join("prosa-mudos.json"))
 }
 
-/// Fluxos de som que o Prosa silenciou. Soltar devolve o som.
+/// Um de cada vez: silenciar no meio de uma devolução deixaria um app mudo.
+static AUDIO: Mutex<()> = Mutex::new(());
+/// Com a máquina ocupada transcrevendo, o `pactl` pode passar do prazo.
+const RESTORE_TRIES: u32 = 4;
+const RESTORE_PAUSE: Duration = Duration::from_millis(400);
+
+/// Fluxos de som que o Prosa silenciou.
 #[derive(Debug, Serialize, Deserialize)]
 struct Muted {
     known: HashSet<u64>,
@@ -1011,6 +1009,35 @@ struct Muted {
 }
 
 impl Muted {
+    /// O que vai ser silenciado agora. `left` é o que uma gravação anterior não conseguiu
+    /// devolver: continua sendo do Prosa, e não um mudo do usuário.
+    fn take(now: Vec<Stream>, own: &str, left: Option<Self>) -> Self {
+        let left = left.map_or(vec![], |left| left.to_release(&now));
+        Self {
+            known: now.iter().map(|s| s.index).collect(),
+            streams: now
+                .into_iter()
+                .filter(|s| (!s.muted || left.contains(&s.index)) && s.pid != own)
+                .collect(),
+        }
+    }
+
+    fn load() -> Option<Self> {
+        serde_json::from_slice(&fs::read(state_file()?).ok()?).ok()
+    }
+
+    fn give_back(
+        &self,
+        streams: impl Fn() -> io::Result<Vec<Stream>>,
+        unmute: impl Fn(u64) -> bool,
+    ) -> bool {
+        streams().is_ok_and(|now| {
+            // Uma faixa que falhe não impede as outras.
+            let failed = |i: &u64| !unmute(*i);
+            self.to_release(&now).iter().filter(|i| failed(i)).count() == 0
+        })
+    }
+
     fn save(&self, file: Option<&Path>) {
         let (false, Some(file)) = (self.streams.is_empty(), file) else {
             return;
@@ -1041,20 +1068,26 @@ impl Muted {
     }
 }
 
-impl Drop for Muted {
+/// Soltar devolve o som e apaga a anotação.
+struct Hush(Muted);
+
+impl Drop for Hush {
     fn drop(&mut self) {
-        if self.streams.is_empty() {
+        if self.0.streams.is_empty() {
             return;
         }
-        // Sem resposta do servidor de áudio, a anotação fica para a próxima abertura.
-        let Ok(now) = streams() else { return };
-        let mut done = true;
-        for index in self.to_release(&now) {
-            done &= set_mute(index, false);
+        let _turn = lock(&AUDIO);
+        for i in 0..RESTORE_TRIES {
+            thread::sleep(RESTORE_PAUSE * i);
+            if self.0.give_back(streams, |index| set_mute(index, false)) {
+                if let Some(file) = state_file() {
+                    let _ = fs::remove_file(file);
+                }
+                return;
+            }
         }
-        if let (true, Some(file)) = (done, state_file()) {
-            let _ = fs::remove_file(file);
-        }
+        // A anotação fica para a próxima gravação ou abertura.
+        eprintln!("prosa: não consegui devolver o som dos outros apps");
     }
 }
 
@@ -1209,8 +1242,6 @@ mod tests {
         assert_eq!(read.to_release(&now), [7, 9]);
         // Depois de um reinício do servidor de áudio o mesmo número é de outro app.
         assert!(read.to_release(&[stream(7, "outro", true)]).is_empty());
-        // Nada a devolver: não mexe no servidor de áudio nem na anotação de ninguém.
-        std::mem::forget((saved, read));
     }
 
     #[test]
@@ -1223,6 +1254,25 @@ mod tests {
         assert!(origin.covers(&target("0x1", "", "", false), now));
         assert!(!origin.covers(&target("0x2", "", "", false), now));
         assert!(!origin.covers(&target("0x1", "", "", false), now + SELECTION_MAX_AGE));
+    }
+
+    #[test]
+    fn sound_not_given_back_is_retried_and_stays_ours() {
+        let stream = |index, muted| Stream {
+            index,
+            muted,
+            pid: "9".into(),
+            app: "player".into(),
+        };
+        let muted = Muted::take(vec![stream(7, false), stream(8, true)], "1", None);
+        assert_eq!(muted.streams, [stream(7, false)]);
+        let now = || Ok(vec![stream(7, true), stream(8, true)]);
+        assert!(!muted.give_back(|| Err(ErrorKind::TimedOut.into()), |_| true));
+        assert!(!muted.give_back(now, |_| false));
+        assert!(muted.give_back(now, |index| index == 7));
+        // A gravação seguinte encontra o 7 ainda mudo e fica responsável por ele.
+        let next = Muted::take(now().unwrap(), "1", Some(muted));
+        assert_eq!(next.to_release(&now().unwrap()), [7]);
     }
 
     #[test]
@@ -1255,6 +1305,11 @@ mod tests {
         stuck.args(["-c", "sleep 30 & wait"]);
         assert!(run(&mut stuck, None, true).is_err());
         assert!(started.elapsed() < COMMAND_TIMEOUT * 2);
+    }
+
+    // Falha sob o Rosetta do Docker, cujo posix_spawnp aceita programa que não existe.
+    #[test]
+    fn missing_programs_are_named() {
         let missing = query("prosa-programa-inexistente", &[]).err().unwrap();
         assert!(missing.to_string().contains("não está instalado"));
     }
