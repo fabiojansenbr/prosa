@@ -121,6 +121,19 @@ fn is_steady(samples: &[f32]) -> bool {
 /// Só a fala, sem o silêncio das pontas. O limiar acompanha o ruído do ambiente, para que um
 /// sussurro não passe por silêncio. Com `boost`, fala baixa é amplificada.
 pub fn speech(samples: &[f32], boost: bool) -> Option<Vec<f32>> {
+    let (mut out, gain) = measured(samples)?;
+    if boost && gain > 1.0 {
+        out.iter_mut().for_each(|s| *s *= gain);
+    }
+    Some(out)
+}
+
+/// Quanto falta para a fala ficar num volume bom; 1 se já está, ou se não há fala.
+pub fn missing_gain(samples: &[f32]) -> f32 {
+    measured(samples).map_or(1.0, |(_, gain)| gain.max(1.0))
+}
+
+fn measured(samples: &[f32]) -> Option<(Vec<f32>, f32)> {
     const LOUD_ENOUGH: f32 = 0.05;
     const MAX_GAIN: f32 = 12.0;
     if samples.is_empty() {
@@ -135,17 +148,12 @@ pub fn speech(samples: &[f32], boost: bool) -> Option<Vec<f32>> {
         return None;
     }
     let threshold = (noise * 2.5).clamp(0.0015, 0.01);
-    let mut out = trim_silence(samples, threshold)?.to_vec();
-    if boost {
-        let spoken = &levels[levels.partition_point(|l| *l < threshold)..];
-        let level = rms(spoken);
-        let peak = out.iter().fold(0f32, |m, s| m.max(s.abs()));
-        let gain = (LOUD_ENOUGH / level).min(MAX_GAIN).min(0.95 / peak);
-        if gain > 1.0 {
-            out.iter_mut().for_each(|s| *s *= gain);
-        }
-    }
-    Some(out)
+    let out = trim_silence(samples, threshold)?.to_vec();
+    let spoken = &levels[levels.partition_point(|l| *l < threshold)..];
+    let level = rms(spoken);
+    let peak = out.iter().fold(0f32, |m, s| m.max(s.abs()));
+    let gain = (LOUD_ENOUGH / level).min(MAX_GAIN).min(0.95 / peak);
+    Some((out, gain))
 }
 
 /// Lê um WAV PCM de 16 bits e devolve mono em 16 kHz.

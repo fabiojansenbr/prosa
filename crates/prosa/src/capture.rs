@@ -95,7 +95,7 @@ impl Clock {
 #[derive(Default)]
 struct Heard {
     pcm: Vec<f32>,
-    feeder: Option<Feeder>,
+    feeder: Option<(Feeder, f32)>,
     clock: Clock,
     /// Até onde vai a fala. O que for dito depois não entra.
     until: Option<Instant>,
@@ -140,8 +140,8 @@ impl Shared {
             audio::rms(&heard.pcm[before..]).to_bits(),
             Ordering::Relaxed,
         );
-        if let Some(feeder) = &heard.feeder {
-            feeder.push(&heard.pcm[before..]);
+        if let Some((feeder, gain)) = &heard.feeder {
+            feed(feeder, &heard.pcm[before..], *gain);
         }
     }
 
@@ -165,17 +165,27 @@ impl Shared {
     }
 }
 
+/// A gravação fica como veio; só quem transcreve recebe a voz baixa amplificada.
+fn feed(feeder: &Feeder, pcm: &[f32], gain: f32) {
+    if gain > 1.0 {
+        let louder: Vec<f32> = pcm.iter().map(|s| (s * gain).clamp(-1.0, 1.0)).collect();
+        feeder.push(&louder);
+    } else {
+        feeder.push(pcm);
+    }
+}
+
 /// Liga à gravação quem transcreve enquanto a pessoa fala.
 pub struct Tap(Arc<Shared>);
 
 impl Tap {
     /// Entrega o que já foi gravado e, daí em diante, cada bloco novo. O modelo pode ter demorado a
     /// abrir: nada do começo se perde, nem se a gravação já acabou.
-    pub fn attach(self, feeder: Feeder) {
+    pub fn attach(self, feeder: Feeder, gain: f32) {
         let mut heard = self.0.samples();
-        feeder.push(&heard.pcm);
+        feed(&feeder, &heard.pcm, gain);
         if !heard.closed {
-            heard.feeder = Some(feeder);
+            heard.feeder = Some((feeder, gain));
         }
     }
 }
@@ -636,7 +646,7 @@ mod tests {
                 thread::spawn(move || {
                     thread::sleep(Duration::from_secs_f32(late));
                     let live = Live::start(&cfg, &[], None, &AtomicBool::new(false)).unwrap();
-                    tap.attach(live.feeder());
+                    tap.attach(live.feeder(), 1.0);
                     live
                 })
             };

@@ -111,6 +111,8 @@ pub struct App {
     config: RwLock<Config>,
     /// Duas mudanças ao mesmo tempo não podem se desfazer.
     saving: Mutex<()>,
+    /// Quanto amplificar a voz enquanto ela é transcrita, segundo o ditado anterior.
+    gain: Mutex<f32>,
     /// Itens do histórico em que alguém está escrevendo.
     busy: Arc<Mutex<HashSet<i64>>>,
     local: std::sync::OnceLock<mpsc::SyncSender<()>>,
@@ -239,6 +241,7 @@ impl App {
             }),
             config: RwLock::new(config),
             saving: Mutex::default(),
+            gain: Mutex::new(1.0),
             busy: Arc::default(),
             local: Default::default(),
             to_engine,
@@ -405,6 +408,14 @@ impl App {
             None => self.vault.get(name),
         };
         Ok(key?.is_some())
+    }
+
+    pub fn gain(&self) -> f32 {
+        *lock(&self.gain)
+    }
+
+    pub fn set_gain(&self, gain: f32) {
+        *lock(&self.gain) = gain;
     }
 
     // Histórico

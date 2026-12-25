@@ -244,10 +244,16 @@ impl Engine {
             }
         };
         let cancel = Arc::<AtomicBool>::default();
+        let gain = if cfg.whisper_boost {
+            self.app.gain()
+        } else {
+            1.0
+        };
         let live = pipeline::listen(
             &self.app,
             &cfg,
             capture.tap(),
+            gain,
             Arc::clone(&cancel),
             reservation.clone(),
         );
@@ -275,6 +281,7 @@ impl Engine {
             sensed,
             hush,
             language: None,
+            gain,
             live,
         });
         self.beats = 0;
