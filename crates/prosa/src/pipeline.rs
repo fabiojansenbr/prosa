@@ -124,7 +124,10 @@ pub fn listen(
 
 /// Para a captura e reúne o que as threads auxiliares descobriram.
 fn stop(app: &App, recording: Recording, tail: Duration) -> Spoken {
-    thread::sleep(tail);
+    if !tail.is_zero() {
+        thread::sleep(tail);
+        recording.capture.settle();
+    }
     let elapsed = recording.started.elapsed();
     let samples = recording.capture.finish();
     let (hush, sounds) = (recording.hush, app.config().sounds);

@@ -22,6 +22,9 @@ use std::{
 /// Modo de teste: um arquivo WAV toma o lugar do microfone, em tempo real.
 const TEST_WAV: &str = "PROSA_TEST_WAV";
 
+/// Blocos de 50 ms: curtos para o texto acompanhar a fala, longos para não falhar com a máquina cheia.
+const BLOCKS_PER_SECOND: u32 = 20;
+
 /// O que já foi gravado e quem mais precisa ouvir.
 #[derive(Default)]
 struct Heard {
@@ -34,6 +37,8 @@ struct Heard {
 struct Shared {
     samples: Mutex<Heard>,
     level: AtomicU32,
+    /// Blocos recebidos, para saber quando chegou o que foi dito por último.
+    blocks: AtomicU32,
     broken: AtomicBool,
 }
 
@@ -60,6 +65,20 @@ impl Shared {
         );
         if let Some(feeder) = &heard.feeder {
             feeder.push(&heard.pcm[before..]);
+        }
+        drop(heard);
+        self.blocks.fetch_add(1, Ordering::Release);
+    }
+
+    /// Espera o próximo bloco: o som chega depois de dito, e só ele traz o que já foi falado até
+    /// aqui. Um microfone que parou não pode prender o ditado, por isso há um limite.
+    fn settle(&self, limit: Duration) {
+        let (before, since) = (self.blocks.load(Ordering::Acquire), Instant::now());
+        while self.blocks.load(Ordering::Acquire) == before
+            && !self.broken.load(Ordering::Relaxed)
+            && since.elapsed() < limit
+        {
+            thread::sleep(Duration::from_millis(3));
         }
     }
 }
@@ -130,6 +149,12 @@ impl Capture {
         Tap(Arc::clone(&self.shared))
     }
 
+    /// Garante que o fim da fala já chegou. Só então se pode fechar o microfone.
+    pub fn settle(&self) {
+        // Se o sistema recusar blocos curtos, os do PipeWire podem ter 2 s.
+        self.shared.settle(Duration::from_millis(2500));
+    }
+
     pub fn finish(self) -> Vec<f32> {
         drop(self.source);
         let mut heard = self.shared.samples();
@@ -170,14 +195,24 @@ fn open(microphone: &str, shared: &Arc<Shared>) -> std::result::Result<cpal::Str
         .ok_or(ErrorKind::DeviceNotAvailable)?;
     let config = device.default_input_config()?;
     let (format, config) = (config.sample_format(), config.config());
-    let stream = match format {
+    let build = |config| match format {
         SampleFormat::F32 => listen::<f32>(&device, config, shared),
         SampleFormat::I32 => listen::<i32>(&device, config, shared),
         SampleFormat::I16 => listen::<i16>(&device, config, shared),
         SampleFormat::U16 => listen::<u16>(&device, config, shared),
         SampleFormat::U8 => listen::<u8>(&device, config, shared),
-        _ => return Err(ErrorKind::UnsupportedConfig.into()),
-    }?;
+        _ => Err(ErrorKind::UnsupportedConfig.into()),
+    };
+    // No Linux, sem pedir, o PipeWire pode entregar o som de 2 em 2 segundos.
+    let short = cpal::StreamConfig {
+        buffer_size: cpal::BufferSize::Fixed(config.sample_rate / BLOCKS_PER_SECOND),
+        ..config
+    };
+    let stream = if cfg!(target_os = "linux") {
+        build(short).or_else(|_| build(config))?
+    } else {
+        build(config)?
+    };
     stream.play()?;
     Ok(stream)
 }
@@ -271,6 +306,26 @@ mod tests {
         assert_eq!(shared.samples().pcm, [0.2, 0.0, 0.0, 0.0, -0.5]);
         assert!(f32::from_bits(shared.level.load(Ordering::Relaxed)).is_finite());
     }
+    #[test]
+    fn o_fim_da_fala_chega_antes_de_fechar_o_microfone() {
+        let shared = Arc::<Shared>::default();
+        let late = Arc::clone(&shared);
+        let mic = thread::spawn(move || {
+            thread::sleep(Duration::from_millis(80));
+            late.push(&mut Resampler::new(TARGET_RATE), &[0.5]);
+        });
+        shared.settle(Duration::from_secs(5));
+        assert_eq!(shared.samples().pcm, [0.5]);
+        mic.join().unwrap();
+
+        // Microfone parado ou desconectado: a espera acaba.
+        shared.settle(Duration::from_millis(20));
+        shared.broken.store(true, Ordering::Relaxed);
+        let since = Instant::now();
+        shared.settle(Duration::from_secs(5));
+        assert!(since.elapsed() < Duration::from_secs(1));
+    }
+
     #[test]
     fn microphone_failures_hide_the_system_text() {
         const RAW: &str = "ALSA lib pcm.c:2721 (snd_pcm_open_noupdate) Unknown PCM";
