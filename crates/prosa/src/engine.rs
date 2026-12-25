@@ -25,7 +25,7 @@ use std::{
 const BEAT: Duration = Duration::from_millis(50);
 
 pub enum Msg {
-    Event(Event, Instant),
+    Event(Event, Instant, Option<String>),
     /// Idioma escolhido na faixa, só para a gravação atual.
     Language(String),
     /// O provedor começou ou terminou uma busca na web.
@@ -57,6 +57,7 @@ pub struct Engine {
     /// Avisos que chegaram durante uma gravação.
     waiting: Vec<Notice>,
     beats: u32,
+    wait_for_countdown: bool,
 }
 
 impl Engine {
@@ -73,6 +74,7 @@ impl Engine {
             workers: vec![],
             waiting: vec![],
             beats: 0,
+            wait_for_countdown: false,
         };
         thread::Builder::new()
             .name("prosa-motor".into())
@@ -119,10 +121,15 @@ impl Engine {
 
     fn receive(&mut self, msg: Msg) {
         match msg {
-            Msg::Event(event, at) => self.event(event, at),
+            Msg::Event(event, at, language) => self.event(event, at, language),
             Msg::Language(lang) => {
                 if let Some(recording) = &mut self.recording {
-                    recording.language = Some(lang);
+                    if recording.mode == Mode::Translate
+                        && recording.cfg.translate_targets.contains(&lang)
+                    {
+                        recording.language = Some(lang.clone());
+                        self.app.set_language(lang);
+                    }
                 }
             }
             Msg::Partial(id, text) => {
@@ -163,11 +170,11 @@ impl Engine {
         self.job.as_ref().is_some_and(|j| j.id == id)
     }
 
-    fn event(&mut self, event: Event, at: Instant) {
+    fn event(&mut self, event: Event, at: Instant, language: Option<String>) {
         let idle = self.session.state == State::Idle;
         let now = at.saturating_duration_since(self.origin).as_millis() as u64;
         match self.session.handle(event, now) {
-            Action::Start(mode) => self.start(mode, at),
+            Action::Start(mode) => self.start(mode, at, language),
             Action::Finish(_) => self.finish(at),
             Action::Discard => self.discard(),
             // Em repouso, cancelar ainda tira da tela um aviso ou erro.
@@ -199,7 +206,13 @@ impl Engine {
         if self.recording.is_some() {
             let left = self.app.status().state.remaining_ms;
             let (level, open) = (capture.level(), capture.opened());
-            panels::hear(&self.app.handle, level, open, left <= 60_000);
+            let ending = left <= 60_000;
+            panels::hear(&self.app.handle, level, open, ending);
+            if ending && self.wait_for_countdown {
+                self.wait_for_countdown = false;
+                self.app.emit_state();
+                panels::countdown(&self.app.handle);
+            }
         }
         if self.recording.is_none() {
             if let Some(e) = refused {
@@ -217,13 +230,17 @@ impl Engine {
         }
         if broken {
             // O microfone sumiu no meio: aproveita o que já foi falado.
-            self.event(Event::Stop(None), Instant::now() + Duration::from_secs(1));
+            self.event(
+                Event::Stop(None),
+                Instant::now() + Duration::from_secs(1),
+                None,
+            );
         } else {
-            self.event(Event::Tick, Instant::now());
+            self.event(Event::Tick, Instant::now(), None);
         }
     }
 
-    fn start(&mut self, mode: Mode, at: Instant) {
+    fn start(&mut self, mode: Mode, at: Instant, language: Option<String>) {
         let (cfg, reservation) = self.app.speech_config();
         let limit = Duration::from_secs(60 * u64::from(cfg.max_minutes.max(1)));
         self.session.tap_ms = cfg.tap_ms;
@@ -299,13 +316,18 @@ impl Engine {
             started: at,
             sensed,
             hush,
-            language: None,
+            language: language.clone(),
             gain,
             live,
         });
         self.beats = 0;
-        self.app.recording(&cfg, mode, at, limit);
-        panels::show_recording(&self.app.handle, mode);
+        self.app.recording(&cfg, mode, at, limit, language);
+        self.wait_for_countdown = panels::show_recording(
+            &self.app.handle,
+            mode,
+            &cfg,
+            limit.saturating_sub(at.elapsed()) <= Duration::from_secs(60),
+        );
     }
 
     /// Não há o que aproveitar: nada foi gravado.

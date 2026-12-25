@@ -215,6 +215,8 @@ export function create() {
       }
       if (scene === 'local') recording({ where: 'local', mode: 'ask' })
       if (scene === 'traduzindo') recording({ mode: 'translate' })
+      if (scene === 'traduzindo-cli') recording({ mode: 'translate', language: 'es' })
+      if (scene === 'traduzindo-final') recording({ mode: 'translate', language: 'ja', elapsed_ms: 862_000, remaining_ms: 38_000 })
       if (scene === 'final') recording({ elapsed_ms: 862_000, remaining_ms: 38_000 })
       if (scene === 'processando') set({ phase: 'processing' })
       if (scene === 'processando-local') set({ phase: 'processing', where: 'local' })
@@ -303,7 +305,7 @@ export function create() {
       run++
       set({ phase: 'idle' })
     },
-    set_translate_target: () => {},
+    set_translate_target: ({ lang }) => set({ language: lang }),
     strip_controls: () => {},
     strip_ready: () => true,
     strip_painted: () => {},

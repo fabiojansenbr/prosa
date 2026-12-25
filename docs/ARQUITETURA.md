@@ -31,7 +31,8 @@
 Nome Prosa. O que aparece enquanto grava é escolhido em `indicator`: `glow`, `pill` ou `bar`.
 - `glow` (`glow.rs`, padrão no Linux): quatro superfícies layer-shell desenhadas com cairo, sem WebKit nem
   placa de vídeo, que não recebem cliques. A de cima se chama `prosa-faixa`, que é o que liga o Esc no
-  Hyprland; as outras, `prosa-brilho`. Sem layer-shell, vale a cápsula.
+  Hyprland; as outras, `prosa-brilho`. A cápsula acompanha o brilho no último minuto e ao traduzir
+  com mais de um idioma de destino. Sem layer-shell, vale a cápsula.
 - `pill` (padrão nos outros): a mesma janela da faixa, transparente, no lado de `pill_edge`. A cápsula inteira
   recebe o mouse, e só com ele por cima mostra os botões. Avisos e erros do `glow` também saem nela.
 - `bar`: a faixa larga, descrita a seguir. É a única com o texto parcial e o destino.

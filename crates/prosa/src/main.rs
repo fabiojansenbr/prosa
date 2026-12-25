@@ -166,7 +166,7 @@ fn main() -> ExitCode {
 fn show_running() -> bool {
     let deadline = Instant::now() + Duration::from_secs(5);
     while Instant::now() < deadline {
-        if cli::send(Request::Show).is_ok() {
+        if cli::send(&Request::Show).is_ok() {
             return true;
         }
         thread::sleep(Duration::from_millis(100));
@@ -219,26 +219,36 @@ fn start(handle: &AppHandle, hidden: bool) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-fn answer(app: &App, request: Request) -> String {
+fn answer(app: &App, request: Request) -> Result<String, &'static str> {
     if let Some(event) = request.event() {
-        app.event(event);
+        let language = match request {
+            Request::Translate { lang, .. } if app.config().translate_targets.contains(&lang) => {
+                Some(lang)
+            }
+            Request::Translate { .. } => {
+                return Err("Escolha um idioma de Traduzir para nos Ajustes.")
+            }
+            _ => None,
+        };
+        app.send(Msg::Event(event, Instant::now(), language));
+        return Ok(String::new());
     }
     match request {
         Request::Show => panels::show_main(&app.handle),
         Request::Quit => app.handle.exit(0),
-        Request::Status { json: true } => return app.bar_json(),
+        Request::Status { json: true } => return Ok(app.bar_json()),
         Request::Status { json: false } => {
-            return match app.status().state.phase {
+            return Ok(match app.status().state.phase {
                 app::Phase::Idle => "parado",
                 app::Phase::Recording => "gravando",
                 app::Phase::Processing => "escrevendo",
                 app::Phase::Searching => "pesquisando",
             }
-            .into()
+            .into())
         }
         _ => {}
     }
-    String::new()
+    Ok(String::new())
 }
 
 /// Fim da sessão ou `kill`: sai como pela bandeja, guardando o que estiver em andamento.

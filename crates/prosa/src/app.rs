@@ -45,6 +45,7 @@ pub enum Phase {
 pub struct State {
     pub phase: Phase,
     pub mode: Mode,
+    pub language: Option<String>,
     pub elapsed_ms: u64,
     pub remaining_ms: u64,
     /// Para onde vai o áudio.
@@ -99,6 +100,7 @@ struct Live {
     since: Instant,
     limit: Duration,
     place: String,
+    language: Option<String>,
     text_place: String,
     card: Option<Card>,
 }
@@ -237,6 +239,7 @@ impl App {
                 since: Instant::now(),
                 limit: Duration::ZERO,
                 place: place(&config),
+                language: None,
                 text_place: text_place(&config, Mode::Dictate, ""),
                 card: None,
             }),
@@ -258,7 +261,7 @@ impl App {
     }
 
     pub fn event(&self, event: Event) {
-        self.send(Msg::Event(event, Instant::now()));
+        self.send(Msg::Event(event, Instant::now(), None));
     }
 
     // Preferências
@@ -447,7 +450,7 @@ impl App {
         *listener = None;
         let engine = self.to_engine.clone();
         let on = Box::new(move |e: HotkeyEvent| {
-            let _ = engine.send(Msg::Event(e.into(), Instant::now()));
+            let _ = engine.send(Msg::Event(e.into(), Instant::now(), None));
         });
         *listener = self.platform.listen(&self.config().shortcuts, on).ok();
         listener.is_some()
@@ -487,6 +490,7 @@ impl App {
             state: State {
                 phase: live.phase,
                 mode: live.mode,
+                language: live.language.clone(),
                 elapsed_ms: elapsed.as_millis() as u64,
                 remaining_ms: (live.limit - elapsed).as_millis() as u64,
                 place: live.place.clone(),
@@ -496,16 +500,29 @@ impl App {
         }
     }
 
-    pub fn recording(&self, cfg: &Config, mode: Mode, since: Instant, limit: Duration) {
+    pub fn recording(
+        &self,
+        cfg: &Config,
+        mode: Mode,
+        since: Instant,
+        limit: Duration,
+        language: Option<String>,
+    ) {
         let text_place = text_place(cfg, mode, "");
         {
             let mut live = lock(&self.live);
             live.place = place(cfg);
+            live.language = language;
             live.text_place = text_place;
             (live.phase, live.mode) = (Phase::Recording, mode);
             (live.since, live.limit) = (since, limit);
         }
         keys::set_recording(true);
+        self.emit_state();
+    }
+
+    pub fn set_language(&self, lang: String) {
+        lock(&self.live).language = Some(lang);
         self.emit_state();
     }
 

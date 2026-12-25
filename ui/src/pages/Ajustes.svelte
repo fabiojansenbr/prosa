@@ -18,7 +18,7 @@
   const shown = $derived(config.indicator === 'glow' && !glows ? 'pill' : config.indicator)
   const edges: ['top' | 'bottom', string][] = [['top', 'No alto da tela'], ['bottom', 'No pé da tela']]
   const looks = {
-    glow: 'As bordas da tela se acendem e seguem a sua voz, com uma cor para cada modo. No último minuto a luz pulsa. Avisos e erros aparecem numa cápsula.',
+    glow: 'As bordas da tela se acendem e seguem a sua voz, com uma cor para cada modo. A cápsula mostra os idiomas, o tempo que falta no último minuto e os avisos e erros.',
     pill: 'Uma cápsula pequena com a sua voz, numa cor para cada modo. Passe o mouse para encerrar, cancelar ou trocar o idioma.',
     bar: 'Uma faixa larga, que também mostra o tempo e para onde vão o áudio e o texto.',
   }
@@ -46,7 +46,7 @@
   {#if config.stt.kind === 'local' && config.stt.languages.length !== 1}<p class="miudo medio">Com um idioma só na lista, a transcrição neste computador fica mais rápida.</p>{/if}
 </Secao>
 
-<Secao title="Traduzir para" hint="O primeiro é o padrão. Na cápsula e na faixa dá para trocar na hora.">
+<Secao title="Traduzir para" hint="O primeiro é o padrão. Com mais de um idioma, dá para trocar enquanto grava.">
   <Idiomas bind:value={config.translate_targets} label="Traduzir para" ordered min={1} />
 </Secao>
 
@@ -89,7 +89,7 @@
   </div>
   <p class="miudo fraco">{looks[shown]}</p>
   <div class="linha">
-    <span>{shown === 'glow' ? 'Lugar dos avisos' : shown === 'pill' ? 'Lugar da cápsula' : 'Lugar da faixa'}</span>
+    <span>{shown !== 'bar' ? 'Lugar da cápsula' : 'Lugar da faixa'}</span>
     {#if shown === 'bar'}<Escolha bind:value={config.strip_edge} label="Lugar da faixa" options={edges} />
     {:else}<Escolha bind:value={config.pill_edge} label="Lugar da cápsula" options={edges} />{/if}
   </div>

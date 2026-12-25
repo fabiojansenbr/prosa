@@ -190,25 +190,39 @@ pub fn create_strip(app: &AppHandle) -> Result<()> {
     panel(app, STRIP, "Prosa: gravação", STRIP_SIZE).map(drop)
 }
 
-/// Mostra que o Prosa está ouvindo, do jeito escolhido em Ajustes.
-pub fn show_recording(app: &AppHandle, mode: Mode) {
+fn glow_needs_pill(mode: Mode, targets: usize, ending: bool) -> bool {
+    ending || (mode == Mode::Translate && targets > 1)
+}
+
+/// Devolve se ainda falta mostrar a cápsula no último minuto.
+pub fn show_recording(
+    app: &AppHandle,
+    mode: Mode,
+    cfg: &prosa_core::config::Config,
+    ending: bool,
+) -> bool {
+    let wait = cfg.indicator == Indicator::Glow
+        && GLOWS.load(Ordering::Relaxed)
+        && !glow_needs_pill(mode, cfg.translate_targets.len(), ending);
     #[cfg(target_os = "linux")]
-    if app
-        .try_state::<Arc<App>>()
-        .is_some_and(|app| app.config().indicator == Indicator::Glow)
-    {
+    if cfg.indicator == Indicator::Glow {
         let handle = app.clone();
         let _ = app.run_on_main_thread(move || {
-            if crate::glow::show(crate::glow::colors(&look(&handle), mode)) {
+            let glow = crate::glow::show(crate::glow::colors(&look(&handle), mode));
+            if glow && wait {
                 // Um aviso de antes pode ainda estar na tela.
                 hide_window(&handle);
             } else {
                 show_strip(&handle, Strip::Recording);
             }
         });
-        return;
+        return wait;
     }
-    let _ = mode;
+    show_strip(app, Strip::Recording);
+    wait
+}
+
+pub fn countdown(app: &AppHandle) {
     show_strip(app, Strip::Recording);
 }
 
@@ -762,6 +776,15 @@ mod native {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn glow_shows_the_picker_or_the_countdown() {
+        for mode in [Mode::Dictate, Mode::Ask, Mode::Translate] {
+            assert!(!glow_needs_pill(mode, 1, false));
+            assert_eq!(glow_needs_pill(mode, 2, false), mode == Mode::Translate);
+            assert!(glow_needs_pill(mode, 1, true));
+        }
+    }
 
     const RECORDING: (Strip, Edge) = (Strip::Recording, Edge::Top);
 

@@ -16,6 +16,7 @@ const USAGE: &str = "\
 Uso: prosa [comando]
 
   start|toggle [ditar|perguntar|traduzir]        grava; sem o modo, dita
+  start|toggle traduzir [idioma]                 usa um idioma de Traduzir para, como en
   stop [ditar|perguntar|traduzir]                encerra; com o modo, só a gravação dele
   cancel                                         descarta a gravação ou o processamento
   status [--json]                                estado atual, para barras
@@ -29,12 +30,16 @@ pub const HIDDEN: &str = "--hidden";
 const CLOSED: &str = "O Prosa não está aberto.";
 const TIMEOUT: Duration = Duration::from_secs(2);
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Request {
     Start(Mode),
     /// Com modo, só a gravação dele: é o soltar daquele atalho.
     Stop(Option<Mode>),
     Toggle(Mode),
+    Translate {
+        toggle: bool,
+        lang: String,
+    },
     Cancel,
     Status {
         json: bool,
@@ -88,6 +93,18 @@ impl Request {
             ["start", m] => Self::Start(mode(m)?),
             ["toggle"] => Self::Toggle(Mode::Dictate),
             ["toggle", m] => Self::Toggle(mode(m)?),
+            [verb @ ("start" | "toggle"), "traduzir" | "translate", lang]
+                if !lang.is_empty()
+                    && lang.len() <= 64
+                    && lang.split('-').all(|part| {
+                        !part.is_empty() && part.bytes().all(|b| b.is_ascii_alphanumeric())
+                    }) =>
+            {
+                Self::Translate {
+                    toggle: *verb == "toggle",
+                    lang: (*lang).into(),
+                }
+            }
             ["stop"] => Self::Stop(None),
             ["stop", m] => Self::Stop(Some(mode(m)?)),
             ["cancel"] => Self::Cancel,
@@ -99,12 +116,16 @@ impl Request {
         })
     }
 
-    fn line(self) -> String {
+    fn line(&self) -> String {
         match self {
-            Self::Start(m) => format!("start {}", mode_name(m)),
+            Self::Start(m) => format!("start {}", mode_name(*m)),
             Self::Stop(None) => "stop".into(),
-            Self::Stop(Some(m)) => format!("stop {}", mode_name(m)),
-            Self::Toggle(m) => format!("toggle {}", mode_name(m)),
+            Self::Stop(Some(m)) => format!("stop {}", mode_name(*m)),
+            Self::Toggle(m) => format!("toggle {}", mode_name(*m)),
+            Self::Translate { toggle, lang } => {
+                let verb = if *toggle { "toggle" } else { "start" };
+                format!("{verb} traduzir {lang}")
+            }
             Self::Cancel => "cancel".into(),
             Self::Status { json: false } => "status".into(),
             Self::Status { json: true } => "status --json".into(),
@@ -114,11 +135,13 @@ impl Request {
     }
 
     /// O que o pedido faz com a gravação; `None` para os que não mexem nela.
-    pub fn event(self) -> Option<Event> {
+    pub fn event(&self) -> Option<Event> {
         Some(match self {
-            Self::Start(m) => Event::Press(m),
-            Self::Stop(m) => Event::Stop(m),
-            Self::Toggle(m) => Event::Toggle(m),
+            Self::Start(m) => Event::Press(*m),
+            Self::Stop(m) => Event::Stop(*m),
+            Self::Toggle(m) => Event::Toggle(*m),
+            Self::Translate { toggle: true, .. } => Event::Toggle(Mode::Translate),
+            Self::Translate { toggle: false, .. } => Event::Press(Mode::Translate),
             Self::Cancel => Event::Cancel,
             Self::Status { .. } | Self::Show | Self::Quit => return None,
         })
@@ -142,7 +165,7 @@ pub fn run(args: &[String]) -> Option<ExitCode> {
             println!("prosa {}", env!("CARGO_PKG_VERSION"));
             ExitCode::SUCCESS
         }
-        Some(Command::Send(request)) => match send(request) {
+        Some(Command::Send(request)) => match send(&request) {
             Ok(reply) => {
                 if !reply.is_empty() {
                     println!("{reply}");
@@ -153,6 +176,10 @@ pub fn run(args: &[String]) -> Option<ExitCode> {
             Err(_) if request == (Request::Status { json: true }) => {
                 println!(r#"{{"phase":"closed","text":"","class":"closed","tooltip":"{CLOSED}"}}"#);
                 ExitCode::SUCCESS
+            }
+            Err(e) if e.kind() == io::ErrorKind::InvalidInput => {
+                eprintln!("{e}");
+                ExitCode::from(2)
             }
             Err(_) => {
                 eprintln!("{CLOSED}");
@@ -166,17 +193,18 @@ pub fn run(args: &[String]) -> Option<ExitCode> {
     })
 }
 
-pub fn send(request: Request) -> io::Result<String> {
+pub fn send(request: &Request) -> io::Result<String> {
     talk(paths::socket()?, request)
 }
 
-fn talk(socket: Name, request: Request) -> io::Result<String> {
+fn talk(socket: Name, request: &Request) -> io::Result<String> {
     let mut stream = Stream::connect(socket)?;
     let _ = stream.set_recv_timeout(Some(TIMEOUT));
     stream.write_all(format!("{}\n", request.line()).as_bytes())?;
     let mut reply = String::new();
     BufReader::new(stream).read_line(&mut reply)?;
     match reply.trim_end().split_once(' ') {
+        Some(("erro", text)) => Err(io::Error::new(io::ErrorKind::InvalidInput, text.to_owned())),
         Some(("ok", text)) => Ok(text.into()),
         None if reply.starts_with("ok") => Ok(String::new()),
         _ => Err(io::ErrorKind::InvalidData.into()),
@@ -184,7 +212,9 @@ fn talk(socket: Name, request: Request) -> io::Result<String> {
 }
 
 /// Só a instância que tem a trava chama isto; um socket no caminho é sobra de uma queda.
-pub fn serve(handle: impl Fn(Request) -> String + Send + Sync + Clone + 'static) -> io::Result<()> {
+pub fn serve(
+    handle: impl Fn(Request) -> Result<String, &'static str> + Send + Sync + Clone + 'static,
+) -> io::Result<()> {
     #[cfg(unix)]
     let _ = std::fs::remove_file(paths::socket_file());
     let listener = ListenerOptions::new()
@@ -198,7 +228,7 @@ pub fn serve(handle: impl Fn(Request) -> String + Send + Sync + Clone + 'static)
 
 fn listen(
     listener: Listener,
-    handle: impl Fn(Request) -> String + Send + Sync + Clone + 'static,
+    handle: impl Fn(Request) -> Result<String, &'static str> + Send + Sync + Clone + 'static,
 ) -> io::Result<()> {
     thread::Builder::new()
         .name("prosa-cli".into())
@@ -215,7 +245,7 @@ fn listen(
     Ok(())
 }
 
-fn answer(mut stream: Stream, handle: impl Fn(Request) -> String) {
+fn answer(mut stream: Stream, handle: impl Fn(Request) -> Result<String, &'static str>) {
     let _ = stream.set_recv_timeout(Some(TIMEOUT));
     let mut line = String::new();
     if BufReader::new((&mut stream).take(200))
@@ -226,7 +256,10 @@ fn answer(mut stream: Stream, handle: impl Fn(Request) -> String) {
     }
     let words: Vec<_> = line.split_whitespace().collect();
     let reply = match Request::parse(&words) {
-        Some(request) => format!("ok {}\n", handle(request)),
+        Some(request) => match handle(request) {
+            Ok(text) => format!("ok {text}\n"),
+            Err(text) => format!("erro {text}\n"),
+        },
         None => "erro\n".into(),
     };
     let _ = stream.write_all(reply.as_bytes());
@@ -243,16 +276,22 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("s");
         let name = || path.clone().to_fs_name::<GenericFilePath>().unwrap();
-        assert!(talk(name(), Request::Cancel).is_err());
+        assert!(talk(name(), &Request::Cancel).is_err());
         let listener = ListenerOptions::new().name(name()).create_sync().unwrap();
         listen(listener, |request| match request {
-            Request::Status { .. } => "gravando agora".into(),
-            _ => String::new(),
+            Request::Status { .. } => Ok("gravando agora".into()),
+            Request::Translate { .. } => Err("Idioma indisponível"),
+            _ => Ok(String::new()),
         })
         .unwrap();
+        let translate = Request::parse(&["toggle", "traduzir", "en"]).unwrap();
+        assert_eq!(
+            talk(name(), &translate).unwrap_err().kind(),
+            io::ErrorKind::InvalidInput
+        );
         let status = Request::Status { json: false };
-        assert_eq!(talk(name(), status).unwrap(), "gravando agora");
-        assert_eq!(talk(name(), Request::Cancel).unwrap(), "");
+        assert_eq!(talk(name(), &status).unwrap(), "gravando agora");
+        assert_eq!(talk(name(), &Request::Cancel).unwrap(), "");
     }
 
     #[test]
@@ -274,12 +313,30 @@ mod tests {
         for wrong in [
             "gravar",
             "toggle voar",
+            "toggle ditar en",
+            "start perguntar en",
+            "stop traduzir en",
+            "toggle traduzir en es",
+            "start traduzir pt--BR",
             "cancel ditar",
             "status --xml",
             "--hidden status",
         ] {
             assert_eq!(parse(wrong), None, "{wrong}");
         }
+    }
+
+    #[test]
+    fn translation_shortcuts_keep_the_language() {
+        for (verb, code, event) in [
+            ("toggle", "en", Event::Toggle(Mode::Translate)),
+            ("start", "pt-BR", Event::Press(Mode::Translate)),
+        ] {
+            let request = Request::parse(&[verb, "traduzir", code]).unwrap();
+            assert_eq!(request.event(), Some(event));
+            assert_eq!(request.line(), format!("{verb} traduzir {code}"));
+        }
+        assert!(Request::parse(&["toggle", "traduzir", "en\nquit"]).is_none());
     }
 
     /// O caminho do Hyprland: cada aperto e cada soltar chega como uma linha de comando.
