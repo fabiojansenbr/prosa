@@ -36,17 +36,23 @@ prepare() {
   npm --prefix ui ci --no-audit --no-fund
 }
 
+_cargo() {
+  local -x CARGO_TARGET_DIR=target
+  # O ggml usa __FILE__ nas mensagens de erro. Evite gravar a pasta de quem compilou.
+  local -x CFLAGS="$CFLAGS -ffile-prefix-map=$srcdir/="
+  local -x CXXFLAGS="$CXXFLAGS -ffile-prefix-map=$srcdir/="
+  cargo "$@"
+}
+
 build() {
   cd "$pkgname-$pkgver"
-  export CARGO_TARGET_DIR=target
   npm --prefix ui run build
-  cargo build --frozen --release -p prosa --features cli
+  _cargo build --frozen --release -p prosa --features cli
 }
 
 check() {
   cd "$pkgname-$pkgver"
-  export CARGO_TARGET_DIR=target
-  cargo test --frozen --release --workspace
+  _cargo test --frozen --release --workspace
 }
 
 package() {
