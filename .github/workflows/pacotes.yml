@@ -208,12 +208,19 @@ jobs:
         working-directory: crates/prosa
         run: npx --yes "@tauri-apps/cli@$TAURI_CLI" build --ci --bundles dmg -- --locked
 
+      # O Tauri remove o .app intermediário depois de montar o dmg.
+      - name: Conferir as licenças no dmg
+        run: |
+          ponto=$(mktemp -d)
+          hdiutil attach -readonly -nobrowse -mountpoint "$ponto" target/release/bundle/dmg/*.dmg
+          trap 'hdiutil detach "$ponto"' EXIT
+          licencas="$ponto/Prosa.app/Contents/Resources/licencas"
+          cmp LICENSE "$licencas/Prosa.txt"
+          cmp crates/prosa-local/vendor/whisper.cpp/LICENSE "$licencas/whisper.cpp.txt"
+
       - name: Gerar as somas
         run: |
           mkdir pacote
-          licencas=target/release/bundle/macos/Prosa.app/Contents/Resources/licencas
-          cmp LICENSE "$licencas/Prosa.txt"
-          cmp crates/prosa-local/vendor/whisper.cpp/LICENSE "$licencas/whisper.cpp.txt"
           cp target/release/bundle/dmg/*.dmg pacote/
           cd pacote
           shasum -a 256 -- *.dmg | tee SHA256SUMS
