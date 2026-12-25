@@ -1,5 +1,5 @@
 # Compila e testa o Prosa em cada sistema e deixa os pacotes na página da execução.
-# Roda só à mão (Actions > Pacotes > Run workflow) ou quando uma tag v* chega ao repositório.
+# Roda só à mão (Actions > Pacotes > Run workflow), para não gastar minutos do GitHub sem querer.
 # Não usa segredos, não assina com certificado e não publica versão nenhuma.
 name: Pacotes
 
@@ -10,16 +10,14 @@ on:
         description: Sistema a compilar
         type: choice
         options: [todos, linux, windows, macos]
-        default: todos
-  push:
-    tags: ['v*']
+        default: linux
 
 permissions:
   contents: read
 
 concurrency:
   # Pedidos separados para sistemas diferentes podem terminar sem cancelar um ao outro.
-  group: pacotes-${{ github.ref }}-${{ inputs.sistema || 'todos' }}
+  group: pacotes-${{ github.ref }}-${{ inputs.sistema }}
   cancel-in-progress: true
 
 defaults:
@@ -34,7 +32,7 @@ env:
 jobs:
   linux:
     name: Testes no Linux e pacote Arch x86_64
-    if: github.event_name == 'push' || inputs.sistema == 'todos' || inputs.sistema == 'linux'
+    if: inputs.sistema == 'todos' || inputs.sistema == 'linux'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     # Sem versão fixa de propósito: o Arch só funciona inteiro e atualizado, como no Omarchy.
@@ -100,7 +98,7 @@ jobs:
 
   windows:
     name: Testes e instalador do Windows
-    if: github.event_name == 'push' || inputs.sistema == 'todos' || inputs.sistema == 'windows'
+    if: inputs.sistema == 'todos' || inputs.sistema == 'windows'
     runs-on: windows-latest
     env:
       # O gerador de shaders cria várias subpastas e pode passar de 260 caracteres.
@@ -172,7 +170,7 @@ jobs:
 
   macos:
     name: dmg do macOS (${{ matrix.arch }})
-    if: github.event_name == 'push' || inputs.sistema == 'todos' || inputs.sistema == 'macos'
+    if: inputs.sistema == 'todos' || inputs.sistema == 'macos'
     env:
       MACOSX_DEPLOYMENT_TARGET: '13.0'
     strategy:

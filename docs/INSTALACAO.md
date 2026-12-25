@@ -527,7 +527,7 @@ O resultado sai em `target/release/bundle` no macOS ou em `C:\t\release\bundle` 
 
 O arquivo [`.github/workflows/pacotes.yml`](../.github/workflows/pacotes.yml) gera o pacote do Arch, o
 instalador do Windows e os dois dmg, cada um com um `SHA256SUMS`. Ele roda quando alguém pede, em
-Actions > Pacotes > Run workflow, ou quando uma tag como `v0.1.0` é enviada. Não usa segredos nem
+Actions > Pacotes > Run workflow. Não usa segredos nem
 publica nada: os arquivos ficam na página da execução. No macOS ele só monta o dmg, sem rodar os testes.
 
 ### Testes e desenvolvimento
