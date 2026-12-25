@@ -599,31 +599,35 @@ impl App {
 
     /// Acompanha o campo por dois minutos depois de inserir e aprende os nomes corrigidos.
     pub fn watch_corrections(self: &Arc<Self>, target: Target, inserted: String) {
-        const EVERY: Duration = Duration::from_secs(5);
-        const TURNS: u32 = 24;
+        if target.terminal {
+            return;
+        }
         let turn = self.corrections.fetch_add(1, Ordering::Relaxed) + 1;
         let app = Arc::clone(self);
         thread::spawn(move || {
-            let (mut last, mut settled) = (None, None);
-            for _ in 0..TURNS {
-                thread::sleep(EVERY);
-                let current = app.corrections.load(Ordering::Relaxed) == turn;
-                let focused = || {
-                    app.platform
-                        .active_target()
-                        .is_ok_and(|t| t.id == target.id)
-                };
-                if !current || !focused() {
+            let start = Instant::now();
+            let mut last = None;
+            while start.elapsed() < Duration::from_secs(120) {
+                let fast = start.elapsed() < Duration::from_secs(10);
+                thread::sleep(Duration::from_millis(if fast { 500 } else { 5000 }));
+                if app.corrections.load(Ordering::Relaxed) != turn
+                    || !app
+                        .config
+                        .read()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .learn_words
+                    || !app.platform.still_focused(&target)
+                {
                     break;
                 }
-                let text = app.platform.field_text(&target).ok().flatten();
-                // Duas leituras iguais: a pessoa parou de digitar no meio de uma palavra.
-                if text.is_some() && text == last {
-                    settled.clone_from(&text);
+                let Some(text) = app.platform.field_text(&target).ok().flatten() else {
+                    continue;
+                };
+                if !observe(&inserted, &mut last, text) {
+                    break;
                 }
-                last = text;
             }
-            if let Some(edited) = settled {
+            if let Some(edited) = last {
                 app.learn(&inserted, &edited);
             }
         });
@@ -664,9 +668,67 @@ impl App {
     }
 }
 
+/// Ao enviar a mensagem, vale a última leitura antes de o campo mudar.
+fn observe(inserted: &str, last: &mut Option<String>, text: String) -> bool {
+    if last.as_ref() == Some(&text) {
+        return true;
+    }
+    if !related(inserted, &text) {
+        return last.is_none();
+    }
+    *last = Some(text);
+    true
+}
+
+/// Evita calcular a diferença inteira a cada tecla. Em ditados curtos, até todas
+/// as palavras podem mudar de grafia.
+fn related(inserted: &str, text: &str) -> bool {
+    if text.trim().is_empty() {
+        return false;
+    }
+    if text.contains(inserted) {
+        return true;
+    }
+    fn words(s: &str) -> HashSet<&str> {
+        s.split_whitespace()
+            .map(|w| w.trim_matches(|c: char| !c.is_alphanumeric()))
+            .filter(|w| !w.is_empty())
+            .collect()
+    }
+    let before = words(inserted);
+    let after = words(text);
+    before.intersection(&after).count() * 2 >= before.len()
+        || (inserted.split_whitespace().take(5).count() <= 4
+            && !prosa_core::text::learned_words(inserted, text).is_empty())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keeps_the_correction_before_sending() {
+        let original = "Fala com a Tays amanhã cedo";
+        let corrected = "Fala com a Thaís amanhã cedo";
+        for next in ["  ", "Outra mensagem para a equipe"] {
+            let mut last = None;
+            assert!(observe(original, &mut last, original.into()));
+            assert!(observe(original, &mut last, corrected.into()));
+            assert!(!observe(original, &mut last, next.into()));
+            assert_eq!(last.as_deref(), Some(corrected));
+        }
+        assert!(related("type script", "TypeScript"));
+    }
+
+    #[test]
+    fn reverting_a_correction_clears_it() {
+        let original = "manda pro joao";
+        let mut last = None;
+        assert!(observe(original, &mut last, "manda pro João".into()));
+        assert!(observe(original, &mut last, original.into()));
+        assert!(!observe(original, &mut last, String::new()));
+        assert_eq!(last.as_deref(), Some(original));
+    }
 
     #[test]
     fn failure_event_carries_the_entry_beside_the_error() {

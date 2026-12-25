@@ -55,6 +55,9 @@ pub struct Permissions {
 
 pub trait Platform: Send + Sync {
     fn active_target(&self) -> Result<Target>;
+    fn still_focused(&self, target: &Target) -> bool {
+        self.active_target().is_ok_and(|t| t.id == target.id)
+    }
     /// Texto selecionado na janela em foco. Não pode alterar a área de transferência.
     fn selected_text(&self, target: &Target) -> Result<Option<String>>;
     /// Texto atual do campo em foco, para comparar com o que foi inserido e aprender as

@@ -26,6 +26,32 @@
   const text = $derived(ask ? withoutBold(entry.text) : entry.text)
   const shown = $derived(view === 'raw' && both ? entry.raw : text || entry.raw)
 
+  let word = $state('')
+  function pickWord(node: HTMLElement) {
+    word = ''
+    function pick() {
+      const selection = window.getSelection()
+      if (!selection || !node.contains(selection.anchorNode) || !node.contains(selection.focusNode)) return
+      const value = selection.toString().trim()
+      if (value && value.length <= 100 && !value.includes('\n')) word = value
+    }
+    document.addEventListener('selectionchange', pick)
+    return () => document.removeEventListener('selectionchange', pick)
+  }
+
+  async function addWord(event: SubmitEvent) {
+    event.preventDefault()
+    const value = word.trim()
+    if (!value) return
+    try {
+      const added = await call('word_add', { word: value })
+      app.say(added === null ? `“${value}” já está no dicionário.` : `“${value}” entrou no dicionário.`)
+      if (word.trim() === value) word = ''
+    } catch (e) {
+      app.fail(e)
+    }
+  }
+
   async function retry() {
     busy = true
     try {
@@ -65,7 +91,11 @@
       {/if}
       {#if shown}
         <!-- svelte-ignore a11y_no_noninteractive_tabindex (rola, então precisa do teclado) -->
-        <div class="escrita integra" tabindex="0" role="region" aria-label="Texto completo">{#if view === 'marks' && both}<Marcas before={entry.raw} after={entry.text} />{:else}{shown}{/if}</div>
+        <div class="escrita integra" {@attach pickWord} tabindex="0" role="region" aria-label="Texto completo">{#if view === 'marks' && both}<Marcas before={entry.raw} after={entry.text} />{:else}{shown}{/if}</div>
+        <form class="linha" onsubmit={addWord}>
+          <input class="cresce" aria-label="Palavra para o dicionário" placeholder="Selecione no texto ou digite um nome" maxlength="100" bind:value={word} />
+          <button class="botao" disabled={!word.trim()}>Adicionar ao dicionário</button>
+        </form>
       {/if}
       {#if entry.selection}
         <details class="miudo">
