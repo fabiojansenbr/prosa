@@ -22,9 +22,9 @@ não tem registro de ter sido visto funcionando no Prosa. Conferido em 25/12/202
 
 ## Instalar no Omarchy
 
-**[não testado]** em um Omarchy instalado de verdade. O que já foi visto funcionando rodou num Arch
-com Hyprland 0.57.2, em máquina virtual, com teclado e mouse virtuais e um arquivo de áudio no lugar do
-microfone.
+Num Omarchy instalado, com uma RTX 5070 e microfone USB, ditar, traduzir e perguntar já funcionaram. O resto
+foi visto num Arch com Hyprland 0.57.2, em máquina virtual. O [roteiro de teste](ROTEIRO-DE-TESTE.md) lista o
+que conferir.
 
 Você precisa de:
 

@@ -104,7 +104,7 @@ Os treze de `tests/modelo.rs` precisam de um modelo. `PROSA_TEST_DEVICE=cpu` os 
 - **Threads.** `threads: 0` usa os núcleos de verdade, no máximo oito; no Apple Silicon, só os rápidos.
 
 
-## 8. Números
+## 8. O que foi medido
 
 Palavras erradas em 434 clipes, no Metal. "Ao vivo" é o áudio chegando em pedaços, como no app.
 
