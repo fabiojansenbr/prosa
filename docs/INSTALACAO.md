@@ -58,6 +58,8 @@ No fim, lista os atalhos. Para conferir, `omarchy default dictation` deve respon
 prosa
 ```
 
+O terminal fica livre em seguida, e fechá-lo não fecha o Prosa.
+
 **4. Siga as boas-vindas.** São seis etapas: Começo, Transcrição, Revisão, Microfone, Atalhos e
 Prática. Para manter a voz no computador, escolha **Neste computador** em **Transcrição** e clique
 em **Baixar o modelo recomendado**. Pode continuar enquanto baixa. Espere o modelo ficar pronto para
@@ -411,8 +413,9 @@ enquanto grava e em que borda da tela.
 | Transcreve no idioma errado | Marque os idiomas em **Ajustes > Idiomas que você fala** |
 | "Silenciar outros apps" não silencia | Precisa do `pactl`: `sudo pacman -S libpulse` |
 
-Nada disso resolveu? Encerre com `prosa quit`, rode `prosa` num terminal e tente de novo: os erros
-internos aparecem ali.
+Nada disso resolveu? Encerre com `prosa quit`, rode `prosa 2>&1 | tee ~/prosa.log` e tente de novo: os
+erros internos aparecem ali e ficam guardados em `prosa.log`. Aberto assim, o Prosa fecha junto com o
+terminal.
 
 ## Windows e macOS
 

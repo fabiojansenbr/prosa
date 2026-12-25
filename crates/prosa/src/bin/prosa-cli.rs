@@ -21,17 +21,61 @@ fn main() -> ExitCode {
 
 #[cfg(unix)]
 fn open() -> ExitCode {
-    use std::{os::unix::process::CommandExt, process::Command};
+    use std::{
+        io::{self, IsTerminal},
+        os::unix::process::CommandExt,
+        process::Command,
+    };
     let app = env::current_exe().and_then(|exe| {
         let dir = exe.parent().unwrap_or(&exe).join(APP);
         dir.canonicalize()
     });
     let e = match app {
-        Ok(app) => Command::new(app).args(env::args_os().skip(1)).exec(),
+        Ok(app) => {
+            let mut app = Command::new(app);
+            app.args(env::args_os().skip(1));
+            // Digitado num terminal, o app abre solto. Com a saída desviada fica preso a ela, para
+            // `prosa 2>&1 | tee arquivo` mostrar os erros.
+            if io::stdin().is_terminal() && io::stderr().is_terminal() {
+                match detach(&mut app) {
+                    Ok(code) => return code,
+                    Err(e) => e,
+                }
+            } else {
+                app.exec()
+            }
+        }
         Err(e) => e,
     };
     eprintln!("prosa: não encontrei o app instalado: {e}");
     ExitCode::FAILURE
+}
+
+/// Fora do grupo do terminal: nem Ctrl+C nem fechar a janela dele chegam ao app.
+#[cfg(unix)]
+fn detach(app: &mut std::process::Command) -> std::io::Result<ExitCode> {
+    use std::{os::unix::process::CommandExt, process::Stdio, thread, time::Duration};
+    let mut child = app
+        .process_group(0)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()?;
+    // Uma biblioteca que falta derruba o app na largada, e sem isto ninguém ficaria sabendo.
+    for _ in 0..10 {
+        thread::sleep(Duration::from_millis(50));
+        match child.try_wait()? {
+            Some(status) if status.success() => return Ok(ExitCode::SUCCESS),
+            Some(status) => {
+                eprintln!("prosa: o app fechou ao abrir ({status}). Para ver o motivo:");
+                eprintln!("  prosa 2>&1 | tee ~/prosa.log");
+                return Ok(ExitCode::FAILURE);
+            }
+            None => {}
+        }
+    }
+    println!("Prosa aberto. Pode fechar este terminal.");
+    Ok(ExitCode::SUCCESS)
 }
 
 #[cfg(not(unix))]
