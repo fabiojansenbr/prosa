@@ -421,21 +421,33 @@ def cauda():
 
 
 def formatos():
-    # Microfones USB costumam informar 24 bits.
-    for formato in ("u8", "s16le", "s24le", "s24-32le", "s32le", "float32le"):
-        fonte = "entrada-" + formato
-        modulo = executar("pactl", "load-module", "module-remap-source", "master=microfone.monitor",
-                          "source_name=" + fonte, "format=" + formato).strip()
+    # Microfones USB costumam informar 24 bits. O module-remap-source sempre informa float32le.
+    falhos = []
+    for formato, informado in (("U8", "u8"), ("S16LE", "s16le"), ("S24LE", "s24le"),
+                               ("S24_32LE", "s24-32le"), ("S32LE", "s32le"), ("F32LE", "float32le")):
+        nome = "formato-" + formato
+        executar("pw-cli", "create-node", "adapter",
+                 "{ factory.name=support.null-audio-sink media.class=Audio/Source/Virtual "
+                 f"object.linger=true node.name={nome} audio.format={formato} audio.rate=48000 "
+                 "audio.position=[MONO] }")
         try:
             pausa(.5)
-            executar("pactl", "set-default-source", fonte)
-            exigir(executar("pactl", "get-default-source").strip() == fonte, "fonte padrão não mudou")
+            executar("pw-link", "microfone:monitor_FL", nome + ":input_MONO")
+            executar("pactl", "set-default-source", nome)
             fontes = json.loads(executar("pactl", "-f", "json", "list", "sources"))
-            registrar(fonte=fonte, formato=[f["sample_specification"] for f in fontes if f["name"] == fonte])
-            ditar("formato-" + formato)
+            visto = [f["sample_specification"] for f in fontes if f["name"] == nome]
+            registrar(fonte=nome, formato=visto)
+            exigir(visto == [informado + " 1ch 48000Hz"], "o microfone virtual não tem o formato pedido")
+            ditar(nome)
+        except Exception as erro:
+            registrar(formato=formato, erro=str(erro))
+            foto(nome)
+            falhos.append(formato)
+            executar(comandos, "cancel")
         finally:
             executar("pactl", "set-default-source", "entrada")
-            executar("pactl", "unload-module", modulo)
+            executar("pw-cli", "destroy", nome)
+    exigir(not falhos, "sem ditado em " + ", ".join(falhos))
 
 
 def modelo_invalido(modo):
