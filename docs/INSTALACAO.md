@@ -227,7 +227,9 @@ sudo systemctl enable --now ollama
 ollama pull gemma4:e4b
 ```
 
-Em **Modelos > Revisão**, escolha **Ollama**; o endereço já vem certo.
+Em **Modelos > Revisão**, escolha **Ollama**; o endereço já vem certo. O primeiro ditado demora enquanto o modelo abre;
+depois, ele fica na memória por 30 minutos. Testado num Mac com o `gemma4:e4b`: de 1 a 4 segundos por
+ditado, com uma revisão mais simples que a dos modelos na nuvem.
 
 **Ditados curtos.** Um ditado de até 5 palavras sai como foi transcrito, sem esperar a IA. Ele ainda vai
 para ela se tiver hesitação, correção no meio da fala, pontuação ditada ou um nome quase igual a um do

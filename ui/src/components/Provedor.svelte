@@ -141,7 +141,7 @@
             {#if p.kind === 'custom' || p.kind === 'ollama'}
               <label class="campo"><span>Endereço</span>
                 <input type="url" spellcheck="false" bind:value={() => draft || config.base_url, address} aria-invalid={hasCredentials(draft)} aria-describedby="{id}-aviso"
-                  placeholder={p.kind === 'ollama' ? 'http://localhost:11434/v1' : 'https://servidor/v1'} /></label>
+                  placeholder={p.kind === 'ollama' ? 'http://localhost:11434' : 'https://servidor/v1'} /></label>
               <div id="{id}-aviso" role="status">
                 {#if hasCredentials(draft)}<p class="erro miudo">O Prosa não aceita endereço com usuário ou senha: tire o que vem antes de @.{p.kind === 'custom' ? ' A chave tem um campo só para ela.' : ''}</p>
                 {:else if draft}<p class="fraco miudo">Escreva o endereço completo, a partir de http:// ou https://.</p>

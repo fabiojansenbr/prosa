@@ -146,6 +146,7 @@ pub fn answer(
         LlmKind::Anthropic => api.anthropic(p),
         LlmKind::OpenAi => api.openai(p),
         LlmKind::Gemini => api.gemini(p),
+        LlmKind::Ollama => api.ollama(p),
         _ => api.chat(p),
     }?;
     reply.finish(label(cfg.kind))?;
@@ -201,8 +202,8 @@ fn api_base(cfg: &LlmConfig) -> Result<String> {
         LlmKind::Gemini => "https://generativelanguage.googleapis.com/v1beta",
         LlmKind::Groq => "https://api.groq.com/openai/v1",
         LlmKind::OpenRouter => "https://openrouter.ai/api/v1",
-        LlmKind::Ollama if own.is_empty() => "http://localhost:11434/v1",
-        LlmKind::Ollama if !own.ends_with("/v1") => return valid_url(format!("{own}/v1")),
+        LlmKind::Ollama if own.is_empty() => "http://localhost:11434",
+        LlmKind::Ollama => return valid_url(own.trim_end_matches("/v1").into()),
         _ => return valid_url(own.trim_end_matches("/chat/completions").into()),
     };
     Ok(base.into())
@@ -381,7 +382,6 @@ impl Api<'_> {
                     body["tools"] = json!([{"type": "openrouter:web_search"}]);
                 }
             }
-            LlmKind::Ollama => body["reasoning_effort"] = "none".into(),
             _ => {}
         }
         let v = self.post("/chat/completions", body, optional)?;
@@ -400,6 +400,41 @@ impl Api<'_> {
             reply.cite(&a["url_citation"]["title"], &a["url_citation"]["url"]);
         }
         Ok(reply)
+    }
+
+    /// A API própria do Ollama. Na compatível com a da OpenAI ele abre 4096 tokens nas placas menores
+    /// e, num ditado longo, joga fora o começo do texto sem avisar.
+    fn ollama(&self, p: &Prompt) -> Result<Reply> {
+        let mut body = json!({
+            "model": self.model,
+            "messages": [
+                {"role": "system", "content": p.system},
+                {"role": "user", "content": p.user},
+            ],
+            "stream": false,
+            "think": false,
+            // O padrão é 5 minutos, e reabrir o modelo demora mais que o ditado.
+            "keep_alive": "30m",
+            // Melhor um erro do que um texto pela metade.
+            "truncate": false,
+            "shift": false,
+            // Revisar não pede criatividade: a mesma fala deve dar o mesmo texto.
+            "options": {"temperature": 0},
+        });
+        // Umas três letras por token, com folga, e a resposta do tamanho do que foi dito.
+        let need = (p.system.len() + 2 * p.user.len()) / 3 + 256;
+        // Mudar o tamanho reabre o modelo: só quando o padrão não basta.
+        if need > 4096 {
+            body["options"]["num_ctx"] = need.next_power_of_two().into();
+        }
+        let v = self.post("/api/chat", body, "think")?;
+        if v["done_reason"] == "length" {
+            return Err(self.truncated());
+        }
+        Ok(Reply {
+            text: visible(v["message"]["content"].as_str().unwrap_or_default()),
+            sources: vec![],
+        })
     }
 
     /// `optional` é o campo que regula o raciocínio. Nem todo modelo escolhido pelo
@@ -1478,7 +1513,7 @@ mod tests {
                 LlmKind::OpenRouter,
                 json!([{"type": "openrouter:web_search"}]),
             ),
-            (LlmKind::Ollama, Value::Null),
+            (LlmKind::Custom, Value::Null),
         ] {
             let ok = json!({"choices": [{"finish_reason": "stop",
                 "message": {"content": "<think>x</think>\nDois【2†L6-L10】【nota】"}}]});
@@ -1490,6 +1525,29 @@ mod tests {
             assert_eq!(body["tools"], tool);
             assert_eq!(body["messages"][0]["role"], "system");
         }
+    }
+
+    #[test]
+    fn ollama_makes_room_for_a_long_dictation() {
+        let ok = json!({"message": {"content": "Oi."}, "done_reason": "stop"});
+        let cut = json!({"message": {"content": "O"}, "done_reason": "length"});
+        let (base, rx) = serve(vec![(200, ok.clone()), (200, ok), (200, cut)]);
+        let ollama = api(LlmKind::Ollama, base, false, &GO);
+        assert_eq!(ollama.ollama(&prompt()).unwrap().text, "Oi.");
+        let (head, body) = rx.recv().unwrap();
+        assert!(head.starts_with("post /api/chat "));
+        assert_eq!(
+            (&body["truncate"], &body["options"]["num_ctx"]),
+            (&json!(false), &Value::Null)
+        );
+        let long = Prompt {
+            user: "palavra ".repeat(2_000),
+            ..prompt()
+        };
+        ollama.ollama(&long).unwrap();
+        let (_, body) = rx.recv().unwrap();
+        assert_eq!(body["options"]["num_ctx"], 16_384);
+        assert!(ollama.ollama(&long).is_err());
     }
 
     #[test]
@@ -1586,7 +1644,9 @@ mod tests {
             base(LlmKind::Anthropic, "http://x"),
             "https://api.anthropic.com"
         );
-        assert_eq!(base(LlmKind::Ollama, "http://x:1/"), "http://x:1/v1");
+        assert_eq!(base(LlmKind::Ollama, ""), "http://localhost:11434");
+        assert_eq!(base(LlmKind::Ollama, "http://x:1/"), "http://x:1");
+        assert_eq!(base(LlmKind::Ollama, "http://x:1/v1/"), "http://x:1");
         assert_eq!(
             base(LlmKind::Custom, "http://x/api/chat/completions"),
             "http://x/api"
@@ -1638,14 +1698,10 @@ mod tests {
     #[ignore = "chamado por this_machine_is_reached_without_the_system_proxy"]
     fn child_behind_a_proxy() {
         let reply = json!({"choices": [{"message": {"content": "oi"}}]});
-        for kind in [LlmKind::Ollama, LlmKind::Custom] {
-            let (base, _rx) = serve(vec![(200, reply.clone())]);
-            let base = base.replace("127.0.0.1", "localhost");
-            assert_eq!(
-                api(kind, base, false, &GO).chat(&prompt()).unwrap().text,
-                "oi"
-            );
-        }
+        let (base, _rx) = serve(vec![(200, reply)]);
+        let base = base.replace("127.0.0.1", "localhost");
+        let near = api(LlmKind::Custom, base, false, &GO);
+        assert_eq!(near.chat(&prompt()).unwrap().text, "oi");
         // Prova que o proxy estava valendo: o que sai da máquina passa por ele.
         let far = api(
             LlmKind::Custom,

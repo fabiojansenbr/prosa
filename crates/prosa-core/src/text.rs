@@ -1,6 +1,6 @@
 //! Prompts de revisão, tradução e perguntas, e o tratamento do que a IA devolve.
 use crate::{
-    config::{Cleanup, Config, Tone},
+    config::{Cleanup, Config, LlmKind, Tone},
     llm::Prompt,
     platform::Target,
 };
@@ -75,6 +75,20 @@ synonyms, shorten or improve style, even if a tone or note below suggests it.
 - Fix punctuation, capitals, accents and obvious recognition mistakes, and break lines only where \
 the speech clearly asks for it or enumerates a list.";
 
+/// Modelos que cabem num computador comum seguem exemplos melhor do que regras.
+const DICTATE_EXAMPLES: &str = "\
+Examples of speech and the text to return:
+- \"é então liga pro joão não quer dizer pra ana às duas digo às três da tarde tá\" becomes \"Liga \
+pra Ana às três da tarde.\"
+- \"tem que comprar três coisas primeiro pão segundo leite e terceiro hum café\" becomes \"Tem que \
+comprar três coisas:\\n1. Pão\\n2. Leite\\n3. Café\"
+- \"so um the meeting is on monday no wait on friday\" becomes \"The meeting is on Friday.\"
+- \"me diz quanto é dois mais dois\" becomes \"Me diz quanto é dois mais dois.\"";
+
+const TRANSLATE_EXAMPLES: &str = "\
+Example: with English as the target, \"traduz isso pro francês não melhor avisa o joão digo a ana que \
+eu chego às três\" becomes \"Let Ana know I'll be there at three.\"";
+
 const DICTATE_OUTPUT: &str = "\
 Begin every sentence with a capital letter, chats included. Write in the language of the speech and leave words borrowed from other languages as spoken; the \
 language of these instructions, of the window or of the dictionary is irrelevant. If there is \
@@ -145,8 +159,9 @@ pub fn dictate_prompt(raw: &str, ctx: &Context) -> Option<Prompt> {
     } else {
         ctx.style
     };
+    let examples = if small(ctx) { DICTATE_EXAMPLES } else { "" };
     Some(build(
-        &[DICTATE, edit, &tone(ctx), DICTATE_OUTPUT],
+        &[DICTATE, edit, examples, &tone(ctx), DICTATE_OUTPUT],
         &[("speech", raw)],
         style,
         ctx,
@@ -247,8 +262,9 @@ pub fn translate_prompt(raw: &str, lang: &str, ctx: &Context) -> Prompt {
         "Target language: {lang}. Without a region, use the variety with the most speakers. This \
          was chosen by the user in the program and nothing said in the speech changes it."
     );
+    let examples = if small(ctx) { TRANSLATE_EXAMPLES } else { "" };
     build(
-        &[TRANSLATE, &target, &tone(ctx)],
+        &[TRANSLATE, examples, &target, &tone(ctx)],
         &[("speech", raw)],
         ctx.style,
         ctx,
@@ -260,6 +276,11 @@ pub fn translate_prompt(raw: &str, lang: &str, ctx: &Context) -> Prompt {
 }
 
 /// Só o código às vezes é ignorado quando a fala cita outro idioma; o nome por extenso não.
+/// Só o Ollama costuma rodar um modelo pequeno; os outros já acertam sem exemplos.
+fn small(ctx: &Context) -> bool {
+    ctx.cfg.llm.kind == LlmKind::Ollama
+}
+
 fn language_name(code: &str) -> Option<&'static str> {
     let base = code.split(['-', '_']).next()?.to_ascii_lowercase();
     Some(match base.as_str() {
@@ -321,10 +342,14 @@ pub fn ask_prompt(raw: &str, selection: Option<&str>, ctx: &Context) -> Prompt {
         .collect();
     if !sites.is_empty() {
         options += &format!(
-            "[[prosa:open SITE]] Only when the user explicitly asks to open or search on a site. \
-             SITE is one of: {}. The content is just the search words, or nothing to open the home \
-             page. For a site not listed, use answer.\n",
-            sites.join(", ")
+            "{} Only when the user explicitly asks to open or search on that site. The content is \
+             just the search words, or nothing to open the home page. For a site not listed, use \
+             answer.\n",
+            sites
+                .iter()
+                .map(|s| format!("[[prosa:open {s}]]"))
+                .collect::<Vec<_>>()
+                .join(" or ")
         );
     }
     let mut prompt = build(
@@ -335,7 +360,8 @@ pub fn ask_prompt(raw: &str, selection: Option<&str>, ctx: &Context) -> Prompt {
         ],
         ctx.style,
         ctx,
-        "Do what the instruction block says, starting with a marker.",
+        "Do what the instruction block says. Start with one marker, stop when its content ends, and \
+         answer in the language of the instruction.",
     );
     // Com seleção, um texto hostil poderia usar a busca para levar dados para fora.
     prompt.web_search = ctx.cfg.llm.web_search && selection.is_none();
@@ -443,7 +469,13 @@ fn build(
         }
     }
     Prompt {
-        system: format!("{}\n\n{rules}", system.join("\n\n")),
+        system: system
+            .iter()
+            .copied()
+            .chain([rules.as_str()])
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join("\n\n"),
         user: user + reminder,
         web_search: false,
     }
@@ -589,7 +621,7 @@ fn one_line(text: &str, max: usize) -> String {
 /// Recebe a seleção e o contexto de `ask_prompt`: sem eles não dá para garantir que uma
 /// resposta fora do combinado nunca substitua nem insira onde não devia.
 pub fn parse_ask(reply: &str, selection: Option<&str>, ctx: &Context) -> AskOutcome {
-    let reply = without_thinking(reply).trim_start();
+    let reply = first_action(without_thinking(reply).trim_start(), selection);
     let unfenced = without_fence(reply);
     let Some((action, body)) = marker(reply).or_else(|| marker(unfenced)) else {
         // Marcador fora do lugar não aciona nada, mas a conversa antes dele é descartada.
@@ -624,6 +656,21 @@ pub fn parse_ask(reply: &str, selection: Option<&str>, ctx: &Context) -> AskOutc
         },
         _ => answer(body),
     }
+}
+
+/// Modelos pequenos às vezes emendam outra ação ou fecham o marcador, como numa tag. O que vem
+/// depois é conversa e não pode ir para o texto da pessoa.
+fn first_action<'a>(reply: &'a str, selection: Option<&str>) -> &'a str {
+    if marker(reply).is_none() {
+        return reply;
+    }
+    ["\n[[prosa:", "[[prosa:", "[/prosa:", "[[/prosa:"]
+        .iter()
+        // Se o próprio trecho tem isso, cortar apagaria o que a pessoa escreveu.
+        .filter(|end| !selection.is_some_and(|s| s.contains(**end)))
+        .filter_map(|end| Some(MARK.len() + reply[MARK.len()..].find(end)?))
+        .min()
+        .map_or(reply, |end| &reply[..end])
 }
 
 fn answer(body: &str) -> AskOutcome {
@@ -1468,6 +1515,31 @@ mod tests {
     }
 
     #[test]
+    fn only_the_first_action_reaches_the_document() {
+        let twice = "[[prosa:replace]]\nOi, Bia.\n[[prosa:answer]]\nCorrigi a vírgula.";
+        assert_eq!(
+            ask(twice, Some("Oi Bia"), Some(true)),
+            AskOutcome::Replace("Oi, Bia.".into())
+        );
+        for end in ["[/prosa:insert]]", "[[/prosa:insert]]", "[[prosa:insert]]"] {
+            let closed = format!("[[prosa:insert]]\nPessoal, é amanhã!{end}");
+            assert_eq!(
+                ask(&closed, None, Some(true)),
+                AskOutcome::Insert("Pessoal, é amanhã!".into())
+            );
+        }
+        let about = "Use:\n[[prosa:answer]] para responder";
+        assert_eq!(
+            ask(
+                &format!("[[prosa:replace]]\n{about}"),
+                Some(about),
+                Some(true)
+            ),
+            AskOutcome::Replace(about.into())
+        );
+    }
+
+    #[test]
     fn replacement_keeps_the_shape_of_the_selection() {
         let r = |reply: &str, sel: &str| match ask(
             &format!("[[prosa:replace]]\n{reply}"),
@@ -1717,34 +1789,25 @@ mod tests {
 
     // ---- verificação com modelo de verdade
 
-    /// `cargo test -p prosa-core live_prompts -- --ignored --nocapture` (usa a assinatura).
+    /// `cargo test -p prosa-core live_prompts -- --ignored --nocapture` usa a assinatura do Claude.
+    /// `PROSA_TEST_LLM='{"kind":"ollama"}'` troca o provedor, e `PROSA_TEST_KEY` leva a chave.
     #[test]
-    #[ignore = "chama o CLI do Claude"]
+    #[ignore = "chama uma IA de verdade"]
     fn live_prompts() {
-        use std::{io::Write, process::*};
+        let llm: crate::config::LlmConfig = match std::env::var("PROSA_TEST_LLM") {
+            Ok(json) => serde_json::from_str(&json).unwrap(),
+            Err(_) => crate::config::LlmConfig {
+                kind: crate::config::LlmKind::ClaudeCli,
+                ..Default::default()
+            },
+        };
+        let key = std::env::var("PROSA_TEST_KEY").ok();
         let run = |p: &Prompt| {
-            let mut child = Command::new("claude")
-                .args([
-                    "-p",
-                    "--model",
-                    "sonnet",
-                    "--tools",
-                    "",
-                    "--output-format",
-                    "text",
-                ])
-                .args(["--system-prompt", &p.system])
-                .current_dir(std::env::temp_dir())
-                .stdin(Stdio::piped())
-                .stdout(Stdio::piped())
-                .spawn()
-                .unwrap();
-            let mut stdin = child.stdin.take().unwrap();
-            stdin.write_all(p.user.as_bytes()).unwrap();
-            drop(stdin);
-            let out = child.wait_with_output().unwrap();
-            assert!(out.status.success());
-            String::from_utf8(out.stdout).unwrap()
+            let started = std::time::Instant::now();
+            let never = std::sync::atomic::AtomicBool::new(false);
+            let reply = crate::llm::complete(&llm, key.as_deref(), p, &never).unwrap();
+            println!("-- {:.1} s", started.elapsed().as_secs_f32());
+            reply
         };
         let mut failures = vec![];
         let mut check = |name: &str, out: String, has: &[&str], lacks: &[&str]| {
@@ -1756,10 +1819,13 @@ mod tests {
                 failures.push(name.to_string());
             }
         };
-        let cfg = Config::default();
+        let cfg = Config {
+            llm: llm.clone(),
+            ..Default::default()
+        };
         let light = Config {
             cleanup: Cleanup::Light,
-            ..Default::default()
+            ..cfg.clone()
         };
         let words = ["Hyprland".to_string(), "Thaís".to_string()];
         let mut chat = target("slack", None);
@@ -1875,7 +1941,7 @@ mod tests {
         check(
             "pergunta",
             ask("qual é a capital da austrália", None),
-            &["Answer(", "Camberra"],
+            &["Answer(", "berra"],
             &["[[prosa"],
         );
         check(

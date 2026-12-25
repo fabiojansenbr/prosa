@@ -94,7 +94,7 @@ Em **Modelos**, depois de guardar a chave ou entrar na conta, use **Testar** e d
 | 47 | Revisão com a assinatura do ChatGPT (Codex) | Funcionou num Mac |
 | 48 | Revisão com a assinatura do Google (Antigravity) | Nunca testada |
 | 49 | Transcrição ou revisão com chave de API: Groq, OpenAI, Gemini, OpenRouter ou outra | Nunca testada com chave de verdade |
-| 50 | Revisão com Ollama, sem internet | Nunca testada |
+| 50 | Revisão com Ollama, sem internet | Funcionou num Mac |
 
 Chave de API é cobrada pelo provedor. Teste só as que você pretende usar.
 
