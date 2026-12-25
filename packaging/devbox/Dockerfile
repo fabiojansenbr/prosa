@@ -2,7 +2,7 @@
 FROM menci/archlinuxarm:latest
 RUN pacman -Syu --noconfirm --disable-sandbox && \
     pacman -S --noconfirm --needed --disable-sandbox \
-      base-devel rust clang cmake git nodejs npm \
+      base-devel rust clang cmake shaderc spirv-headers vulkan-headers git nodejs npm \
       webkit2gtk-4.1 gtk3 gtk-layer-shell libappindicator-gtk3 librsvg alsa-lib openssl \
       hyprland foot grim wtype wl-clipboard jq \
       pipewire pipewire-pulse pipewire-alsa wireplumber libpulse \
