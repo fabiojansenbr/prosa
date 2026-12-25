@@ -25,7 +25,7 @@ const config: Config = {
     { app: 'slack', cleanup: 'light', tone: 'casual', note: '' },
     { app: 'code', cleanup: null, tone: 'technical', note: 'Manter nomes de função em inglês' },
   ],
-  shortcuts: { dictate: ['AltRight', 'Mouse4'], ask: ['AltRight+Space'], translate: ['AltRight+Shift'], cancel: ['Escape'] },
+  shortcuts: { dictate: scenario === 'sem-atalho' ? [] : ['AltRight', 'Mouse4'], ask: ['AltRight+Space'], translate: ['AltRight+Shift'], cancel: ['Escape'] },
   translate_targets: ['en', 'es', 'ja'],
   microphone: '',
   sounds: true,
@@ -159,7 +159,9 @@ if (scenario === 'longo') {
 type Listeners = { [K in keyof Events]: Set<(p: Events[K]) => void> }
 
 export function create() {
-  const listeners: Listeners = { local: new Set(), history: new Set(), download: new Set(), partial: new Set(), state: new Set(), finished: new Set(), level: new Set(), card: new Set(), notice: new Set(), error: new Set(), system_theme: new Set() }
+  let forgotten = false
+  let authorized = false
+  const listeners: Listeners = { settings: new Set(), devices: new Set(), microphone: new Set(), local: new Set(), history: new Set(), download: new Set(), partial: new Set(), state: new Set(), finished: new Set(), level: new Set(), card: new Set(), notice: new Set(), error: new Set(), system_theme: new Set() }
   const emit = <K extends keyof Events>(event: K, payload: Events[K]) => listeners[event].forEach((f) => f(payload))
   let history = scenario === 'vazio' ? [] : entries()
   let dictionary = scenario === 'vazio' ? [] : [...words]
@@ -342,21 +344,27 @@ export function create() {
       return { added: fresh.length, skipped: 0 }
     },
     stats,
-    style_get: () =>
-      scenario === 'vazio'
+    about: () => ({ version: '0.1.0 (abc1234)', os: 'linux', desktop: 'Hyprland' }),
+    take_settings: () => false,
+    style_get: () => ({
+      remaining: { chat: 5, email: 5, code: 1, docs: 0, other: 3 },
+      profiles: forgotten || scenario === 'vazio'
         ? []
         : [
             { category: 'chat', text: 'Frases curtas, sem saudação longa. Usa “a gente” em vez de “nós”. Raramente põe ponto final na última frase.' },
             { category: 'email', text: 'Abre com o nome da pessoa e vírgula. Parágrafos de até três linhas. Fecha com “Abraço”.' },
           ],
-    style_reset: () => {},
+    }),
+    style_reset: () => { forgotten = true },
     microphones: () => (scenario === 'vazio' ? [] : [{ id: 'usb', name: 'Fifine USB' }, { id: 'int', name: 'Áudio interno, microfone digital' }]),
     mic_test: ({ on }) => {
       const id = ++run
       if (on) void levels(() => run === id)
     },
-    permissions: () => ({ microphone: true, accessibility: scenario === 'vazio' ? false : null }),
-    request_permissions: () => {},
+    permissions: () => scenario === 'vazio' || scenario === 'mac'
+      ? { microphone: true, accessibility: authorized }
+      : { microphone: null, accessibility: null },
+    request_permissions: () => { authorized = true },
     set_key: async ({ provider, key }) => {
       await wait(300)
       if (key) keys.set(provider, origin(provider))
@@ -385,7 +393,7 @@ export function create() {
   }
 
   // Estas respondem sempre, para que o cenário de erro mostre a página e não uma tela em branco.
-  const essential = ['get_config', 'get_status', 'set_config', 'microphones', 'has_key', 'cli_status', 'permissions', 'system_theme']
+  const essential = ['about', 'take_settings', 'get_config', 'get_status', 'set_config', 'microphones', 'has_key', 'cli_status', 'permissions', 'system_theme']
 
   return {
     async call<K extends keyof Commands>(cmd: K, ...args: Parameters<Commands[K]>): Promise<ReturnType<Commands[K]>> {

@@ -700,8 +700,30 @@ fn category(entry: &Entry) -> &'static str {
     })
 }
 
+const STYLE_MIN: usize = 5;
+const STYLE_WINDOW: u32 = 200;
+
+pub fn style_remaining(
+    store: &Store,
+    cfg: &Config,
+) -> Result<std::collections::BTreeMap<&'static str, usize>> {
+    let mut remaining = std::collections::BTreeMap::from(
+        ["chat", "email", "code", "docs", "other"].map(|name| (name, STYLE_MIN)),
+    );
+    for entry in store
+        .style_samples(STYLE_WINDOW)?
+        .iter()
+        .filter(|e| teaches(cfg, e))
+    {
+        if let Some(n) = remaining.get_mut(category(entry)) {
+            *n = n.saturating_sub(1);
+        }
+    }
+    Ok(remaining)
+}
+
 fn style_samples(store: &Store, cfg: &Config, of: &str) -> Vec<String> {
-    let recent = store.style_samples(200).unwrap_or_default();
+    let recent = store.style_samples(STYLE_WINDOW).unwrap_or_default();
     recent
         .into_iter()
         .filter(|e| teaches(cfg, e) && category(e) == of)
@@ -716,7 +738,7 @@ fn learn_style(app: Arc<App>, cfg: Config, entry: Entry) {
     thread::spawn(move || {
         let category = category(&entry);
         let samples = style_samples(&app.store, &cfg, category);
-        if samples.len() < 5 {
+        if samples.len() < STYLE_MIN {
             return;
         }
         // Entre o ditado e aqui a pessoa pode ter desligado o aprendizado.
@@ -965,6 +987,7 @@ mod tests {
         let of = category(&dictation("slack", "", None));
         assert_eq!(of, category(&dictation("discord", "", None)));
         assert_eq!(style_samples(&store, &cfg, of), ["fala revisada"]);
+        assert_eq!(style_remaining(&store, &cfg).unwrap()[of], STYLE_MIN - 1);
         assert!(!teaches(
             &cfg,
             &dictation("slack", "a", Some(Cleanup::Verbatim))
@@ -975,6 +998,7 @@ mod tests {
         ));
         cfg.cleanup = Cleanup::Verbatim;
         assert!(style_samples(&store, &cfg, of).is_empty());
+        assert_eq!(style_remaining(&store, &cfg).unwrap()[of], STYLE_MIN);
     }
 
     #[test]

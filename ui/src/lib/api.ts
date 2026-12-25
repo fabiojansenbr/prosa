@@ -145,6 +145,8 @@ export interface LocalStatus {
 }
 
 export interface Commands {
+  about(): import('./sobre').About
+  take_settings(): boolean
   local_status(): LocalStatus
   local_download(a: { id: string }): void
   local_download_cancel(): void
@@ -178,7 +180,7 @@ export interface Commands {
   words_delete(a: { ids: number[] }): void
   words_import(a: { csv: string }): { added: number; skipped: number }
   stats(): Stats
-  style_get(): { category: string; text: string }[]
+  style_get(): { profiles: { category: string; text: string }[]; remaining: Record<string, number> }
   style_reset(): void
   microphones(): { id: string; name: string }[]
   mic_test(a: { on: boolean }): void
@@ -205,6 +207,9 @@ export interface Commands {
 }
 
 export interface Events {
+  settings: void
+  microphone: string
+  devices: void
   local: void
   /** Um item que estava em andamento terminou, depois de a lista poder ter sido lida. */
   history: void

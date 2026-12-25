@@ -62,6 +62,8 @@ fn main() -> ExitCode {
     let built = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
+            commands::about,
+            commands::take_settings,
             commands::get_config,
             commands::set_config,
             commands::get_status,

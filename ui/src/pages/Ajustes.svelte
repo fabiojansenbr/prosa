@@ -6,13 +6,16 @@
   import Microfone from '../components/Microfone.svelte'
   import Numero from '../components/Numero.svelte'
   import Omarchy from '../components/Omarchy.svelte'
+  import Permissoes from '../components/Permissoes.svelte'
   import Secao from '../components/Secao.svelte'
-  import type { Config } from '../lib/api'
+  import { repo } from '../lib/sobre'
+  import { call, type Config } from '../lib/api'
   import { app } from '../lib/app.svelte'
   import { doneAt, llmWhere, sttWhere, wordsGoTo } from '../lib/format'
   import { glows, omarchy } from '../lib/tema.svelte'
 
   let { config = $bindable() }: { config: Config } = $props()
+  const about = call('about').catch(() => null)
   let site = $state({ name: '', url: '' })
   let siteError = $state('')
   const shown = $derived(config.indicator === 'glow' && !glows ? 'pill' : config.indicator)
@@ -37,6 +40,9 @@
 
 <Secao title="Atalhos" hint="Segure e fale, ou toque uma vez para começar e outra para encerrar.">
   <Atalhos bind:value={config.shortcuts} />
+  {#if !config.shortcuts.dictate.length}
+    <p class="erro" role="status">Sem atalho para Ditar, nenhuma tecla inicia um ditado. Você ainda pode usar a bandeja.</p>
+  {/if}
   <Omarchy />
 </Secao>
 
@@ -94,11 +100,22 @@
   <button class="texto fim" onclick={() => (config.onboarded = false)}>Rever as boas-vindas</button>
 </Secao>
 
+<Permissoes />
+
 <Secao title="Privacidade">
   <p>Agora o áudio é transcrito {doneAt(sttWhere(config.stt))}, e o texto é revisado {doneAt(llmWhere(config.llm))}. <button class="texto" onclick={() => (app.page = 'modelos')}>Mudar</button></p>
   <Chave bind:checked={config.send_app_context} label="Informar o app em foco à IA" hint="Envia o nome do app e o título da janela, para ajustar o tom." />
   <p class="miudo medio">{wordsGoTo(config)} O perfil de estilo também fica aqui e vai com o texto para quem revisa.</p>
   <p class="miudo medio">O histórico não sai deste computador, salvo as transcrições usadas para <button class="texto miudo" onclick={() => (app.page = 'estilo')}>aprender o seu estilo</button>. As chaves ficam no cofre do sistema. <button class="texto miudo" onclick={() => (app.page = 'historico')}>Escolher o que fica guardado</button></p>
+</Secao>
+
+<Secao title="Sobre">
+  <p>Prosa {#await about then info}{info?.version ?? ''}{/await} · Licença MIT</p>
+  <div class="linha">
+    <button class="texto" onclick={() => app.open(repo + '/blob/main/docs/INSTALACAO.md')}>Guia</button>
+    <button class="texto" onclick={() => app.open(repo + '/releases')}>Ver versões novas</button>
+    <button class="texto" onclick={() => app.report()}>Relatar um problema</button>
+  </div>
 </Secao>
 
 <style>

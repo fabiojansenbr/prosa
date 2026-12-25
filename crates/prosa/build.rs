@@ -1,5 +1,7 @@
 /// Declarar os comandos faz o Tauri negar cada um às janelas que não o listam em `capabilities`.
 const COMMANDS: &[&str] = &[
+    "about",
+    "take_settings",
     "get_config",
     "set_config",
     "get_status",
@@ -45,6 +47,29 @@ const COMMANDS: &[&str] = &[
 ];
 
 fn main() {
+    // Tarballs de distribuição não têm .git.
+    if std::path::Path::new("../../.git").exists() {
+        let git = |args: &[&str]| {
+            let out = std::process::Command::new("git").args(args).output().ok()?;
+            out.status
+                .success()
+                .then(|| String::from_utf8_lossy(&out.stdout).trim().to_owned())
+        };
+        if let Some(hash) = git(&["rev-parse", "--short", "HEAD"]) {
+            println!("cargo:rustc-env=PROSA_COMMIT={hash}");
+            for name in [
+                Some("HEAD".to_owned()),
+                git(&["symbolic-ref", "-q", "HEAD"]),
+            ]
+            .into_iter()
+            .flatten()
+            {
+                if let Some(path) = git(&["rev-parse", "--git-path", &name]) {
+                    println!("cargo:rerun-if-changed={path}");
+                }
+            }
+        }
+    }
     let manifest = tauri_build::AppManifest::new().commands(COMMANDS);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(manifest))
         .expect("configuração do Tauri inválida");

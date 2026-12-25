@@ -43,6 +43,7 @@
   onMount(() => {
     void load()
     const offs = [
+      on('devices', load),
       on('level', ({ rms }) => {
         level = loudness(rms)
         if (testing && level > 0.45) heard = true

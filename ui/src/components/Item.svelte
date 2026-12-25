@@ -83,6 +83,7 @@
           <button class="botao" disabled={busy || waiting} onclick={retry}>{busy ? 'Repetindo…' : 'Repetir'}</button>
           <button class="botao" onclick={exportAudio}>Salvar áudio</button>
         {:else}<span class="miudo fraco">Sem áudio guardado</span>{/if}
+        <button class="texto miudo fraco" onclick={() => app.report(failed ? entry.error : undefined)}>Relatar um problema</button>
         <button class="texto perigo" onclick={() => historyBin.drop([entry.id], 'Item apagado.')}>Apagar</button>
       </div>
     </div>

@@ -279,6 +279,18 @@ impl App {
 
     pub fn set_config(&self, new: Config) -> Result<()> {
         let _saving = lock(&self.saving);
+        self.apply_config(new)
+    }
+
+    pub fn set_microphone(&self, id: String) -> Result<()> {
+        let _saving = lock(&self.saving);
+        self.apply_config(Config {
+            microphone: id,
+            ..self.config()
+        })
+    }
+
+    fn apply_config(&self, new: Config) -> Result<()> {
         let old = self.config();
         if new == old {
             return Ok(());
@@ -305,6 +317,9 @@ impl App {
             if live.phase == Phase::Idle {
                 live.place = place(&new);
             }
+        }
+        if new.microphone != old.microphone {
+            self.emit("microphone_changed", ());
         }
         if new.shortcuts != old.shortcuts {
             self.listen();

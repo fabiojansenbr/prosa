@@ -41,6 +41,56 @@ fn storage(e: impl ToString) -> Error {
     Error::Storage(e.to_string())
 }
 
+pub fn version() -> String {
+    let version = env!("CARGO_PKG_VERSION");
+    match option_env!("PROSA_COMMIT") {
+        Some(hash) => format!("{version} ({hash})"),
+        None => version.into(),
+    }
+}
+
+#[derive(Serialize)]
+pub struct About {
+    version: String,
+    os: &'static str,
+    desktop: &'static str,
+}
+
+// Nunca repassar o conteúdo de variáveis de ambiente ao relatório.
+fn desktop(value: &str) -> &'static str {
+    value
+        .split(':')
+        .find_map(|part| {
+            [
+                "Hyprland", "GNOME", "KDE", "sway", "XFCE", "Cinnamon", "LXQt", "MATE", "COSMIC",
+                "niri",
+            ]
+            .into_iter()
+            .find(|name| name.eq_ignore_ascii_case(part))
+        })
+        .unwrap_or("Outro")
+}
+
+#[tauri::command]
+pub fn about() -> About {
+    let desktop = match std::env::consts::OS {
+        "macos" => "Aqua",
+        "windows" => "Windows",
+        _ if std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some() => "Hyprland",
+        _ => desktop(&std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default()),
+    };
+    About {
+        version: version(),
+        os: std::env::consts::OS,
+        desktop,
+    }
+}
+
+#[tauri::command]
+pub fn take_settings() -> bool {
+    crate::tray::SETTINGS.swap(false, Ordering::Relaxed)
+}
+
 #[tauri::command]
 pub fn get_config(app: Shared) -> Config {
     app.config()
@@ -191,8 +241,17 @@ pub fn stats(app: Shared) -> Result<Stats> {
 }
 
 #[tauri::command(async)]
-pub fn style_get(app: Shared) -> Result<Vec<Style>> {
-    app.store.styles()
+pub fn style_get(app: Shared) -> Result<StyleStatus> {
+    Ok(StyleStatus {
+        profiles: app.store.styles()?,
+        remaining: pipeline::style_remaining(&app.store, &app.config())?,
+    })
+}
+
+#[derive(Serialize)]
+pub struct StyleStatus {
+    profiles: Vec<Style>,
+    remaining: std::collections::BTreeMap<&'static str, usize>,
 }
 
 #[tauri::command(async)]
@@ -538,6 +597,12 @@ pub fn omarchy_sync(app: Shared) -> Result<Option<String>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn desktop_does_not_expose_environment_values() {
+        assert_eq!(desktop("user:gnome"), "GNOME");
+        assert_eq!(desktop("/home/user/secret"), "Outro");
+    }
 
     #[test]
     fn conta_so_o_que_falta_baixar() {

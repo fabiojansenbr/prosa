@@ -39,6 +39,40 @@ const reread = async (p) => {
   await p.waitForTimeout(100)
 }
 
+await flow('permissão perdida e recuperada', '?estado=mac', async (p) => {
+  await p.getByText(/Autorize Acessibilidade/).waitFor()
+  await button(p, 'Autorizar').click()
+  await gone(button(p, 'Autorizar'))
+  await button(p, 'Ajustes', false).first().click()
+  await p.getByText('Acessibilidade — acesso permitido').waitFor()
+})
+await flow('último atalho e links de Sobre', '?pagina=ajustes', async (p) => {
+  const remove = p.getByRole('button', { name: /^Tirar .* de Ditar$/ })
+  await remove.first().click()
+  assert.equal(await p.getByText(/nenhuma tecla inicia/).count(), 0)
+  await remove.first().click()
+  await p.getByText(/nenhuma tecla inicia/).waitFor()
+  assert.equal(await p.getByText('Permissões', { exact: true }).count(), 0)
+  await p.evaluate(() => { window.open = (u) => { window.lastUrl = u } })
+  await button(p, 'Ver versões novas').click()
+  await p.waitForFunction(() => window.lastUrl?.endsWith('/releases'))
+  await button(p, 'Relatar um problema').click()
+  await p.waitForFunction(() => window.lastUrl?.includes('/issues/new?body='))
+})
+await flow('relatório no histórico omite os detalhes da falha', '?pagina=historico', async (p) => {
+  await p.evaluate(() => { window.open = (u) => { window.lastUrl = u } })
+  await p.getByText('Sem conexão com Groq').first().click()
+  await button(p, 'Relatar um problema').click()
+  await p.waitForFunction(() => window.lastUrl)
+  const body = new URL(await p.evaluate(() => window.lastUrl)).searchParams.get('body')
+  assert.match(body, /Erro: Conexão$/)
+  assert.doesNotMatch(body, /Groq|store.rs|code/)
+})
+await flow('perfil parcial por categoria', '?pagina=estilo', async (p) => {
+  await p.getByText('Falta 1 ditado revisado.').waitFor()
+  await p.getByText('Faltam 3 ditados revisados.').waitFor()
+  await p.getByText(/suficientes para a próxima análise/).waitFor()
+})
 await flow('Ctrl+número troca de página', '', async (p) => {
   await p.keyboard.press('Control+3')
   await p.getByRole('heading', { name: 'Dicionário' }).waitFor()
@@ -378,7 +412,7 @@ async function tauri(p, path) {
       learn_style: true, learn_words: true, send_app_context: true, cjk_latin_space: false, typing_wpm: 45, sites: [], theme: 'system', strip_edge: 'bottom', indicator: 'bar', pill_edge: 'bottom', autostart: false,
     }
     const reply = {
-      get_config: cfg, words_list: [{ id: 1, word: 'Prosa', source: 'manual' }], history_list: [], style_get: [], microphones: [],
+      get_config: cfg, words_list: [{ id: 1, word: 'Prosa', source: 'manual' }], history_list: [], style_get: { profiles: [], remaining: { chat: 5, email: 5, code: 5, docs: 5, other: 5 } }, microphones: [],
       get_status: { phase: 'idle', mode: 'dictate', elapsed_ms: 0, remaining_ms: 0, where: 'local', text_where: 'local', card: { title: 'T', source: '', body: '**corpo** e `a ** b`', markdown: true } },
       stats: { sessions: 0, words: 0, minutes: 0, avg_wpm: 0, saved_minutes: 0, typing_wpm: 45, active_days: 0, current_streak: 0, longest_streak: 0, heatmap: [] },
       save_file: '/tmp/prosa.csv',
@@ -387,6 +421,7 @@ async function tauri(p, path) {
     }
     window.calls = []
     window.handlers = {}
+    window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => {} }
     window.__TAURI_INTERNALS__ = {
       metadata: { currentWindow: { label: 'main' }, currentWebview: { windowLabel: 'main', label: 'main' } },
       transformCallback: (fn) => ((window.cb ??= []).push(fn), window.cb.length - 1),
@@ -405,6 +440,15 @@ async function tauri(p, path) {
   // A ponte é carregada sob demanda, então a chamada sai logo depois do clique.
   return async (cmd) => (await p.waitForTimeout(80), p.evaluate((c) => window.calls.filter((x) => x[0] === c).map((x) => x[1]), cmd))
 }
+await flow('bandeja abre Ajustes e seleciona o microfone', '', async (p) => {
+  await p.addInitScript(() => {
+    window.instead = () => ({ take_settings: true, microphones: [{ id: 'usb', name: 'Mesa' }] })
+  })
+  await tauri(p, '')
+  await p.getByRole('heading', { name: 'Ajustes' }).waitFor()
+  await p.evaluate(() => window.fire('microphone', 'usb'))
+  assert.equal(await p.getByRole('combobox', { name: 'Microfone' }).inputValue(), 'usb')
+})
 await flow('ponte do Tauri: começar no computador e salvar a escolha depois de avançar', '', async (p) => {
   await p.addInitScript(() => {
     window.slow = 60
