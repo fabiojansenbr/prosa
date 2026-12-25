@@ -262,6 +262,13 @@ impl Part {
             Self::Side(_) => true,
         }
     }
+
+    fn group(self) -> Option<&'static str> {
+        match self {
+            Self::One(k) => k.group(),
+            Self::Side(group) => Some(group),
+        }
+    }
 }
 
 impl fmt::Display for Part {
@@ -303,38 +310,110 @@ impl Combo {
         Ok(Self(parts))
     }
 
-    /// O mesmo atalho na sintaxe do Hyprland. `None` para o que ele não liga como um atalho
-    /// comum: só modificadores, Fn ou mais de uma tecla.
-    pub fn to_hyprland(&self) -> Option<String> {
+    /// O mesmo atalho na sintaxe do Hyprland, que pode precisar de mais de uma ligação. Vazio
+    /// para o que ele não liga: Fn, mais de uma tecla ou o Alt direito entre modificadores, que
+    /// em teclado com AltGr nem se chama Alt.
+    pub fn to_hyprland(&self) -> Vec<String> {
+        if self.only_modifiers() {
+            return self.modifiers_to_hyprland().unwrap_or_default();
+        }
         let mut out = vec![];
         let mut key = None;
         for part in &self.0 {
-            let group = match part {
-                Part::Side(group) => Some(*group),
-                Part::One(k) => k.group(),
-            };
-            match (group, part) {
+            match (part.group(), part) {
                 (Some(group), _) => out.push(match group {
                     "Control" => "CTRL".to_owned(),
                     "Meta" => "SUPER".into(),
                     group => group.to_uppercase(),
                 }),
                 (None, Part::One(k @ Key::Named(name))) if key.is_none() => {
-                    key = Some(match *name {
-                        "Space" => "SPACE".into(),
-                        "Escape" => "Escape".into(),
-                        "Mouse3" => "mouse:274".into(),
-                        "Mouse4" => "mouse:275".into(),
-                        "Mouse5" => "mouse:276".into(),
+                    key = match *name {
+                        "Space" => Some("SPACE".into()),
+                        "Escape" => Some("Escape".into()),
+                        "Mouse3" => Some("mouse:274".into()),
+                        "Mouse4" => Some("mouse:275".into()),
+                        "Mouse5" => Some("mouse:276".into()),
                         // Pela posição física, como nos outros sistemas; o X11 soma 8.
-                        _ => format!("code:{}", k.evdev()? + 8),
-                    });
+                        _ => k.evdev().map(|code| format!("code:{}", code + 8)),
+                    };
+                    if key.is_none() {
+                        return vec![];
+                    }
                 }
+                _ => return vec![],
+            }
+        }
+        out.extend(key);
+        vec![out.join(" + ")]
+    }
+
+    /// O Hyprland dispara pelo último nome da lista, e aqui vale soltar qualquer um primeiro: uma
+    /// ligação terminada em cada tecla. Sem lado definido, uma para cada lado.
+    fn modifiers_to_hyprland(&self) -> Option<Vec<String>> {
+        let mut sets: Vec<Vec<String>> = vec![vec![]];
+        for part in &self.0 {
+            let name = match part.group()? {
+                "Meta" => "Super",
+                group => group,
+            };
+            let sides: &[&str] = match part {
+                Part::One(Key::Named("AltRight")) => return None,
+                Part::One(Key::Named(n)) if n.ends_with("Right") => &["R"],
+                Part::One(_) => &["L"],
+                Part::Side("Alt") => &["L"],
+                Part::Side(_) => &["L", "R"],
+            };
+            sets = sets
+                .into_iter()
+                .flat_map(|set| {
+                    sides.iter().map(move |side| {
+                        let mut set = set.clone();
+                        set.push(format!("{name}_{side}"));
+                        set
+                    })
+                })
+                .collect();
+        }
+        let mut out = vec![];
+        for mut set in sets {
+            for _ in 0..set.len() {
+                set.rotate_left(1);
+                out.push(set.join(" + "));
+            }
+        }
+        Some(out)
+    }
+
+    /// Máscara, nome e código com que `hyprctl binds` mostra uma ligação nas mesmas teclas, seja
+    /// de quem for. `None` para atalho só de modificadores, que não disputa tecla com ninguém.
+    pub fn seen_by_hyprland(&self) -> Option<(u32, String, u16)> {
+        let mut mask = 0;
+        let mut key = None;
+        for part in &self.0 {
+            match (part.group(), part) {
+                (Some("Shift"), _) => mask |= 1,
+                (Some("Control"), _) => mask |= 4,
+                (Some("Alt"), _) => mask |= 8,
+                (Some(_), _) => mask |= 64,
+                (None, Part::One(k @ Key::Named(name))) => key = Some((*k, *name)),
                 _ => return None,
             }
         }
-        out.push(key?);
-        Some(out.join(" + "))
+        let (key, name) = key?;
+        let name = match name {
+            "Mouse3" => "mouse:274",
+            "Mouse4" => "mouse:275",
+            "Mouse5" => "mouse:276",
+            "Enter" => "Return",
+            "PrintScreen" => "Print",
+            "PageUp" => "Prior",
+            "PageDown" => "Next",
+            _ => ["Key", "Digit", "Arrow"]
+                .iter()
+                .find_map(|prefix| name.strip_prefix(prefix))
+                .unwrap_or(name),
+        };
+        Some((mask, name.into(), key.evdev().map_or(0, |code| code + 8)))
     }
 
     /// Todas as partes estão pressionadas; pode haver outras teclas.
@@ -1214,16 +1293,37 @@ mod tests {
     #[test]
     fn hyprland_syntax() {
         let of = |text: &str| Combo::parse(text).unwrap().to_hyprland();
-        let is = |text: &str, want: &str| assert_eq!(of(text).as_deref(), Some(want), "{text}");
+        let is = |text: &str, want: &str| assert_eq!(of(text), [want], "{text}");
         is("Alt+Shift+Space", "ALT + SHIFT + SPACE");
         is("Control+Alt+Space", "ALT + CTRL + SPACE");
+        is("ControlLeft+Space", "CTRL + SPACE");
         is("Escape", "Escape");
         is("Super+J", "SUPER + code:44");
         is("AltRight+F9", "ALT + code:75");
         is("F13", "code:191");
         is("Mouse4", "mouse:275");
-        for unsupported in ["AltRight", "Fn+Space", "AltRight+Shift", "Alt+A+B"] {
-            assert_eq!(of(unsupported), None, "{unsupported}");
+        is("ControlRight", "Control_R");
+        assert_eq!(
+            of("ControlLeft+ShiftLeft"),
+            ["Shift_L + Control_L", "Control_L + Shift_L"]
+        );
+        // Sem lado, os quatro pares, cada um terminado em cada tecla.
+        let any = of("Ctrl+Shift");
+        assert_eq!(any.len(), 8);
+        assert!(any.contains(&"Control_R + Shift_L".into()));
+        assert_eq!(of("Ctrl+Alt+Super").len(), 12);
+        for unsupported in ["AltRight", "Fn", "Fn+Space", "AltRight+Shift", "Alt+A+B"] {
+            assert!(of(unsupported).is_empty(), "{unsupported}");
         }
+    }
+
+    #[test]
+    fn hyprland_listing() {
+        let of = |text: &str| Combo::parse(text).unwrap().seen_by_hyprland();
+        assert_eq!(of("ControlLeft+Space"), Some((4, "Space".into(), 65)));
+        assert_eq!(of("Super+Shift+J"), Some((65, "J".into(), 44)));
+        assert_eq!(of("Alt+ArrowLeft"), Some((8, "Left".into(), 113)));
+        assert_eq!(of("Mouse4"), Some((0, "mouse:275".into(), 0)));
+        assert_eq!(of("ControlLeft+ShiftLeft"), None);
     }
 }

@@ -7,12 +7,21 @@
   let busy = $state(false)
   let result = $state<{ ok: boolean; text: string } | null>(null)
 
-  async function run() {
+  const keys = $derived(JSON.stringify(app.config?.shortcuts))
+  let applied: string | undefined
+  $effect(() => {
+    const changed = applied !== undefined && keys !== applied
+    applied = keys
+    if (linux && changed) void run('omarchy_sync')
+  })
+
+  async function run(command: 'omarchy_setup' | 'omarchy_sync') {
     busy = true
     result = null
     try {
       await app.flush()
-      result = { ok: true, text: await call('omarchy_setup') }
+      const text = await call(command)
+      result = text === null ? null : { ok: true, text }
     } catch (e) {
       result = { ok: false, text: errorText(e) }
     }
@@ -22,9 +31,9 @@
 
 {#if linux}
   <div class="pilha">
-    <p class="medio">No Hyprland, quem escuta os atalhos é o compositor. Depois de mudar algum, grave de novo.</p>
+    <p class="medio">No Hyprland, quem escuta os atalhos é o compositor. Grave uma vez; depois disso, cada mudança já vale na hora.</p>
     <div class="linha">
-      <button class="botao" disabled={busy} onclick={run}>{busy ? 'Gravando…' : 'Gravar atalhos no Hyprland'}</button>
+      <button class="botao" disabled={busy} onclick={() => run('omarchy_setup')}>{busy ? 'Gravando…' : 'Gravar atalhos no Hyprland'}</button>
       {#if result}<p class={['miudo', { certo: result.ok, erro: !result.ok }]} role="status">{result.text}</p>{/if}
     </div>
   </div>

@@ -195,6 +195,8 @@ export interface Commands {
   copy(a: { text: string }): void
   /** Resumo do que foi gravado no Hyprland. */
   omarchy_setup(): string
+  /** Leva a mudança ao Hyprland. `null` se os atalhos nunca foram gravados nele. */
+  omarchy_sync(): string | null
   open_url(a: { url: string }): void
   /** Pergunta onde salvar; devolve o caminho, ou `null` se a pessoa desistiu. */
   save_file(a: { name: string; base64: string }): string | null

@@ -102,6 +102,7 @@ fn main() -> ExitCode {
             commands::cli_status,
             commands::copy,
             commands::omarchy_setup,
+            commands::omarchy_sync,
             commands::open_url,
             commands::save_file,
         ])

@@ -523,6 +523,18 @@ pub fn omarchy_setup(app: Shared) -> Result<String> {
     crate::hyprland::setup(&app.config().shortcuts)
 }
 
+/// `None` fora do Hyprland ou para quem ainda não gravou os atalhos nele.
+#[tauri::command(async)]
+pub fn omarchy_sync(app: Shared) -> Result<Option<String>> {
+    #[cfg(target_os = "linux")]
+    return crate::hyprland::sync(&app.config().shortcuts);
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = app;
+        Ok(None)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

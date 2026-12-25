@@ -99,7 +99,7 @@ Veja [drivers, downloads e ajustes](docs/INSTALACAO.md#fazer-tudo-na-sua-máquin
 | Cancelar | `Esc` | `Esc` | `Esc` |
 
 `Esc` só é do Prosa enquanto ele grava ou escreve. Para trocar um atalho, vá em **Ajustes > Atalhos**; no
-Omarchy, clique depois em **Gravar atalhos no Hyprland**. Pelo terminal, `prosa toggle ditar`,
+Omarchy a mudança vale na hora. Pelo terminal, `prosa toggle ditar`,
 `prosa cancel` e `prosa status --json` fazem o mesmo papel.
 
 ## Privacidade

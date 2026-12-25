@@ -298,10 +298,16 @@ Outras coisas úteis:
   instante. Junto com outra tecla, ele continua digitando os caracteres dele.
 
 **Trocar um atalho.** Em **Ajustes > Atalhos**, clique em **Adicionar** e aperte as teclas ou um botão
-do mouse. No Omarchy falta mais um passo: clique em **Gravar atalhos no Hyprland**. O Hyprland só
-aceita uma tecla junto de `Ctrl`, `Alt`, `Shift` ou `Super`, uma tecla de função ou um botão do mouse;
-o Prosa avisa o que ele recusar. Os dois atalhos de ditar da tabela são do próprio Omarchy: tirá-los
-no Prosa não os desliga.
+do mouse. No Omarchy a mudança vale na hora, desde que os atalhos já tenham sido gravados uma vez no
+Hyprland, o que o passo 2 da instalação faz. O Prosa avisa se o Hyprland recusar o atalho ou se
+outro programa dele usar as mesmas teclas. Os dois atalhos de ditar da tabela são do próprio Omarchy:
+tirá-los no Prosa não os desliga.
+
+- **Só modificadores**, como `Ctrl+Shift`: no Omarchy vale ao soltar, e só se nenhuma outra tecla entrou
+  no meio. `Ctrl+Shift+V` continua colando.
+- **`Ctrl+Espaço`** é também o prefixo do tmux e do Herdr. Com um terminal em foco ele fica com o terminal;
+  para mudar isso, veja `in_terminal` em `~/.config/prosa/shortcuts.lua`.
+- **`Alt direito` com outro modificador** não é aceito no Hyprland.
 
 **Pela linha de comando**, para quem gosta de montar os próprios atalhos:
 
@@ -393,7 +399,7 @@ enquanto grava e em que borda da tela.
 |---|---|
 | `omarchy-install-dictation-prosa` responde "Não encontrei omarchy-dictation-use no PATH" | O Omarchy é antigo ou não é um Omarchy. Atualize com `omarchy update`, ou veja [Outros Linux](#outros-linux) |
 | O atalho não faz nada | Rode `omarchy default dictation`; deve responder `prosa`. Se não, repita o passo 2. Depois teste `prosa toggle ditar` no terminal: se a tela mostrar que está gravando, o problema está no atalho |
-| Trocou o atalho em Ajustes e nada mudou | Clique em **Gravar atalhos no Hyprland** |
+| Trocou o atalho em Ajustes e nada mudou | Clique em **Gravar atalhos no Hyprland** e leia o aviso ao lado do botão |
 | `Ctrl+Alt+Espaço` abre outro ditado | O Superwhisper, que vem no Omarchy, usa essa mesma combinação. Troque o atalho de traduzir no Prosa ou, se não usa mais o outro, remova-o com `omarchy-remove-dictation-superwhisper` **[não testado]** |
 | "O Prosa não está aberto." | Rode `prosa` |
 | "Falta configurar: chave de API (…)" | Em **Modelos**, guarde a chave ou escolha outro provedor |

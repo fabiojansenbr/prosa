@@ -378,6 +378,7 @@ export function create() {
       })[kind as string] ?? { installed: false, logged_in: null, path: null },
     copy: ({ text }) => navigator.clipboard?.writeText(text).catch(() => {}),
     omarchy_setup: () => 'Atalhos gravados em ~/.config/prosa/shortcuts.lua e carregados no Hyprland.',
+    omarchy_sync: () => 'Atalhos gravados e carregados.',
     open_url: ({ url: u }) => void window.open(u, '_blank', 'noopener'),
     save_file: ({ name }) => name,
   }
