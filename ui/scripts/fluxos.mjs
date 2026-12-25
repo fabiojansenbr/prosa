@@ -405,7 +405,7 @@ await flow('ponte do Tauri: começar no computador e salvar a escolha depois de 
   await p.addInitScript(() => {
     window.slow = 60
     window.instead = ({ get_config }) => ({
-      get_config: { ...get_config, onboarded: false, stt: { ...get_config.stt, kind: 'groq' } },
+      get_config: { ...get_config, onboarded: false, stt: { ...get_config.stt, kind: 'local' } },
       has_key: false,
       local_status: {
         models: [{ id: 'small-q8_0', name: 'Equilibrado', recommended: true, installed: false, size: 264464607 }],

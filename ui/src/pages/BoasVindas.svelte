@@ -59,18 +59,8 @@
       app.fail(e)
     }
   }
-  async function startLocal() {
-    // Configuração inicial das versões em que o Groq vinha marcado.
-    const stt = config.stt
-    if (stt.kind === 'groq' && !stt.model && !stt.base_url) {
-      const configured = await call('has_key', { provider: 'groq' }).catch(() => true)
-      if (!configured && config.stt === stt && !config.onboarded && !stt.model) stt.kind = 'local'
-    }
-    if (config.stt.kind === 'local') await motor.refresh()
-  }
-
   onMount(() => {
-    void startLocal()
+    if (config.stt.kind === 'local') void motor.refresh()
     void checkPerms()
     window.addEventListener('focus', checkPerms)
     let last = app.status.phase

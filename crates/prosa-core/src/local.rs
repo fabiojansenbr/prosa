@@ -423,7 +423,11 @@ mod tests {
 
     #[test]
     fn reserva_impede_apagar_e_trocar_durante_o_ditado() {
-        let mut cfg = SttConfig::default();
+        let cloud = SttConfig {
+            kind: SttKind::Groq,
+            ..SttConfig::default()
+        };
+        let mut cfg = cloud.clone();
         assert!(reserve(&mut cfg).is_none());
         cfg.kind = SttKind::Local;
         cfg.local_model_path = "arquivo.bin".into();
@@ -432,9 +436,9 @@ mod tests {
             .unwrap_err()
             .to_string()
             .contains("aguarde"));
-        assert!(!prepare(&SttConfig::default()));
+        assert!(!prepare(&cloud));
         drop(reservation);
-        assert!(prepare(&SttConfig::default()));
+        assert!(prepare(&cloud));
     }
 
     #[test]

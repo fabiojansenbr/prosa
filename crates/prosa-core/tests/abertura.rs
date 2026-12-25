@@ -37,7 +37,10 @@ fn wav_do_historico_e_saida_durante_a_abertura() {
     let text = stt::transcribe(&cfg, None, &req, &AtomicBool::new(false)).unwrap();
     assert!(text.to_lowercase().contains("maior ilha do mar"), "{text}");
     assert_eq!(local::state().device.as_deref(), Some("cpu"));
-    assert!(local::prepare(&SttConfig::default()));
+    assert!(local::prepare(&SttConfig {
+        kind: SttKind::Groq,
+        ..SttConfig::default()
+    }));
     assert!(local::state().device.is_none());
     assert_eq!(changes.try_iter().collect::<Vec<_>>(), [true, false, false]);
     let opening = thread::spawn(move || local::prepare(&cfg));

@@ -173,7 +173,7 @@ pub struct Config {
 impl Default for SttConfig {
     fn default() -> Self {
         Self {
-            kind: SttKind::Groq,
+            kind: SttKind::Local,
             model: String::new(),
             base_url: String::new(),
             languages: vec![],

@@ -415,7 +415,6 @@ pub fn local_download(app: Shared, id: String) -> Result<()> {
     let download = Download::start()?;
     check_space(model, local::dir(), free_space(local::dir()))?;
     let mut tell = |done, total| {
-        app.emit("local", ());
         app.emit(
             "download",
             Progress {
