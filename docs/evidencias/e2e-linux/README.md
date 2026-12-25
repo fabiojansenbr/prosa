@@ -116,3 +116,21 @@ Mesmo roteiro, modelo e ambiente, depois da correção do fim da fala. Passaram 
 - Nos ditados curtos, o tempo entre pedir para parar e o texto colado foi de cerca de 0,93 s para
   cerca de 0,27 s, com carga média de 1 minuto entre 0,8 e 2,5. São tempos indicativos.
 - Continuam sem teste: placa de vídeo, Hyprland, teclado físico, microfone real e os pacotes finais.
+
+## Quarta rodada, em `7295d1e`
+
+Mesmo roteiro, modelo e ambiente, com o motor corrigido, o relógio novo da captura e os consertos de
+duas revisões independentes. Passaram 28 de 28 casos. É a versão entregue para o teste no Omarchy.
+
+| Fala | WER foot | Parar até colar | WER GTK 4 | Parar até colar |
+| --- | ---: | ---: | ---: | ---: |
+| 2,42 s | 0% | 271 ms | 0% | 258 ms |
+| 9,60 s | 40,0% | 317 ms | 26,7% | 299 ms |
+| 28,68 s | 13,3% | 305 ms | 13,3% | 319 ms |
+| 119,52 s | 12,6% | 337 ms | 13,5% | 360 ms |
+
+- Primeiro ditado, com o modelo ainda abrindo: 944 ms.
+- Trinta ditados curtos seguidos: de 245 a 319 ms. No fim, o processo ocupava 551416 KiB.
+- O modelo é o Leve, o que mais erra, e uma leitura por áudio não mede precisão.
+- Continuam sem teste: placa de vídeo, Hyprland com o motor novo, teclado físico, microfone real e o
+  pacote final instalado.
