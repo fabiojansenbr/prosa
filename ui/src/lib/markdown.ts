@@ -113,6 +113,44 @@ export function plain(src: string): string {
   return walk(parse(src)).join(' ').replace(/\s+/g, ' ').trim()
 }
 
+/** Texto simples com a estrutura no lugar, para colar onde Markdown não vale nada. */
+export function asText(src: string): string {
+  const inlines = (kids: Inline[]): string =>
+    kids
+      .map((k) => {
+        if (k.t === 'br') return '\n'
+        if (!('kids' in k)) return k.text
+        const label = inlines(k.kids)
+        return k.t !== 'link' || label === k.href || `mailto:${label}` === k.href ? label : `${label} (${k.href})`
+      })
+      .join('')
+  const one = (b: Block): string => {
+    if (b.t === 'p' || b.t === 'h') return inlines(b.kids)
+    if (b.t === 'code') return b.text
+    if (b.t === 'quote') return all(b.kids)
+    if (b.t === 'table') return [b.head, ...b.rows].map((r) => r.map(inlines).join('\t')).join('\n')
+    if (b.t === 'hr') return ''
+    const item = (kids: Block[], i: number) => {
+      const mark = b.ordered ? `${b.start + i}. ` : '- '
+      return mark + all(kids, '\n').replace(/\n(?=.)/g, `\n${' '.repeat(mark.length)}`)
+    }
+    return b.items.map(item).join('\n')
+  }
+  const all = (list: Block[], gap = '\n\n') => list.map(one).filter(Boolean).join(gap)
+  return all(parse(src))
+}
+
+/**
+ * Tira só os asteriscos de negrito. É para os textos de "Perguntar" do histórico, que tanto podem ser
+ * resposta em Markdown quanto código que foi colado: `a**b`, `src/**` e o que está entre crases não
+ * mudam. O itálico fica: `*nome*` também é um padrão de arquivo.
+ */
+export const withoutBold = (src: string) =>
+  src.replace(
+    /(`+)[^`](?:[\s\S]*?[^`])?\1(?!`)|(?<![\p{L}\p{N}*\\/])\*\*(?=[^\s*/])([^*\n]*[^\s*\\/])\*\*(?![\p{L}\p{N}*/])/gu,
+    (whole, _ticks, text) => text ?? whole,
+  )
+
 function blocks(lines: string[], depth: number): Block[] {
   const out: Block[] = []
   if (depth > MAX_DEPTH) return [{ t: 'p', kids: [{ t: 'text', text: lines.join('\n') }] }]

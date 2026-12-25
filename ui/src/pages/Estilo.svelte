@@ -7,7 +7,8 @@
   import Secao from '../components/Secao.svelte'
   import { call, type Cleanup, type Config, type Tone } from '../lib/api'
   import { app } from '../lib/app.svelte'
-  import { errorText } from '../lib/format'
+  import { errorText, llmWhere, whereText } from '../lib/format'
+  import { providerName } from '../lib/providers'
 
   let { config = $bindable() }: { config: Config } = $props()
   let profile = $state.raw<{ category: string; text: string }[]>()
@@ -15,6 +16,7 @@
   let apps = $state.raw<string[]>([])
   let fresh = $state('')
   let forget: Confirmar
+  const reviser = $derived(llmWhere(config.llm))
 
   const SAID = 'é então avisa a Bia que a entrega ficou pra terça não pra quarta de manhã'
   const LEVELS: { key: Cleanup; name: string; hint: string; text: string }[] = [
@@ -102,8 +104,9 @@
   </form>
 </Secao>
 
-<Secao title="Como você escreve" hint="Perfil aprendido com os seus textos. Fica neste computador e acompanha o pedido de revisão.">
-  <Chave bind:checked={config.learn_style} label="Aprender meu estilo" />
+<Secao title="Como você escreve" hint="Perfil aprendido com os seus ditados. Fica guardado neste computador e vai junto com cada pedido de revisão.">
+  <Chave bind:checked={config.learn_style} label="Aprender meu estilo"
+    hint="De tempos em tempos, até 20 ditados recentes do mesmo tipo de app vão, como você os falou, para a IA que revisa ({reviser === 'local' ? `${providerName(config.llm.kind)}, neste computador` : whereText(reviser)}). Ela descreve o seu jeito de escrever. Ditados no nível literal nunca vão." />
   {#if !profile || error}
     <Estado loading={!error} {error} retry={load} />
   {:else if !profile.length}

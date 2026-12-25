@@ -1,3 +1,4 @@
+import { isLoopback } from './address'
 import type { AppError, Config, Mode } from './api'
 import { providerName } from './providers'
 
@@ -60,6 +61,7 @@ const ERRORS: Record<string, (d: string) => string> = {
   network: (d) => `Sem conexão com ${d}`,
   insert: (d) => `Não foi possível inserir o texto: ${d}`,
   storage: (d) => `Falha ao gravar dados: ${d}`,
+  internal: () => 'O Prosa teve um erro interno',
   cancelled: () => 'Cancelado',
 }
 
@@ -74,13 +76,27 @@ export function errorText(e: unknown): string {
   return ERRORS[kind]?.(String(detail ?? '')) ?? 'Algo deu errado. Tente de novo.'
 }
 
-export const whereText = (where: string) =>
-  where === 'local' ? 'neste computador' : where ? `${providerName(where)}, na nuvem` : 'destino desconhecido'
+/** Fora daqui, mas não necessariamente na nuvem: um servidor próprio pode estar na mesma casa. */
+const away = (where: string) => (where === 'custom' || where === 'ollama' ? 'em outro computador' : 'na nuvem')
+/** Nome curto e complemento do destino, para a faixa poder encolher. */
+export const whereParts = (where: string): [string, string] =>
+  where === 'local' ? ['neste computador', ''] : where ? [providerName(where), away(where)] : ['destino desconhecido', '']
+export const whereText = (where: string) => whereParts(where).filter(Boolean).join(', ')
 /** Um servidor próprio nesta máquina também é local. */
 export const sttWhere = ({ kind, base_url }: Pick<Config['stt'], 'kind' | 'base_url'>) =>
-  kind === 'custom' && /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(?=[:/]|$)/i.test(base_url) ? 'local' : kind
-/** Completa a frase "áudio transcrito ...". */
-export const transcribedAt = (where: string) => (where === 'local' ? 'neste computador' : `por ${whereText(where)}`)
+  kind === 'custom' && isLoopback(base_url) ? 'local' : kind
+export const llmWhere = ({ kind, base_url }: Pick<Config['llm'], 'kind' | 'base_url'>) =>
+  (kind === 'custom' && isLoopback(base_url)) || (kind === 'ollama' && (!base_url.trim() || isLoopback(base_url))) ? 'local' : kind
+/** Completa frases como "áudio transcrito ...". */
+export const doneAt = (where: string) => (where === 'local' ? 'neste computador' : `por ${whereText(where)}`)
+/** Para onde vão as palavras do dicionário. */
+export function wordsGoTo(config: Pick<Config, 'stt' | 'llm'>) {
+  const names = [...new Set([sttWhere(config.stt), llmWhere(config.llm)])].filter((w) => w !== 'local').map(providerName)
+  return (
+    'As palavras do dicionário ficam guardadas aqui, mas vão junto com o áudio para quem transcreve e com o texto para quem revisa. ' +
+    (names.length ? `Com as escolhas de agora: ${names.join(' e ')}.` : 'Com as escolhas de agora, os dois rodam neste computador.')
+  )
+}
 
 /** Volume percebido de 0 a 1: -50 dB é silêncio, -10 dB é fala forte. */
 export const loudness = (rms: number) =>

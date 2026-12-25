@@ -16,6 +16,14 @@ export function langName(code: string) {
   return name.charAt(0).toUpperCase() + name.slice(1)
 }
 
+/** O idioma do sistema como a lista o conhece: `pt` sozinho vira o do Brasil. */
+export function systemLang(code = ''): string | undefined {
+  const known = CODES.split(' ')
+  const base = code.split('-')[0]
+  if (base === 'pt' && code !== 'pt-PT') return 'pt-BR'
+  return [code, base].find((c) => known.includes(c))
+}
+
 export const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 
 export const LANGS = CODES.split(' ').map((code) => ({ code, name: langName(code) }))

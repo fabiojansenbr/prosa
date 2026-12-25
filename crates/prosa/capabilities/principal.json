@@ -9,6 +9,7 @@
     "allow-get-config",
     "allow-set-config",
     "allow-get-status",
+    "allow-system-theme",
     "allow-toggle",
     "allow-cancel",
     "allow-history-list",

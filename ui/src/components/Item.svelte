@@ -3,7 +3,7 @@
   import { app, historyBin } from '../lib/app.svelte'
   import { clock, count, DONE, errorText, hour } from '../lib/format'
   import { langName } from '../lib/langs'
-  import { plain } from '../lib/markdown'
+  import { plain, withoutBold } from '../lib/markdown'
   import { providerName } from '../lib/providers'
   import Escolha from './Escolha.svelte'
   import Marcas from './Marcas.svelte'
@@ -65,11 +65,18 @@
         <!-- svelte-ignore a11y_no_noninteractive_tabindex (rola, então precisa do teclado) -->
         <div class="escrita integra" tabindex="0" role="region" aria-label="Texto completo">{#if view === 'marks' && both}<Marcas before={entry.raw} after={entry.text} />{:else}{shown}{/if}</div>
       {/if}
+      {#if entry.selection}
+        <details class="miudo">
+          <summary>Trecho que estava selecionado</summary>
+          <!-- svelte-ignore a11y_no_noninteractive_tabindex (rola, então precisa do teclado) -->
+          <div class="escrita trecho" tabindex="0" role="region" aria-label="Trecho selecionado">{entry.selection.trim()}</div>
+        </details>
+      {/if}
       <p class="miudo fraco numeros">
         {clock(entry.duration_ms)} de fala{entry.words ? `, ${count(entry.words, 'palavra', 'palavras')}` : ''}{entry.language ? `, ${langName(entry.language).toLowerCase()}` : ''}{entry.provider ? `, por ${providerName(entry.provider)}` : ''}
       </p>
       <div class="linha">
-        {#if shown}<button class="botao" onclick={() => app.copy(shown)}>{view === 'raw' && both && !ask ? 'Copiar bruto' : 'Copiar'}</button>{/if}
+        {#if shown}<button class="botao" onclick={() => app.copy(ask && view !== 'raw' ? withoutBold(shown) : shown)}>{view === 'raw' && both && !ask ? 'Copiar bruto' : 'Copiar'}</button>{/if}
         {#if entry.audio}
           <button class="botao" disabled={busy} onclick={retry}>{busy ? 'Repetindo…' : 'Repetir'}</button>
           <button class="botao" onclick={exportAudio}>Salvar áudio</button>
@@ -93,6 +100,8 @@
   .ruim { border-color: var(--erro); color: var(--erro); }
   .aberto { display: grid; gap: 0.7rem; padding: 0 0 1rem 3.75rem; }
   .integra { white-space: pre-wrap; font-size: 1.08rem; line-height: 1.6; max-width: 40rem; max-height: 60vh; overflow: auto; }
+  summary { width: fit-content; cursor: pointer; color: var(--tinta-2); }
+  .trecho { margin-top: 0.4rem; padding-left: 0.8rem; border-left: 2px solid var(--borda); white-space: pre-wrap; max-width: 40rem; max-height: 12rem; overflow: auto; }
   @container pagina (max-width: 32rem) {
     .aberto { padding-left: 0; }
   }

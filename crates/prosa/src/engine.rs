@@ -13,7 +13,7 @@ use prosa_core::{
 use std::{
     panic::{self, AssertUnwindSafe},
     sync::{
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicI64, Ordering},
         mpsc::{Receiver, RecvTimeoutError, Sender},
         Arc,
     },
@@ -30,7 +30,10 @@ pub enum Msg {
     Stop(Instant),
     /// Idioma escolhido na faixa, só para a gravação atual.
     Language(String),
-    Searching(u64),
+    /// O provedor começou ou terminou uma busca na web.
+    Searching(u64, bool),
+    /// Para onde vai o texto desta gravação, agora que o app em foco é conhecido.
+    TextPlace(u64, String),
     Done(u64, After),
     Notice(Notice),
     MicTest(bool, Sender<Result<()>>),
@@ -79,6 +82,8 @@ impl Engine {
     }
 
     fn run(&mut self) {
+        // Antes de qualquer gravação, que mexeria nos mesmos volumes.
+        self.app.platform.recover_audio();
         let mut beat = Instant::now();
         loop {
             let active = self.recording.is_some() || self.mic_test.is_some();
@@ -126,9 +131,17 @@ impl Engine {
                     recording.language = Some(lang);
                 }
             }
-            Msg::Searching(id) => {
+            Msg::Searching(id, on) => {
                 if self.is_current(id) {
-                    self.app.set_phase(Phase::Searching);
+                    self.app.set_phase(match on {
+                        true => Phase::Searching,
+                        false => Phase::Processing,
+                    });
+                }
+            }
+            Msg::TextPlace(id, place) => {
+                if self.is_current(id) {
+                    self.app.set_text_place(place);
                 }
             }
             Msg::Done(id, after) => self.done(id, after),
@@ -215,7 +228,7 @@ impl Engine {
                 self.session.state = State::Idle;
                 self.app.set_phase(Phase::Idle);
                 panels::hide_strip(&self.app.handle);
-                self.app.show_error(e);
+                self.app.show_error(e.into());
                 return;
             }
         };
@@ -261,12 +274,10 @@ impl Engine {
         let app = Arc::clone(&self.app);
         self.work(move || {
             // Uma falha interna não pode deixar a faixa presa na tela.
-            let run = AssertUnwindSafe(|| pipeline::run(&app, recording, id, &cancel));
-            let after = panic::catch_unwind(run).unwrap_or_else(|_| {
-                After::Failed(Error::Storage(
-                    "erro interno; o áudio está no histórico".into(),
-                ))
-            });
+            let kept = AtomicI64::new(0);
+            let run = AssertUnwindSafe(|| pipeline::run(&app, recording, id, &cancel, &kept));
+            let after = panic::catch_unwind(run)
+                .unwrap_or_else(|_| pipeline::crashed(&app, kept.load(Ordering::Relaxed)));
             app.send(Msg::Done(id, after));
         });
     }
@@ -280,7 +291,7 @@ impl Engine {
         self.app.set_phase(Phase::Idle);
         panels::hide_strip(&self.app.handle);
         match after {
-            After::Failed(e) => self.app.show_error(e),
+            After::Failed(failure) => self.app.show_error(failure),
             After::Card(card) => self.app.show_card(card),
             After::Nothing => {
                 if let Some(notice) = self.waiting.pop() {

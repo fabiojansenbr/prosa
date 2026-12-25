@@ -1,0 +1,165 @@
+# Compila e testa o Prosa em cada sistema e deixa os pacotes na página da execução.
+# Roda só à mão (Actions > Pacotes > Run workflow) ou quando uma tag v* chega ao repositório.
+# Não usa segredos, não assina com certificado e não publica versão nenhuma.
+name: Pacotes
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pacotes-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  # Versão da ferramenta que monta o instalador do Windows e o dmg.
+  TAURI_CLI: 2.13.1
+
+# As ações ficam presas ao commit; o comentário diz a versão a que ele corresponde.
+jobs:
+  linux:
+    name: Testes no Linux e pacote Arch x86_64
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    # Sem versão fixa de propósito: o Arch só funciona inteiro e atualizado, como no Omarchy.
+    container: archlinux:base-devel
+    steps:
+      # O git vem antes do checkout: sem ele, a ação troca o clone por um download pela API.
+      - name: Atualizar o Arch
+        run: pacman -Syu --noconfirm --needed git
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Instalar as dependências do PKGBUILD
+        run: |
+          # shellcheck disable=SC1091,SC2154
+          . packaging/aur/PKGBUILD
+          pacman -S --noconfirm --needed --asdeps "${depends[@]}" "${makedepends[@]}"
+          # O makepkg se recusa a rodar como root.
+          useradd --create-home montador
+          chown -R montador: .
+
+      - name: Testar a interface
+        run: |
+          su montador -c '
+            set -e
+            npm --prefix ui ci --no-audit --no-fund
+            npm --prefix ui run check
+            npm --prefix ui test
+          '
+
+      # Os testes do Rust rodam aqui dentro, na etapa check() do PKGBUILD.
+      - name: Compilar, testar e empacotar
+        run: |
+          su montador -c 'cd packaging/aur && makepkg --noconfirm'
+
+      - name: Conferir a instalação e gerar as somas
+        run: |
+          mkdir pacote
+          cp packaging/aur/prosa-[0-9]*-x86_64.pkg.tar.zst pacote/
+          pacman -U --noconfirm pacote/*.pkg.tar.zst
+          prosa --version
+          cd pacote
+          sha256sum -- *.pkg.tar.zst | tee SHA256SUMS
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: prosa-arch-x86_64
+          path: pacote/
+          if-no-files-found: error
+          compression-level: 0
+
+  windows:
+    name: Testes e instalador do Windows
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      # O Rust embute a interface pronta, então ela é gerada antes dos testes.
+      - name: Gerar a interface
+        run: |
+          npm --prefix ui ci --no-audit --no-fund
+          npm --prefix ui run build
+
+      - name: Testar
+        run: cargo test --locked --workspace
+
+      - name: Montar o instalador
+        working-directory: crates/prosa
+        run: npx --yes "@tauri-apps/cli@$TAURI_CLI" build --ci --bundles nsis -- --locked
+
+      - name: Gerar as somas
+        run: |
+          mkdir pacote
+          cp target/release/bundle/nsis/*-setup.exe pacote/
+          cd pacote
+          sha256sum -- *.exe | tee SHA256SUMS
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: prosa-windows-x64
+          path: pacote/
+          if-no-files-found: error
+          compression-level: 0
+
+  macos:
+    name: dmg do macOS (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            runner: macos-26
+          - arch: x64
+            runner: macos-26-intel
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Instalar as dependências da interface
+        run: npm --prefix ui ci --no-audit --no-fund
+
+      # O próprio Tauri gera a interface antes de compilar.
+      - name: Montar o dmg
+        working-directory: crates/prosa
+        run: npx --yes "@tauri-apps/cli@$TAURI_CLI" build --ci --bundles dmg -- --locked
+
+      - name: Gerar as somas
+        run: |
+          mkdir pacote
+          cp target/release/bundle/dmg/*.dmg pacote/
+          cd pacote
+          shasum -a 256 -- *.dmg | tee SHA256SUMS
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: prosa-macos-${{ matrix.arch }}
+          path: pacote/
+          if-no-files-found: error
+          compression-level: 0

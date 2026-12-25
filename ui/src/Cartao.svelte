@@ -3,7 +3,8 @@
   import Markdown from './components/Markdown.svelte'
   import { call, hideWindow, on, type Card } from './lib/api'
   import { errorText } from './lib/format'
-  import { setTheme } from './lib/tema'
+  import { asText } from './lib/markdown'
+  import { setTheme } from './lib/tema.svelte'
 
   let card = $state.raw<Card | null>()
   let whole = $state(false)
@@ -32,7 +33,7 @@
     }
     if (!bad) timer = window.setTimeout(() => (said = ''), 2500)
   }
-  const copy = () => card && attempt(() => call('copy', { text: card!.body }), 'Copiado')
+  const copy = () => card && attempt(() => call('copy', { text: card!.markdown ? asText(card!.body) : card!.body }), 'Copiado')
   const open = (url: string) =>
     attempt(async () => {
       try {
@@ -66,7 +67,8 @@
           </div>
         {/if}
       </header>
-      {#if card.body.trim()}<Markdown text={card.body} onlink={open} />
+      {#if card.body.trim() && card.markdown}<Markdown text={card.body} onlink={open} />
+      {:else if card.body.trim()}<p class="escrita cru">{card.body}</p>
       {:else}<p class="medio">A resposta veio vazia. Tente perguntar de outro jeito.</p>{/if}
     {:else if card === null}
       <p class="medio">Nenhuma resposta por aqui. Use o atalho de perguntar.</p>
@@ -85,6 +87,7 @@
   header { display: grid; gap: 0.7rem; padding-bottom: 1.1rem; margin-bottom: 1.1rem; border-bottom: 1px solid var(--pauta); }
   h1 { font-size: 1.22rem; font-weight: 600; line-height: 1.35; letter-spacing: -0.005em; }
   .fonte { display: grid; gap: 0.2rem; justify-items: start; }
+  .cru { font-size: 1.04rem; line-height: 1.6; white-space: pre-wrap; }
   .fonte p { overflow-wrap: anywhere; }
   .curta { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
   footer { display: flex; align-items: center; gap: 0.6rem; padding: 0.7rem 1.5rem; border-top: 1px solid var(--pauta); }

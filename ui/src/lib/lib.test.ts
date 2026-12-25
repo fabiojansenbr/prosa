@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import { hasCredentials, isExposed, isLoopback } from './address'
 import { diff } from './diff'
-import { clock, dayLabel, errorText, isoDate, loudness, span, sttWhere, whereText } from './format'
-import { findLangs, langName } from './langs'
-import { inline, parse, plain, safeUrl } from './markdown'
+import { clock, dayLabel, errorText, isoDate, llmWhere, loudness, span, sttWhere, whereText, wordsGoTo } from './format'
+import { findLangs, langName, systemLang } from './langs'
+import { asText, inline, parse, plain, safeUrl, withoutBold } from './markdown'
 import { check, join, mouseKey } from './shortcuts'
 
 const shortcuts = { dictate: ['AltRight'], ask: ['AltRight+Space'], translate: ['AltRight+Shift'], cancel: ['Escape'] }
@@ -106,6 +107,35 @@ describe('markdown', () => {
   })
 })
 
+describe('copiar', () => {
+  it('a resposta vira texto simples com a estrutura no lugar', () => {
+    const md = 'É **Camberra**, *não* Sydney.\n\n### Por quê\n\n* **um**\n* dois\n  1. sub\n\n| a | b |\n|---|---|\n| 1 | **2** |\n\n```\na ** b\n```\n\n[Fonte](https://a.br/x) https://c.br/y'
+    expect(asText(md)).toBe(
+      'É Camberra, não Sydney.\n\nPor quê\n\n- um\n- dois\n  1. sub\n\na\tb\n1\t2\n\na ** b\n\nFonte (https://a.br/x) https://c.br/y',
+    )
+  })
+  it('no histórico, só o negrito sai e código fica intacto', () => {
+    expect(withoutBold('A capital é **Camberra**.\n1. **R$ 612 a mais**: veja `**x**`')).toBe(
+      'A capital é Camberra.\n1. R$ 612 a mais: veja `**x**`',
+    )
+    for (const code of ['x = a**b**c', 'f(*args, **kw)', 'ls *.rs *.toml', 'src/**/x/**', 'def f(**a, **b): pass', '/** nota **/', '2 ** 3 ** 4', '```\n**x**\n```'])
+      expect(withoutBold(code)).toBe(code)
+  })
+})
+
+describe('endereços', () => {
+  it('só este computador é local, qualquer que seja o disfarce', () => {
+    for (const here of ['http://localhost', ' http://LOCALHOST:9000/v1', 'http://127.0.0.1:9000/v1', 'http://127.8.9.1', 'https://[::1]:8080/x']) expect(isLoopback(here)).toBe(true)
+    for (const away of ['', 'localhost:80', 'http://localhost.evil.example/v1', 'http://127.evil.example/v1', 'http://localhost:x@evil.example/v1', 'http://127.0.0.1:9000@evil.example/v1', 'http://192.168.0.7'])
+      expect(isLoopback(away)).toBe(false)
+  })
+  it('acusa usuário, senha e falta de criptografia', () => {
+    for (const bad of ['http://localhost:x@evil.example/v1', 'https://ana@a.br', 'http://ana:x@']) expect(hasCredentials(bad)).toBe(true)
+    for (const good of ['', 'https://a.br/v1?de=ana@a.br', 'http://localhost:8080']) expect(hasCredentials(good)).toBe(false)
+    expect(['http://192.168.0.7:9000', 'http://casa.lan/v1', 'https://a.br', 'http://127.0.0.1', 'nada'].map(isExposed)).toEqual([true, true, false, false, false])
+  })
+})
+
 describe('textos', () => {
   it('formata tempo', () => {
     expect([clock(0), clock(62_900), clock(3_661_000), clock(-5)]).toEqual(['0:00', '1:02', '1:01:01', '0:00'])
@@ -126,7 +156,18 @@ describe('textos', () => {
     expect(whereText('local')).toBe('neste computador')
     expect(['http://127.0.0.1:9000/v1', 'http://localhost', 'http://localhost.evil.com'].map((base_url) => sttWhere({ kind: 'custom', base_url }))).toEqual(['local', 'local', 'custom'])
     expect(whereText('eleven_labs')).toBe('ElevenLabs, na nuvem')
+    expect(whereText('custom')).toBe('Servidor próprio, em outro computador')
     expect([loudness(0), loudness(1), loudness(0.0001)]).toEqual([0, 1, 0])
+  })
+  it('destino do texto e do dicionário', () => {
+    const llm = (kind: 'ollama' | 'custom' | 'claude_cli', base_url = '') => ({ kind, base_url, model: '', web_search: true })
+    const stt = (kind: 'local' | 'groq') => ({ kind, base_url: '', model: '', languages: [], local_model_path: '' })
+    expect([llm('ollama'), llm('ollama', 'http://127.evil.example'), llm('custom', 'http://localhost:1/v1'), llm('claude_cli')].map(llmWhere)).toEqual(['local', 'ollama', 'local', 'claude_cli'])
+    expect(wordsGoTo({ stt: stt('groq'), llm: llm('claude_cli') })).toContain('Groq e Claude Code')
+    expect(wordsGoTo({ stt: stt('local'), llm: llm('ollama') })).toContain('os dois rodam neste computador')
+  })
+  it('sugere o idioma do sistema', () => {
+    expect(['pt', 'pt-BR', 'pt-PT', 'en-US', 'de-DE', 'xx-YY', undefined].map(systemLang)).toEqual(['pt-BR', 'pt-BR', 'pt-PT', 'en-US', 'de', undefined, undefined])
   })
   it('idiomas em português, com busca sem acento', () => {
     expect(langName('pt-BR')).toBe('Português (Brasil)')

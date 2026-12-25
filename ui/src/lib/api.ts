@@ -1,5 +1,6 @@
 // Único ponto de contato com o Rust. Os tipos espelham as structs do prosa-core.
 import type { Mock } from './mock'
+import type { SystemTheme } from './paleta'
 
 export type Mode = 'dictate' | 'ask' | 'translate'
 export type SttKind =
@@ -38,6 +39,8 @@ export interface Config {
   typing_wpm: number
   sites: Site[]
   theme: string
+  /** Borda da tela em que a faixa aparece. */
+  strip_edge: 'top' | 'bottom'
   autostart: boolean
 }
 
@@ -48,14 +51,18 @@ export interface State {
   mode: Mode
   elapsed_ms: number
   remaining_ms: number
-  /** "local" ou o identificador do provedor de transcrição. */
+  /** Para onde vai o áudio: "local" ou o identificador do provedor de transcrição. */
   where: string
+  /** Para onde vai o texto: "local", o identificador do provedor de revisão, ou vazio no nível literal. */
+  text_where: string
 }
 
-export interface Card { title: string; source: string; body: string }
+/** `markdown`: resposta da IA. Sem isso `body` é texto que não foi colado, a mostrar e copiar como está. */
+export interface Card { title: string; source: string; body: string; markdown: boolean }
 /** `undo`: ids das palavras que o aviso permite tirar do dicionário. */
 export interface Notice { text: string; undo: number[] | null }
-export interface AppError { kind: string; detail?: unknown }
+/** `entry`: item do histórico com o áudio da falha, quando ela deixou um. */
+export interface AppError { kind: string; detail?: unknown; entry?: number | null }
 
 /** O cartão pode abrir depois do evento; por isso o último também vem aqui. */
 export interface Status extends State { card?: Card | null }
@@ -80,6 +87,8 @@ export interface Entry {
   status: 'ok' | 'failed'
   error: string | null
   audio: string | null
+  /** Trecho de uma pergunta: vazio se não havia, `null` se o item é antigo demais para saber. */
+  selection: string | null
 }
 
 export type WordFilter = 'all' | 'manual' | 'auto'
@@ -105,6 +114,8 @@ export interface Commands {
   toggle(a: { mode: Mode }): void
   cancel(): void
   set_translate_target(a: { lang: string }): void
+  /** Tema ativo do Omarchy, ou `null` fora dele. */
+  system_theme(): SystemTheme | null
   /** Retângulos [x, y, largura, altura] dos botões da faixa; o resto dela deixa o clique passar. */
   strip_controls(a: { controls: number[][] }): void
   history_list(a: { filter: HistoryFilter; query: string; offset: number }): Entry[]
@@ -126,7 +137,10 @@ export interface Commands {
   mic_test(a: { on: boolean }): void
   permissions(): { microphone: boolean | null; accessibility: boolean | null }
   request_permissions(): void
-  /** `provider` é o `kind`; chave vazia apaga a guardada. */
+  /**
+   * `provider` é o `kind`, ou `custom_stt` e `custom_llm` nos servidores próprios, cuja chave só
+   * vale para o endereço salvo na hora. Chave vazia apaga a guardada.
+   */
   set_key(a: { provider: string; key: string }): void
   has_key(a: { provider: string }): boolean
   /** Texto que o provedor devolveu no teste. */
@@ -147,6 +161,7 @@ export interface Events {
   card: Card
   notice: Notice
   error: AppError
+  system_theme: SystemTheme
 }
 
 export const inTauri = '__TAURI_INTERNALS__' in globalThis

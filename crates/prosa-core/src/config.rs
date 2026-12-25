@@ -117,6 +117,15 @@ pub enum Retention {
     Never,
 }
 
+/// Borda da tela em que a faixa de gravação aparece, sem cobrir a barra do sistema.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Edge {
+    #[default]
+    Top,
+    Bottom,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Site {
     pub name: String,
@@ -150,6 +159,7 @@ pub struct Config {
     pub typing_wpm: u32,
     pub sites: Vec<Site>,
     pub theme: String,
+    pub strip_edge: Edge,
     pub autostart: bool,
 }
 
@@ -241,6 +251,7 @@ impl Default for Config {
                 site("GitHub", "https://github.com/search?q={q}"),
             ],
             theme: "system".into(),
+            strip_edge: Edge::Top,
             autostart: false,
         }
     }
@@ -255,6 +266,13 @@ impl Config {
             .filter(|r| !r.app.is_empty() && app.contains(&r.app.to_lowercase()))
             .max_by_key(|r| r.app.len())
     }
+
+    /// Nível que vale para o app: o da regra dele, senão o geral.
+    pub fn cleanup_for(&self, app: &str) -> Cleanup {
+        self.rule_for(app)
+            .and_then(|r| r.cleanup)
+            .unwrap_or(self.cleanup)
+    }
 }
 
 #[cfg(test)]
@@ -266,7 +284,7 @@ mod tests {
         let c: Config = serde_json::from_str(r#"{"sounds":false,"stt":{"kind":"local"}}"#).unwrap();
         assert!(!c.sounds);
         assert_eq!(c.stt.kind, SttKind::Local);
-        assert_eq!(c.max_minutes, 15);
+        assert_eq!((c.max_minutes, c.strip_edge), (15, Edge::Top));
         let back: Config = serde_json::from_str(&serde_json::to_string(&c).unwrap()).unwrap();
         assert_eq!(back, c);
     }
@@ -290,5 +308,23 @@ mod tests {
         assert_eq!(c.rule_for("Code-Insiders").unwrap().tone, Tone::Casual);
         assert_eq!(c.rule_for("code").unwrap().tone, Tone::Technical);
         assert!(c.rule_for("firefox").is_none());
+    }
+
+    #[test]
+    fn the_app_rule_decides_the_cleanup_when_it_says_so() {
+        let rule = |app: &str, cleanup| AppRule {
+            app: app.into(),
+            cleanup,
+            tone: Tone::Auto,
+            note: String::new(),
+        };
+        let c = Config {
+            cleanup: Cleanup::Light,
+            app_rules: vec![rule("foot", Some(Cleanup::Verbatim)), rule("slack", None)],
+            ..Default::default()
+        };
+        assert_eq!(c.cleanup_for("Foot"), Cleanup::Verbatim);
+        assert_eq!(c.cleanup_for("slack"), Cleanup::Light);
+        assert_eq!(c.cleanup_for("firefox"), Cleanup::Light);
     }
 }

@@ -1,6 +1,7 @@
 //! Contrato entre o app e cada sistema operacional.
 use crate::{config::Shortcuts, session::Mode, Result};
 use serde::{Deserialize, Serialize};
+use std::sync::atomic::AtomicBool;
 
 /// Janela que estava em foco quando a gravação começou.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -48,10 +49,13 @@ pub trait Platform: Send + Sync {
         Ok(None)
     }
     /// Insere no destino se ele continuar em foco, preservando a área de transferência.
-    fn insert(&self, target: &Target, text: &str) -> Result<Delivery>;
+    /// Com `cancel` ligado logo antes da tecla de colar, devolve `Error::Cancelled` sem colar.
+    fn insert(&self, target: &Target, text: &str, cancel: &AtomicBool) -> Result<Delivery>;
     fn set_clipboard(&self, text: &str) -> Result<()>;
     /// Silencia os outros apps; soltar o guarda devolve o estado anterior de cada um.
     fn mute_others(&self) -> Result<Box<dyn Send>>;
+    /// Chamado ao abrir: devolve o som dos apps que uma queda durante a gravação deixou mudos.
+    fn recover_audio(&self) {}
     /// Escuta os atalhos sem capturar o teclado. No Hyprland é vazio: quem chama é o compositor.
     fn listen(
         &self,

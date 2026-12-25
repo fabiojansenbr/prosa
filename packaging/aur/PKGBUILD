@@ -1,32 +1,36 @@
-# Antes de publicar no AUR: trocar `url` pelo repositório real, preencher `license` e gerar
-# os sha256sums com updpkgsums.
-#
-# Para compilar a partir de uma cópia local, sem baixar nada do projeto:
-#   git archive --prefix=prosa-0.1.0/ -o packaging/aur/prosa-0.1.0.tar.gz HEAD
+# Compila a cópia do projeto em que este arquivo está, com ou sem commit:
 #   cd packaging/aur && makepkg -si
+#
+# O projeto ainda não tem endereço público nem arquivo de licença. Para publicar no AUR: definir
+# `url`, trocar `source` pelo pacote da versão, tirar a cópia em prepare() e, com a licença
+# escolhida pelo dono, trocar `custom` pelo identificador SPDX e instalar o arquivo LICENSE.
 pkgname=prosa
 pkgver=0.1.0
 pkgrel=1
 pkgdesc='Ditado por voz com revisão, tradução e perguntas, para Omarchy e Hyprland'
 arch=(x86_64 aarch64)
-url='https://example.invalid/prosa'
-license=(LicenseRef-a-definir)
-depends=(alsa-lib dbus gtk-layer-shell gtk3 hicolor-icon-theme libappindicator-gtk3 webkit2gtk-4.1 wl-clipboard xdg-utils)
+license=(custom)
+depends=(alsa-lib dbus gtk-layer-shell gtk3 hicolor-icon-theme libayatana-appindicator webkit2gtk-4.1 wl-clipboard xdg-utils)
 makedepends=(cargo clang cmake nodejs npm)
 optdepends=(
-  'org.freedesktop.secrets: guardar as chaves dos provedores (gnome-keyring, KWallet, KeePassXC)'
+  'fcitx5: reconhecer campos de senha no Chromium e em apps Electron'
   'libpulse: silenciar os outros aplicativos durante a gravação'
-  'whisper.cpp: transcrição nesta máquina, sem nuvem'
+  'org.freedesktop.secrets: guardar as chaves dos provedores (gnome-keyring, KWallet, KeePassXC)'
+  'whisper-cpp: transcrição nesta máquina, sem nuvem'
   'wtype: colar no Sway e no Hyprland anterior à configuração em Lua'
   'xclip: área de transferência no X11'
   'xdotool: janela em foco e colagem no X11'
 )
 # O LTO do makepkg quebra a ligação do C embutido (SQLite, criptografia) com o Rust.
 options=(!lto)
-source=("$pkgname-$pkgver.tar.gz::$url/archive/v$pkgver.tar.gz")
-sha256sums=(SKIP)
+source=()
 
 prepare() {
+  rm -rf "$pkgname-$pkgver"
+  mkdir "$pkgname-$pkgver"
+  # Só o que se compila: sem resultados de compilação, dependências baixadas nem histórico.
+  tar -C "$startdir/../.." --exclude=.git --exclude=node_modules --exclude=./target --exclude=./dist \
+    --exclude=./ui/dist --exclude='./packaging/aur/*' -cf - . | tar -C "$pkgname-$pkgver" -xf -
   cd "$pkgname-$pkgver"
   cargo fetch --locked
   npm --prefix ui ci --no-audit --no-fund
@@ -52,9 +56,10 @@ package() {
   install -Dm755 target/release/prosa -t "$pkgdir/usr/lib/prosa"
   install -Dm755 packaging/omarchy/omarchy-{dictation,install-dictation}-prosa -t "$pkgdir/usr/bin"
   install -Dm644 packaging/omarchy/{shortcuts.lua,hyprland.lua,menu.jsonc} -t "$pkgdir/usr/share/prosa/omarchy"
-  install -Dm644 packaging/aur/prosa.desktop -t "$pkgdir/usr/share/applications"
+  install -Dm644 "$startdir/prosa.desktop" -t "$pkgdir/usr/share/applications"
   local size
   for size in 32 128; do
     install -Dm644 "crates/prosa/icons/${size}x$size.png" "$pkgdir/usr/share/icons/hicolor/${size}x$size/apps/prosa.png"
   done
+  install -Dm644 crates/prosa/icons/128x128@2x.png "$pkgdir/usr/share/icons/hicolor/256x256/apps/prosa.png"
 }

@@ -22,5 +22,5 @@
     border-radius: 50%; background: var(--borda); transition: translate 0.12s;
   }
   input:checked { background: var(--tinta); border-color: var(--tinta); }
-  input:checked::before { translate: 0.95rem; background: var(--acafrao); }
+  input:checked::before { translate: 0.95rem; background: var(--pino); }
 </style>

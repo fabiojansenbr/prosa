@@ -93,14 +93,23 @@ impl Capture {
     }
 }
 
+/// O texto do sistema vem em inglês e cheio de códigos: fica só no terminal, para diagnóstico.
 fn explain(e: cpal::Error) -> Error {
-    Error::Microphone(match e.kind() {
-        ErrorKind::DeviceNotAvailable => "nenhum está conectado".into(),
-        ErrorKind::DeviceBusy => "outro programa está usando".into(),
-        ErrorKind::PermissionDenied => "falta a permissão do sistema".into(),
-        ErrorKind::HostUnavailable => "o serviço de áudio não está rodando".into(),
-        _ => format!("o sistema não conseguiu abrir ({e})"),
-    })
+    eprintln!("prosa: microfone: {e}");
+    Error::Microphone(reason(e.kind()).into())
+}
+
+fn reason(kind: ErrorKind) -> &'static str {
+    match kind {
+        ErrorKind::DeviceNotAvailable => "nenhum está conectado",
+        ErrorKind::DeviceBusy => "outro programa está usando",
+        ErrorKind::PermissionDenied => "falta a permissão do sistema",
+        ErrorKind::HostUnavailable => "o serviço de áudio não está rodando",
+        ErrorKind::UnsupportedConfig => {
+            "o Prosa não entende o formato de som dele; escolha outro em Ajustes"
+        }
+        _ => "o sistema não conseguiu abrir; reconecte-o ou escolha outro em Ajustes",
+    }
 }
 
 fn open(microphone: &str, shared: &Arc<Shared>) -> std::result::Result<cpal::Stream, cpal::Error> {
@@ -196,4 +205,25 @@ pub fn microphones() -> Result<Vec<Microphone>> {
         // Saídas de som também aparecem como entradas no PulseAudio.
         .filter(|m| !m.id.ends_with(".monitor"))
         .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn microphone_failures_hide_the_system_text() {
+        const RAW: &str = "ALSA lib pcm.c:2721 (snd_pcm_open_noupdate) Unknown PCM";
+        for kind in [
+            ErrorKind::BackendError,
+            ErrorKind::DeviceBusy,
+            ErrorKind::InvalidInput,
+            ErrorKind::PermissionDenied,
+            ErrorKind::UnsupportedConfig,
+        ] {
+            let shown = explain(cpal::Error::with_message(kind, RAW)).to_string();
+            assert!(shown.starts_with("Microfone indisponível: "), "{shown}");
+            assert!(!shown.contains("ALSA") && !shown.contains('('), "{shown}");
+        }
+    }
 }

@@ -12,12 +12,23 @@ use prosa_core::{
 };
 use std::{
     fmt,
-    sync::mpsc,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
     thread,
     time::{Duration, Instant},
 };
 
 pub const CHORD_MS: u64 = 180;
+
+static RECORDING: AtomicBool = AtomicBool::new(false);
+
+/// O app avisa que há algo a cancelar, gravando ou processando. Só então a tecla de cancelar
+/// deixa de chegar ao programa em foco.
+pub fn set_recording(on: bool) {
+    RECORDING.store(on, Ordering::Relaxed);
+}
 
 const NONE: u16 = u16::MAX;
 /// Bit que marca, na tabela, os códigos de varredura estendidos do Windows.
@@ -372,6 +383,10 @@ pub struct Matcher {
     pending: Option<(usize, u64)>,
     /// Combinação cujo `Press` já saiu e cujo `Release` ainda não.
     active: Option<usize>,
+    /// Teclas que completaram um atalho e ainda não foram soltas. O app em foco não recebe
+    /// nem o apertar, nem a repetição, nem o soltar delas.
+    taken: Vec<Key>,
+    recording: &'static AtomicBool,
 }
 
 impl Matcher {
@@ -404,6 +419,8 @@ impl Matcher {
             held: vec![],
             pending: None,
             active: None,
+            taken: vec![],
+            recording: &RECORDING,
         })
     }
 
@@ -454,6 +471,7 @@ impl Matcher {
             }
             (false, Some(i)) => {
                 self.held.remove(i);
+                self.taken.retain(|&k| k != key);
                 self.released()
             }
             // Repetição automática, ou tecla pressionada antes de a escuta começar.
@@ -466,6 +484,9 @@ impl Matcher {
         if self.cancel.iter().any(cancels) {
             self.pending = None;
             self.active = None;
+            if self.recording.load(Ordering::Relaxed) {
+                self.take(key);
+            }
             return vec![Cancel];
         }
         let best = (0..self.modes.len())
@@ -476,6 +497,7 @@ impl Matcher {
             .max_by_key(|&i| self.modes[i].1.sided());
         self.pending = None;
         let Some(i) = best else { return vec![] };
+        self.take(key);
         if self
             .active
             .is_some_and(|a| self.modes[a].0 == self.modes[i].0)
@@ -489,6 +511,17 @@ impl Matcher {
         let wait = extendable || self.modes[i].1.only_modifiers();
         self.pending = Some((i, now + if wait { CHORD_MS } else { 0 }));
         self.tick(now)
+    }
+
+    /// Modificadores sempre passam: retê-los deixaria o sistema com a tecla presa.
+    fn take(&mut self, key: Key) {
+        if !key.is_modifier() {
+            self.taken.push(key);
+        }
+    }
+
+    pub fn taken(&self, key: Key) -> bool {
+        self.taken.contains(&key)
     }
 
     fn released(&mut self) -> Vec<HotkeyEvent> {
@@ -542,13 +575,13 @@ impl Feed {
         self.start.elapsed().as_millis() as u64
     }
 
-    /// Devolve `true` quando esta tecla completou um atalho de gravação.
+    /// Devolve `true` quando o app em foco não deve receber esta tecla.
     pub fn key(&mut self, key: Key, down: bool) -> bool {
+        let before = self.matcher.taken(key);
         let now = self.now();
         let events = self.matcher.handle(key, down, now);
-        let fired = down && events.iter().any(|e| matches!(e, Press(_)));
         self.send(events);
-        fired
+        before || self.matcher.taken(key)
     }
 
     pub fn sync(&mut self, is_down: impl Fn(Key) -> bool) {
@@ -930,7 +963,7 @@ mod tests {
         feed.tick();
         assert_eq!(feed.wait(), None);
         assert!(feed.key(key("Space"), true));
-        assert!(!feed.key(key("Space"), false));
+        assert!(feed.key(key("Space"), false));
         let got: Vec<_> = (0..3)
             .map(|_| rx.recv_timeout(Duration::from_secs(2)).unwrap())
             .collect();
@@ -941,6 +974,63 @@ mod tests {
         assert_ne!(got[0].1, thread::current().id());
         drop(feed);
         assert!(rx.recv_timeout(Duration::from_secs(2)).is_err());
+    }
+
+    /// Aperta ou solta e diz se a tecla ficou com o Prosa.
+    fn feed(shortcuts: &Shortcuts, recording: &'static AtomicBool) -> impl FnMut(&str) -> bool {
+        let mut feed = Feed::new(shortcuts, Box::new(|_| {})).unwrap();
+        feed.matcher.recording = recording;
+        move |step| feed.key(key(&step[1..]), step.starts_with('+'))
+    }
+
+    #[test]
+    fn only_the_typing_key_of_a_shortcut_is_taken() {
+        static IDLE: AtomicBool = AtomicBool::new(false);
+        let mut step = feed(&shortcuts(&["Fn"], &["Fn+Space"], &["Fn+Shift"]), &IDLE);
+        for (name, taken) in [
+            ("+Fn", false),
+            ("+Space", true),
+            ("+Space", true), // repetição automática
+            ("-Fn", false),
+            ("+Space", true), // ainda segurada depois de o atalho acabar
+            ("+KeyA", false),
+            ("-KeyA", false),
+            ("-Space", true),
+            ("+Space", false),
+            ("-Space", false),
+            ("+Fn", false),
+            ("+ShiftLeft", false),
+            ("-ShiftLeft", false),
+            ("+KeyA", false),
+            ("-KeyA", false),
+            ("-Fn", false),
+        ] {
+            assert_eq!(step(name), taken, "{name}");
+        }
+        // Segundo atalho do mesmo modo, e um que ainda espera por outro maior.
+        let mut step = feed(&shortcuts(&[], &["Fn", "Fn+Space"], &[]), &IDLE);
+        assert!(!step("+Fn"));
+        assert!(step("+Space"));
+        let mut step = feed(&shortcuts(&["Ctrl+Space"], &["Ctrl+Space+J"], &[]), &IDLE);
+        assert!(!step("+ControlLeft"));
+        assert!(step("+Space"));
+        assert!(step("+KeyJ"));
+    }
+
+    #[test]
+    fn cancel_key_is_taken_only_while_recording() {
+        static RECORDING: AtomicBool = AtomicBool::new(false);
+        let mut step = feed(&shortcuts(&["Fn"], &[], &[]), &RECORDING);
+        assert!(!step("+Escape"));
+        RECORDING.store(true, Ordering::Relaxed);
+        // Apertada antes de gravar: o app já a recebeu e precisa vê-la soltar.
+        assert!(!step("+Escape"));
+        assert!(!step("-Escape"));
+        assert!(step("+Escape"));
+        RECORDING.store(false, Ordering::Relaxed);
+        assert!(step("+Escape"));
+        assert!(step("-Escape"));
+        assert!(!step("+Escape"));
     }
 
     #[test]

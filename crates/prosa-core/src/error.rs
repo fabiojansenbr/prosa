@@ -20,6 +20,8 @@ pub enum Error {
     Insert(String),
     #[error("Falha ao gravar dados: {0}")]
     Storage(String),
+    #[error("O Prosa teve um erro interno")]
+    Internal,
     #[error("Cancelado")]
     Cancelled,
 }

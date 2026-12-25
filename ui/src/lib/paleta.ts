@@ -54,6 +54,7 @@ export function palette({ mode, colors }: SystemTheme): Record<string, string> |
     'acafrao-texto': readable(accent, grounds, 4.5),
     erro: readable(get('red') ?? [200, 50, 40], grounds, 4.5),
     certo: readable(get('green') ?? [40, 130, 80], grounds, 4.5),
+    pino: readable(accent, [text], 3),
     foco: readable(accent, grounds, 3),
   }
   return Object.fromEntries(Object.entries(vars).map(([k, v]) => [`--${k}`, hex(v)]))

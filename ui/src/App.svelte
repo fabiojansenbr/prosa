@@ -4,8 +4,8 @@
   import Estado from './components/Estado.svelte'
   import { call } from './lib/api'
   import { app, PAGE_NAME, PAGES } from './lib/app.svelte'
-  import { clock, MODE, sttWhere, transcribedAt } from './lib/format'
-  import { setTheme } from './lib/tema'
+  import { clock, doneAt, llmWhere, MODE, sttWhere } from './lib/format'
+  import { setTheme } from './lib/tema.svelte'
   import Ajustes from './pages/Ajustes.svelte'
   import BoasVindas from './pages/BoasVindas.svelte'
   import Dicionario from './pages/Dicionario.svelte'
@@ -66,7 +66,8 @@
             <button class="texto" onclick={() => act(call('cancel'))}>Cancelar</button>
           </div>
         {:else}
-          <p class="fraco">Áudio transcrito {transcribedAt(sttWhere(app.config.stt))}</p>
+          <p class="fraco">Áudio transcrito {doneAt(sttWhere(app.config.stt))}</p>
+          <p class="fraco">Texto revisado {doneAt(llmWhere(app.config.llm))}</p>
         {/if}
       </div>
     </nav>

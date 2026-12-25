@@ -9,6 +9,8 @@ export interface Provider<K> {
   /** Comando que instala o login da assinatura. */
   login?: string
   plan?: string
+  /** Aviso mostrado quando ele é o escolhido. */
+  note?: string
 }
 
 export const STT: Provider<SttKind>[] = [
@@ -32,12 +34,15 @@ export const LLM: Provider<LlmKind>[] = [
   { kind: 'custom', name: 'Servidor próprio', model: '' },
   { kind: 'claude_cli', name: 'Claude Code', model: 'sonnet', plan: 'assinatura Claude', login: 'claude' },
   { kind: 'codex_cli', name: 'Codex', model: 'gpt-6-luna', plan: 'assinatura ChatGPT', login: 'codex login' },
-  { kind: 'antigravity_cli', name: 'Antigravity', model: 'gemini-helium-low', plan: 'assinatura Google AI', login: 'agy' },
+  { kind: 'antigravity_cli', name: 'Antigravity', model: 'gemini-helium-low', plan: 'assinatura Google AI', login: 'agy',
+    note: 'O Antigravity não tem como desligar a busca na web. O Prosa pede que ele não busque quando ela não vale e mostra na faixa se ele buscar. O Antigravity também pode guardar no histórico dele os textos que recebe; apagar no Prosa não os apaga lá.' },
   { kind: 'ollama', name: 'Ollama', model: 'gemma4:e4b' },
 ]
 
 export const providerName = (kind: string) =>
   [...STT, ...LLM].find((p) => p.kind === kind)?.name ?? kind
+/** Os dois servidores próprios têm donos possivelmente diferentes: cada um com a sua chave. */
+export const keySlot = (kind: string, role: 'stt' | 'llm') => (kind === 'custom' ? `custom_${role}` : kind)
 export const isCli = (kind: LlmKind) => kind.endsWith('_cli')
 /** Precisa de chave para funcionar; servidor próprio aceita, mas não exige. */
 export const needsKey = (kind: string) => !kind.endsWith('_cli') && !['local', 'ollama', 'custom'].includes(kind)

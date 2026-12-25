@@ -62,9 +62,84 @@ impl Vault {
     }
 }
 
+/// A chave de um servidor próprio leva junto a origem dele: mudar o endereço não pode mandá-la
+/// para outro lugar.
+pub fn bind(origin: &str, key: &str) -> String {
+    match key.trim() {
+        "" => String::new(),
+        key => format!("{origin}\n{key}"),
+    }
+}
+
+/// `None` quando a chave guardada é de outra origem.
+pub fn unbind(origin: &str, stored: &str) -> Option<String> {
+    let (of, key) = stored.split_once('\n')?;
+    (of == origin).then(|| key.into())
+}
+
+/// Esquema, servidor e porta do endereço.
+pub fn origin(url: &str) -> Option<String> {
+    let url = tauri::Url::parse(url.trim()).ok()?;
+    let served = matches!(url.scheme(), "http" | "https") && url.has_host();
+    served.then(|| url.origin().ascii_serialization())
+}
+
+/// Usuário ou senha no endereço disfarçam o servidor de verdade (`http://localhost@evil.com`) e
+/// ficariam legíveis no arquivo de preferências.
+pub fn refuse_credentials(url: &str) -> Result<()> {
+    match tauri::Url::parse(url.trim()) {
+        Ok(url) if !url.username().is_empty() || url.password().is_some() => {
+            Err(Error::NotConfigured(
+                "o endereço do servidor, sem usuário nem senha dentro dele".into(),
+            ))
+        }
+        _ => Ok(()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn addresses_with_credentials_are_refused() {
+        for bad in [
+            "http://localhost:x@evil.example/v1",
+            "http://127.0.0.1:9000@evil.example/v1",
+            " https://ana@ia.exemplo.com",
+            "https://:senha@ia.exemplo.com",
+        ] {
+            let e = refuse_credentials(bad).unwrap_err().to_string();
+            assert!(!e.contains("evil") && !e.contains("ana"), "{e}");
+        }
+        for good in ["", "http://localhost:8080", "https://a.b/v1?de=ana@a.b"] {
+            assert!(refuse_credentials(good).is_ok(), "{good}");
+        }
+    }
+
+    #[test]
+    fn a_server_key_only_opens_for_its_own_origin() {
+        let at = |url: &str| origin(url).unwrap();
+        let stored = bind(&at("https://ia.exemplo.com/v1"), " segredo ");
+        let read = |url: &str| unbind(&at(url), &stored);
+        assert_eq!(
+            read("https://IA.exemplo.com:443/v2").as_deref(),
+            Some("segredo")
+        );
+        for other in [
+            "http://ia.exemplo.com/v1",
+            "https://ia.exemplo.com:8443/v1",
+            "https://ia.exemplo.com.evil.com/v1",
+            "https://ia.exemplo.com@evil.com/v1",
+        ] {
+            assert_eq!(read(other), None, "{other}");
+        }
+        assert_eq!(unbind(&at("https://a.b"), "chave-sem-origem"), None);
+        assert_eq!(bind("https://a.b", "  "), "");
+        for bad in ["", "ia.exemplo.com", "file:///etc", "ftp://a.b"] {
+            assert_eq!(origin(bad), None, "{bad}");
+        }
+    }
 
     /// Usa o cofre real da sessão, com um provedor que não existe.
     #[test]

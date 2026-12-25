@@ -1,11 +1,14 @@
 <script lang="ts" generics="K extends SttKind | LlmKind">
   import { call, type LlmKind, type SttKind } from '../lib/api'
   import { app } from '../lib/app.svelte'
+  import { hasCredentials, isExposed, isLoopback, parseServer } from '../lib/address'
   import { errorText } from '../lib/format'
-  import { needsKey, type Provider } from '../lib/providers'
+  import { langName, systemLang } from '../lib/langs'
+  import { keySlot, needsKey, type Provider } from '../lib/providers'
+  import Confirmar from './Confirmar.svelte'
 
   let { config = $bindable(), groups, test }: {
-    config: { kind: K; model: string; base_url: string; local_model_path?: string }
+    config: { kind: K; model: string; base_url: string; local_model_path?: string; languages?: string[] }
     groups: { title: string; items: Provider<K>[] }[]
     test: 'test_stt' | 'test_llm'
   } = $props()
@@ -24,13 +27,26 @@
   const memory: Record<string, { model: string; base_url: string }> = {}
 
   const hasKey = (kind: string) => needsKey(kind) || kind === 'custom'
+  const slot = (kind: string) => keySlot(kind, test === 'test_stt' ? 'stt' : 'llm')
+  const url = $derived(config.kind === 'custom' ? config.base_url.trim() : '')
+  // Endereço incompleto ou com senha fica só na tela: não pode ir para o arquivo de preferências.
+  let draft = $state('')
+  const server = $derived(config.kind === 'custom' || config.kind === 'ollama')
+  const exposed = $derived(server && isExposed(config.base_url))
+  const what = $derived(test === 'test_stt' ? 'o áudio' : 'o texto')
+  const own = systemLang(globalThis.navigator?.language)
+  let confirmKey = $state<Confirmar>()
+  function address(value: string) {
+    draft = !value.trim() || (parseServer(value) && !hasCredentials(value)) ? '' : value
+    config.base_url = draft ? '' : value
+  }
   const isCli = (kind: string) => kind.endsWith('_cli')
   const isLocal = (kind: string) => kind === 'local' || kind === 'ollama'
 
   async function check(kind: K) {
     try {
       if (isCli(kind)) clis[kind] = await call('cli_status', { kind: kind as LlmKind })
-      else if (hasKey(kind)) keys[kind] = await call('has_key', { provider: kind })
+      else if (hasKey(kind)) keys[kind] = await call('has_key', { provider: slot(kind) })
     } catch (e) {
       result = { ok: false, text: errorText(e) }
     }
@@ -38,11 +54,21 @@
   $effect(() => {
     for (const g of groups) for (const p of g.items) void check(p.kind)
   })
+  // A chave de um servidor próprio só vale para o endereço em que foi guardada.
+  $effect(() => {
+    if (!url) return
+    const kind = config.kind
+    const timer = setTimeout(async () => {
+      await app.flush()
+      await check(kind)
+    }, 400)
+    return () => clearTimeout(timer)
+  })
 
   function pick(kind: K) {
     memory[config.kind] = { model: config.model, base_url: config.base_url }
     config = { ...config, kind, ...(memory[kind] ?? { model: '', base_url: '' }) }
-    key = ''
+    key = draft = ''
     changing = false
     result = null
   }
@@ -50,7 +76,8 @@
     saving = true
     result = null
     try {
-      await call('set_key', { provider: kind, key: value.trim() })
+      await app.flush()
+      await call('set_key', { provider: slot(kind), key: value.trim() })
       key = ''
       changing = false
       await check(kind)
@@ -76,8 +103,9 @@
     testing = false
   }
   function note(kind: K): [string, boolean] {
+    if (draft && config.kind === kind) return ['falta o endereço', false]
     if (isLocal(kind)) {
-      const away = kind === 'ollama' && config.kind === kind && config.base_url && !/^https?:\/\/(localhost|127\.|\[::1\])/.test(config.base_url)
+      const away = kind === 'ollama' && config.kind === kind && config.base_url.trim() && !isLoopback(config.base_url)
       return away ? ['em outro computador', false] : ['sem internet', true]
     }
     if (isCli(kind)) {
@@ -106,7 +134,20 @@
         </label>
         {#if chosen}
           <div class="detalhe">
-            {#if hasKey(p.kind)}
+            {#if p.note}<p class="miudo medio">{p.note}</p>{/if}
+            {#if p.kind === 'custom' || p.kind === 'ollama'}
+              <label class="campo"><span>Endereço</span>
+                <input type="url" spellcheck="false" bind:value={() => draft || config.base_url, address} aria-invalid={hasCredentials(draft)} aria-describedby="{id}-aviso"
+                  placeholder={p.kind === 'ollama' ? 'http://localhost:11434/v1' : 'https://servidor/v1'} /></label>
+              <div id="{id}-aviso" role="status">
+                {#if hasCredentials(draft)}<p class="erro miudo">O Prosa não aceita endereço com usuário ou senha: tire o que vem antes de @.{p.kind === 'custom' ? ' A chave tem um campo só para ela.' : ''}</p>
+                {:else if draft}<p class="fraco miudo">Escreva o endereço completo, a partir de http:// ou https://.</p>
+                {:else if exposed}<p class="alerta miudo"><strong>Conexão sem criptografia.</strong> Com http://, quem estiver no caminho até esse servidor pode ler {what}{p.kind === 'custom' ? ' e a chave' : ''}. Só use numa rede em que você confia; fora dela, use https://.</p>{/if}
+              </div>
+            {/if}
+            {#if p.kind === 'custom' && !parseServer(url)}
+              <p class="miudo fraco">Preencha o endereço antes da chave: ela só é enviada para ele.</p>
+            {:else if hasKey(p.kind)}
               {#if keys[p.kind] && !changing}
                 <div class="linha">
                   <span>A chave está no cofre do sistema.</span>
@@ -114,14 +155,14 @@
                   <button class="texto perigo" disabled={saving} onclick={() => saveKey(p.kind, '')}>Apagar</button>
                 </div>
               {:else}
-                <form class="linha" onsubmit={(e) => { e.preventDefault(); void saveKey(p.kind, key) }}>
+                <form class="linha" onsubmit={(e) => { e.preventDefault(); if (exposed) confirmKey?.ask(); else void saveKey(p.kind, key) }}>
                   <label class="so-leitor" for="{id}-chave">Chave de {p.name}</label>
                   <input id="{id}-chave" class="cresce" type="password" autocomplete="off" spellcheck="false" bind:value={key} placeholder="Colar a chave" />
                   <button class="botao" disabled={!key.trim() || saving}>{saving ? 'Guardando…' : 'Guardar'}</button>
                   {#if changing}<button type="button" class="texto" onclick={() => { changing = false; key = '' }}>Manter a atual</button>{/if}
                 </form>
                 <p class="miudo fraco">
-                  {#if p.keys}<button class="texto" onclick={() => app.open(p.keys!)}>Criar uma chave</button>&ensp;{/if}Vai para o cofre do sistema e não aparece mais aqui.
+                  {#if p.keys}<button class="texto" onclick={() => app.open(p.keys!)}>Criar uma chave</button>&ensp;{/if}Vai para o cofre do sistema e não aparece mais aqui.{p.kind === 'custom' ? ' Se o endereço mudar, ela é pedida de novo.' : ''}
                 </p>
               {/if}
             {/if}
@@ -137,17 +178,30 @@
             {#if p.kind === 'local'}
               <label class="campo"><span>Arquivo do modelo</span>
                 <input spellcheck="false" bind:value={config.local_model_path} placeholder="/caminho/ggml-{p.model}.bin" /></label>
-              <p class="miudo fraco">Usa o whisper.cpp instalado aqui. Se houver um <code>whisper-server</code> aberto na porta 8080, ele é usado e o arquivo é dispensado.</p>
+              <label class="campo"><span>whisper-server</span>
+                <input type="url" spellcheck="false" bind:value={() => draft || config.base_url, address} aria-describedby="{id}-servidor" placeholder="http://localhost:8080" /></label>
+              <div id="{id}-servidor" class="miudo">
+                {#if hasCredentials(draft) || (parseServer(config.base_url) && !isLoopback(config.base_url))}<p class="erro">Aqui só vale um endereço deste computador, como http://localhost:8080.{config.local_model_path?.trim() ? ' Sem ele, o arquivo do modelo é usado.' : ''}</p>{/if}
+                <p class="fraco">Basta um dos dois. Com o arquivo, o whisper.cpp instalado aqui carrega o modelo a cada ditado. É mais rápido deixar o <code>whisper-server</code> aberto, que guarda o modelo na memória, e pôr o endereço dele. Com os dois campos vazios, o Prosa procura um na porta 8080.</p>
+              </div>
+              {#if config.languages}
+                {const spoken = $derived(config.languages)}
+                <div class="linha miudo idioma">
+                  {#if spoken.length === 1}
+                    <span class="medio">Idioma fixo: <strong>{langName(spoken[0])}</strong>. Assim ditados curtos saem mais rápido.</span>
+                    <button class="texto miudo" onclick={() => (config.languages = [])}>Detectar a cada ditado</button>
+                  {:else}
+                    <span class="medio">Fala sempre no mesmo idioma? Fixá-lo deixa os ditados curtos mais rápidos, porque o whisper.cpp não precisa descobrir qual é. Se você mistura idiomas, deixe como está.</span>
+                    {#if own}<button class="botao" onclick={() => (config.languages = [own])}>Usar só {langName(own)}</button>{/if}
+                  {/if}
+                </div>
+              {/if}
             {:else}
               <label class="campo"><span>Modelo</span>
                 <input spellcheck="false" bind:value={config.model} placeholder={p.model || 'nome do modelo'} /></label>
             {/if}
-            {#if p.kind === 'custom' || p.kind === 'ollama'}
-              <label class="campo"><span>Endereço</span>
-                <input type="url" spellcheck="false" bind:value={config.base_url} placeholder={p.kind === 'ollama' ? 'http://localhost:11434/v1' : 'https://servidor/v1'} /></label>
-            {/if}
             <div class="linha">
-              <button class="botao" disabled={testing} onclick={run}>{testing ? 'Testando…' : 'Testar'}</button>
+              <button class="botao" disabled={testing || !!draft} onclick={run}>{testing ? 'Testando…' : 'Testar'}</button>
               {#if result}<p class={['miudo resultado', { erro: !result.ok, certo: result.ok }]} role="status">{result.text}</p>{/if}
             </div>
           </div>
@@ -156,6 +210,9 @@
     {/each}
   </fieldset>
 {/each}
+
+<Confirmar bind:this={confirmKey} title="Guardar a chave mesmo sem criptografia?" action="Guardar mesmo assim" perigo={false}
+  text="A chave e {what} vão sem proteção até {parseServer(config.base_url)?.host}. Quem estiver na mesma rede pode ler os dois e usar a sua chave." onconfirm={() => void saveKey(config.kind, key)} />
 
 <style>
   fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
@@ -167,6 +224,7 @@
   .chosen .nome { font-weight: 650; }
   .detalhe { display: grid; gap: 0.6rem; padding: 0.2rem 0 1rem 1.7rem; }
   .campo { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); align-items: center; gap: 0.5rem; }
+  .alerta { padding: 0.5rem 0.7rem; border-radius: 5px; background: var(--marca); color: var(--sobre-marca); }
   .resultado { flex: 1 1 12rem; overflow-wrap: anywhere; }
   code { font-family: var(--mono); font-size: 0.85em; overflow-wrap: anywhere; }
   @container pagina (max-width: 32rem) {

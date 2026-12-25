@@ -9,7 +9,8 @@
   import Secao from '../components/Secao.svelte'
   import type { Config } from '../lib/api'
   import { app } from '../lib/app.svelte'
-  import { sttWhere, transcribedAt } from '../lib/format'
+  import { doneAt, llmWhere, sttWhere, wordsGoTo } from '../lib/format'
+  import { omarchy } from '../lib/tema.svelte'
 
   let { config = $bindable() }: { config: Config } = $props()
   let site = $state({ name: '', url: '' })
@@ -35,6 +36,7 @@
 <Secao title="Idiomas que você fala" hint="Ajuda a transcrição a não trocar de idioma.">
   <Idiomas bind:value={config.stt.languages} label="Idiomas que você fala" />
   {#if !config.stt.languages.length}<p class="miudo medio">Lista vazia: o idioma é detectado em cada ditado.</p>{/if}
+  {#if config.stt.kind === 'local' && config.stt.languages.length !== 1}<p class="miudo medio">Com um idioma só na lista, a transcrição neste computador fica mais rápida.</p>{/if}
 </Secao>
 
 <Secao title="Traduzir para" hint="O primeiro é o padrão. Na faixa de gravação dá para trocar na hora.">
@@ -69,15 +71,21 @@
 </Secao>
 
 <Secao title="Aparência e início">
-  <Escolha bind:value={config.theme} label="Tema" options={[['system', 'Como o sistema'], ['light', 'Papel claro'], ['dark', 'Papel escuro']]} />
+  <Escolha bind:value={config.theme} label="Tema" options={[['system', omarchy.found ? 'Como o Omarchy' : 'Como o sistema'], ['light', 'Papel claro'], ['dark', 'Papel escuro']]} />
+  {#if omarchy.found}<p class="miudo fraco">{config.theme === 'system' ? 'Usa as cores do tema ativo do Omarchy e muda junto com ele.' : 'Usa as cores do próprio Prosa, qualquer que seja o tema do Omarchy.'}</p>{/if}
+  <div class="linha">
+    <span>Faixa de gravação</span>
+    <Escolha bind:value={config.strip_edge} label="Faixa de gravação" options={[['top', 'No alto da tela'], ['bottom', 'No pé da tela']]} />
+  </div>
   <Chave bind:checked={config.autostart} label="Abrir o Prosa ao entrar no sistema" />
   <button class="texto fim" onclick={() => (config.onboarded = false)}>Rever as boas-vindas</button>
 </Secao>
 
 <Secao title="Privacidade">
-  <p>Agora o áudio é transcrito {transcribedAt(sttWhere(config.stt))}. <button class="texto" onclick={() => (app.page = 'modelos')}>Mudar</button></p>
+  <p>Agora o áudio é transcrito {doneAt(sttWhere(config.stt))}, e o texto é revisado {doneAt(llmWhere(config.llm))}. <button class="texto" onclick={() => (app.page = 'modelos')}>Mudar</button></p>
   <Chave bind:checked={config.send_app_context} label="Informar o app em foco à IA" hint="Envia o nome do app e o título da janela, para ajustar o tom." />
-  <p class="miudo fraco">Histórico, dicionário e perfil ficam neste computador. As chaves ficam no cofre do sistema. <button class="texto miudo" onclick={() => (app.page = 'historico')}>Escolher o que fica guardado</button></p>
+  <p class="miudo medio">{wordsGoTo(config)} O perfil de estilo também fica aqui e vai com o texto para quem revisa.</p>
+  <p class="miudo medio">O histórico não sai deste computador, salvo as transcrições usadas para <button class="texto miudo" onclick={() => (app.page = 'estilo')}>aprender o seu estilo</button>. As chaves ficam no cofre do sistema. <button class="texto miudo" onclick={() => (app.page = 'historico')}>Escolher o que fica guardado</button></p>
 </Secao>
 
 <style>

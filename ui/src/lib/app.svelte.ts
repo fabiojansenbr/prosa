@@ -13,7 +13,7 @@ const first = new URLSearchParams(globalThis.location?.search).get('pagina') as 
 
 class App {
   config = $state<Config>()
-  status = $state<State>({ phase: 'idle', mode: 'dictate', elapsed_ms: 0, remaining_ms: 0, where: '' })
+  status = $state<State>({ phase: 'idle', mode: 'dictate', elapsed_ms: 0, remaining_ms: 0, where: '', text_where: '' })
   page = $state<Page>(PAGES.includes(first) ? first : 'inicio')
   toasts = $state<Toast[]>([])
   failure = $state('')

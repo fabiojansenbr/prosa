@@ -8,8 +8,13 @@ use prosa_core::{
 };
 use std::{
     cell::RefCell,
+    env, fs,
     mem::size_of,
-    sync::{mpsc, Mutex, PoisonError},
+    path::{Path, PathBuf},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc, Mutex, PoisonError,
+    },
     thread::{self, JoinHandle},
     time::{Duration, Instant},
 };
@@ -27,7 +32,8 @@ use windows::{
         Security::{GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY},
         System::{
             Com::{
-                CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_ALL, COINIT_MULTITHREADED,
+                CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, CLSCTX_ALL,
+                COINIT_MULTITHREADED,
             },
             DataExchange::{
                 CloseClipboard, EmptyClipboard, EnumClipboardFormats, GetClipboardData,
@@ -75,6 +81,7 @@ use windows::{
 
 /// Tempo para o app de destino ler a área de transferência antes de ela ser devolvida.
 const READ_TIME: Duration = Duration::from_millis(500);
+const LOST_FOCUS: &str = "a janela de origem perdeu o foco";
 const CF_UNICODETEXT: u32 = 13;
 const RUN_KEY: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
 const RUN_NAME: PCWSTR = w!("Prosa");
@@ -166,39 +173,31 @@ impl Platform for Windows {
         }))
     }
 
-    fn insert(&self, target: &Target, text: &str) -> Result<Delivery> {
+    fn insert(&self, target: &Target, text: &str, cancel: &AtomicBool) -> Result<Delivery> {
         let refuse = |why: &str| Ok(Delivery::NotDelivered(why.into()));
         let window =
             || Some(unsafe { GetForegroundWindow() }).filter(|w| window_id(*w) == target.id);
         let _turn = CLIPBOARD.lock().unwrap_or_else(PoisonError::into_inner);
         let Some(origin) = window() else {
-            return refuse("a janela de origem perdeu o foco");
+            return refuse(LOST_FOCUS);
         };
         // O Windows descarta em silêncio as teclas enviadas a um programa mais privilegiado.
         if elevated(process_of(origin)) && !elevated(unsafe { GetCurrentProcessId() }) {
             return refuse("o app foi aberto como administrador");
         }
-        let still_there = borrow_clipboard(text, || {
-            // Copiar o conteúdo anterior pode demorar; o foco pode ter mudado.
-            if window().is_none() {
-                return Ok(false);
-            }
-            release_modifiers()?;
-            press(paste_chord(
-                target.terminal,
-                &target.app,
-                &window_class(origin),
-            ))?;
+        let obstacle = || {
+            let why = on_com_thread(|| focused_element().and_then(|(_, e)| refusal(&e)));
+            // Por último: ler o campo pode demorar, e a janela pode mudar enquanto isso.
+            window().map_or(Some(LOST_FOCUS), |_| why)
+        };
+        let chord = paste_chord(target.terminal, &target.app, &window_class(origin));
+        deliver(text, cancel, obstacle, release_modifiers, || {
+            press(chord)?;
             thread::sleep(Duration::from_millis(60));
-            let still_there = window().is_some();
+            let lost = window().is_none();
             thread::sleep(READ_TIME);
-            Ok(still_there)
-        })?;
-        if still_there {
-            Ok(Delivery::Pasted)
-        } else {
-            refuse("a janela de origem perdeu o foco")
-        }
+            Ok(lost.then_some(LOST_FOCUS))
+        })
     }
 
     fn set_clipboard(&self, text: &str) -> Result<()> {
@@ -214,13 +213,15 @@ impl Platform for Windows {
             .name("prosa-mudo".into())
             .spawn(move || {
                 let _com = Com::start();
-                let muted = mute_sessions();
+                let muted = mute_sessions(&state_file());
                 let _ = ready.send(muted.as_ref().map(|_| ()).map_err(|e| e.message()));
                 let _ = released.recv();
-                for session in muted.into_iter().flatten() {
-                    // Falha se o app já fechou.
-                    let _ = unsafe { session.SetMute(false, std::ptr::null()) };
-                }
+                let restored = muted.into_iter().flatten().filter_map(|(id, session)| {
+                    // Falha se o app já fechou; o Windows o reabriria mudo.
+                    unsafe { session.SetMute(false, std::ptr::null()) }.ok()?;
+                    id
+                });
+                forget_muted(&state_file(), &restored.collect::<Vec<_>>());
             })
             .map_err(|e| Error::NotConfigured(format!("silenciar outros apps ({e})")))?;
         let guard = Worker {
@@ -234,6 +235,28 @@ impl Platform for Windows {
             ))),
             Err(_) => Err(Error::NotConfigured("silenciar outros apps".into())),
         }
+    }
+
+    fn recover_audio(&self) {
+        let file = state_file();
+        let noted = muted_apps(&file);
+        if noted.is_empty() {
+            return;
+        }
+        on_com_thread(move || {
+            let mut found = vec![];
+            for (_, id, session) in sessions().ok()? {
+                let Some(id) = id.filter(|id| noted.contains(id)) else {
+                    continue;
+                };
+                if unsafe { session.SetMute(false, std::ptr::null()) }.is_ok() {
+                    found.push(id);
+                }
+            }
+            // Os apps fechados agora ficam para a próxima vez.
+            forget_muted(&file, &found);
+            Some(())
+        });
     }
 
     fn listen(
@@ -294,7 +317,7 @@ impl Platform for Windows {
         let fail = |why: String| Error::NotConfigured(format!("início automático ({why})"));
         let status = if on {
             let exe = std::env::current_exe().map_err(|e| fail(e.to_string()))?;
-            let command = utf16_bytes(&format!("\"{}\"", exe.display()));
+            let command = utf16_bytes(&autostart_command(&exe));
             unsafe {
                 RegSetKeyValueW(
                     HKEY_CURRENT_USER,
@@ -313,6 +336,11 @@ impl Platform for Windows {
         };
         status.ok().map_err(|e| fail(e.message()))
     }
+}
+
+/// `--hidden` abre só na bandeja.
+fn autostart_command(exe: &Path) -> String {
+    format!("\"{}\" --hidden", exe.display())
 }
 
 /// Thread auxiliar encerrada junto com o guarda.
@@ -503,11 +531,22 @@ fn focused_element() -> Option<(IUIAutomation2, IUIAutomationElement)> {
     }
 }
 
+fn is_password(element: &IUIAutomationElement) -> bool {
+    unsafe { element.CurrentIsPassword() }.is_ok_and(|p| p.as_bool())
+}
+
+fn refusal(element: &IUIAutomationElement) -> Option<&'static str> {
+    if is_password(element) {
+        return Some("o cursor está num campo de senha");
+    }
+    (editable(element) == Some(false)).then_some("o cursor não está num campo que aceite texto")
+}
+
 fn editable(element: &IUIAutomationElement) -> Option<bool> {
+    if is_password(element) {
+        return Some(false);
+    }
     unsafe {
-        if element.CurrentIsPassword().is_ok_and(|p| p.as_bool()) {
-            return Some(false);
-        }
         let value = element
             .GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId)
             .and_then(|v| v.CurrentIsReadOnly());
@@ -531,10 +570,10 @@ fn editable(element: &IUIAutomationElement) -> Option<bool> {
 fn field_text(element: &IUIAutomationElement) -> Option<String> {
     /// Folga sobre o que `learned_words` aceita comparar.
     const MAX_CHARS: i32 = 60_000;
+    if is_password(element) {
+        return None;
+    }
     unsafe {
-        if element.CurrentIsPassword().is_ok_and(|p| p.as_bool()) {
-            return None;
-        }
         let text = element.GetCurrentPatternAs::<IUIAutomationTextPattern>(UIA_TextPatternId);
         let text = text.and_then(|p| p.DocumentRange()?.GetText(MAX_CHARS));
         text.or_else(|_| {
@@ -548,10 +587,10 @@ fn field_text(element: &IUIAutomationElement) -> Option<String> {
 }
 
 fn selection(automation: &IUIAutomation2, element: IUIAutomationElement) -> Option<String> {
+    if is_password(&element) {
+        return None;
+    }
     unsafe {
-        if element.CurrentIsPassword().is_ok_and(|p| p.as_bool()) {
-            return None;
-        }
         // Em páginas, o foco pode estar num item interno; o texto pertence ao documento acima.
         let walker = automation.ControlViewWalker().ok()?;
         let mut current = element;
@@ -706,6 +745,32 @@ fn borrow_clipboard<T>(text: &str, paste: impl FnOnce() -> Result<T>) -> Result<
     result
 }
 
+/// Copiar o conteúdo anterior e esperar os modificadores (`ready`) pode demorar: o foco e o
+/// cancelamento são conferidos antes disso e de novo logo antes de colar.
+fn deliver(
+    text: &str,
+    cancel: &AtomicBool,
+    obstacle: impl Fn() -> Option<&'static str>,
+    ready: impl FnOnce() -> Result<()>,
+    paste: impl FnOnce() -> Result<Option<&'static str>>,
+) -> Result<Delivery> {
+    let check = || match (obstacle(), cancel.load(Ordering::Relaxed)) {
+        (_, true) => Err(Error::Cancelled),
+        (why, false) => Ok(why),
+    };
+    let problem = match check()? {
+        None => borrow_clipboard(text, || {
+            ready()?;
+            match check()? {
+                None => paste(),
+                why => Ok(why),
+            }
+        })?,
+        why => why,
+    };
+    Ok(problem.map_or(Delivery::Pasted, |why| Delivery::NotDelivered(why.into())))
+}
+
 // Teclas enviadas
 
 /// Console clássico e mintty não aceitam Ctrl+Shift+V de fábrica, mas todos aceitam Shift+Insert.
@@ -781,9 +846,6 @@ struct Hooks {
     feed: Feed,
     /// Código virtual de cada tecla pressionada, para conferir com o sistema.
     codes: Vec<(Key, u32)>,
-    /// Tecla que completou um atalho. O app em foco não a recebe: Alt+Espaço abriria o menu
-    /// da janela, e o botão lateral do mouse voltaria a página.
-    swallowed: Option<Key>,
     /// Um atalho valeu desde que o Alt ou o Win foi apertado.
     used_menu_key: bool,
     is_down: fn(VIRTUAL_KEY) -> bool,
@@ -798,19 +860,22 @@ impl Hooks {
         Self {
             feed,
             codes: vec![],
-            swallowed: None,
             used_menu_key: false,
             is_down,
         }
     }
 
-    /// Devolve `true` se o evento não deve seguir para o app em foco.
+    /// Devolve `true` se o evento não deve seguir para o app em foco: Alt+Espaço abriria o menu
+    /// da janela, e o botão lateral do mouse voltaria a página.
     fn event(&mut self, key: Key, code: u32, down: bool) -> bool {
-        let (codes, swallowed, is_down) = (&self.codes, self.swallowed, self.is_down);
+        let (codes, is_down) = (&self.codes, self.is_down);
+        // O estado do sistema não registra a tecla que foi retida.
+        let matcher = self.feed.matcher();
+        let held = codes.iter().map(|(k, _)| *k);
+        let kept: Vec<Key> = held.filter(|&k| matcher.taken(k)).collect();
         self.feed.sync(|k| {
-            // O estado do sistema não registra a tecla que foi retida.
             k == key
-                || Some(k) == swallowed
+                || kept.contains(&k)
                 || codes
                     .iter()
                     .any(|(c, vk)| *c == k && is_down(VIRTUAL_KEY(*vk as u16)))
@@ -819,22 +884,13 @@ impl Hooks {
         if down {
             self.codes.push((key, code));
         }
-        let fired = self.feed.key(key, down);
-        if fired && !key.is_modifier() {
-            self.swallowed = Some(key);
-        }
+        let taken = self.feed.key(key, down);
         self.used_menu_key |= self.feed.matcher().engaged();
         if !down && opens_menu(key) && std::mem::take(&mut self.used_menu_key) {
             // Outra tecla antes de o Alt (ou Win) subir impede a abertura do menu.
             let _ = press(&[VK_NOTHING]);
         }
-        if self.swallowed != Some(key) {
-            return false;
-        }
-        if !down {
-            self.swallowed = None;
-        }
-        true
+        taken
     }
 }
 
@@ -947,12 +1003,46 @@ fn pump() {
 
 // Som
 
-/// Silencia as sessões dos outros programas em todas as saídas ativas. Devolve só as que
-/// tocavam: o que o usuário já havia silenciado continua como estava.
-fn mute_sessions() -> windows::core::Result<Vec<ISimpleAudioVolume>> {
-    let mut muted = vec![];
+/// Onde ficam anotados os apps silenciados, enquanto estiverem em silêncio. O Windows guarda o
+/// mudo de cada app: sem isto, uma queda do Prosa os deixaria mudos até no próximo uso.
+fn state_file() -> PathBuf {
+    env::var_os("PROSA_HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .unwrap_or_else(|| {
+            let base = env::var_os("LOCALAPPDATA").map(PathBuf::from);
+            base.unwrap_or_else(env::temp_dir).join("prosa")
+        })
+        .join("mudo.json")
+}
+
+fn muted_apps(file: &Path) -> Vec<String> {
+    let text = fs::read(file).unwrap_or_default();
+    serde_json::from_slice(&text).unwrap_or_default()
+}
+
+/// Sem o arquivo ainda dá para silenciar; só não há como desfazer depois de uma queda.
+fn note_muted(file: &Path, apps: &[String]) {
+    if apps.is_empty() {
+        let _ = fs::remove_file(file);
+        return;
+    }
+    let _ = file.parent().map(fs::create_dir_all);
+    let _ = serde_json::to_vec(apps).map(|text| fs::write(file, text));
+}
+
+fn forget_muted(file: &Path, restored: &[String]) {
+    let mut apps = muted_apps(file);
+    apps.retain(|id| !restored.contains(id));
+    note_muted(file, &apps);
+}
+
+type AudioSession = (u32, Option<String>, ISimpleAudioVolume);
+
+/// Processo, nome que o app mantém ao reabrir, e volume de cada sessão nas saídas ativas.
+fn sessions() -> windows::core::Result<Vec<AudioSession>> {
+    let mut found = vec![];
     unsafe {
-        let own = GetCurrentProcessId();
         let devices: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
         let outputs = devices.EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE)?;
         for i in 0..outputs.GetCount()? {
@@ -963,18 +1053,44 @@ fn mute_sessions() -> windows::core::Result<Vec<ISimpleAudioVolume>> {
                 .and_then(|m| m.GetSessionEnumerator());
             let Ok(sessions) = sessions else { continue };
             for j in 0..sessions.GetCount().unwrap_or(0) {
-                let volume = sessions
+                let session = sessions
                     .GetSession(j)
                     .and_then(|s| s.cast::<IAudioSessionControl2>())
-                    .and_then(|s| Ok((s.GetProcessId()?, s.cast::<ISimpleAudioVolume>()?)));
-                let Ok((pid, volume)) = volume else { continue };
-                if pid != own
-                    && volume.GetMute().is_ok_and(|m| !m.as_bool())
-                    && volume.SetMute(true, std::ptr::null()).is_ok()
-                {
-                    muted.push(volume);
-                }
+                    .and_then(|s| Ok((s.GetProcessId()?, session_name(&s), s.cast()?)));
+                found.extend(session);
             }
+        }
+    }
+    Ok(found)
+}
+
+fn session_name(session: &IAudioSessionControl2) -> Option<String> {
+    unsafe {
+        let name = session.GetSessionIdentifier().ok()?;
+        let text = name.to_string().ok();
+        CoTaskMemFree(Some(name.0.cast()));
+        text
+    }
+}
+
+/// Silencia as sessões dos outros programas. Devolve só as que tocavam: o que o usuário já
+/// havia silenciado continua como estava.
+fn mute_sessions(file: &Path) -> windows::core::Result<Vec<(Option<String>, ISimpleAudioVolume)>> {
+    let own = unsafe { GetCurrentProcessId() };
+    let mut playing = sessions()?;
+    playing.retain(|(pid, _, volume)| {
+        *pid != own && unsafe { volume.GetMute() }.is_ok_and(|m| !m.as_bool())
+    });
+    // Primeiro anota e depois silencia: uma queda no meio não deixa rastro.
+    let mut apps = muted_apps(file);
+    apps.extend(playing.iter().filter_map(|(_, id, _)| id.clone()));
+    apps.sort();
+    apps.dedup();
+    note_muted(file, &apps);
+    let mut muted = vec![];
+    for (_, id, volume) in playing {
+        if unsafe { volume.SetMute(true, std::ptr::null()) }.is_ok() {
+            muted.push((id, volume));
         }
     }
     Ok(muted)
@@ -1110,7 +1226,7 @@ mod tests {
             ..Default::default()
         };
         assert!(matches!(
-            Windows.insert(&gone, "x"),
+            Windows.insert(&gone, "x", &AtomicBool::new(false)),
             Ok(Delivery::NotDelivered(_))
         ));
     }
@@ -1141,11 +1257,61 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "mexe na área de transferência"]
+    fn focus_and_cancel_are_checked_again_right_before_the_paste_key() {
+        let text = || {
+            let _open = Clipboard::open().unwrap();
+            get(CF_UNICODETEXT)
+        };
+        Windows.set_clipboard("antes").unwrap();
+        let cancel = AtomicBool::new(false);
+        let never = || -> Result<Option<&'static str>> { panic!("colou") };
+        // A segunda conferência já acontece com o ditado na área de transferência.
+        let borrowed = || text() == Some(utf16_bytes("ditado"));
+        let password = || borrowed().then_some("senha");
+        assert_eq!(
+            deliver("ditado", &cancel, password, || Ok(()), never).unwrap(),
+            Delivery::NotDelivered("senha".into())
+        );
+        // Cancelar enquanto se espera o usuário soltar as teclas.
+        let release = || {
+            cancel.store(true, Ordering::Relaxed);
+            Ok(())
+        };
+        let result = deliver("ditado", &cancel, || None, release, never);
+        assert!(matches!(result, Err(Error::Cancelled)));
+        cancel.store(false, Ordering::Relaxed);
+        let result = deliver("ditado", &cancel, || None, || Ok(()), || Ok(None));
+        assert_eq!(result.unwrap(), Delivery::Pasted);
+        assert_eq!(text(), Some(utf16_bytes("antes")));
+    }
+
+    #[test]
+    fn note_of_muted_apps_keeps_only_the_ones_still_muted() {
+        let name = format!("prosa-{}/mudo.json", std::process::id());
+        let file = env::temp_dir().join(name);
+        assert!(muted_apps(&file).is_empty());
+        let apps = ["música".to_owned(), "vídeo".into()];
+        note_muted(&file, &apps);
+        assert_eq!(muted_apps(&file), apps);
+        forget_muted(&file, &apps[..1]);
+        assert_eq!(muted_apps(&file), apps[1..]);
+        forget_muted(&file, &apps);
+        assert!(!file.exists());
+    }
+
+    #[test]
+    fn login_starts_in_the_tray() {
+        let command = autostart_command(Path::new("C:\\Meus Apps\\prosa.exe"));
+        assert_eq!(command, "\"C:\\Meus Apps\\prosa.exe\" --hidden");
+    }
+
+    #[test]
     #[ignore = "mexe na inicialização do Windows"]
     fn autostart_round_trip() {
         let value = || registry_text("Software\\Microsoft\\Windows\\CurrentVersion\\Run", "Prosa");
         Windows.set_autostart(true).unwrap();
-        assert!(value().unwrap().ends_with(".exe\""));
+        assert!(value().unwrap().ends_with(".exe\" --hidden"));
         Windows.set_autostart(false).unwrap();
         Windows.set_autostart(false).unwrap();
         assert_eq!(value(), None);
@@ -1155,5 +1321,7 @@ mod tests {
     #[ignore = "silencia os outros programas por um instante"]
     fn mute_guard_starts_and_stops() {
         drop(Windows.mute_others().unwrap());
+        Windows.recover_audio();
+        assert!(muted_apps(&state_file()).is_empty());
     }
 }

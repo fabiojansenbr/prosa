@@ -2,7 +2,11 @@
 //!
 //! Instantes são milissegundos Unix. Dias são o número de dias desde 1970-01-01 no
 //! fuso do usuário (ver [`local_day`]): quem chama conhece o fuso, este módulo não.
-use crate::{config::Retention, session::Mode, Error, Result};
+use crate::{
+    config::{Cleanup, Retention},
+    session::Mode,
+    Error, Result,
+};
 use rusqlite::{
     named_params, params, Connection, OptionalExtension, Row, ToSql, TransactionBehavior,
 };
@@ -21,7 +25,8 @@ const HEATMAP_WEEKS: i64 = 26;
 const DAY_MS: i64 = 86_400_000;
 
 /// A posição é a versão (`user_version`). Só se acrescenta; nunca se edita uma publicada.
-const MIGRATIONS: &[&str] = &["
+const MIGRATIONS: &[&str] = &[
+    "
     CREATE TABLE history (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         created_at INTEGER NOT NULL,
@@ -56,7 +61,10 @@ const MIGRATIONS: &[&str] = &["
         auto INTEGER NOT NULL
     );
     CREATE TABLE style (category TEXT PRIMARY KEY, text TEXT NOT NULL);
-"];
+",
+    "ALTER TABLE history ADD COLUMN selection TEXT;",
+    "ALTER TABLE history ADD COLUMN cleanup TEXT;",
+];
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -90,6 +98,14 @@ pub struct Entry {
     pub error: Option<String>,
     /// Arquivo dentro de [`Store::audio_dir`], absoluto ou relativo a ela.
     pub audio: Option<String>,
+    /// Trecho selecionado no modo Perguntar; vazio se não havia. `None` em itens antigos, dos
+    /// quais não se sabe.
+    pub selection: Option<String>,
+    /// Nível de limpeza que valeu no ditado ([`Config::cleanup_for`]). `None` nos outros modos
+    /// e em itens antigos, dos quais não se sabe.
+    ///
+    /// [`Config::cleanup_for`]: crate::config::Config::cleanup_for
+    pub cleanup: Option<Cleanup>,
 }
 
 impl Entry {
@@ -110,6 +126,8 @@ impl Entry {
             status: Status::Ok,
             error: None,
             audio: None,
+            selection: None,
+            cleanup: None,
         }
     }
 
@@ -138,6 +156,13 @@ impl Entry {
             },
             error: r.get("error")?,
             audio: r.get("audio")?,
+            selection: r.get("selection")?,
+            cleanup: match r.get_ref("cleanup")?.as_str_or_null()? {
+                Some("verbatim") => Some(Cleanup::Verbatim),
+                Some("light") => Some(Cleanup::Light),
+                Some("full") => Some(Cleanup::Full),
+                _ => None,
+            },
         })
     }
 
@@ -287,15 +312,18 @@ impl Store {
         }
         tx.execute(
             "INSERT INTO history (created_at, day, mode, raw, text, app, title, duration_ms,
-                words, language, provider, failed, error, audio, search)
+                words, language, provider, failed, error, audio, selection, cleanup, search)
              VALUES (:created_at, :day, :mode, :raw, :text, :app, :title, :duration_ms,
-                :words, :language, :provider, :failed, :error, :audio, :search)",
+                :words, :language, :provider, :failed, :error, :audio, :selection, :cleanup,
+                :search)",
             named_params! {
                 ":created_at": e.created_at, ":day": e.day, ":mode": mode_name(e.mode),
                 ":raw": e.raw, ":text": e.text, ":app": e.app, ":title": e.title,
                 ":duration_ms": e.duration_ms, ":words": words, ":language": e.language,
                 ":provider": e.provider, ":failed": e.status == Status::Failed,
-                ":error": e.error, ":audio": e.audio, ":search": e.search_text(),
+                ":error": e.error, ":audio": e.audio, ":selection": e.selection,
+                ":cleanup": e.cleanup.map(cleanup_name),
+                ":search": e.search_text(),
             },
         )?;
         let id = tx.last_insert_rowid();
@@ -336,6 +364,19 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
+    /// Ditados que já passaram pela IA e por isso podem ir a ela de novo para aprender o estilo,
+    /// os mais recentes primeiro. Ficam de fora os literais e os de nível desconhecido.
+    pub fn style_samples(&self, limit: u32) -> Result<Vec<Entry>> {
+        let db = self.lock();
+        let mut stmt = db.prepare_cached(
+            "SELECT * FROM history
+             WHERE mode = 'dictate' AND NOT failed AND cleanup IN ('light', 'full')
+             ORDER BY created_at DESC, id DESC LIMIT ?1",
+        )?;
+        let rows = stmt.query_map([limit], Entry::from_row)?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     /// Regrava o item `e.id` (por exemplo, após repetir a transcrição) e corrige as
     /// estatísticas do dia original; `created_at` e `day` não mudam. `false` se ele não
     /// existe mais. O áudio anterior é apagado se o item deixou de apontar para ele.
@@ -352,14 +393,17 @@ impl Store {
             "UPDATE history SET mode = :mode, raw = :raw, text = :text, app = :app,
                 title = :title, duration_ms = :duration_ms, words = :words,
                 language = :language, provider = :provider, failed = :failed,
-                error = :error, audio = :audio, search = :search
+                error = :error, audio = :audio, selection = :selection, cleanup = :cleanup,
+                search = :search
              WHERE id = :id",
             named_params! {
                 ":id": e.id, ":mode": mode_name(e.mode),
                 ":raw": e.raw, ":text": e.text, ":app": e.app, ":title": e.title,
                 ":duration_ms": e.duration_ms, ":words": words, ":language": e.language,
                 ":provider": e.provider, ":failed": e.status == Status::Failed,
-                ":error": e.error, ":audio": e.audio, ":search": e.search_text(),
+                ":error": e.error, ":audio": e.audio, ":selection": e.selection,
+                ":cleanup": e.cleanup.map(cleanup_name),
+                ":search": e.search_text(),
             },
         )?;
         tx.commit()?;
@@ -443,14 +487,18 @@ impl Store {
             "UPDATE words SET word = ?2, key = ?3, search = ?4, auto = 0 WHERE id = ?1",
             params![id, word, key, fold(&word)],
         )?;
+        forget(&db);
         Ok(changed > 0)
     }
 
     pub fn words_delete(&self, ids: &[i64]) -> Result<usize> {
-        Ok(self.lock().execute(
+        let db = self.lock();
+        let deleted = db.execute(
             "DELETE FROM words WHERE id IN (SELECT value FROM json_each(?1))",
             [json(ids)],
-        )?)
+        )?;
+        forget(&db);
+        Ok(deleted)
     }
 
     /// Importa a primeira coluna. Aceita vírgula, ponto e vírgula ou tabulação, e um
@@ -523,11 +571,14 @@ impl Store {
                 [category, text],
             )?,
         };
+        forget(&db);
         Ok(())
     }
 
     pub fn style_reset(&self) -> Result<()> {
-        self.lock().execute("DELETE FROM style", [])?;
+        let db = self.lock();
+        db.execute("DELETE FROM style", [])?;
+        forget(&db);
         Ok(())
     }
 
@@ -613,8 +664,7 @@ impl Store {
         }
         tx.commit()?;
         if deleted > 0 {
-            // Tira também do WAL o texto apagado; se houver leitor ativo, fica para depois.
-            let _ = db.execute_batch("PRAGMA wal_checkpoint(TRUNCATE)");
+            forget(&db);
         }
         failure.map_or(Ok(deleted), Err)
     }
@@ -689,6 +739,11 @@ fn get(db: &Connection, id: i64) -> Result<Option<Entry>> {
         .optional()?)
 }
 
+/// Tira também do WAL o texto apagado; se houver leitor ativo, fica para depois.
+fn forget(db: &Connection) {
+    let _ = db.execute_batch("PRAGMA wal_checkpoint(TRUNCATE)");
+}
+
 fn add_usage(db: &Connection, day: i64, usage: [i64; 3]) -> Result<()> {
     if usage != [0; 3] {
         db.execute(
@@ -725,6 +780,14 @@ fn mode_name(mode: Mode) -> &'static str {
         Mode::Dictate => "dictate",
         Mode::Ask => "ask",
         Mode::Translate => "translate",
+    }
+}
+
+fn cleanup_name(cleanup: Cleanup) -> &'static str {
+    match cleanup {
+        Cleanup::Verbatim => "verbatim",
+        Cleanup::Light => "light",
+        Cleanup::Full => "full",
     }
 }
 
@@ -896,6 +959,8 @@ mod tests {
             status: Status::Failed,
             error: Some("Sem conexão".into()),
             audio: Some("a.wav".into()),
+            selection: Some("trecho".into()),
+            cleanup: Some(Cleanup::Light),
             ..entry(Mode::Translate, "olá mundo")
         };
         e.id = add(&s, &e);
@@ -905,8 +970,8 @@ mod tests {
         assert_eq!(s.get(e.id).unwrap(), Some(e.clone()));
         let json = serde_json::to_value(&e).unwrap();
         assert_eq!(
-            (&json["mode"], &json["status"]),
-            (&"translate".into(), &"failed".into())
+            (&json["mode"], &json["status"], &json["cleanup"]),
+            (&"translate".into(), &"failed".into(), &"light".into())
         );
     }
 
@@ -937,6 +1002,36 @@ mod tests {
         assert_eq!(version(&db), 1);
         migrate(&mut db, &[a, b]).unwrap();
         assert_eq!(version(&db), 2);
+    }
+
+    #[test]
+    fn first_version_gains_the_new_columns_without_losing_items() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("dados/prosa.db");
+        fs::create_dir(path.parent().unwrap()).unwrap();
+        let mut db = Connection::open(&path).unwrap();
+        migrate(&mut db, &MIGRATIONS[..1]).unwrap();
+        db.execute_batch(
+            "INSERT INTO history (created_at, day, mode, raw, text, app, title, duration_ms, words,
+                language, provider, failed, search)
+             VALUES (1, 0, 'ask', 'oi', 'oi', '', '', 1, 1, '', '', 0, 'oi')",
+        )
+        .unwrap();
+        drop(db);
+        let s = Store::open(&path).unwrap();
+        let old = &s.list(HistoryFilter::Ask, "", 9, 0).unwrap()[0];
+        assert_eq!((old.raw.as_str(), &old.selection), ("oi", &None));
+        assert_eq!(old.cleanup, None);
+
+        // O trecho segue o destino do item: some do disco com ele e nunca é gravado com "nunca".
+        let mut e = entry(Mode::Ask, "resuma");
+        e.selection = Some("segredo absoluto".into());
+        s.insert(&e, Retention::Never).unwrap();
+        assert!(!on_disk(dir.path(), "segredo"));
+        add(&s, &e);
+        assert!(on_disk(dir.path(), "segredo"));
+        s.purge(Retention::Day, NOW + 2 * DAY_MS).unwrap();
+        assert!(!on_disk(dir.path(), "segredo"));
     }
 
     #[cfg(unix)]
@@ -1155,6 +1250,61 @@ mod tests {
         assert!(on_disk(dir.path(), "segredo"));
         s.clear().unwrap();
         assert!(!on_disk(dir.path(), "segredo"));
+    }
+
+    #[test]
+    fn deleted_words_and_style_leave_the_disk() {
+        let (dir, s) = store();
+        let gone = |needle: &str| !on_disk(dir.path(), needle);
+        let id = |w: &str| s.word_add(w, WordSource::Manual).unwrap().unwrap();
+
+        let (kept, secret) = (id("Hyprland"), id("palavrasecreta"));
+        assert!(!gone("palavrasecreta"));
+        assert_eq!(s.words_delete(&[secret]).unwrap(), 1);
+        assert!(gone("palavrasecreta"));
+        assert!(s.word_update(kept, "Omarchy").unwrap());
+        assert!(gone("Hyprland") && !gone("Omarchy"));
+
+        s.style_set("chat", "perfilsecreto").unwrap();
+        s.style_set("chat", " ").unwrap();
+        assert!(gone("perfilsecreto"));
+        s.style_set("email", "outrosegredo").unwrap();
+        assert!(!gone("outrosegredo"));
+        s.style_reset().unwrap();
+        assert!(gone("outrosegredo"));
+    }
+
+    #[test]
+    fn style_samples_leave_out_literal_and_unknown_items() {
+        let (_d, s) = store();
+        let item = |mode, cleanup, status| {
+            let e = Entry {
+                cleanup,
+                status,
+                ..entry(mode, "a gente fecha")
+            };
+            add(&s, &e)
+        };
+        use Cleanup::*;
+        item(Mode::Dictate, Some(Verbatim), Status::Ok);
+        item(Mode::Dictate, None, Status::Ok);
+        item(Mode::Dictate, Some(Full), Status::Failed);
+        item(Mode::Ask, Some(Full), Status::Ok);
+        let light = item(Mode::Dictate, Some(Light), Status::Ok);
+        let full = item(Mode::Dictate, Some(Full), Status::Ok);
+        let ids = |limit| -> Vec<i64> {
+            let items = s.style_samples(limit).unwrap();
+            items.iter().map(|e| e.id).collect()
+        };
+        assert_eq!(ids(100), [full, light]);
+        assert_eq!(ids(1), [full]);
+
+        // Repetido no nível literal, deixa de servir de amostra.
+        let mut e = s.get(full).unwrap().unwrap();
+        e.cleanup = Some(Verbatim);
+        s.update(&e).unwrap();
+        assert_eq!(s.get(full).unwrap().unwrap().cleanup, Some(Verbatim));
+        assert_eq!(ids(100), [light]);
     }
 
     fn on_disk(dir: &Path, needle: &str) -> bool {

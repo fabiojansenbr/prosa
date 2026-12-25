@@ -1,7 +1,10 @@
 // Backend de mentira para abrir a interface no navegador. Não entra em uso dentro do Tauri.
 // Cenários por URL: ?estado=vazio|erro|carregando|longo  &tema=light|dark  &cena=... (faixa)
+//                   &omarchy=<JSON de SystemTheme>  &borda=bottom (faixa)
 import type { AppError, Card, Commands, Config, Entry, Events, Mode, State, Stats, Word } from './api'
+import { llmWhere, sttWhere } from './format'
 import { fold } from './langs'
+import type { SystemTheme } from './paleta'
 
 const url = new URLSearchParams(location.search)
 const scenario = url.get('estado')
@@ -39,6 +42,7 @@ const config: Config = {
     { name: 'YouTube', url: 'https://www.youtube.com/results?search_query={q}' },
   ],
   theme: url.get('tema') ?? 'system',
+  strip_edge: url.get('borda') === 'bottom' ? 'bottom' : 'top',
   autostart: false,
 }
 
@@ -52,6 +56,7 @@ const seeds: Seed[] = [
   {
     ago: 0.08, app: 'firefox', title: 'Documentação do SQLite', mode: 'ask', duration_ms: 5_100,
     raw: 'o que quer dizer esse trecho sobre WAL em uma frase',
+    selection: 'WAL provides more concurrency as readers do not block writers and a writer does not block readers.',
     text: 'O modo WAL grava as mudanças num arquivo separado, e por isso quem lê não bloqueia quem escreve.',
   },
   {
@@ -79,7 +84,7 @@ function entries(): Entry[] {
   const make = ({ ago, ...s }: Seed, id: number): Entry => ({
     id, created_at: now - ago * DAY, day: 0, mode: 'dictate', title: '', duration_ms: 8_000,
     words: s.raw.split(/\s+/).filter(Boolean).length, language: 'pt', provider: 'groq', status: 'ok', error: null,
-    audio: `${id}.wav`, ...s,
+    audio: `${id}.wav`, selection: s.mode === 'ask' ? '' : null, ...s,
   })
   const extra = Array.from({ length: 70 }, (_, i): Seed => ({ ...seeds[i % 3], ago: 6 + i * 0.7 }))
   const list = [...seeds, ...extra]
@@ -133,7 +138,13 @@ const answer: Card = {
     '> Antes de decidir, confira o pico de memória do último mês.', '', '```', 'free -h && sar -r | tail -5', '```', '',
     'Detalhes em [como ler o sar](https://exemplo.com/sar). <script>alert("isto é só texto")</script>',
   ].join('\n'),
+  markdown: true,
 }
+if (url.get('cartao') === 'terminal')
+  Object.assign(answer, {
+    title: 'O texto não foi colado. Ele tem mais de uma linha, e o terminal poderia executar cada uma sozinha.',
+    source: '', body: 'ls *.rs *.toml\ncargo test --workspace', markdown: false,
+  })
 if (scenario === 'longo') {
   answer.title = LONG.trim()
   answer.source = LONG.repeat(6)
@@ -143,13 +154,18 @@ if (scenario === 'longo') {
 type Listeners = { [K in keyof Events]: Set<(p: Events[K]) => void> }
 
 export function create() {
-  const listeners: Listeners = { state: new Set(), level: new Set(), card: new Set(), notice: new Set(), error: new Set() }
+  const listeners: Listeners = { state: new Set(), level: new Set(), card: new Set(), notice: new Set(), error: new Set(), system_theme: new Set() }
   const emit = <K extends keyof Events>(event: K, payload: Events[K]) => listeners[event].forEach((f) => f(payload))
   let history = scenario === 'vazio' ? [] : entries()
   let dictionary = scenario === 'vazio' ? [] : [...words]
-  let state: State = { phase: 'idle', mode: 'dictate', elapsed_ms: 0, remaining_ms: 900_000, where: 'groq' }
+  let state: State = { phase: 'idle', mode: 'dictate', elapsed_ms: 0, remaining_ms: 900_000, where: 'groq', text_where: 'claude_cli' }
   let run = 0
-  const keys = new Set(scenario === 'vazio' ? [] : ['groq', 'anthropic'])
+  /** Nome no cofre e, nos servidores próprios, a origem a que a chave pertence. */
+  const keys = new Map(scenario === 'vazio' ? [] : [['groq', ''], ['anthropic', '']])
+  const origin = (provider: string) => {
+    const role = { custom_stt: config.stt, custom_llm: config.llm }[provider]
+    return role && URL.canParse(role.base_url) ? new URL(role.base_url).origin : ''
+  }
 
   const set = (s: Partial<State>) => emit('state', (state = { ...state, ...s }))
   const fail = (e: AppError) => emit('error', e)
@@ -163,7 +179,7 @@ export function create() {
   }
   async function record(mode: Mode) {
     const id = ++run
-    set({ phase: 'recording', mode, elapsed_ms: 0, remaining_ms: config.max_minutes * 60_000, where: config.stt.kind })
+    set({ phase: 'recording', mode, elapsed_ms: 0, remaining_ms: config.max_minutes * 60_000, where: sttWhere(config.stt), text_where: mode === 'dictate' && config.cleanup === 'verbatim' ? '' : llmWhere(config.llm) })
     void levels(() => run === id && state.phase === 'recording')
   }
   async function finish() {
@@ -188,11 +204,14 @@ export function create() {
       if (scene === 'traduzindo') recording({ mode: 'translate' })
       if (scene === 'final') recording({ elapsed_ms: 862_000, remaining_ms: 38_000 })
       if (scene === 'processando') set({ phase: 'processing' })
+      if (scene === 'processando-local') set({ phase: 'processing', where: 'local' })
+      if (scene === 'processando-literal') set({ phase: 'processing', text_where: '' })
       if (scene === 'pesquisando') set({ phase: 'searching', mode: 'ask' })
       if (scene === 'erro') {
         history = [{ ...history[3], id: 2000, created_at: Date.now() }, ...history]
-        fail({ kind: 'network', detail: 'Groq' })
+        fail({ kind: 'network', detail: 'Groq', entry: 2000 })
       }
+      if (scene === 'sem-audio') fail({ kind: 'microphone', detail: 'nenhum está conectado', entry: null })
       if (scene === 'aviso') emit('notice', { text: '“Hyprland” entrou no dicionário', undo: [1] })
     })
 
@@ -207,6 +226,7 @@ export function create() {
     },
     set_translate_target: () => {},
     strip_controls: () => {},
+    system_theme: () => JSON.parse(url.get('omarchy') ?? 'null') as SystemTheme | null,
     history_list: ({ filter, query, offset }) => {
       const terms = fold(query).split(/\s+/).filter(Boolean)
       return history
@@ -260,10 +280,10 @@ export function create() {
     request_permissions: () => {},
     set_key: async ({ provider, key }) => {
       await wait(300)
-      if (key) keys.add(provider)
+      if (key) keys.set(provider, origin(provider))
       else keys.delete(provider)
     },
-    has_key: ({ provider }) => keys.has(provider),
+    has_key: ({ provider }) => keys.has(provider) && (!provider.startsWith('custom_') || keys.get(provider) === origin(provider)),
     test_stt: async () => {
       await wait(700)
       if (config.stt.kind !== 'groq') throw { kind: 'auth', detail: 'provedor' }
@@ -285,7 +305,7 @@ export function create() {
   }
 
   // Estas respondem sempre, para que o cenário de erro mostre a página e não uma tela em branco.
-  const essential = ['get_config', 'get_status', 'set_config', 'microphones', 'has_key', 'cli_status', 'permissions']
+  const essential = ['get_config', 'get_status', 'set_config', 'microphones', 'has_key', 'cli_status', 'permissions', 'system_theme']
 
   return {
     async call<K extends keyof Commands>(cmd: K, ...args: Parameters<Commands[K]>): Promise<ReturnType<Commands[K]>> {

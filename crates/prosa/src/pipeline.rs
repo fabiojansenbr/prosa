@@ -1,17 +1,17 @@
 //! Do áudio gravado ao texto entregue: transcreve, revisa, guarda no histórico e só então cola.
 use crate::{
-    app::{self, lock, App, Card},
+    app::{self, App, Card, Failure},
     capture::Capture,
     engine::Msg,
     sounds::{self, Sound},
 };
 use prosa_core::{
     audio,
-    config::{Config, LlmKind, Retention, SttKind},
+    config::{Cleanup, Config, Retention},
     llm::{self, Prompt},
-    platform::{Delivery, Target},
+    platform::{Delivery, Platform, Target},
     session::Mode,
-    store::{Entry, HistoryFilter, Status, WordFilter},
+    store::{Entry, Status, Store, WordFilter},
     stt,
     text::{self, AskOutcome, Context},
     Error, Result,
@@ -20,8 +20,8 @@ use std::{
     fs::{self, OpenOptions},
     io::Write,
     sync::{
-        atomic::{AtomicBool, Ordering},
-        mpsc, Arc,
+        atomic::{AtomicBool, AtomicI64, Ordering},
+        Arc,
     },
     thread::{self, JoinHandle},
     time::{Duration, Instant},
@@ -29,10 +29,10 @@ use std::{
 
 /// A tecla costuma ser solta junto com a última sílaba, que ainda está nos buffers do sistema.
 const TAIL: Duration = Duration::from_millis(150);
-/// Resposta sem busca raramente passa disto.
-const SEARCH_AFTER: Duration = Duration::from_secs(4);
 const INTERRUPTED: &str = "O Prosa fechou antes de terminar";
 const CANCELLED: &str = "Cancelado";
+const MANY_LINES: &str =
+    "ele tem mais de uma linha, e o terminal poderia executar cada uma sozinho";
 /// A cada tantos ditados, o perfil de estilo do tipo de app é revisto.
 const STYLE_EVERY: i64 = 10;
 
@@ -56,7 +56,7 @@ pub struct Sensed {
 /// O que mostrar depois que a faixa sai da tela.
 pub enum After {
     Nothing,
-    Failed(Error),
+    Failed(Failure),
     Card(Card),
 }
 
@@ -92,6 +92,7 @@ fn stop(app: &App, recording: Recording, tail: Duration) -> Spoken {
         app: target.app.clone(),
         title: target.title.clone(),
         duration_ms: elapsed.as_millis() as u32,
+        selection: (recording.mode == Mode::Ask).then(|| selection.clone().unwrap_or_default()),
         ..Entry::new(recording.mode, created_at, app::local_day(created_at))
     };
     Spoken {
@@ -127,11 +128,20 @@ fn open_entry(app: &App, cfg: &Config, entry: &mut Entry, wav: &[u8], reason: &s
     Ok(())
 }
 
-fn save(app: &App, entry: &Entry) -> Result<()> {
+fn save(store: &Store, entry: &Entry) -> Result<()> {
     match entry.id {
         0 => Ok(()),
-        _ => app.store.update(entry).map(drop),
+        _ => store.update(entry).map(drop),
     }
+}
+
+/// Com retenção "nunca" só a contagem vai para o disco, e só depois da entrega: um item cancelado
+/// na hora de colar não conta, e aqui não há linha a corrigir depois.
+fn count(store: &Store, entry: &Entry, retention: Retention) -> Result<()> {
+    if retention == Retention::Never && entry.status == Status::Ok {
+        store.insert(entry, retention)?;
+    }
+    Ok(())
 }
 
 pub fn discard(app: &App, recording: Recording) {
@@ -152,7 +162,19 @@ pub fn discard(app: &App, recording: Recording) {
     }
 }
 
-pub fn run(app: &Arc<App>, recording: Recording, job: u64, cancel: &AtomicBool) -> After {
+/// O item que permite repetir, se o áudio dele foi mesmo guardado.
+fn repeatable(entry: &Entry) -> Option<i64> {
+    (entry.id > 0 && entry.audio.is_some()).then_some(entry.id)
+}
+
+/// `kept` recebe o item já guardado com áudio, para o caso de um pânico daqui em diante.
+pub fn run(
+    app: &Arc<App>,
+    recording: Recording,
+    job: u64,
+    cancel: &AtomicBool,
+    kept: &AtomicI64,
+) -> After {
     let Spoken {
         samples,
         mut entry,
@@ -161,10 +183,13 @@ pub fn run(app: &Arc<App>, recording: Recording, job: u64, cancel: &AtomicBool) 
         selection,
     } = stop(app, recording, TAIL);
     let cfg = app.config();
+    let place = app::text_place(&cfg, entry.mode, &target.app);
+    app.send(Msg::TextPlace(job, place));
     let speech = audio::speech(&samples, cfg.whisper_boost);
     let wav = audio::encode_wav(speech.as_deref().unwrap_or(&samples));
     entry.provider = app::kind_name(cfg.stt.kind);
     let mut stored = open_entry(app, &cfg, &mut entry, &wav, INTERRUPTED);
+    kept.store(repeatable(&entry).unwrap_or(0), Ordering::Relaxed);
 
     let result = if speech.is_some() {
         compose(
@@ -196,32 +221,48 @@ pub fn run(app: &Arc<App>, recording: Recording, job: u64, cancel: &AtomicBool) 
     let outcome = match result {
         Ok(outcome) => outcome,
         Err(e) => {
-            entry.error = Some(capitalized(&e.to_string()));
-            if let Err(e) = save(app, &entry) {
-                eprintln!("prosa: {e}");
-            }
-            if let (Some(selection), true) = (selection, entry.id > 0) {
-                lock(&app.selections).insert(entry.id, selection);
-            }
-            return After::Failed(e);
+            return failed(&app.store, &mut entry, e);
         }
     };
 
     // O texto fica guardado antes de qualquer tentativa de inserir.
     entry.status = Status::Ok;
     entry.error = None;
-    stored = stored.and(match cfg.retention {
-        Retention::Never => app.store.insert(&entry, Retention::Never).map(drop),
-        _ => save(app, &entry),
-    });
-    let after = deliver(app, &cfg, &mut entry, target, selection, outcome);
-    if entry.mode == Mode::Dictate && cfg.learn_style && entry.id > 0 && entry.id % STYLE_EVERY == 0
-    {
+    stored = stored.and(save(&app.store, &entry));
+    let after = deliver(app, &cfg, &mut entry, target, selection, outcome, cancel);
+    stored = stored.and(count(&app.store, &entry, cfg.retention));
+    if cfg.learn_style && entry.id > 0 && entry.id % STYLE_EVERY == 0 && teaches(&cfg, &entry) {
         learn_style(Arc::clone(app), cfg, entry);
     }
     match (after, stored) {
-        (After::Nothing, Err(e)) => After::Failed(e),
+        (After::Nothing, Err(e)) => After::Failed(e.into()),
         (after, _) => after,
+    }
+}
+
+fn failed(store: &Store, entry: &mut Entry, error: Error) -> After {
+    entry.status = Status::Failed;
+    entry.error = Some(capitalized(&error.to_string()));
+    if let Err(e) = save(store, entry) {
+        eprintln!("prosa: {e}");
+    }
+    After::Failed(Failure {
+        error,
+        entry: repeatable(entry),
+    })
+}
+
+/// Depois de um pânico: `id` é o que `run` anotou em `kept`.
+pub fn crashed(app: &App, id: i64) -> After {
+    let entry = app.store.get(id).ok().flatten();
+    match entry {
+        Some(mut entry) if entry.status == Status::Failed => {
+            failed(&app.store, &mut entry, Error::Internal)
+        }
+        entry => After::Failed(Failure {
+            error: Error::Internal,
+            entry: entry.as_ref().and_then(repeatable),
+        }),
     }
 }
 
@@ -232,17 +273,17 @@ fn deliver(
     target: Target,
     selection: Option<String>,
     outcome: Outcome,
+    cancel: &AtomicBool,
 ) -> After {
+    // Guardar pode ter demorado; aqui ainda dá para não abrir nem colar nada.
+    if cancel.load(Ordering::Relaxed) {
+        return failed(&app.store, entry, Error::Cancelled);
+    }
     match outcome {
         Outcome::Write(text) => {
-            let refused = if target.editable == Some(false) {
-                Some("O cursor não estava num campo que aceite texto".to_owned())
-            } else {
-                match app.platform.insert(&target, &text) {
-                    Ok(Delivery::Pasted) => None,
-                    Ok(Delivery::NotDelivered(why)) | Err(Error::Insert(why)) => Some(why),
-                    Err(e) => Some(e.to_string()),
-                }
+            let refused = match paste(&*app.platform, &target, &text, cancel) {
+                Ok(refused) => refused,
+                Err(e) => return failed(&app.store, entry, e),
             };
             let Some(why) = refused else {
                 if cfg.learn_words {
@@ -251,19 +292,21 @@ fn deliver(
                 return After::Nothing;
             };
             entry.error = Some(format!("Não colado. {}", capitalized(&why)));
-            if let Err(e) = save(app, entry) {
+            if let Err(e) = save(&app.store, entry) {
                 eprintln!("prosa: {e}");
             }
             After::Card(Card {
                 title: format!("O texto não foi colado. {}.", capitalized(&why)),
                 source: String::new(),
                 body: text,
+                markdown: false,
             })
         }
         Outcome::Show(body) => After::Card(Card {
             title: entry.raw.trim().chars().take(300).collect(),
             source: selection.unwrap_or_default(),
             body,
+            markdown: true,
         }),
         Outcome::Visit(url) => match app.platform.open_url(&url) {
             Ok(()) => After::Nothing,
@@ -271,8 +314,32 @@ fn deliver(
                 title: "Não consegui abrir o navegador".into(),
                 source: String::new(),
                 body: format!("[{url}]({url})"),
+                markdown: true,
             }),
         },
+    }
+}
+
+/// `Some` diz por que o texto não chegou e vai para o cartão; o único erro é o cancelamento.
+fn paste(
+    platform: &dyn Platform,
+    target: &Target,
+    text: &str,
+    cancel: &AtomicBool,
+) -> Result<Option<String>> {
+    if target.editable == Some(false) {
+        return Ok(Some(
+            "O cursor não estava num campo que aceite texto".into(),
+        ));
+    }
+    if text::needs_card(text, target) {
+        return Ok(Some(MANY_LINES.into()));
+    }
+    match platform.insert(target, text, cancel) {
+        Ok(Delivery::Pasted) => Ok(None),
+        Err(Error::Cancelled) => Err(Error::Cancelled),
+        Ok(Delivery::NotDelivered(why)) | Err(Error::Insert(why)) => Ok(Some(why)),
+        Err(e) => Ok(Some(e.to_string())),
     }
 }
 
@@ -291,7 +358,7 @@ struct Request<'a> {
     selection: Option<&'a str>,
     language: Option<&'a str>,
     cancel: &'a AtomicBool,
-    /// Gravação em andamento, para avisar a faixa quando a resposta parece estar pesquisando.
+    /// Gravação em andamento, para a faixa dizer quando o provedor está pesquisando.
     job: Option<u64>,
 }
 
@@ -304,17 +371,17 @@ fn compose(app: &Arc<App>, cfg: &Config, entry: &mut Entry, r: &Request) -> Resu
         .into_iter()
         .map(|w| w.word)
         .collect();
+    entry.cleanup = (entry.mode == Mode::Dictate).then(|| cfg.cleanup_for(&r.target.app));
     if let Some(wav) = r.wav {
         let request = stt::Request {
             wav,
             hints: &words,
             languages: &cfg.stt.languages,
         };
-        let optional = matches!(cfg.stt.kind, SttKind::Custom | SttKind::Local);
-        let key = app.key(cfg.stt.kind, optional)?;
+        let key = app.stt_key(&cfg.stt)?;
         entry.raw = stt::transcribe(&cfg.stt, key.as_deref(), &request, r.cancel)?;
         if r.job.is_some() {
-            save(app, entry)?;
+            save(&app.store, entry)?;
         }
     }
     let style = match cfg.learn_style {
@@ -333,7 +400,7 @@ fn compose(app: &Arc<App>, cfg: &Config, entry: &mut Entry, r: &Request) -> Resu
     let outcome = match entry.mode {
         Mode::Dictate => Outcome::Write(match text::dictate_prompt(&entry.raw, &ctx) {
             Some(prompt) => text::tidy(&think(app, cfg, &prompt, r)?.text, cfg),
-            None => entry.raw.trim().to_owned(),
+            None => text::clean(entry.raw.trim()),
         }),
         Mode::Translate => {
             let first = cfg.translate_targets.first().map(String::as_str);
@@ -378,27 +445,23 @@ fn with_sources(mut body: String, sources: &[llm::Source]) -> String {
 }
 
 fn think(app: &Arc<App>, cfg: &Config, prompt: &Prompt, r: &Request) -> Result<llm::Reply> {
-    let kind = cfg.llm.kind;
-    let optional = kind.is_subscription() || matches!(kind, LlmKind::Ollama | LlmKind::Custom);
-    let key = match kind.is_subscription() {
-        true => None,
-        false => app.key(kind, optional)?,
-    };
-    let searches = prompt.web_search
-        && cfg.llm.web_search
-        && !matches!(kind, LlmKind::Ollama | LlmKind::Custom);
-    let (finished, waiting) = mpsc::channel::<()>();
-    if let Some(job) = r.job.filter(|_| searches) {
-        let app = Arc::clone(app);
-        thread::spawn(move || {
-            if waiting.recv_timeout(SEARCH_AFTER) == Err(mpsc::RecvTimeoutError::Timeout) {
-                app.send(Msg::Searching(job));
-            }
-        });
+    let key = app.llm_key(&cfg.llm)?;
+    llm::answer(&cfg.llm, key.as_deref(), prompt, r.cancel, &|on| {
+        if let Some(job) = r.job {
+            app.send(Msg::Searching(job, on));
+        }
+    })
+}
+
+/// O trecho de uma pergunta. Sem saber dele, repetir responderia a outra pergunta e tomaria o
+/// lugar da resposta boa.
+fn asked_about(entry: &Entry) -> Result<Option<&str>> {
+    match (entry.mode, entry.selection.as_deref()) {
+        (Mode::Ask, None) => Err(Error::Storage(
+            "este item é de antes de o Prosa guardar o trecho selecionado; pergunte de novo".into(),
+        )),
+        (_, selection) => Ok(selection.filter(|s| !s.is_empty())),
     }
-    let reply = llm::answer(&cfg.llm, key.as_deref(), prompt, r.cancel);
-    drop(finished);
-    reply
 }
 
 /// Refaz um item do histórico com o mesmo áudio e as preferências de agora. Não insere nada.
@@ -413,12 +476,12 @@ pub fn retry(app: &Arc<App>, id: i64) -> Result<Entry> {
     if wav.is_none() && old.raw.is_empty() {
         return Err(Error::Storage("o áudio deste item não foi guardado".into()));
     }
+    let selection = asked_about(&old)?;
     let target = Target {
         app: old.app.clone(),
         title: old.title.clone(),
         ..Default::default()
     };
-    let selection = lock(&app.selections).get(&id).cloned();
     let mut entry = Entry {
         provider: app::kind_name(cfg.stt.kind),
         status: Status::Ok,
@@ -433,7 +496,7 @@ pub fn retry(app: &Arc<App>, id: i64) -> Result<Entry> {
         &Request {
             wav: wav.as_deref(),
             target: &target,
-            selection: selection.as_deref(),
+            selection,
             language,
             cancel: &AtomicBool::new(false),
             job: None,
@@ -451,36 +514,48 @@ pub fn retry(app: &Arc<App>, id: i64) -> Result<Entry> {
     if !app.store.update(&entry)? {
         return Err(gone());
     }
-    lock(&app.selections).remove(&id);
     app.store.get(id)?.ok_or_else(gone)
+}
+
+/// O item pode ir à IA para ela aprender o estilo: é um ditado que ela já revisou, e o app não
+/// passou a ser literal depois disso.
+fn teaches(cfg: &Config, entry: &Entry) -> bool {
+    matches!(entry.cleanup, Some(Cleanup::Light | Cleanup::Full))
+        && cfg.cleanup_for(&entry.app) != Cleanup::Verbatim
+}
+
+fn category(entry: &Entry) -> &'static str {
+    text::category(&Target {
+        app: entry.app.clone(),
+        title: entry.title.clone(),
+        ..Default::default()
+    })
+}
+
+fn style_samples(store: &Store, cfg: &Config, of: &str) -> Vec<String> {
+    let recent = store.style_samples(200).unwrap_or_default();
+    recent
+        .into_iter()
+        .filter(|e| teaches(cfg, e) && category(e) == of)
+        .map(|e| e.raw.split_whitespace().collect::<Vec<_>>().join(" "))
+        .map(|raw| raw.chars().take(600).collect())
+        .take(20)
+        .collect()
 }
 
 /// Revê o perfil do tipo de app a partir das transcrições recentes, em segundo plano.
 fn learn_style(app: Arc<App>, cfg: Config, entry: Entry) {
     thread::spawn(move || {
-        let of = |e: &Entry| {
-            text::category(&Target {
-                app: e.app.clone(),
-                title: e.title.clone(),
-                ..Default::default()
-            })
-        };
-        let category = of(&entry);
-        let recent = app.store.list(HistoryFilter::Dictate, "", 200, 0);
-        let samples: Vec<String> = recent
-            .unwrap_or_default()
-            .into_iter()
-            .filter(|e| e.status == Status::Ok && of(e) == category)
-            .map(|e| e.raw.split_whitespace().collect::<Vec<_>>().join(" "))
-            .map(|raw| raw.chars().take(600).collect())
-            .take(20)
-            .collect();
+        let category = category(&entry);
+        let samples = style_samples(&app.store, &cfg, category);
         if samples.len() < 5 {
             return;
         }
         let current = app.store.style(category).unwrap_or_default();
         let prompt = text::style_prompt(&samples, &current, &cfg);
-        let key = app.key(cfg.llm.kind, true).ok().flatten();
+        let Ok(key) = app.llm_key(&cfg.llm) else {
+            return;
+        };
         let reply = llm::complete(&cfg.llm, key.as_deref(), &prompt, &AtomicBool::new(false));
         // A pessoa pode ter desligado o aprendizado ou apagado o perfil enquanto isso.
         let unchanged = app.store.style(category).is_ok_and(|s| s == current);
@@ -505,6 +580,178 @@ mod tests {
         assert!(body.starts_with("Sim.\n\n### Fontes\n- [Notas  v2](https://exemplo.com)"));
         assert!(body.contains("- [https://exemplo.com](https://exemplo.com)"));
         assert_eq!(with_sources("Sim.".into(), &[]), "Sim.");
+    }
+
+    /// Só `insert` importa: devolve o que o teste pedir, ou "cancelado" se a marca estiver ligada.
+    struct Fake(Result<Delivery>);
+
+    impl Platform for Fake {
+        fn insert(&self, _: &Target, _: &str, cancel: &AtomicBool) -> Result<Delivery> {
+            match cancel.load(Ordering::Relaxed) {
+                true => Err(Error::Cancelled),
+                false => self.0.clone(),
+            }
+        }
+        fn active_target(&self) -> Result<Target> {
+            unreachable!()
+        }
+        fn selected_text(&self, _: &Target) -> Result<Option<String>> {
+            unreachable!()
+        }
+        fn set_clipboard(&self, _: &str) -> Result<()> {
+            unreachable!()
+        }
+        fn mute_others(&self) -> Result<Box<dyn Send>> {
+            unreachable!()
+        }
+        fn listen(
+            &self,
+            _: &prosa_core::config::Shortcuts,
+            _: Box<dyn Fn(prosa_core::platform::HotkeyEvent) + Send + Sync>,
+        ) -> Result<Box<dyn Send>> {
+            unreachable!()
+        }
+        fn permissions(&self) -> prosa_core::platform::Permissions {
+            unreachable!()
+        }
+        fn request_permissions(&self) {}
+        fn open_url(&self, _: &str) -> Result<()> {
+            unreachable!()
+        }
+        fn set_autostart(&self, _: bool) -> Result<()> {
+            unreachable!()
+        }
+    }
+
+    #[test]
+    fn cancelling_during_the_paste_is_not_a_failed_paste() {
+        let run = |reply, editable, cancelled| {
+            let target = Target {
+                editable,
+                ..Default::default()
+            };
+            paste(&Fake(reply), &target, "oi", &AtomicBool::new(cancelled))
+        };
+        let moved = || Ok(Delivery::NotDelivered("a janela mudou".into()));
+        assert!(matches!(run(Ok(Delivery::Pasted), None, false), Ok(None)));
+        assert!(matches!(run(moved(), None, false), Ok(Some(why)) if why == "a janela mudou"));
+        assert!(matches!(run(moved(), None, true), Err(Error::Cancelled)));
+        let locked = run(Ok(Delivery::Pasted), Some(false), false);
+        assert!(matches!(locked, Ok(Some(_))));
+    }
+
+    #[test]
+    fn several_lines_never_reach_a_terminal() {
+        let run = |text, terminal| {
+            let target = Target {
+                terminal,
+                ..Default::default()
+            };
+            let fake = Fake(Ok(Delivery::Pasted));
+            paste(&fake, &target, text, &AtomicBool::new(false)).unwrap()
+        };
+        assert_eq!(run("touch a\necho ok", true).as_deref(), Some(MANY_LINES));
+        assert_eq!(run("touch a", true), None);
+        assert_eq!(run("uma linha\noutra", false), None);
+    }
+
+    fn store() -> (tempfile::TempDir, Store) {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(&dir.path().join("prosa.db")).unwrap();
+        (dir, store)
+    }
+
+    fn dictation(app: &str, raw: &str, cleanup: Option<Cleanup>) -> Entry {
+        Entry {
+            app: app.into(),
+            raw: raw.into(),
+            text: raw.into(),
+            cleanup,
+            ..Entry::new(Mode::Dictate, 0, 0)
+        }
+    }
+
+    #[test]
+    fn literal_dictations_never_teach_the_style() {
+        let (_dir, store) = store();
+        for (app, raw, cleanup) in [
+            ("slack", "fala revisada", Some(Cleanup::Full)),
+            ("slack", "segredo literal", Some(Cleanup::Verbatim)),
+            ("slack", "segredo antigo", None),
+            (
+                "discord",
+                "segredo de app agora literal",
+                Some(Cleanup::Light),
+            ),
+            ("code", "outro tipo de app", Some(Cleanup::Full)),
+        ] {
+            let entry = dictation(app, raw, cleanup);
+            store.insert(&entry, Retention::Forever).unwrap();
+        }
+        let mut cfg = Config {
+            app_rules: vec![prosa_core::config::AppRule {
+                app: "discord".into(),
+                cleanup: Some(Cleanup::Verbatim),
+                tone: Default::default(),
+                note: String::new(),
+            }],
+            ..Default::default()
+        };
+        let of = category(&dictation("slack", "", None));
+        assert_eq!(of, category(&dictation("discord", "", None)));
+        assert_eq!(style_samples(&store, &cfg, of), ["fala revisada"]);
+        assert!(!teaches(
+            &cfg,
+            &dictation("slack", "a", Some(Cleanup::Verbatim))
+        ));
+        assert!(!teaches(
+            &cfg,
+            &dictation("discord", "a", Some(Cleanup::Full))
+        ));
+        cfg.cleanup = Cleanup::Verbatim;
+        assert!(style_samples(&store, &cfg, of).is_empty());
+    }
+
+    #[test]
+    fn a_dictation_cancelled_at_the_paste_is_not_counted() {
+        let (_dir, store) = store();
+        let sessions = || store.stats(0, 45).unwrap().sessions;
+        for retention in [Retention::Never, Retention::Forever] {
+            let before = sessions();
+            let mut entry = dictation("slack", "oi", Some(Cleanup::Full));
+            if retention == Retention::Forever {
+                entry.id = store.insert(&entry, retention).unwrap().unwrap();
+            }
+            failed(&store, &mut entry, Error::Cancelled);
+            count(&store, &entry, retention).unwrap();
+            assert_eq!(sessions(), before, "{retention:?}");
+        }
+        let entry = dictation("slack", "oi", Some(Cleanup::Full));
+        count(&store, &entry, Retention::Never).unwrap();
+        assert_eq!(sessions(), 1);
+        count(&store, &entry, Retention::Forever).unwrap();
+        assert_eq!(sessions(), 1);
+    }
+
+    #[test]
+    fn only_kept_audio_and_known_selections_can_be_repeated() {
+        let mut e = Entry::new(Mode::Ask, 0, 0);
+        assert!(asked_about(&e).is_err());
+        e.selection = Some(String::new());
+        assert!(matches!(asked_about(&e), Ok(None)));
+        e.selection = Some("trecho".into());
+        assert!(matches!(asked_about(&e), Ok(Some("trecho"))));
+        assert!(matches!(
+            asked_about(&Entry::new(Mode::Dictate, 0, 0)),
+            Ok(None)
+        ));
+
+        e.audio = Some("1.wav".into());
+        assert_eq!(repeatable(&e), None); // retenção "nunca": sem linha no banco
+        e.id = 7;
+        assert_eq!(repeatable(&e), Some(7));
+        e.audio = None;
+        assert_eq!(repeatable(&e), None);
     }
 
     #[test]

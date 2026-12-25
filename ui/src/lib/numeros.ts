@@ -1,12 +1,15 @@
 import type { Stats } from './api'
 import { count, num, span } from './format'
 
+export const PAPERS = {
+  dark: { paper: '#121726', ink: '#eeede5', soft: '#bfc4d0', rule: '#2c3448', mark: '#6b4a08', on: '#fff3d6', pen: '#f4ad27' },
+  light: { paper: '#f8f9f6', ink: '#182036', soft: '#434b61', rule: '#d6dadf', mark: '#ffd777', on: '#182036', pen: '#eda011' },
+}
+
 /** Imagem 1200x630 com os números. Só contagens; nenhum texto ditado entra. */
 export async function drawCard(canvas: HTMLCanvasElement, s: Stats, dark: boolean) {
   const [W, H, X] = [1200, 630, 88]
-  const c = dark
-    ? { paper: '#121726', ink: '#eeede5', soft: '#bfc4d0', rule: '#2c3448', mark: '#6b4a08', on: '#fff3d6', pen: '#f4ad27' }
-    : { paper: '#f8f9f6', ink: '#182036', soft: '#434b61', rule: '#d6dadf', mark: '#ffd777', on: '#182036', pen: '#eda011' }
+  const c = PAPERS[dark ? 'dark' : 'light']
   const serif = '"Literata Variable", Georgia, serif'
   const sans = '"Atkinson Hyperlegible Next Variable", system-ui, sans-serif'
   await Promise.all([document.fonts.load(`500 100px ${serif}`), document.fonts.load(`400 30px ${sans}`)])

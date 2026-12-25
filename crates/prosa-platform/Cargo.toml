@@ -43,4 +43,6 @@ features = [
 ]
 
 [target.'cfg(target_os = "linux")'.dependencies]
+dbus = "0.9"
 libc = "0.2"
+wl-clipboard-rs = "0.9"

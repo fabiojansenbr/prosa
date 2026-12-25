@@ -17,11 +17,23 @@
   enviada pelo compositor (Ctrl+Shift+V em terminais), restaura. `wtype` só como reserva.
 - O endereço da janela de origem é guardado no início e conferido antes de colar. Se mudou ou
   sumiu, o texto vai para um cartão copiável, nunca se perde.
+- Num terminal, texto com mais de uma linha vai sempre para o cartão, e trocar a seleção não é
+  oferecido: cada linha colada poderia ser executada sem Enter. De todo texto inserido saem os
+  caracteres de controle.
 - Microfone aberto só durante a gravação.
 
 ## Identidade
 Nome Prosa. Faixa horizontal colada à borda superior, com a onda desenhada como linha de
-escrita e o destino do áudio (local ou nuvem) sempre visível. Papel, tinta e açafrão.
+escrita e o destino sempre visível: o do áudio enquanto grava e, enquanto escreve, também o do texto.
+Papel, tinta e açafrão.
+
+## O que sai do computador
+- Ditado literal não vai à IA, nem depois: cada item guarda o nível que valeu, e o aprendizado de
+  estilo só usa os revisados, de apps que não são literais hoje.
+- "Local" se decide pelo servidor do endereço lido como URL (`stt::is_loopback`, e `address.ts` na
+  interface), nunca comparando texto. Endereço com usuário ou senha é recusado ao salvar e ao usar.
+- Chave para `http://` fora deste computador pede confirmação na interface.
+- Com retenção "nunca", a contagem de uso só é gravada depois da entrega.
 
 ## Faixa de gravação: regras de foco no Hyprland
 - Não usar a regra de janela `no_focus`: ela também impede clicar nos botões.
@@ -37,8 +49,24 @@ escrita e o destino do áudio (local ou nuvem) sempre visível. Papel, tinta e a
 `PROSA_TEST_WAV=<arquivo>` toma o lugar do microfone, `PROSA_HOME=<pasta absoluta>` isola
 configuração, histórico e socket, e `PROSA_HIDDEN=1` abre sem a janela principal.
 
-## Ordem de inserção no Linux
-1. Módulo Fcitx5 próprio, quando instalado: confirma que há campo editável e não é de senha
-   (etapa posterior; a interface deve funcionar sem ele).
-2. Área de transferência e tecla de colar pelo compositor.
+## Inserção no Linux
+1. Pergunta o tipo do campo em foco, no início e de novo antes da tecla (`linux/field.rs`). Senha,
+   botão e campo só de leitura recusam a colagem; sem resposta, cola.
+2. Área de transferência e tecla de colar pelo compositor. Se o conteúdo anterior não puder ser
+   guardado, não cola.
 3. Cartão copiável.
+
+Quem informa o campo de senha, medido em 25/12/2026:
+
+| App | Padrão do Omarchy (Fcitx5 aberto) | Com a acessibilidade da sessão ligada |
+|---|---|---|
+| GTK 3 e 4 | sim | sim |
+| Chromium, Electron | sim | sim |
+| Firefox, Qt | não | sim |
+| Terminais (sudo, ssh) | não | não |
+
+No GTK 4, um campo comum com o texto oculto só é notado depois da primeira letra.
+
+**Módulo próprio do Fcitx5: adiado.** O Fcitx5 sem módulo já informa o campo de senha, que era o
+principal motivo. O ganho restante seria inserir sem passar pela área de transferência, ao custo de
+um componente em C++ carregado dentro do método de entrada do usuário.

@@ -38,7 +38,7 @@ fn main() -> ExitCode {
     if let Some(code) = cli::run(&args) {
         return code;
     }
-    let hidden = env::var_os(HIDDEN).is_some();
+    let hidden = env::var_os(HIDDEN).is_some() || args.iter().any(|a| a == cli::HIDDEN);
     let lock = paths::prepare().and_then(|()| File::create(paths::lock_file()));
     // A trava dura até o processo acabar, mesmo que ele caia.
     let _lock = match lock.map(|f| (f.try_lock(), f)) {
@@ -67,6 +67,7 @@ fn main() -> ExitCode {
             commands::cancel,
             commands::set_translate_target,
             commands::strip_controls,
+            commands::system_theme,
             commands::history_list,
             commands::history_delete,
             commands::history_clear,
@@ -98,6 +99,8 @@ fn main() -> ExitCode {
             let handle = tauri.handle();
             #[cfg(target_os = "macos")]
             handle.set_activation_policy(tauri::ActivationPolicy::Accessory)?;
+            #[cfg(target_os = "macos")]
+            let hidden = hidden || prosa_platform::macos::launched_at_login();
             if let Err(e) = start(handle, hidden) {
                 eprintln!("prosa: {e}");
                 let exit = handle.clone();
@@ -178,6 +181,11 @@ fn start(handle: &AppHandle, hidden: bool) -> Result<(), Box<dyn Error>> {
         eprintln!("prosa: bandeja: {e}");
     }
     app.housekeeping();
+    #[cfg(target_os = "linux")]
+    {
+        let theme_app = Arc::clone(&app);
+        prosa_platform::omarchy_theme::watch(move |theme| theme_app.emit("system_theme", theme));
+    }
     #[cfg(unix)]
     exit_on_signal(handle.clone());
     if !hidden {

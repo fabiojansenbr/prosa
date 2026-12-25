@@ -27,7 +27,7 @@ fn open() -> ExitCode {
         dir.canonicalize()
     });
     let e = match app {
-        Ok(app) => Command::new(app).exec(),
+        Ok(app) => Command::new(app).args(env::args_os().skip(1)).exec(),
         Err(e) => e,
     };
     eprintln!("prosa: não encontrei o app instalado: {e}");

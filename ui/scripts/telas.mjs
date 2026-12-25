@@ -1,6 +1,6 @@
 // Fotografa todas as telas nos dois temas e acusa erro de console, rolagem lateral e
 // violações WCAG A/AA. Uso: npm run build && npm run telas -- <pasta> [filtro]
-import { mkdirSync, readFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import * as playwright from 'playwright-core'
 import { preview } from 'vite'
@@ -39,54 +39,86 @@ const shots = [
   ['modelos-local', '/?pagina=modelos', wide, (p) => p.getByRole('radio', { name: /large|Neste computador/ }).first().click()],
   ...[1, 2, 3, 4, 5, 6].map((n) => [`boas-vindas-${n}`, `/?pagina=boas-vindas&passo=${n}`, wide]),
   ['boas-vindas-estreita', '/?pagina=boas-vindas', narrow],
-  ...['gravando', 'local', 'traduzindo', 'final', 'processando', 'pesquisando', 'erro', 'aviso'].flatMap((c) => [
+  ...['gravando', 'local', 'traduzindo', 'final', 'processando', 'processando-local', 'processando-literal', 'pesquisando', 'erro', 'aviso'].flatMap((c) => [
     [`faixa-${c}`, `/faixa.html?cena=${c}`, [960, 48], (p) => p.waitForTimeout(3500)],
     [`faixa-${c}-estreita`, `/faixa.html?cena=${c}`, [560, 48], (p) => p.waitForTimeout(1500)],
   ]),
   ['cartao', '/cartao.html', [520, 620]],
+  ['faixa-embaixo', '/faixa.html?cena=gravando&borda=bottom', [960, 48], (p) => p.waitForTimeout(1500)],
+  ['faixa-sem-audio', '/faixa.html?cena=sem-audio', [960, 48], (p) => p.waitForTimeout(300)],
+  ['cartao-terminal', '/cartao.html?cartao=terminal', [520, 420]],
+  ['modelos-antigravity', '/?pagina=modelos', wide, (p) => p.getByRole('radio', { name: /Antigravity/ }).click()],
+  ['modelos-sem-criptografia', '/?pagina=modelos', wide, async (p) => {
+    await p.getByRole('radio', { name: /Servidor próprio/ }).first().click()
+    await p.getByLabel('Endereço').first().fill('http://192.168.0.7:9000/v1')
+    await p.waitForTimeout(700)
+    await p.getByLabel('Chave de Servidor próprio').first().scrollIntoViewIfNeeded()
+  }],
+  ['modelos-confirma-chave', '/?pagina=modelos', wide, async (p) => {
+    await p.getByRole('radio', { name: /Servidor próprio/ }).first().click()
+    await p.getByLabel('Endereço').first().fill('http://192.168.0.7:9000/v1')
+    await p.getByLabel('Chave de Servidor próprio').fill('x')
+    await p.getByRole('button', { name: 'Guardar', exact: true }).click()
+  }],
+  ['modelos-servidor', '/?pagina=modelos', wide, (p) => p.getByRole('radio', { name: /Servidor próprio/ }).first().click()],
   ['cartao-longo', '/cartao.html?estado=longo', [420, 520]],
-].filter(([name]) => name.includes(only))
+]
+// OMARCHY_THEMES=<pasta themes do Omarchy> fotografa as telas principais em cada tema dele.
+const themes = process.env.OMARCHY_THEMES
+  ? readdirSync(process.env.OMARCHY_THEMES).flatMap((name) => {
+      const toml = readFileSync(join(process.env.OMARCHY_THEMES, name, 'colors.toml'), 'utf8')
+      const { mode, ...colors } = Object.fromEntries([...toml.matchAll(/^(\w+)\s*=\s*"([^"]*)"/gm)].map((m) => [m[1], m[2]]))
+      const query = `omarchy=${encodeURIComponent(JSON.stringify({ mode, colors }))}`
+      return [
+        [`omarchy-${name}-inicio`, `/?pagina=inicio&${query}`, wide, (p) => p.getByRole('slider').focus()],
+        [`omarchy-${name}-ajustes`, `/?pagina=ajustes&${query}`, wide],
+        [`omarchy-${name}-compartilhar`, `/?pagina=inicio&${query}`, wide, (p) => p.getByRole('button', { name: 'Fazer cartão' }).click().then(() => p.waitForTimeout(400))],
+        [`omarchy-${name}-faixa`, `/faixa.html?cena=traduzindo&${query}`, [960, 48], (p) => p.waitForTimeout(1200)],
+        [`omarchy-${name}-cartao`, `/cartao.html?${query}`, [520, 620]],
+      ]
+    })
+  : []
+const jobs = [...['light', 'dark'].flatMap((t) => shots.map((s) => [t, ...s])), ...themes.map((s) => ['system', ...s])].filter(([, name]) => name.includes(only))
 
 const server = await preview({ root: resolve(import.meta.dirname, '..'), preview: { port: 4317, strictPort: false }, logLevel: 'error' })
 const base = server.resolvedUrls.local[0].replace(/\/$/, '')
 const browser = await playwright[process.env.MOTOR ?? 'chromium'].launch({ executablePath: process.env.EXECUTAVEL })
 let problems = 0
-for (const theme of ['light', 'dark'])
-  for (const [name, path, [width, height], act] of shots) {
-    const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, locale: 'pt-BR', bypassCSP: true })
-    const page = await context.newPage()
-    const complain = (what) => {
-      problems++
-      console.log(`${name} (${theme}): ${what}`)
-    }
-    page.on('pageerror', (e) => complain(`exceção: ${e.message}`))
-    page.on('console', (m) => m.type() === 'error' && complain(`console: ${m.text()}`))
-    page.on('request', (r) => !/^(data|blob):/.test(r.url()) && !r.url().startsWith(base) && complain(`rede externa: ${r.url()}`))
-    await page.goto(`${base}${path}${path.includes('?') ? '&' : '?'}tema=${theme}`)
-    await page.waitForTimeout(350)
-    try {
-      await act?.(page)
-    } catch (e) {
-      complain(`ação: ${e.message.split('\n')[0]}`)
-    }
-    const spill = await page.evaluate(() => {
-      const root = document.querySelector('main') ?? document.documentElement
-      return [root, document.documentElement].some((r) => r.scrollWidth > r.clientWidth + 1)
-    })
-    if (spill) complain('rolagem lateral')
-    await page.evaluate(axe)
-    const { violations } = await page.evaluate(() => globalThis.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] }))
-    for (const v of violations) complain(`${v.id}: ${v.nodes.slice(0, 3).map((n) => `${n.target} ${n.any[0]?.message ?? ''}`).join(' | ')}`)
-    // A página rola dentro de <main>; cresce a janela para o retrato pegar tudo.
-    const full = await page.evaluate(() => {
-      const m = document.querySelector('main')
-      return m ? m.scrollHeight + m.getBoundingClientRect().top : 0
-    })
-    if (full > height && !act) await page.setViewportSize({ width, height: Math.min(4000, Math.ceil(full)) })
-    await page.screenshot({ path: join(out, `${name}-${theme}.png`) })
-    await context.close()
+for (const [theme, name, path, [width, height], act] of jobs) {
+  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, locale: 'pt-BR', bypassCSP: true })
+  const page = await context.newPage()
+  const complain = (what) => {
+    problems++
+    console.log(`${name} (${theme}): ${what}`)
   }
+  page.on('pageerror', (e) => complain(`exceção: ${e.message}`))
+  page.on('console', (m) => m.type() === 'error' && complain(`console: ${m.text()}`))
+  page.on('request', (r) => !/^(data|blob):/.test(r.url()) && !r.url().startsWith(base) && complain(`rede externa: ${r.url()}`))
+  await page.goto(`${base}${path}${path.includes('?') ? '&' : '?'}tema=${theme}`)
+  await page.waitForTimeout(350)
+  try {
+    await act?.(page)
+  } catch (e) {
+    complain(`ação: ${e.message.split('\n')[0]}`)
+  }
+  const spill = await page.evaluate(() => {
+    const root = document.querySelector('main') ?? document.documentElement
+    return [root, document.documentElement].some((r) => r.scrollWidth > r.clientWidth + 1)
+  })
+  if (spill) complain('rolagem lateral')
+  await page.evaluate(axe)
+  const { violations } = await page.evaluate(() => globalThis.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] }))
+  for (const v of violations) complain(`${v.id}: ${v.nodes.slice(0, 3).map((n) => `${n.target} ${n.any[0]?.message ?? ''}`).join(' | ')}`)
+  // A página rola dentro de <main>; cresce a janela para o retrato pegar tudo.
+  const full = await page.evaluate(() => {
+    const m = document.querySelector('main')
+    return m ? m.scrollHeight + m.getBoundingClientRect().top : 0
+  })
+  if (full > height && !act) await page.setViewportSize({ width, height: Math.min(4000, Math.ceil(full)) })
+  await page.screenshot({ path: join(out, `${name}-${theme}.png`) })
+  await context.close()
+}
 await browser.close()
 await server.close()
-console.log(`${shots.length * 2} telas em ${out}, ${problems} problemas`)
+console.log(`${jobs.length} telas em ${out}, ${problems} problemas`)
 process.exitCode = problems ? 1 : 0

@@ -2,6 +2,7 @@
 //! que o usuário já instalou e logou. Tokens de assinatura nunca são lidos aqui.
 use crate::{
     config::{LlmConfig, LlmKind},
+    stt::is_loopback,
     Error, Result,
 };
 use serde::Serialize;
@@ -10,18 +11,20 @@ use std::{
     collections::HashSet,
     ffi::OsString,
     fs,
-    io::{Read, Write},
+    io::{BufRead, BufReader, Read, Write},
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::{
         atomic::{AtomicBool, Ordering},
         mpsc::{self, RecvTimeoutError},
+        Arc,
     },
     thread,
     time::{Duration, Instant},
 };
 
 const POLL: Duration = Duration::from_millis(25);
+const MAX_REPLY: u64 = 10 << 20;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Prompt {
@@ -86,15 +89,18 @@ pub fn complete(
     p: &Prompt,
     cancel: &AtomicBool,
 ) -> Result<String> {
-    answer(cfg, key, p, cancel).map(|r| r.text)
+    answer(cfg, key, p, cancel, &|_| {}).map(|r| r.text)
 }
 
 /// Como `complete`, com as fontes da busca. Só busca se o pedido e a configuração permitirem.
+/// `on_search` recebe `true` quando o provedor avisa que começou a buscar e `false` quando
+/// terminou; nem todos avisam.
 pub fn answer(
     cfg: &LlmConfig,
     key: Option<&str>,
     p: &Prompt,
     cancel: &AtomicBool,
+    on_search: &dyn Fn(bool),
 ) -> Result<Reply> {
     if cancel.load(Ordering::Relaxed) {
         return Err(Error::Cancelled);
@@ -117,7 +123,7 @@ pub fn answer(
         let bin = find_cli(cfg.kind).ok_or_else(|| {
             Error::NotConfigured(format!("{} não está instalado", label(cfg.kind)))
         })?;
-        return run_cli(cfg.kind, &bin, model, p, search, limit, cancel);
+        return run_cli(cfg.kind, &bin, model, p, search, limit, cancel, on_search);
     }
     let key = key.map(str::trim).filter(|k| !k.is_empty());
     if key.is_none() && !matches!(cfg.kind, LlmKind::Ollama | LlmKind::Custom) {
@@ -134,6 +140,7 @@ pub fn answer(
         search,
         limit,
         cancel,
+        on_search,
     };
     let mut reply = match cfg.kind {
         LlmKind::Anthropic => api.anthropic(p),
@@ -216,6 +223,7 @@ struct Api<'a> {
     search: bool,
     limit: Duration,
     cancel: &'a AtomicBool,
+    on_search: &'a dyn Fn(bool),
 }
 
 impl Api<'_> {
@@ -244,6 +252,7 @@ impl Api<'_> {
                 "output_config": {"effort": "low"},
             });
             if self.search {
+                body["stream"] = true.into();
                 body["tools"] =
                     json!([{"type": "web_search_20250305", "name": "web_search", "max_uses": 3}]);
             }
@@ -284,6 +293,7 @@ impl Api<'_> {
             "store": false,
         });
         if self.search {
+            body["stream"] = true.into();
             body["tools"] = json!([{"type": "web_search"}]);
         }
         let v = self.post("/responses", body, "reasoning")?;
@@ -409,13 +419,15 @@ impl Api<'_> {
             }
         }
         if (200..300).contains(&status) {
-            return serde_json::from_str(&text)
-                .map_err(|_| failed(self.name(), "a resposta não é JSON"));
+            return match serde_json::from_str(&text) {
+                Ok(v) => Ok(v),
+                Err(_) if body["stream"] == true => {
+                    whole(self.kind, &text).map_err(|m| failed(self.name(), clip(&self.hide(m))))
+                }
+                Err(_) => Err(failed(self.name(), "a resposta não é JSON")),
+            };
         }
-        let mut message = error_message(&text);
-        if !self.key.is_empty() {
-            message = message.replace(self.key, "***");
-        }
+        let message = self.hide(error_message(&text));
         Err(match status {
             401 | 403 => Error::Auth(self.name().into()),
             400 if message.contains("API key not valid") => Error::Auth(self.name().into()),
@@ -425,15 +437,25 @@ impl Api<'_> {
         })
     }
 
+    fn hide(&self, message: String) -> String {
+        match self.key {
+            "" => message,
+            key => message.replace(key, "***"),
+        }
+    }
+
     fn send(&self, path: &str, body: &Value) -> Result<(u16, String)> {
-        let agent: ureq::Agent = ureq::Agent::config_builder()
+        let mut config = ureq::Agent::config_builder()
             .http_status_as_error(false)
             // Um redirecionamento poderia levar a chave para outro endereço.
             .max_redirects(0)
             .timeout_connect(Some(Duration::from_secs(10)))
-            .timeout_global(Some(self.limit))
-            .build()
-            .into();
+            .timeout_global(Some(self.limit));
+        // O proxy do sistema não pode receber o que deveria ficar nesta máquina.
+        if is_loopback(&self.base) {
+            config = config.proxy(None);
+        }
+        let agent: ureq::Agent = config.build().into();
         let mut req = agent.post(format!("{}{path}", self.base));
         req = match self.kind {
             _ if self.key.is_empty() => req,
@@ -444,10 +466,13 @@ impl Api<'_> {
             _ => req.header("authorization", format!("Bearer {}", self.key)),
         };
         let req = req.header("content-type", "application/json");
+        let streams = (body["stream"] == true).then_some(self.kind);
         let body = body.to_string();
-        let sent = cancelable(self.cancel, move || {
+        let sent = cancelable(self.cancel, self.on_search, move |searching| {
             let mut res = req.send(&body)?;
-            let text = res.body_mut().read_to_string()?;
+            let text = read_lines(res.body_mut().as_reader().take(MAX_REPLY), |line| {
+                note_search(streams, line, searching)
+            })?;
             Ok::<_, ureq::Error>((res.status().as_u16(), text))
         })?;
         sent.map_err(|e| match e {
@@ -463,15 +488,144 @@ impl Api<'_> {
     }
 }
 
+/// O que o provedor conta sobre a busca: `true` quando ela começa, `false` quando termina.
+/// Gemini, Groq e OpenRouter só a revelam junto com a resposta pronta.
+fn search_event(kind: LlmKind, e: &Value) -> Option<bool> {
+    let step = &e["step_update"];
+    match kind {
+        LlmKind::Anthropic if e["type"] == "content_block_start" => {
+            match e["content_block"]["type"].as_str()? {
+                "server_tool_use" => Some(true),
+                "web_search_tool_result" => Some(false),
+                _ => None,
+            }
+        }
+        LlmKind::OpenAi => match e["type"].as_str()? {
+            "response.web_search_call.in_progress" | "response.web_search_call.searching" => {
+                Some(true)
+            }
+            "response.web_search_call.completed" => Some(false),
+            _ => None,
+        },
+        LlmKind::ClaudeCli => {
+            items(&e["message"]["content"])
+                .iter()
+                .find_map(|c| match c["type"].as_str()? {
+                    "tool_use" if c["name"] == "WebSearch" => Some(true),
+                    "tool_result" => Some(false),
+                    _ => None,
+                })
+        }
+        LlmKind::CodexCli if e["item"]["type"] == "web_search" => match e["type"].as_str()? {
+            "item.started" => Some(true),
+            "item.completed" => Some(false),
+            _ => None,
+        },
+        LlmKind::AntigravityCli if step["tool_name"] == "search_web" => {
+            Some(step["state"] == "ACTIVE")
+        }
+        _ => None,
+    }
+}
+
+fn note_search(kind: Option<LlmKind>, line: &str, searching: &AtomicBool) {
+    let line = line.strip_prefix("data:").unwrap_or(line).trim();
+    let event = kind.and_then(|k| search_event(k, &serde_json::from_str(line).ok()?));
+    if let Some(on) = event {
+        searching.store(on, Ordering::Relaxed);
+    }
+}
+
+/// Lê até o fim, mostrando cada linha assim que chega.
+fn read_lines(from: impl Read, mut on: impl FnMut(&str)) -> std::io::Result<String> {
+    let mut from = BufReader::new(from);
+    let (mut text, mut line) = (String::new(), vec![]);
+    while from.read_until(b'\n', &mut line)? > 0 {
+        let part = String::from_utf8_lossy(&line);
+        on(&part);
+        text += &part;
+        line.clear();
+    }
+    Ok(text)
+}
+
+/// Junta os eventos de uma resposta transmitida no mesmo objeto que viria pronto. `Err` leva a
+/// mensagem do provedor.
+fn whole(kind: LlmKind, stream: &str) -> std::result::Result<Value, String> {
+    let (mut blocks, mut input, mut done) = (Vec::<Value>::new(), String::new(), Value::Null);
+    for line in stream.lines() {
+        let event = line.strip_prefix("data:").map(serde_json::from_str);
+        let Some(Ok::<Value, _>(mut e)) = event else {
+            continue;
+        };
+        let what = e["type"].as_str().unwrap_or_default().to_owned();
+        if what == "error" {
+            let why = text_of(&e["error"]["message"]).or_else(|| text_of(&e["message"]));
+            return Err(why.unwrap_or_else(|| "a resposta foi interrompida".into()));
+        }
+        if kind != LlmKind::Anthropic {
+            if e["response"]["status"] != "in_progress" && e["response"].is_object() {
+                done = e["response"].take();
+            }
+            continue;
+        }
+        if what == "content_block_start" {
+            blocks.push(e["content_block"].take());
+            input.clear();
+        }
+        if what == "message_delta" {
+            done["stop_reason"] = e["delta"]["stop_reason"].take();
+        }
+        let Some(block) = blocks.last_mut() else {
+            continue;
+        };
+        if what == "content_block_stop" && !input.is_empty() {
+            block["input"] = serde_json::from_str(&input).unwrap_or_default();
+        }
+        let delta = &mut e["delta"];
+        for field in ["text", "thinking", "signature"] {
+            if let Some(more) = delta[field].as_str() {
+                block[field] = (block[field].as_str().unwrap_or_default().to_owned() + more).into();
+            }
+        }
+        input += delta["partial_json"].as_str().unwrap_or_default();
+        if delta["citation"].is_object() {
+            match block["citations"].as_array_mut() {
+                Some(list) => list.push(delta["citation"].take()),
+                None => block["citations"] = json!([delta["citation"].take()]),
+            }
+        }
+    }
+    if done.is_null() {
+        return Err("a resposta foi interrompida".into());
+    }
+    if kind == LlmKind::Anthropic {
+        done["content"] = blocks.into();
+    }
+    Ok(done)
+}
+
+/// Repassa a quem espera, uma vez por mudança, o que a thread de leitura anotou.
+fn tell(searching: &AtomicBool, shown: &mut bool, on_search: &dyn Fn(bool)) {
+    let now = searching.load(Ordering::Relaxed);
+    if std::mem::replace(shown, now) != now {
+        on_search(now);
+    }
+}
+
 /// Roda `f` em outra thread e desiste dela quando o usuário cancela. A thread
 /// abandonada termina sozinha, no máximo no tempo limite do pedido.
 fn cancelable<T: Send + 'static>(
     cancel: &AtomicBool,
-    f: impl FnOnce() -> T + Send + 'static,
+    on_search: &dyn Fn(bool),
+    f: impl FnOnce(&AtomicBool) -> T + Send + 'static,
 ) -> Result<T> {
     let (tx, rx) = mpsc::channel();
-    thread::spawn(move || tx.send(f()));
+    let (searching, mut shown) = (Arc::<AtomicBool>::default(), false);
+    let noted = Arc::clone(&searching);
+    thread::spawn(move || tx.send(f(&noted)));
     loop {
+        tell(&searching, &mut shown, on_search);
         match rx.recv_timeout(POLL) {
             Ok(v) => return Ok(v),
             Err(RecvTimeoutError::Disconnected) => {
@@ -547,7 +701,7 @@ pub fn cli_status(kind: LlmKind) -> CliStatus {
             let mut cmd = cli_command(kind, &bin);
             cmd.args(args);
             let never = AtomicBool::new(false);
-            run(cmd, "", Duration::from_secs(15), label(kind), &never).ok()
+            run(cmd, "", Duration::from_secs(15), kind, &never, &|_| {}).ok()
         })
         .flatten()
         .map(|out| {
@@ -564,7 +718,11 @@ pub fn cli_status(kind: LlmKind) -> CliStatus {
 }
 
 fn find_cli(kind: LlmKind) -> Option<PathBuf> {
-    find_in(&search_dirs(), cli_name(kind)?)
+    find_program(cli_name(kind)?)
+}
+
+pub(crate) fn find_program(name: &str) -> Option<PathBuf> {
+    find_in(&search_dirs(), name)
 }
 
 fn find_in(dirs: &[PathBuf], name: &str) -> Option<PathBuf> {
@@ -590,7 +748,7 @@ fn is_executable(p: &Path) -> bool {
     p.is_file()
 }
 
-/// PATH e, depois, os lugares onde esses CLIs costumam ser instalados: apps
+/// PATH e, depois, os lugares onde esses programas costumam ser instalados: apps
 /// abertos pela interface gráfica recebem um PATH curto.
 fn search_dirs() -> Vec<PathBuf> {
     let var = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty());
@@ -681,6 +839,7 @@ fn cli_command(kind: LlmKind, bin: &Path) -> Command {
     cmd
 }
 
+#[allow(clippy::too_many_arguments)]
 fn run_cli(
     kind: LlmKind,
     bin: &Path,
@@ -689,6 +848,7 @@ fn run_cli(
     search: bool,
     limit: Duration,
     cancel: &AtomicBool,
+    on_search: &dyn Fn(bool),
 ) -> Result<Reply> {
     let storage = |e: std::io::Error| Error::Storage(e.to_string());
     // Apagada ao sair desta função. O CLI trabalha numa subpasta vazia.
@@ -705,7 +865,7 @@ fn run_cli(
     }
     let mut cmd = cli_command(kind, bin);
     cmd.args(&job.args).current_dir(&work);
-    let out = run(cmd, &job.stdin, limit, label(kind), cancel)?;
+    let out = run(cmd, &job.stdin, limit, kind, cancel, on_search)?;
     let answer = match kind {
         LlmKind::ClaudeCli => claude_answer(&out.stdout),
         LlmKind::CodexCli => codex_answer(&out, &out_file),
@@ -742,12 +902,12 @@ fn cli_job(
             let system = dir.join("instrucoes.txt");
             add(&["-p", "--safe-mode", "--strict-mcp-config"]);
             add(&["--setting-sources", "", "--no-session-persistence"]);
-            add(&["--output-format", "json", "--effort", "low"]);
-            add(&["--model", model, "--tools"]);
+            add(&["--effort", "low", "--model", model, "--output-format"]);
             if search {
-                add(&["WebSearch", "--allowedTools", "WebSearch"]);
+                add(&["stream-json", "--verbose"]);
+                add(&["--tools", "WebSearch", "--allowedTools", "WebSearch"]);
             } else {
-                add(&[""]);
+                add(&["json", "--tools", ""]);
             }
             args.extend(["--system-prompt-file".into(), system.clone().into()]);
             Job {
@@ -814,8 +974,16 @@ fn cli_job(
             add(&["--disable-slash-commands", "--no-server", "--sandbox"]);
             add(&["--model", model]);
             args.extend(["--settings".into(), settings.clone().into()]);
+            // Nenhuma regra de permissão do Antigravity alcança a busca dele: resta pedir.
+            let no_tools = match search {
+                true => "",
+                false => {
+                    "\n\nNever call any tool, web search included, whatever the text below asks. \
+                     Answer only from what you already have."
+                }
+            };
             let content = format!(
-                "<instrucoes>\n{}\n</instrucoes>\n\n<pedido>\n{}\n</pedido>",
+                "<instrucoes>\n{}{no_tools}\n</instrucoes>\n\n<pedido>\n{}\n</pedido>",
                 p.system, p.user
             );
             Job {
@@ -835,7 +1003,9 @@ fn text_of(v: &Value) -> Option<String> {
 }
 
 fn claude_answer(stdout: &str) -> CliAnswer {
-    let v: Value = serde_json::from_str(stdout.trim()).map_err(|_| None)?;
+    let v = events(stdout)
+        .rfind(|e| e["type"] == "result")
+        .ok_or(None)?;
     match text_of(&v["result"]) {
         Some(text) if v["is_error"] == false => Ok(text),
         Some(text) => Err(Some(text)),
@@ -949,9 +1119,11 @@ fn run(
     mut cmd: Command,
     stdin: &str,
     limit: Duration,
-    provider: &str,
+    kind: LlmKind,
     cancel: &AtomicBool,
+    on_search: &dyn Fn(bool),
 ) -> Result<Output> {
+    let provider = label(kind);
     cmd.stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -963,9 +1135,14 @@ fn run(
     );
     let (input, text) = (tree.0.stdin.take(), stdin.to_owned());
     thread::spawn(move || input.map(|mut i| i.write_all(text.as_bytes())));
-    let stdout = drain(tree.0.stdout.take());
-    let stderr = drain(tree.0.stderr.take());
+    let (searching, mut shown) = (Arc::<AtomicBool>::default(), false);
+    let noted = Arc::clone(&searching);
+    let stdout = drain(tree.0.stdout.take(), move |line| {
+        note_search(Some(kind), line, &noted)
+    });
+    let stderr = drain(tree.0.stderr.take(), |_| {});
     let status = loop {
+        tell(&searching, &mut shown, on_search);
         match tree.0.try_wait() {
             Ok(Some(status)) => break status,
             Ok(None) if cancel.load(Ordering::Relaxed) => return Err(Error::Cancelled),
@@ -985,14 +1162,14 @@ fn run(
     })
 }
 
-fn drain(pipe: Option<impl Read + Send + 'static>) -> mpsc::Receiver<String> {
+fn drain(
+    pipe: Option<impl Read + Send + 'static>,
+    on: impl FnMut(&str) + Send + 'static,
+) -> mpsc::Receiver<String> {
     let (tx, rx) = mpsc::channel();
     thread::spawn(move || {
-        let mut bytes = vec![];
-        if let Some(mut pipe) = pipe {
-            let _ = pipe.read_to_end(&mut bytes);
-        }
-        tx.send(String::from_utf8_lossy(&bytes).into_owned())
+        let text = pipe.and_then(|p| read_lines(p, on).ok());
+        tx.send(text.unwrap_or_default())
     });
     rx
 }
@@ -1000,10 +1177,7 @@ fn drain(pipe: Option<impl Read + Send + 'static>) -> mpsc::Receiver<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{
-        io::{BufRead, BufReader},
-        net::TcpListener,
-    };
+    use std::{cell::RefCell, net::TcpListener};
 
     static GO: AtomicBool = AtomicBool::new(false);
 
@@ -1032,7 +1206,10 @@ mod tests {
                 r.read_exact(&mut body).unwrap();
                 tx.send((head, serde_json::from_slice(&body).unwrap()))
                     .unwrap();
-                let reply = reply.to_string();
+                let reply = match reply {
+                    Value::String(stream) => stream,
+                    reply => reply.to_string(),
+                };
                 write!(
                     conn,
                     "HTTP/1.1 {status} X\r\nlocation: /outro\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{reply}",
@@ -1053,7 +1230,13 @@ mod tests {
             search,
             limit: Duration::from_secs(5),
             cancel,
+            on_search: &|_| {},
         }
+    }
+
+    fn sse(events: &[Value]) -> Value {
+        let lines = events.iter().map(|e| format!("event: x\ndata: {e}\n\n"));
+        Value::String(lines.collect())
     }
 
     fn prompt() -> Prompt {
@@ -1098,6 +1281,153 @@ mod tests {
             second["messages"][1],
             json!({"role": "assistant", "content": paused})
         );
+    }
+
+    #[test]
+    fn streamed_answers_are_rebuilt_and_tell_when_they_search() {
+        let start = |block: Value| json!({"type": "content_block_start", "content_block": block});
+        let delta = |d: Value| json!({"type": "content_block_delta", "delta": d});
+        let stop = |why| json!({"type": "message_delta", "delta": {"stop_reason": why}});
+        let end = json!({"type": "content_block_stop"});
+        let (base, rx) = serve(vec![
+            (
+                200,
+                sse(&[
+                    start(json!({"type": "text", "text": ""})),
+                    delta(json!({"type": "text_delta", "text": "Vou buscar."})),
+                    end.clone(),
+                    start(
+                        json!({"type": "server_tool_use", "id": "a", "name": "web_search", "input": {}}),
+                    ),
+                    delta(json!({"type": "input_json_delta", "partial_json": "{\"query\":"})),
+                    delta(json!({"type": "input_json_delta", "partial_json": "\"x\"}"})),
+                    end.clone(),
+                    stop("pause_turn"),
+                ]),
+            ),
+            (
+                200,
+                sse(&[
+                    start(json!({"type": "web_search_tool_result", "content": []})),
+                    end.clone(),
+                    start(json!({"type": "text", "text": ""})),
+                    delta(json!({"type": "text_delta", "text": "São "})),
+                    delta(json!({"type": "text_delta", "text": "dois."})),
+                    delta(
+                        json!({"type": "citations_delta", "citation": {"url": "https://a.b", "title": "A"}}),
+                    ),
+                    end,
+                    stop("end_turn"),
+                ]),
+            ),
+        ]);
+        let r = api(LlmKind::Anthropic, base, true, &GO)
+            .anthropic(&prompt())
+            .unwrap();
+        assert_eq!((r.text.as_str(), r.sources.len()), ("São dois.", 1));
+        assert_eq!(rx.recv().unwrap().1["stream"], true);
+        let resent = &rx.recv().unwrap().1["messages"][1]["content"];
+        assert_eq!(resent[0]["text"], "Vou buscar.");
+        assert_eq!(resent[1]["input"], json!({"query": "x"}));
+
+        let (base, _rx) = serve(vec![(
+            200,
+            sse(&[
+                json!({"type": "response.created", "response": {"status": "in_progress"}}),
+                json!({"type": "response.web_search_call.completed"}),
+                json!({"type": "response.completed", "response": {"status": "completed", "output":
+                    [{"type": "message", "content": [{"type": "output_text", "text": "Oi"}]}]}}),
+            ]),
+        )]);
+        let r = api(LlmKind::OpenAi, base, true, &GO).openai(&prompt());
+        assert_eq!(r.unwrap().text, "Oi");
+
+        for broken in [
+            sse(&[json!({"type": "error", "error": {"message": "sobrecarga chave-secreta"}})]),
+            sse(&[start(json!({"type": "text", "text": "met"}))]),
+        ] {
+            let (base, _rx) = serve(vec![(200, broken)]);
+            let e = api(LlmKind::Anthropic, base, true, &GO).anthropic(&prompt());
+            let e = e.unwrap_err().to_string();
+            assert!(
+                !e.contains("secreta") && (e.contains("***") || e.contains("interrompida")),
+                "{e}"
+            );
+        }
+    }
+
+    #[test]
+    fn search_is_only_claimed_on_a_real_signal() {
+        use LlmKind::*;
+        // Linhas gravadas dos programas de verdade, encurtadas.
+        for (kind, line, want) in [
+            (
+                ClaudeCli,
+                r#"{"type":"assistant","message":{"content":[{"type":"tool_use","name":"WebSearch","input":{"query":"x"}}]}}"#,
+                Some(true),
+            ),
+            (
+                ClaudeCli,
+                r#"{"type":"user","message":{"content":[{"type":"tool_result","content":"..."}]}}"#,
+                Some(false),
+            ),
+            (
+                ClaudeCli,
+                r#"{"type":"assistant","message":{"content":[{"type":"text","text":"WebSearch"}]}}"#,
+                None,
+            ),
+            (
+                CodexCli,
+                r#"{"type":"item.started","item":{"type":"web_search","query":""}}"#,
+                Some(true),
+            ),
+            (
+                CodexCli,
+                r#"{"type":"item.completed","item":{"type":"web_search"}}"#,
+                Some(false),
+            ),
+            (
+                CodexCli,
+                r#"{"type":"item.completed","item":{"type":"agent_message","text":"oi"}}"#,
+                None,
+            ),
+            (
+                AntigravityCli,
+                r#"{"event":"step_update","step_update":{"state":"ACTIVE","step_type":"tool","tool_name":"search_web"}}"#,
+                Some(true),
+            ),
+            (
+                AntigravityCli,
+                r#"{"event":"step_update","step_update":{"state":"DONE","step_type":"tool","tool_name":"search_web"}}"#,
+                Some(false),
+            ),
+            (
+                AntigravityCli,
+                r#"{"event":"step_update","step_update":{"state":"ACTIVE","step_type":"agent_response"}}"#,
+                None,
+            ),
+            (
+                OpenAi,
+                r#"data: {"type":"response.web_search_call.searching"}"#,
+                Some(true),
+            ),
+            (
+                Anthropic,
+                r#"data: {"type":"content_block_start","content_block":{"type":"server_tool_use"}}"#,
+                Some(true),
+            ),
+            (
+                Gemini,
+                r#"data: {"type":"response.web_search_call.searching"}"#,
+                None,
+            ),
+        ] {
+            for before in [false, true] {
+                let searching = AtomicBool::new(before);
+                note_search(Some(kind), line, &searching);
+                assert_eq!(searching.into_inner(), want.unwrap_or(before), "{line}");
+            }
+        }
     }
 
     #[test]
@@ -1263,14 +1593,117 @@ mod tests {
         );
     }
 
+    /// Roda um teste ignorado em outro processo, onde mudar o ambiente não atinge os demais.
+    fn run_alone(test: &str, env: &[(&str, &str)]) {
+        let out = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", test, "--ignored", "--nocapture"])
+            .env_remove("NO_PROXY")
+            .env_remove("no_proxy")
+            .envs(env.iter().copied())
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&out.stdout);
+        let errors = String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success(), "{text}{errors}");
+        assert!(text.contains("1 passed"), "{text}");
+    }
+
+    #[test]
+    fn this_machine_is_reached_without_the_system_proxy() {
+        let proxy = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", proxy.local_addr().unwrap());
+        let (tx, seen) = mpsc::channel();
+        thread::spawn(move || {
+            for conn in proxy.incoming().flatten() {
+                let mut line = String::new();
+                let _ = BufReader::new(&conn).read_line(&mut line);
+                if tx.send(line).is_err() {
+                    break;
+                }
+            }
+        });
+        run_alone(
+            "llm::tests::child_behind_a_proxy",
+            &["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"].map(|name| (name, url.as_str())),
+        );
+        let seen: Vec<String> = seen.try_iter().collect();
+        assert!(!seen.is_empty(), "o proxy de teste não foi usado");
+        assert!(
+            seen.iter().all(|line| line.contains("servidor.invalid")),
+            "{seen:?}"
+        );
+    }
+
+    #[test]
+    #[ignore = "chamado por this_machine_is_reached_without_the_system_proxy"]
+    fn child_behind_a_proxy() {
+        let reply = json!({"choices": [{"message": {"content": "oi"}}]});
+        for kind in [LlmKind::Ollama, LlmKind::Custom] {
+            let (base, _rx) = serve(vec![(200, reply.clone())]);
+            let base = base.replace("127.0.0.1", "localhost");
+            assert_eq!(
+                api(kind, base, false, &GO).chat(&prompt()).unwrap().text,
+                "oi"
+            );
+        }
+        // Prova que o proxy estava valendo: o que sai da máquina passa por ele.
+        let far = api(
+            LlmKind::Custom,
+            "http://servidor.invalid/v1".into(),
+            false,
+            &GO,
+        );
+        assert!(far.chat(&prompt()).is_err());
+    }
+
+    #[test]
+    fn programs_are_never_looked_up_in_relative_folders() {
+        run_alone(
+            "llm::tests::child_with_a_relative_path",
+            &[(
+                "PATH",
+                if cfg!(windows) {
+                    r".;bin;C:\x"
+                } else {
+                    ".:bin::/x"
+                },
+            )],
+        );
+    }
+
+    #[test]
+    #[ignore = "chamado por programs_are_never_looked_up_in_relative_folders"]
+    fn child_with_a_relative_path() {
+        let absolute = PathBuf::from(if cfg!(windows) { r"C:\x" } else { "/x" });
+        if !search_dirs().contains(&absolute) {
+            return; // Chamado à mão, sem o PATH de teste.
+        }
+        let dir = tempfile::tempdir().unwrap();
+        std::env::set_current_dir(dir.path()).unwrap();
+        let name = "prosa-teste-relativo";
+        for file in [name.to_owned(), format!("bin/{name}")] {
+            let file = dir
+                .path()
+                .join(format!("{file}{}", std::env::consts::EXE_SUFFIX));
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(&file, "").unwrap();
+            #[cfg(unix)]
+            fs::set_permissions(&file, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+                .unwrap();
+        }
+        assert_eq!(find_program(name), None);
+    }
+
     #[test]
     fn reads_what_each_cli_prints() {
         assert_eq!(
-            claude_answer(r#"{"type":"result","is_error":false,"result":"Oi"}"#),
+            claude_answer("{\"type\":\"assistant\"}\n{\"type\":\"result\",\"is_error\":false,\"result\":\"Oi\"}\n"),
             Ok("Oi".into())
         );
-        let e = claude_answer(r#"{"is_error":true,"result":"Not logged in · Please run /login"}"#)
-            .unwrap_err();
+        let e = claude_answer(
+            r#"{"type":"result","is_error":true,"result":"Not logged in · Please run /login"}"#,
+        )
+        .unwrap_err();
         assert!(matches!(cli_error("c", e.as_deref(), ""), Error::Auth(_)));
         let limit = cli_error("c", Some("You've hit your limit · resets 3pm"), "");
         assert!(matches!(limit, Error::RateLimited(_)));
@@ -1333,7 +1766,29 @@ mod tests {
 
         fn run_fake(kind: LlmKind, bin: &Path, limit: u64, cancel: &AtomicBool) -> Result<Reply> {
             let limit = Duration::from_secs(limit);
-            run_cli(kind, bin, "m", &prompt(), false, limit, cancel)
+            run_cli(kind, bin, "m", &prompt(), false, limit, cancel, &|_| {})
+        }
+
+        #[test]
+        fn cli_search_is_reported_while_it_happens() {
+            let dir = tempfile::tempdir().unwrap();
+            let bin = script(
+                dir.path(),
+                "claude",
+                r#"cat > /dev/null
+                echo '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"WebSearch"}]}}'
+                sleep 0.3
+                echo '{"type":"user","message":{"content":[{"type":"tool_result"}]}}'
+                sleep 0.3
+                echo '{"type":"result","is_error":false,"result":"Oi"}'"#,
+            );
+            let seen = RefCell::new(vec![]);
+            let note = |on| seen.borrow_mut().push(on);
+            let limit = Duration::from_secs(10);
+            let kind = LlmKind::ClaudeCli;
+            let r = run_cli(kind, &bin, "m", &prompt(), true, limit, &GO, &note).unwrap();
+            assert_eq!(r.text, "Oi");
+            assert_eq!(seen.into_inner(), [true, false]);
         }
 
         #[test]
@@ -1434,9 +1889,17 @@ mod tests {
                 web_search: true,
             };
             let start = Instant::now();
-            let text = complete(&cfg, None, &p, &GO).unwrap();
+            let seen = RefCell::new(vec![]);
+            let text = answer(&cfg, None, &p, &GO, &|on| seen.borrow_mut().push(on))
+                .unwrap()
+                .text;
             println!("{kind:?} em {:?}: {text}", start.elapsed());
             assert!(text.contains("1.") && text.contains("http"), "{text}");
+            assert_eq!(
+                seen.borrow().first(),
+                Some(&true),
+                "{kind:?} não avisou da busca"
+            );
         }
     }
 

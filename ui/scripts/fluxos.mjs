@@ -161,6 +161,59 @@ await flow('chave não volta para a tela', '?pagina=modelos', async (p) => {
   await button(p, 'Testar').first().click()
   await p.getByText('Chave ou login recusado').waitFor()
 })
+await flow('chave de servidor próprio: uma por função e por endereço', '?pagina=modelos', async (p) => {
+  const section = (name) => p.getByRole('region', { name })
+  const [stt, llm] = [section('Transcrição'), section('Revisão')]
+  const key = (s) => s.getByLabel('Chave de Servidor próprio')
+  for (const s of [stt, llm]) {
+    await s.getByRole('radio', { name: /Servidor próprio/ }).check()
+    await s.getByText('Preencha o endereço antes da chave').waitFor()
+    assert.equal(await key(s).count(), 0)
+    await s.getByLabel('Endereço').fill('https://ia.exemplo.com/v1')
+  }
+  await key(stt).fill('segredo-da-transcricao')
+  await button(stt, 'Guardar').click()
+  await stt.getByText('A chave está no cofre do sistema.').waitFor()
+  await p.waitForTimeout(600)
+  assert.equal(await key(llm).count(), 1, 'a revisão não herda a chave da transcrição')
+  await stt.getByLabel('Endereço').fill('https://outro.exemplo.com/v1')
+  await key(stt).waitFor()
+  await stt.getByLabel('Endereço').fill('https://ia.exemplo.com/v2')
+  await stt.getByText('A chave está no cofre do sistema.').waitFor()
+})
+await flow('servidor em http:// fora daqui: aviso e confirmação antes de guardar a chave', '?pagina=modelos', async (p) => {
+  const s = p.getByRole('region', { name: 'Transcrição' })
+  await s.getByRole('radio', { name: /Servidor próprio/ }).check()
+  await s.getByLabel('Endereço').fill('http://127.0.0.1:9000/v1')
+  assert.equal(await s.getByText('Conexão sem criptografia').count(), 0)
+  await s.getByLabel('Endereço').fill('http://192.168.0.7:9000/v1')
+  await s.getByText('Conexão sem criptografia').waitFor()
+  await s.getByLabel('Chave de Servidor próprio').fill('segredo')
+  await button(s, 'Guardar').click()
+  await p.locator('dialog[open]').getByText('até 192.168.0.7:9000').waitFor()
+  await button(p, 'Voltar').click()
+  await p.waitForTimeout(500)
+  assert.equal(await s.getByText('A chave está no cofre do sistema.').count(), 0)
+  await button(s, 'Guardar').click()
+  await button(p, 'Guardar mesmo assim').click()
+  await s.getByText('A chave está no cofre do sistema.').waitFor()
+})
+await flow('transcrição local: sugere fixar o idioma e deixa voltar', '?pagina=modelos', async (p) => {
+  const s = p.getByRole('region', { name: 'Transcrição' })
+  await s.getByRole('radio', { name: /Neste computador/ }).check()
+  await button(s, 'Usar só Português (Brasil)').click()
+  await s.getByText('Idioma fixo').waitFor()
+  await reread(p)
+  await button(s, 'Detectar a cada ditado').click()
+  await button(s, 'Usar só Português (Brasil)').waitFor()
+  await s.getByLabel('whisper-server').fill('http://192.168.0.7:8080')
+  await s.getByText('Aqui só vale um endereço deste computador').waitFor()
+})
+await flow('trecho de uma pergunta aparece no histórico', '?pagina=historico', async (p) => {
+  await p.locator('article .cabeca').nth(1).click()
+  await p.getByText('Trecho que estava selecionado').click()
+  await p.getByText('readers do not block writers').waitFor()
+})
 await flow('cartão com números sai em PNG 1200x630', '', async (p) => {
   await button(p, 'Fazer cartão').click()
   await p.waitForTimeout(300)
@@ -201,6 +254,14 @@ await flow('faixa: encerrar, trocar idioma e cancelar', 'faixa.html?cena=traduzi
   await button(p, 'Cancelar', false).click()
   await gone(button(p, 'Cancelar', false))
 })
+await flow('faixa: diz para onde vai o áudio e, depois, o texto', 'faixa.html?cena=gravando', async (p) => {
+  await p.getByText('Áudio: Groq, na nuvem').waitFor()
+  assert.equal(await p.getByText('Texto:').count(), 0)
+  await button(p, 'Encerrar').click()
+  await p.getByText('Texto: Claude Code, na nuvem').waitFor()
+  await p.goto(base + 'faixa.html?cena=processando-literal')
+  await p.getByText('Texto: sem IA').waitFor()
+})
 await flow('faixa: contagem do último minuto desce sozinha', 'faixa.html?cena=final', async (p) => {
   const read = async () => Number((await p.locator('.fim').innerText()).match(/0:(\d\d)/)[1])
   const a = await read()
@@ -210,6 +271,10 @@ await flow('faixa: contagem do último minuto desce sozinha', 'faixa.html?cena=f
 await flow('faixa: repetir depois do erro', 'faixa.html?cena=erro', async (p) => {
   await button(p, 'Repetir').click()
   await p.getByText('O texto foi copiado').waitFor()
+})
+await flow('faixa: erro sem áudio não oferece repetir', 'faixa.html?cena=sem-audio', async (p) => {
+  await p.getByText('Nada foi inserido.').waitFor()
+  assert.equal(await button(p, 'Repetir').count(), 0)
 })
 await flow('cartão: HTML da resposta não vira elemento', 'cartao.html', async (p) => {
   await p.getByText('<script>alert("isto é só texto")</script>').waitFor()
@@ -226,13 +291,14 @@ async function tauri(p, path) {
       llm: { kind: 'ollama', model: '', base_url: '', web_search: true }, cleanup: 'full', app_rules: [],
       shortcuts: { dictate: ['AltRight'], ask: [], translate: [], cancel: ['Escape'] }, translate_targets: ['en'], microphone: '',
       sounds: true, mute_others: false, whisper_boost: true, max_minutes: 15, tap_ms: 300, retention: 'forever', keep_audio: true,
-      learn_style: true, learn_words: true, send_app_context: true, cjk_latin_space: false, typing_wpm: 45, sites: [], theme: 'dark', autostart: false,
+      learn_style: true, learn_words: true, send_app_context: true, cjk_latin_space: false, typing_wpm: 45, sites: [], theme: 'system', strip_edge: 'bottom', autostart: false,
     }
     const reply = {
       get_config: cfg, words_list: [{ id: 1, word: 'Prosa', source: 'manual' }], history_list: [], style_get: [], microphones: [],
-      get_status: { phase: 'idle', mode: 'dictate', elapsed_ms: 0, remaining_ms: 0, where: 'local', card: { title: 'T', source: '', body: 'corpo' } },
+      get_status: { phase: 'idle', mode: 'dictate', elapsed_ms: 0, remaining_ms: 0, where: 'local', text_where: 'local', card: { title: 'T', source: '', body: '**corpo** e `a ** b`', markdown: true } },
       stats: { sessions: 0, words: 0, minutes: 0, avg_wpm: 0, saved_minutes: 0, typing_wpm: 45, active_days: 0, current_streak: 0, longest_streak: 0, heatmap: [] },
       save_file: '/tmp/prosa.csv',
+      system_theme: { mode: 'dark', colors: { background: '#1a1b26', foreground: '#a9b1d6', accent: '#7aa2f7' } },
     }
     window.calls = []
     window.handlers = {}
@@ -269,14 +335,57 @@ await flow('ponte do Tauri: janela principal', '', async (p) => {
   await p.evaluate(() => window.fire('error', { kind: 'no_speech' }))
   await p.getByText('Não ouvi nenhuma fala').waitFor()
 })
+await flow('ponte do Tauri: endereço com senha não chega às preferências', '', async (p) => {
+  const calls = await tauri(p, '?pagina=modelos')
+  const field = p.getByRole('region', { name: 'Revisão' }).getByRole('textbox', { name: 'Endereço' })
+  await field.pressSequentially('http://localhost:x@evil.example/v1', { delay: 30 })
+  await p.getByText('não aceita endereço com usuário ou senha').waitFor()
+  await p.waitForTimeout(400)
+  assert.equal(JSON.stringify(await calls('set_config')).includes('evil'), false)
+  await field.fill('http://127.evil.example/v1')
+  await p.getByText('em outro computador').first().waitFor()
+  await p.waitForTimeout(400)
+  assert.equal((await calls('set_config')).at(-1).config.llm.base_url, 'http://127.evil.example/v1')
+})
+await flow('ponte do Tauri: o cartão copia sem as marcas do Markdown, e um texto não colado como está', '', async (p) => {
+  const calls = await tauri(p, 'cartao.html')
+  await button(p, 'Copiar').click()
+  assert.deepEqual(await calls('copy'), [{ text: 'corpo e a ** b' }])
+  const body = 'ls **/*.rs *.toml\n  *fim*'
+  await p.evaluate((b) => window.fire('card', { title: 'Não colado', source: '', body: b, markdown: false }), body)
+  assert.equal(await p.locator('.cru').innerText(), body)
+  await button(p, 'Copiar').click()
+  assert.deepEqual((await calls('copy')).at(-1), { text: body })
+})
+const paint = (p) => p.evaluate(() => [document.documentElement.dataset.tema, getComputedStyle(document.documentElement).backgroundColor])
+const swap = (p) => p.evaluate(() => window.fire('system_theme', { mode: 'light', colors: { background: '#fbf1c7', foreground: '#3c3836', accent: '#458588' } }))
+for (const page of ['?pagina=ajustes', 'faixa.html', 'cartao.html'])
+  await flow(`tema do Omarchy ao vivo em ${page}`, '', async (p) => {
+    await tauri(p, page)
+    assert.deepEqual(await paint(p), ['dark', 'rgb(26, 27, 38)'])
+    await swap(p)
+    assert.deepEqual(await paint(p), ['light', 'rgb(251, 241, 199)'])
+    if (!page.includes('ajustes')) return
+    await p.getByText('muda junto com ele').waitFor()
+    await p.getByRole('radio', { name: 'Papel escuro' }).check({ force: true })
+    assert.deepEqual(await paint(p), ['dark', 'rgb(18, 23, 38)'])
+    await swap(p)
+    assert.deepEqual(await paint(p), ['dark', 'rgb(18, 23, 38)'])
+    await p.getByRole('radio', { name: 'Como o Omarchy' }).check({ force: true })
+    assert.deepEqual(await paint(p), ['light', 'rgb(251, 241, 199)'])
+  })
 await flow('ponte do Tauri: faixa e cartão', '', async (p) => {
   const calls = await tauri(p, 'faixa.html')
-  await p.evaluate(() => window.fire('state', { phase: 'recording', mode: 'ask', elapsed_ms: 0, remaining_ms: 9e5, where: 'local' }))
+  await p.evaluate(() => window.fire('state', { phase: 'recording', mode: 'ask', elapsed_ms: 0, remaining_ms: 9e5, where: 'local', text_where: 'local' }))
   await p.getByText('neste computador').first().waitFor()
   await button(p, 'Encerrar').click()
   assert.deepEqual(await calls('toggle'), [{ mode: 'ask' }])
-  await p.evaluate(() => window.fire('state', { phase: 'idle', mode: 'ask', elapsed_ms: 0, remaining_ms: 0, where: 'local' }))
-  await p.evaluate(() => window.fire('error', { kind: 'network', detail: 'Groq' }))
+  await p.evaluate(() => window.fire('state', { phase: 'idle', mode: 'ask', elapsed_ms: 0, remaining_ms: 0, where: 'local', text_where: 'local' }))
+  await p.evaluate(() => window.fire('error', { kind: 'network', detail: 'Groq', entry: 7 }))
+  assert.equal(await p.locator('div.faixa').evaluate((e) => getComputedStyle(e).borderBottomWidth), '0px')
+  await button(p, 'Repetir').click()
+  assert.deepEqual(await calls('history_retry'), [{ id: 7 }])
+  assert.deepEqual(await calls('history_list'), [])
   await button(p, 'Fechar').click()
   assert.equal((await calls('plugin:window|hide')).length, 1)
   await p.goto(base + 'cartao.html')

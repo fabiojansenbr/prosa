@@ -1,5 +1,6 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { PAPERS } from './numeros'
 import { contrast, palette, type SystemTheme } from './paleta'
 
 const check = (theme: SystemTheme) => {
@@ -12,6 +13,10 @@ const check = (theme: SystemTheme) => {
   expect(contrast(v['--sobre-marca'], v['--marca'])).toBeGreaterThanOrEqual(4.5)
   // Botão cheio: papel sobre tinta.
   expect(contrast(v['--papel'], v['--tinta'])).toBeGreaterThanOrEqual(4.5)
+  expect(contrast(v['--papel'], v['--tinta-2'])).toBeGreaterThanOrEqual(4.5)
+  // Botão apertado, código e item sob o mouse.
+  expect(contrast(v['--tinta'], v['--pauta'])).toBeGreaterThanOrEqual(4.5)
+  expect(contrast(v['--pino'], v['--tinta'])).toBeGreaterThanOrEqual(3)
 }
 
 describe('paleta do sistema', () => {
@@ -20,6 +25,10 @@ describe('paleta do sistema', () => {
     expect(palette(dark)!['--papel']).toBe('#101418')
     check(dark)
     check({ mode: 'light', colors: { background: '#fafafa', foreground: '#9a9a9a', accent: '#ffe08a' } })
+  })
+  it('o cartão de números não depende do tema', () => {
+    for (const { paper, ink, soft, mark, on } of Object.values(PAPERS))
+      for (const [a, b] of [[ink, paper], [soft, paper], [on, mark]]) expect(contrast(a, b)).toBeGreaterThanOrEqual(4.5)
   })
   it('recusa tema incompleto ou com valor estranho', () => {
     expect(palette({ mode: 'dark', colors: { background: '#000000' } })).toBeNull()

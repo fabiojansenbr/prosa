@@ -95,6 +95,7 @@
   .dia { fill: var(--tinta); }
   .aqui { fill: var(--marca); }
   :global([data-tema='dark']) .dia { fill: var(--tinta-2); }
+  svg .aqui + .dia { fill: var(--sobre-marca); }
   figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.2rem 1.5rem; margin-top: 0.6rem; }
   details { margin-top: 0.4rem; }
   summary { width: fit-content; cursor: pointer; color: var(--tinta-2); }

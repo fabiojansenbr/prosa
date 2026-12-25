@@ -1,9 +1,10 @@
 //! macOS: Acessibilidade para ler foco e seleção, área de transferência com Cmd+V para
-//! inserir, event tap só de escuta para os atalhos.
+//! inserir, event tap para os atalhos, que retém só a tecla de digitação de cada um.
 use crate::keys::{Feed, Key};
 use block2::RcBlock;
 use dispatch2::DispatchQueue;
 use objc2::{
+    msg_send,
     rc::{autoreleasepool, Retained},
     runtime::{AnyClass, Bool, ProtocolObject},
     MainThreadMarker,
@@ -18,43 +19,52 @@ use objc2_application_services::{
 };
 use objc2_av_foundation::{AVAuthorizationStatus, AVCaptureDevice, AVMediaTypeAudio};
 use objc2_core_audio::{
-    kAudioDevicePropertyMute, kAudioDevicePropertyVolumeScalar,
-    kAudioHardwarePropertyDefaultOutputDevice, kAudioObjectPropertyElementMain,
-    kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyScopeOutput, kAudioObjectSystemObject,
-    AudioObjectGetPropertyData, AudioObjectID, AudioObjectIsPropertySettable,
-    AudioObjectPropertyAddress, AudioObjectSetPropertyData,
+    kAudioDevicePropertyDeviceUID, kAudioDevicePropertyMute, kAudioDevicePropertyVolumeScalar,
+    kAudioHardwarePropertyDefaultOutputDevice, kAudioHardwarePropertyTranslateUIDToDevice,
+    kAudioObjectPropertyElementMain, kAudioObjectPropertyScopeGlobal,
+    kAudioObjectPropertyScopeOutput, kAudioObjectSystemObject, AudioObjectGetPropertyData,
+    AudioObjectID, AudioObjectIsPropertySettable, AudioObjectPropertyAddress,
+    AudioObjectSetPropertyData,
 };
 use objc2_core_foundation::{
-    kCFBooleanTrue, kCFRunLoopDefaultMode, CFBoolean, CFData, CFDictionary, CFMachPort, CFRetained,
-    CFRunLoop, CFString, CFType, ConcreteType,
+    kCFBooleanTrue, kCFRunLoopDefaultMode, CFBoolean, CFData, CFDictionary, CFHash, CFMachPort,
+    CFRetained, CFRunLoop, CFRunLoopRunResult, CFString, CFType, ConcreteType,
 };
 use objc2_core_graphics::{
     CGEvent, CGEventField, CGEventFlags, CGEventSource, CGEventSourceStateID, CGEventTapLocation,
     CGEventTapOptions, CGEventTapPlacement, CGEventTapProxy, CGEventType, CGMouseButton,
     CGPreflightListenEventAccess,
 };
-use objc2_foundation::{ns_string, NSArray, NSBundle, NSData, NSString, NSURL};
+use objc2_foundation::{
+    ns_string, NSAppleEventDescriptor, NSAppleEventManager, NSArray, NSBundle, NSData, NSString,
+    NSURL,
+};
 use objc2_service_management::{SMAppService, SMAppServiceStatus};
 use prosa_core::{
     config::Shortcuts,
     platform::{Delivery, HotkeyEvent, Permissions, Platform, Target},
     Error, Result,
 };
+use serde::{Deserialize, Serialize};
 use std::{
-    cell::{OnceCell, RefCell},
+    cell::RefCell,
+    env,
     ffi::c_void,
+    fs,
+    path::{Path, PathBuf},
     ptr::{self, NonNull},
     sync::{
         atomic::{AtomicBool, Ordering},
         mpsc, Arc, Mutex, PoisonError,
     },
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 /// Tempo para o app de destino ler a área de transferência antes de ela ser devolvida.
 const READ_TIME: Duration = Duration::from_millis(500);
 const AX_TIMEOUT_SECS: f32 = 0.5;
+const LOST_FOCUS: &str = "o app de origem perdeu o foco";
 const ACCESSIBILITY: &str = "permissão de Acessibilidade para o Prosa";
 
 const TERMINALS: &[&str] = &[
@@ -74,6 +84,24 @@ const TERMINALS: &[&str] = &[
 /// Uma troca da área de transferência por vez: duas em paralelo devolveriam a errada, e o
 /// NSPasteboard falha às vezes quando usado por mais de uma thread.
 static CLIPBOARD: Mutex<()> = Mutex::new(());
+
+/// O sistema abriu o app por ele ser um item de início. Só vale durante a abertura, na thread
+/// principal: depois disso o evento já foi embora.
+pub fn launched_at_login() -> bool {
+    let event = NSAppleEventManager::sharedAppleEventManager().currentAppleEvent();
+    event.is_some_and(|e| is_login_launch(&e))
+}
+
+fn is_login_launch(event: &NSAppleEventDescriptor) -> bool {
+    let code = u32::from_be_bytes;
+    let (id, why): (u32, Option<Retained<NSAppleEventDescriptor>>) = unsafe {
+        (
+            msg_send![event, eventID],
+            msg_send![event, paramDescriptorForKeyword: code(*b"prdt")],
+        )
+    };
+    id == code(*b"oapp") && why.is_some_and(|w| w.enumCodeValue() == code(*b"lgit"))
+}
 
 pub struct MacOs;
 
@@ -105,9 +133,10 @@ impl Platform for MacOs {
             };
             if trusted() {
                 let element = application(pid);
-                target.title = attribute::<AXUIElement>(&element, "AXFocusedWindow")
-                    .and_then(|w| text_attribute(&w, "AXTitle"))
-                    .unwrap_or_default();
+                if let Some(window) = attribute::<AXUIElement>(&element, "AXFocusedWindow") {
+                    target.id = format!("{pid}:{:x}", CFHash(Some(&window)));
+                    target.title = text_attribute(&window, "AXTitle").unwrap_or_default();
+                }
                 target.editable = attribute::<AXUIElement>(&element, "AXFocusedUIElement")
                     .and_then(|e| editable(&e));
             }
@@ -119,7 +148,7 @@ impl Platform for MacOs {
         if !trusted() {
             return Err(Error::NotConfigured(ACCESSIBILITY.into()));
         }
-        let Ok(pid) = target.id.parse() else {
+        let Some((pid, _)) = origin(target) else {
             return Ok(None);
         };
         let element = application(pid);
@@ -134,7 +163,7 @@ impl Platform for MacOs {
     }
 
     fn field_text(&self, target: &Target) -> Result<Option<String>> {
-        let Some(pid) = target.id.parse().ok().filter(|_| trusted()) else {
+        let Some((pid, _)) = origin(target).filter(|_| trusted()) else {
             return Ok(None);
         };
         Ok(autoreleasepool(|_| {
@@ -144,34 +173,26 @@ impl Platform for MacOs {
         }))
     }
 
-    fn insert(&self, target: &Target, text: &str) -> Result<Delivery> {
-        let refuse = |why: &str| Ok(Delivery::NotDelivered(why.into()));
+    fn insert(&self, target: &Target, text: &str, cancel: &AtomicBool) -> Result<Delivery> {
         if !trusted() {
-            return refuse("falta a permissão de Acessibilidade");
+            return Ok(Delivery::NotDelivered(
+                "falta a permissão de Acessibilidade".into(),
+            ));
         }
-        let focused = || frontmost().is_some_and(|(pid, _)| pid.to_string() == target.id);
         let _turn = CLIPBOARD.lock().unwrap_or_else(PoisonError::into_inner);
-        if !focused() {
-            return refuse("o app de origem perdeu o foco");
-        }
-        let still_there = autoreleasepool(|_| {
-            borrow_pasteboard(&NSPasteboard::generalPasteboard(), text, || {
-                // Copiar o conteúdo anterior pode demorar; o foco pode ter mudado.
-                if !focused() {
-                    return Ok(false);
-                }
-                press_paste()?;
-                thread::sleep(Duration::from_millis(60));
-                let still_there = focused();
-                thread::sleep(READ_TIME);
-                Ok(still_there)
-            })
-        })?;
-        if still_there {
-            Ok(Delivery::Pasted)
-        } else {
-            refuse("o app de origem perdeu o foco")
-        }
+        let key = paste_key();
+        let paste = || {
+            press_paste(key)?;
+            thread::sleep(Duration::from_millis(60));
+            let front = frontmost().map(|(pid, _)| pid);
+            let lost = front != origin(target).map(|(pid, _)| pid);
+            thread::sleep(READ_TIME);
+            Ok(lost.then_some(LOST_FOCUS))
+        };
+        autoreleasepool(|_| {
+            let board = NSPasteboard::generalPasteboard();
+            deliver(&board, text, cancel, || obstacle(target), paste)
+        })
     }
 
     fn set_clipboard(&self, text: &str) -> Result<()> {
@@ -185,7 +206,11 @@ impl Platform for MacOs {
     }
 
     fn mute_others(&self) -> Result<Box<dyn Send>> {
-        Ok(Box::new(Muted::new(default_output()?)?))
+        Ok(Box::new(Muted::new(default_output()?, state_file())))
+    }
+
+    fn recover_audio(&self) {
+        recover(&state_file());
     }
 
     fn listen(
@@ -281,6 +306,40 @@ fn frontmost() -> Option<(i32, String)> {
         name.map(|n| n.to_string().to_lowercase())
             .unwrap_or_default(),
     ))
+}
+
+/// Processo e janela de `Target::id`; a janela falta quando o app não a informou.
+fn origin(target: &Target) -> Option<(i32, Option<&str>)> {
+    let (pid, window) = match target.id.split_once(':') {
+        Some((pid, window)) => (pid, Some(window)),
+        None => (target.id.as_str(), None),
+    };
+    Some((pid.parse().ok()?, window))
+}
+
+/// Por que não dá para colar no destino agora, relendo o foco.
+fn obstacle(target: &Target) -> Option<&'static str> {
+    autoreleasepool(|_| {
+        let front = frontmost().map(|(pid, _)| pid);
+        let Some((pid, window)) = origin(target).filter(|(pid, _)| Some(*pid) == front) else {
+            return Some(LOST_FOCUS);
+        };
+        let element = application(pid);
+        if let Some(window) = window {
+            let now = attribute::<AXUIElement>(&element, "AXFocusedWindow");
+            if now.is_none_or(|w| format!("{:x}", CFHash(Some(&w))) != window) {
+                return Some("a janela de origem perdeu o foco");
+            }
+        }
+        refusal(&*attribute::<AXUIElement>(&element, "AXFocusedUIElement")?)
+    })
+}
+
+fn refusal(element: &AXUIElement) -> Option<&'static str> {
+    if is_password(element) {
+        return Some("o cursor está num campo de senha");
+    }
+    (editable(element) == Some(false)).then_some("o cursor não está num campo que aceite texto")
 }
 
 fn is_terminal(app: &str) -> bool {
@@ -413,6 +472,29 @@ fn borrow_pasteboard<T>(
     result
 }
 
+/// Copiar o conteúdo anterior pode demorar: o foco e o cancelamento são conferidos antes disso
+/// e de novo logo antes de colar. `obstacle` e `paste` dizem por que o texto não chegou.
+fn deliver(
+    board: &NSPasteboard,
+    text: &str,
+    cancel: &AtomicBool,
+    obstacle: impl Fn() -> Option<&'static str>,
+    paste: impl FnOnce() -> Result<Option<&'static str>>,
+) -> Result<Delivery> {
+    let check = || match (obstacle(), cancel.load(Ordering::Relaxed)) {
+        (_, true) => Err(Error::Cancelled),
+        (why, false) => Ok(why),
+    };
+    let problem = match check()? {
+        None => borrow_pasteboard(board, text, || match check()? {
+            None => paste(),
+            why => Ok(why),
+        })?,
+        why => why,
+    };
+    Ok(problem.map_or(Delivery::Pasted, |why| Delivery::NotDelivered(why.into())))
+}
+
 fn save(board: &NSPasteboard) -> Saved {
     let items = board.pasteboardItems();
     items
@@ -458,12 +540,11 @@ fn write(board: &NSPasteboard, items: Vec<Retained<NSPasteboardItem>>) -> bool {
     board.writeObjects(&NSArray::from_retained_slice(&items))
 }
 
-fn press_paste() -> Result<()> {
+fn press_paste(code: u16) -> Result<()> {
     let fail = || Error::Insert("o sistema não criou a tecla de colar".into());
     // Fonte própria: as teclas que o usuário ainda segura não se misturam ao Cmd+V.
     let source = CGEventSource::new(CGEventSourceStateID::Private).ok_or_else(fail)?;
     CGEventSource::set_local_events_suppression_interval(Some(&source), 0.0);
-    let code = paste_key();
     for down in [true, false] {
         let event = CGEvent::new_keyboard_event(Some(&source), code, down).ok_or_else(fail)?;
         CGEvent::set_flags(Some(&event), CGEventFlags::MaskCommand);
@@ -560,58 +641,132 @@ impl Drop for Listening {
 
 struct Tap<'a> {
     feed: RefCell<Feed>,
-    port: OnceCell<CFRetained<CFMachPort>>,
     stop: &'a AtomicBool,
 }
 
+/// Vezes seguidas em que o sistema desligou o tap por demora.
+#[derive(Default)]
+struct Stalls {
+    count: u32,
+    last: Option<Instant>,
+}
+
+impl Stalls {
+    const MAX: u32 = 3;
+
+    fn add(&mut self, now: Instant) {
+        let recent = |l| now.saturating_duration_since(l) < Duration::from_secs(60);
+        self.count = if self.last.is_some_and(recent) {
+            self.count + 1
+        } else {
+            1
+        };
+        self.last = Some(now);
+    }
+
+    fn too_many(&self) -> bool {
+        self.count >= Self::MAX
+    }
+}
+
+extern "C" {
+    fn pthread_set_qos_class_self_np(class: u32, relative: i32) -> i32;
+}
+
+/// Cada tecla do sistema espera a resposta de um tap ativo. Por isso a thread tem prioridade de
+/// interface, e o tap volta a ser só de escuta se faltar permissão ou se ele atrasar demais.
 fn run_tap(feed: Feed, stop: &AtomicBool, ready: &mpsc::Sender<bool>) {
+    const USER_INTERACTIVE: u32 = 0x21;
+    unsafe { pthread_set_qos_class_self_np(USER_INTERACTIVE, 0) };
+    let tap = Tap {
+        feed: RefCell::new(feed),
+        stop,
+    };
+    let mut stalls = Stalls::default();
+    let mut ready = Some(ready);
+    while !stop.load(Ordering::Relaxed) {
+        let active = trusted() && !stalls.too_many();
+        let opened = active
+            .then(|| open_tap(&tap, CGEventTapOptions::Default))
+            .flatten()
+            .map(|port| (port, true))
+            .or_else(|| {
+                let allowed = trusted() || CGPreflightListenEventAccess();
+                let port = allowed.then(|| open_tap(&tap, CGEventTapOptions::ListenOnly));
+                Some((port.flatten()?, false))
+            });
+        if let Some(ready) = ready.take() {
+            let _ = ready.send(opened.is_some());
+            if opened.is_none() {
+                return;
+            }
+        }
+        match opened {
+            Some((port, active)) => {
+                serve_tap(&tap, &port, active, &mut stalls);
+                port.invalidate();
+            }
+            // A permissão foi retirada com o app aberto; pode voltar.
+            None => thread::sleep(Duration::from_secs(1)),
+        }
+    }
+}
+
+/// `tap` precisa viver até a porta ser invalidada.
+fn open_tap(tap: &Tap, options: CGEventTapOptions) -> Option<CFRetained<CFMachPort>> {
     let bit = |t: CGEventType| 1u64 << t.0;
     let mut mask =
         bit(CGEventType::KeyDown) | bit(CGEventType::KeyUp) | bit(CGEventType::FlagsChanged);
-    if feed.matcher().uses_mouse() {
+    if tap.feed.borrow().matcher().uses_mouse() {
         mask |= bit(CGEventType::OtherMouseDown) | bit(CGEventType::OtherMouseUp);
     }
-    let tap = Tap {
-        feed: RefCell::new(feed),
-        port: OnceCell::new(),
-        stop,
-    };
-    // `tap` vive até o fim desta função, e o tap é invalidado antes disso.
     let port = unsafe {
         CGEvent::tap_create(
             CGEventTapLocation::SessionEventTap,
             CGEventTapPlacement::TailAppendEventTap,
-            CGEventTapOptions::ListenOnly,
+            options,
             mask,
             Some(on_event),
-            ptr::from_ref(&tap).cast_mut().cast(),
+            ptr::from_ref(tap).cast_mut().cast(),
         )
+    }?;
+    let source = CFMachPort::new_run_loop_source(None, Some(&port), 0);
+    let (Some(source), Some(current)) = (source, CFRunLoop::current()) else {
+        port.invalidate();
+        return None;
     };
-    let source = port
-        .as_ref()
-        .and_then(|p| CFMachPort::new_run_loop_source(None, Some(p), 0));
-    let (Some(port), Some(source), Some(current)) = (port, source, CFRunLoop::current()) else {
-        let _ = ready.send(false);
-        return;
-    };
-    let mode = unsafe { kCFRunLoopDefaultMode };
-    current.add_source(Some(&source), mode);
-    let _ = tap.port.set(port.clone());
-    let _ = ready.send(true);
-    while !stop.load(Ordering::Relaxed) {
-        let wait = tap.feed.borrow().wait().unwrap_or(Duration::from_secs(1));
-        CFRunLoop::run_in_mode(mode, wait.as_secs_f64(), true);
-        if stop.load(Ordering::Relaxed) {
-            break;
-        }
-        tap.feed.borrow_mut().tick();
-        if !CGEvent::tap_is_enabled(&port) {
-            CGEvent::tap_enable(&port, true);
-        }
-    }
-    port.invalidate();
+    current.add_source(Some(&source), unsafe { kCFRunLoopDefaultMode });
+    Some(port)
 }
 
+/// Volta quando a escuta acaba ou quando o tap precisa ser criado de novo.
+fn serve_tap(tap: &Tap, port: &CFMachPort, active: bool, stalls: &mut Stalls) {
+    let mode = unsafe { kCFRunLoopDefaultMode };
+    loop {
+        let wait = tap.feed.borrow().wait().unwrap_or(Duration::from_secs(1));
+        let ran = CFRunLoop::run_in_mode(mode, wait.as_secs_f64(), true);
+        if tap.stop.load(Ordering::Relaxed) {
+            return;
+        }
+        tap.feed.borrow_mut().tick();
+        let enabled = CGEvent::tap_is_enabled(port);
+        // Manter ou religar um tap ativo sem a permissão travaria o teclado.
+        let quiet = ran == CFRunLoopRunResult::TimedOut;
+        if active && (quiet || !enabled) && !trusted() {
+            return;
+        }
+        if !enabled {
+            stalls.add(Instant::now());
+            if active && stalls.too_many() {
+                return;
+            }
+            CGEvent::tap_enable(port, true);
+        }
+    }
+}
+
+/// Devolver nulo retém o evento. O aviso de que o tap foi desligado também passa por aqui, sem
+/// evento; quem o religa é [`serve_tap`], que roda logo em seguida.
 unsafe extern "C-unwind" fn on_event(
     _: CGEventTapProxy,
     kind: CGEventType,
@@ -619,27 +774,26 @@ unsafe extern "C-unwind" fn on_event(
     info: *mut c_void,
 ) -> *mut CGEvent {
     let tap = unsafe { &*info.cast::<Tap>() };
-    if matches!(
+    let disabled = matches!(
         kind,
         CGEventType::TapDisabledByTimeout | CGEventType::TapDisabledByUserInput
-    ) {
-        // Aqui `event` pode ser nulo; não tocar.
-        if let Some(port) = tap.port.get() {
-            CGEvent::tap_enable(port, true);
-        }
-    } else if !tap.stop.load(Ordering::Relaxed) {
+    );
+    if !disabled && !tap.stop.load(Ordering::Relaxed) {
         if let Ok(mut feed) = tap.feed.try_borrow_mut() {
-            read_event(&mut feed, kind, unsafe { event.as_ref() });
+            if read_event(&mut feed, kind, unsafe { event.as_ref() }) {
+                return ptr::null_mut();
+            }
         }
     }
     event.as_ptr()
 }
 
-fn read_event(feed: &mut Feed, kind: CGEventType, event: &CGEvent) {
+/// Devolve `true` se o app em foco não deve receber o evento.
+fn read_event(feed: &mut Feed, kind: CGEventType, event: &CGEvent) -> bool {
     let field = |f| CGEvent::integer_value_field(Some(event), f);
     // O Cmd+V que o próprio Prosa envia.
     if field(CGEventField::EventSourceUnixProcessID) == i64::from(std::process::id()) {
-        return;
+        return false;
     }
     let (key, down) = match kind {
         CGEventType::OtherMouseDown | CGEventType::OtherMouseUp => (
@@ -650,16 +804,16 @@ fn read_event(feed: &mut Feed, kind: CGEventType, event: &CGEvent) {
             let flags = CGEvent::flags(Some(event));
             let key = Key::from_mac(field(CGEventField::KeyboardEventKeycode) as u16);
             let down = match kind {
-                CGEventType::FlagsChanged if !key.is_modifier() => return,
+                CGEventType::FlagsChanged if !key.is_modifier() => return false,
                 CGEventType::FlagsChanged => modifier_down(key, flags),
                 _ => kind == CGEventType::KeyDown,
             };
             feed.sync(|k| k == key || still_down(k, flags));
             (key, down)
         }
-        _ => return,
+        _ => return false,
     };
-    feed.key(key, down);
+    feed.key(key, down)
 }
 
 /// Máscara geral do modificador e o bit de cada lado, que só o driver preenche.
@@ -686,14 +840,17 @@ fn modifier_down(key: Key, flags: CGEventFlags) -> bool {
 
 fn still_down(key: Key, flags: CGEventFlags) -> bool {
     let state = CGEventSourceStateID::CombinedSessionState;
+    // O estado da sessão não registra a tecla retida; o do teclado físico, sim.
+    let hardware = CGEventSourceStateID::HIDSystemState;
     match key {
         k if k.is_modifier() => modifier_down(k, flags),
-        Key::Named(n) if n.starts_with("Mouse") => n[5..]
-            .parse::<u32>()
-            .is_ok_and(|b| CGEventSource::button_state(state, CGMouseButton(b - 1))),
-        k => k
-            .mac_code()
-            .is_some_and(|code| CGEventSource::key_state(state, code)),
+        Key::Named(n) if n.starts_with("Mouse") => n[5..].parse::<u32>().is_ok_and(|b| {
+            let down = |s| CGEventSource::button_state(s, CGMouseButton(b - 1));
+            down(state) || down(hardware)
+        }),
+        k => k.mac_code().is_some_and(|c| {
+            CGEventSource::key_state(state, c) || CGEventSource::key_state(hardware, c)
+        }),
     }
 }
 
@@ -707,16 +864,27 @@ fn address(selector: u32, scope: u32, element: u32) -> AudioObjectPropertyAddres
     }
 }
 
-/// `T` precisa ser o tipo exato da propriedade (`u32` ou `f32`).
+/// `T` precisa ser o tipo exato da propriedade (`u32`, `f32` ou, para ponteiros, `usize`).
 fn audio_get<T: Copy + Default>(id: AudioObjectID, at: AudioObjectPropertyAddress) -> Option<T> {
+    audio_find(id, at, None)
+}
+
+/// Como [`audio_get`], para as propriedades que recebem um texto como argumento.
+fn audio_find<T: Copy + Default>(
+    id: AudioObjectID,
+    at: AudioObjectPropertyAddress,
+    argument: Option<&CFString>,
+) -> Option<T> {
     let mut value = T::default();
     let mut size = size_of::<T>() as u32;
     let status = unsafe {
         AudioObjectGetPropertyData(
             id,
             NonNull::from(&at),
-            0,
-            ptr::null(),
+            argument.map_or(0, |_| size_of::<&CFString>() as u32),
+            argument
+                .as_ref()
+                .map_or(ptr::null(), |a| ptr::from_ref(a).cast()),
             NonNull::from(&mut size),
             NonNull::from(&mut value).cast(),
         )
@@ -724,12 +892,18 @@ fn audio_get<T: Copy + Default>(id: AudioObjectID, at: AudioObjectPropertyAddres
     (status == 0 && size as usize == size_of::<T>()).then_some(value)
 }
 
-fn audio_set<T: Copy>(id: AudioObjectID, at: AudioObjectPropertyAddress, value: T) -> bool {
+fn audio_settable(id: AudioObjectID, at: AudioObjectPropertyAddress) -> bool {
     let mut settable = 0;
-    unsafe {
-        AudioObjectIsPropertySettable(id, NonNull::from(&at), NonNull::from(&mut settable)) == 0
-            && settable != 0
-            && AudioObjectSetPropertyData(
+    let status = unsafe {
+        AudioObjectIsPropertySettable(id, NonNull::from(&at), NonNull::from(&mut settable))
+    };
+    status == 0 && settable != 0
+}
+
+fn audio_set<T: Copy>(id: AudioObjectID, at: AudioObjectPropertyAddress, value: T) -> bool {
+    audio_settable(id, at)
+        && unsafe {
+            AudioObjectSetPropertyData(
                 id,
                 NonNull::from(&at),
                 0,
@@ -737,7 +911,28 @@ fn audio_set<T: Copy>(id: AudioObjectID, at: AudioObjectPropertyAddress, value: 
                 size_of::<T>() as u32,
                 NonNull::from(&value).cast(),
             ) == 0
-    }
+        }
+}
+
+/// Nome da saída que não muda quando o serviço de som ou o computador reinicia.
+fn device_uid(device: AudioObjectID) -> Option<String> {
+    let at = address(
+        kAudioDevicePropertyDeviceUID,
+        kAudioObjectPropertyScopeGlobal,
+        kAudioObjectPropertyElementMain,
+    );
+    let uid = NonNull::new(audio_get::<usize>(device, at)? as *mut CFString)?;
+    Some(unsafe { CFRetained::from_raw(uid) }.to_string())
+}
+
+fn device_by_uid(uid: &str) -> Option<AudioObjectID> {
+    let at = address(
+        kAudioHardwarePropertyTranslateUIDToDevice,
+        kAudioObjectPropertyScopeGlobal,
+        kAudioObjectPropertyElementMain,
+    );
+    let system = kAudioObjectSystemObject as AudioObjectID;
+    audio_find::<AudioObjectID>(system, at, Some(&CFString::from_str(uid))).filter(|&id| id != 0)
 }
 
 fn default_output() -> Result<AudioObjectID> {
@@ -751,66 +946,133 @@ fn default_output() -> Result<AudioObjectID> {
         .ok_or_else(|| Error::NotConfigured("saída de som".into()))
 }
 
-/// Saída silenciada. Ao soltar, desfaz só o que ainda está como o Prosa deixou.
-struct Muted {
-    device: AudioObjectID,
+/// Onde fica anotado o que o Prosa silenciou, enquanto estiver em silêncio. `PROSA_HOME` como
+/// no resto do app.
+fn state_file() -> PathBuf {
+    env::var_os("PROSA_HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .unwrap_or_else(|| {
+            let home = env::home_dir().unwrap_or_else(env::temp_dir);
+            home.join("Library/Application Support/prosa")
+        })
+        .join("mudo.json")
+}
+
+/// O que foi mudado numa saída de som.
+#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
+struct Hushed {
+    uid: String,
     by_switch: bool,
     /// Canal e volume anterior, nas saídas que não têm a chave de mudo.
     volumes: Vec<(u32, f32)>,
 }
 
-impl Muted {
-    fn new(device: AudioObjectID) -> Result<Self> {
-        let mut muted = Self {
-            device,
-            by_switch: false,
-            volumes: vec![],
-        };
-        match audio_get::<u32>(device, Self::switch()) {
-            Some(1..) => return Ok(muted),
-            Some(0) => muted.by_switch = audio_set(device, Self::switch(), 1u32),
-            None => {}
+impl Hushed {
+    fn is_empty(&self) -> bool {
+        !self.by_switch && self.volumes.is_empty()
+    }
+
+    /// Sem o arquivo ainda dá para silenciar; só não há como desfazer depois de uma queda.
+    fn save(&self, file: &Path) {
+        let _ = file.parent().map(fs::create_dir_all);
+        let _ = serde_json::to_vec(self).map(|text| fs::write(file, text));
+    }
+
+    /// Desfaz só o que ainda está como o Prosa deixou.
+    fn undo(&self, device: AudioObjectID) {
+        if self.by_switch && audio_get::<u32>(device, switch()) == Some(1) {
+            audio_set(device, switch(), 0u32);
         }
-        if !muted.by_switch {
-            for channel in 0..=2 {
-                if let Some(v) = audio_get::<f32>(device, Self::volume(channel)) {
-                    if v > 0.0 && audio_set(device, Self::volume(channel), 0f32) {
-                        muted.volumes.push((channel, v));
-                    }
+        for &(channel, before) in &self.volumes {
+            if audio_get::<f32>(device, volume(channel)) == Some(0.0) {
+                audio_set(device, volume(channel), before);
+            }
+        }
+    }
+}
+
+/// Saída silenciada até o guarda ser solto.
+struct Muted {
+    device: AudioObjectID,
+    hushed: Hushed,
+    file: PathBuf,
+}
+
+impl Muted {
+    fn new(device: AudioObjectID, file: PathBuf) -> Self {
+        let mut hushed = Hushed {
+            uid: device_uid(device).unwrap_or_default(),
+            ..Default::default()
+        };
+        let switched = audio_get::<u32>(device, switch());
+        // Em cada passo, primeiro anota e depois silencia: uma queda no meio não deixa rastro.
+        if switched == Some(0) && audio_settable(device, switch()) {
+            hushed.by_switch = true;
+            hushed.save(&file);
+            hushed.by_switch = audio_set(device, switch(), 1u32);
+            if !hushed.by_switch {
+                let _ = fs::remove_file(&file);
+            }
+        }
+        // Já em mudo, não há o que fazer.
+        if matches!(switched, None | Some(0)) && !hushed.by_switch {
+            hushed.volumes = (0..=2)
+                .filter(|&c| audio_settable(device, volume(c)))
+                .filter_map(|c| Some((c, audio_get::<f32>(device, volume(c))?)))
+                .filter(|(_, v)| *v > 0.0)
+                .collect();
+            if !hushed.is_empty() {
+                hushed.save(&file);
+                for &(channel, _) in &hushed.volumes {
+                    audio_set(device, volume(channel), 0f32);
                 }
             }
         }
-        Ok(muted)
-    }
-
-    fn switch() -> AudioObjectPropertyAddress {
-        address(
-            kAudioDevicePropertyMute,
-            kAudioObjectPropertyScopeOutput,
-            kAudioObjectPropertyElementMain,
-        )
-    }
-
-    fn volume(channel: u32) -> AudioObjectPropertyAddress {
-        address(
-            kAudioDevicePropertyVolumeScalar,
-            kAudioObjectPropertyScopeOutput,
-            channel,
-        )
+        Self {
+            device,
+            hushed,
+            file,
+        }
     }
 }
 
 impl Drop for Muted {
     fn drop(&mut self) {
-        if self.by_switch && audio_get::<u32>(self.device, Self::switch()) == Some(1) {
-            audio_set(self.device, Self::switch(), 0u32);
-        }
-        for &(channel, before) in &self.volumes {
-            if audio_get::<f32>(self.device, Self::volume(channel)) == Some(0.0) {
-                audio_set(self.device, Self::volume(channel), before);
-            }
+        // Vazio, o arquivo pode ser de outra gravação que ainda está devolvendo o som.
+        if !self.hushed.is_empty() {
+            self.hushed.undo(self.device);
+            let _ = fs::remove_file(&self.file);
         }
     }
+}
+
+/// Desfaz o que uma queda deixou anotado. Com a saída desconectada, fica para a próxima vez.
+fn recover(file: &Path) {
+    let Ok(text) = fs::read(file) else { return };
+    if let Ok(hushed) = serde_json::from_slice::<Hushed>(&text) {
+        let Some(device) = device_by_uid(&hushed.uid) else {
+            return;
+        };
+        hushed.undo(device);
+    }
+    let _ = fs::remove_file(file);
+}
+
+fn switch() -> AudioObjectPropertyAddress {
+    address(
+        kAudioDevicePropertyMute,
+        kAudioObjectPropertyScopeOutput,
+        kAudioObjectPropertyElementMain,
+    )
+}
+
+fn volume(channel: u32) -> AudioObjectPropertyAddress {
+    address(
+        kAudioDevicePropertyVolumeScalar,
+        kAudioObjectPropertyScopeOutput,
+        channel,
+    )
 }
 
 // Permissões e sistema
@@ -947,6 +1209,39 @@ mod tests {
         assert_eq!(b.text(), None);
     }
 
+    #[test]
+    fn focus_and_cancel_are_checked_again_right_before_the_paste_key() {
+        let b = Board::new();
+        b.board.clearContents();
+        b.board
+            .setString_forType(ns_string!("antes"), string_type());
+        let cancel = AtomicBool::new(false);
+        let never = || -> Result<Option<&'static str>> { panic!("colou") };
+        // A segunda conferência já acontece com o ditado na área de transferência.
+        let borrowed = || b.text().as_deref() == Some("ditado");
+        let password = || borrowed().then_some("senha");
+        assert_eq!(
+            deliver(&b.board, "ditado", &cancel, password, never).unwrap(),
+            Delivery::NotDelivered("senha".into())
+        );
+        assert_eq!(b.text().as_deref(), Some("antes"));
+        let cancelling = || {
+            cancel.store(borrowed(), Ordering::Relaxed);
+            None
+        };
+        let result = deliver(&b.board, "ditado", &cancel, cancelling, never);
+        assert!(matches!(result, Err(Error::Cancelled)));
+        assert_eq!(b.text().as_deref(), Some("antes"));
+
+        cancel.store(false, Ordering::Relaxed);
+        let paste = || Ok(None);
+        assert_eq!(
+            deliver(&b.board, "ditado", &cancel, || None, paste).unwrap(),
+            Delivery::Pasted
+        );
+        assert_eq!(b.text().as_deref(), Some("antes"));
+    }
+
     /// No teste a thread principal não atende a fila, como num app travado.
     #[test]
     fn paste_key_does_not_hang_without_the_main_thread() {
@@ -988,10 +1283,10 @@ mod tests {
                 CGEventField::EventSourceUnixProcessID,
                 0,
             );
-            read_event(&mut feed, kind, &event);
+            read_event(&mut feed, kind, &event)
         };
         let (none, held) = (CGEventFlags(0), CGEventFlags::MaskSecondaryFn);
-        send(CGEventType::FlagsChanged, 63, held);
+        assert!(!send(CGEventType::FlagsChanged, 63, held));
         send(CGEventType::FlagsChanged, 63, none);
         // Seta traz a marca de Fn mesmo sem a tecla; não pode disparar nada.
         send(CGEventType::KeyDown, 123, held);
@@ -1001,8 +1296,16 @@ mod tests {
         send(CGEventType::FlagsChanged, 56, shift);
         send(CGEventType::FlagsChanged, 56, held);
         send(CGEventType::FlagsChanged, 63, none);
-        send(CGEventType::KeyDown, 53, none);
-        let got: Vec<_> = (0..5)
+        // Sem gravação, o Esc segue para o app.
+        assert!(!send(CGEventType::KeyDown, 53, none));
+        assert!(!send(CGEventType::KeyUp, 53, none));
+        send(CGEventType::FlagsChanged, 63, held);
+        assert!(send(CGEventType::KeyDown, 49, held));
+        assert!(send(CGEventType::KeyDown, 49, held));
+        assert!(send(CGEventType::KeyUp, 49, held));
+        assert!(!send(CGEventType::FlagsChanged, 63, none));
+        assert!(!send(CGEventType::KeyDown, 49, none));
+        let got: Vec<_> = (0..7)
             .map(|_| rx.recv_timeout(Duration::from_secs(2)).unwrap())
             .collect();
         assert_eq!(
@@ -1012,7 +1315,9 @@ mod tests {
                 Release(Dictate),
                 Press(Translate),
                 Release(Translate),
-                Cancel
+                Cancel,
+                Press(Ask),
+                Release(Ask)
             ]
         );
         assert!(rx.try_recv().is_err());
@@ -1032,9 +1337,95 @@ mod tests {
             CGEventField::EventSourceUnixProcessID,
             std::process::id().into(),
         );
-        read_event(&mut feed, CGEventType::KeyDown, &event);
+        assert!(!read_event(&mut feed, CGEventType::KeyDown, &event));
         drop(feed);
         assert!(rx.recv().is_err());
+    }
+
+    #[test]
+    fn only_repeated_stalls_give_up_the_active_tap() {
+        let start = Instant::now();
+        let at = |secs| start + Duration::from_secs(secs);
+        let mut stalls = Stalls::default();
+        for secs in [0, 100, 200, 210] {
+            stalls.add(at(secs));
+            assert!(!stalls.too_many());
+        }
+        stalls.add(at(220));
+        assert!(stalls.too_many());
+    }
+
+    #[test]
+    fn target_id_carries_process_and_window() {
+        let of = |id: &str| {
+            let id = id.to_owned();
+            origin(&Target {
+                id,
+                ..Default::default()
+            })
+            .map(|(pid, window)| (pid, window.map(str::to_owned)))
+        };
+        assert_eq!(of("812:63f1"), Some((812, Some("63f1".into()))));
+        assert_eq!(of("812"), Some((812, None)));
+        assert_eq!(of(""), None);
+    }
+
+    #[test]
+    fn login_launch_is_recognized() {
+        let event = |id: &[u8; 4], why: Option<&[u8; 4]>| unsafe {
+            let code = u32::from_be_bytes;
+            let event: Retained<NSAppleEventDescriptor> = msg_send![
+                AnyClass::get(c"NSAppleEventDescriptor").unwrap(),
+                appleEventWithEventClass: code(*b"aevt"),
+                eventID: code(*id),
+                targetDescriptor: None::<&NSAppleEventDescriptor>,
+                returnID: -1i16,
+                transactionID: 0i32,
+            ];
+            if let Some(why) = why {
+                let why = NSAppleEventDescriptor::descriptorWithEnumCode(code(*why));
+                let () = msg_send![&event, setParamDescriptor: &*why, forKeyword: code(*b"prdt")];
+            }
+            is_login_launch(&event)
+        };
+        assert!(event(b"oapp", Some(b"lgit")));
+        assert!(!event(b"oapp", Some(b"svit")));
+        assert!(!event(b"oapp", None));
+        assert!(!event(b"rapp", Some(b"lgit")));
+        assert!(!launched_at_login());
+    }
+
+    fn scratch(name: &str) -> PathBuf {
+        env::temp_dir().join(format!("prosa-{}-{name}.json", std::process::id()))
+    }
+
+    #[test]
+    fn recovery_waits_for_a_missing_output_and_drops_a_broken_note() {
+        let file = scratch("recuperar");
+        recover(&file);
+        let hushed = Hushed {
+            uid: "saída que não existe".into(),
+            by_switch: true,
+            volumes: vec![(1, 0.37)],
+        };
+        hushed.save(&file);
+        let saved: Hushed = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+        assert_eq!(saved, hushed);
+        recover(&file);
+        assert!(file.exists());
+        fs::write(&file, "{\"uid\":").unwrap();
+        recover(&file);
+        assert!(!file.exists());
+    }
+
+    #[test]
+    fn output_is_found_again_by_its_lasting_name() {
+        // Máquina sem saída de som não tem o que procurar.
+        if let Ok(device) = default_output() {
+            let uid = device_uid(device).unwrap();
+            assert_eq!(device_by_uid(&uid), Some(device), "{uid}");
+        }
+        assert_eq!(device_by_uid("saída que não existe"), None);
     }
 
     #[test]
@@ -1076,7 +1467,7 @@ mod tests {
             ..Default::default()
         };
         assert!(matches!(
-            mac.insert(&gone, "não deve sair daqui"),
+            mac.insert(&gone, "não deve sair daqui", &AtomicBool::new(false)),
             Ok(Delivery::NotDelivered(_))
         ));
     }
@@ -1088,18 +1479,27 @@ mod tests {
         let device = default_output().unwrap();
         let state = || {
             (
-                audio_get::<u32>(device, Muted::switch()),
-                [0, 1, 2].map(|c| audio_get::<f32>(device, Muted::volume(c))),
+                audio_get::<u32>(device, switch()),
+                [0, 1, 2].map(|c| audio_get::<f32>(device, volume(c))),
             )
         };
         let before = state();
-        let guard = MacOs.mute_others().unwrap();
+        let file = scratch("mudo");
+        let guard = Muted::new(device, file.clone());
         let during = state();
+        assert_eq!(file.exists(), !guard.hushed.is_empty());
         drop(guard);
+        assert!(!file.exists());
+        assert_eq!(state(), before);
+        // Uma queda: ninguém solta o guarda, e a próxima abertura desfaz.
+        std::mem::forget(Muted::new(device, file.clone()));
+        assert_eq!(state(), during);
+        recover(&file);
+        assert!(!file.exists());
         println!("{before:?} -> {during:?}");
         // Com a saída já em mudo, só a escrita do mesmo valor exercita a chave.
         if let Some(mute) = before.0 {
-            assert!(audio_set(device, Muted::switch(), mute));
+            assert!(audio_set(device, switch(), mute));
         }
         assert!(during.0 == Some(1) || during.1.iter().flatten().all(|v| *v == 0.0));
         assert_eq!(state(), before);

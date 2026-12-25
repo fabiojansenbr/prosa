@@ -6,18 +6,26 @@ use prosa_core::{
     platform::{Delivery, HotkeyEvent, Permissions, Platform, Target},
     Error, Result,
 };
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
     collections::HashSet,
     env, fs,
     io::{self, BufRead, BufReader, ErrorKind, Read, Write},
     os::unix::process::CommandExt,
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::{Child, Command, Stdio},
-    sync::{mpsc, Arc, Mutex, MutexGuard, PoisonError},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc, Arc, Mutex, MutexGuard, PoisonError,
+    },
     thread::{self, JoinHandle},
     time::{Duration, Instant},
 };
+use wl_clipboard_rs::copy::{self, MimeSource, MimeType, Source};
+
+mod field;
+use field::Field;
 
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(2);
 /// Folga entre assumir a área de transferência e enviar a tecla.
@@ -32,6 +40,9 @@ const FOCUS_LOST: &str = "A janela de origem não está mais em foco";
 const LOCKED: &str = "A tela está bloqueada";
 const KEY_HELD: &str = "Uma tecla modificadora continuou pressionada";
 const NO_WINDOW: &str = "Não havia uma janela identificável em foco";
+const PASSWORD: &str = "O cursor está num campo de senha";
+const NOT_TEXT: &str = "O cursor não está num campo que aceite texto";
+const CLIPBOARD_BUSY: &str = "Não consegui guardar o que estava na área de transferência";
 
 const TERMINALS: &[&str] = &[
     "alacritty",
@@ -80,13 +91,15 @@ impl Output {
 }
 
 /// Executa com prazo. `capture` precisa ser falso para programas que deixam um filho em
-/// segundo plano (wl-copy, xclip), que manteria a saída aberta.
+/// segundo plano (wl-copy, xclip), que manteria a saída aberta. O grupo próprio deixa esse filho
+/// sobreviver ao fim do app e, no prazo esgotado, leva junto o `cat` que o wl-paste abre.
 fn run(cmd: &mut Command, input: Option<&[u8]>, capture: bool) -> io::Result<Output> {
     let piped = |on| if on { Stdio::piped() } else { Stdio::null() };
     let mut child = cmd
         .stdin(piped(input.is_some()))
         .stdout(piped(capture))
         .stderr(Stdio::null())
+        .process_group(0)
         .spawn()
         .map_err(|e| match e.kind() {
             ErrorKind::NotFound => io::Error::new(
@@ -112,7 +125,7 @@ fn run(cmd: &mut Command, input: Option<&[u8]>, capture: bool) -> io::Result<Out
                 Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(2)),
                 Ok(Some(status)) => break Ok(status),
                 other => {
-                    let _ = child.kill();
+                    unsafe { libc::kill(-(child.id() as i32), libc::SIGKILL) };
                     let _ = child.wait();
                     break Err(other.err().unwrap_or_else(|| ErrorKind::TimedOut.into()));
                 }
@@ -165,52 +178,80 @@ impl Desktop {
     }
 
     fn active(self) -> io::Result<Target> {
+        self.window().map(|(target, _)| target)
+    }
+
+    /// Janela em foco e o processo dono dela, 0 quando não se sabe.
+    fn window(self) -> io::Result<(Target, u32)> {
         let json = |program, args: &[&str]| -> io::Result<Value> {
             Ok(serde_json::from_slice(&query(program, args)?.bytes)?)
         };
+        let pid = |window: &Value| {
+            window["pid"]
+                .as_u64()
+                .and_then(|pid| pid.try_into().ok())
+                .unwrap_or_default()
+        };
         match self {
-            Self::Hyprland => Ok(hyprland_target(&json("hyprctl", &["-j", "activewindow"])?)),
-            Self::Sway => Ok(sway_target(&json("swaymsg", &["-t", "get_tree", "-r"])?)),
+            Self::Hyprland => {
+                let window = json("hyprctl", &["-j", "activewindow"])?;
+                Ok((hyprland_target(&window), pid(&window)))
+            }
+            Self::Sway => {
+                let tree = json("swaymsg", &["-t", "get_tree", "-r"])?;
+                Ok(sway_focused(&tree)
+                    .map(|window| (sway_target(window), pid(window)))
+                    .unwrap_or_default())
+            }
             Self::X11 => {
                 let ask = |args: &[&str]| -> io::Result<String> {
                     Ok(query("xdotool", args)?.text().trim().to_owned())
                 };
                 let id = ask(&["getactivewindow"])?;
                 if id.is_empty() {
-                    return Ok(Target::default());
+                    return Ok(Default::default());
                 }
                 let class = ask(&["getwindowclassname", &id])?;
                 let title = ask(&["getwindowname", &id])?;
-                Ok(target(&id, &class, &title, false))
+                let pid = ask(&["getwindowpid", &id])?.parse().unwrap_or_default();
+                Ok((target(&id, &class, &title, false), pid))
             }
-            Self::Other => Ok(Target::default()),
+            Self::Other => Ok(Default::default()),
         }
     }
 
-    /// Envia a tecla de colar se o destino continuar em foco.
-    fn paste(self, target: &Target) -> io::Result<Delivery> {
+    /// Envia a tecla de colar se o destino continuar em foco. `refusal` é consultada logo antes
+    /// da tecla e pode dar um motivo para não colar.
+    fn paste(
+        self,
+        target: &Target,
+        refusal: &dyn Fn() -> Result<Option<&'static str>>,
+    ) -> Result<Delivery> {
         if self == Self::Hyprland {
-            if let Some(delivery) = hyprland_paste(target)? {
+            if let Some(delivery) = hyprland_paste(target, refusal)? {
                 return Ok(delivery);
             }
         }
-        if self.active()?.id != target.id {
+        if self.active().map_err(insert_error)?.id != target.id {
             return Ok(Delivery::NotDelivered(FOCUS_LOST.into()));
+        }
+        if let Some(why) = refusal()? {
+            return Ok(Delivery::NotDelivered(why.into()));
         }
         let sent = match (self, target.terminal) {
             (Self::X11, terminal) => {
                 let keys = if terminal { "ctrl+shift+v" } else { "ctrl+v" };
-                query("xdotool", &["key", "--clearmodifiers", keys])?
+                query("xdotool", &["key", "--clearmodifiers", keys])
             }
             (_, true) => query(
                 "wtype",
                 &[
                     "-M", "ctrl", "-M", "shift", "-k", "v", "-m", "shift", "-m", "ctrl",
                 ],
-            )?,
-            (_, false) => query("wtype", &["-M", "ctrl", "-k", "v", "-m", "ctrl"])?,
+            ),
+            (_, false) => query("wtype", &["-M", "ctrl", "-k", "v", "-m", "ctrl"]),
         };
-        Ok(if sent.ok {
+        Ok(if sent.map_err(insert_error)?.ok {
             Delivery::Pasted
         } else {
             Delivery::NotDelivered("O sistema recusou a tecla de colar".into())
@@ -244,29 +285,28 @@ fn hyprland_target(window: &Value) -> Target {
     target(text("address"), class, text("title"), tagged)
 }
 
-fn sway_target(node: &Value) -> Target {
-    fn focused(node: &Value) -> Option<&Value> {
-        // Áreas de trabalho vazias também recebem foco, mas não têm pid.
-        if node["focused"] == true && node["pid"].is_u64() {
-            return Some(node);
-        }
-        ["nodes", "floating_nodes"]
-            .iter()
-            .filter_map(|k| node[k].as_array())
-            .flatten()
-            .find_map(focused)
+fn sway_focused(node: &Value) -> Option<&Value> {
+    // Áreas de trabalho vazias também recebem foco, mas não têm pid.
+    if node["focused"] == true && node["pid"].is_u64() {
+        return Some(node);
     }
-    focused(node).map_or_else(Target::default, |n| {
-        let class = n["app_id"]
-            .as_str()
-            .or_else(|| n["window_properties"]["class"].as_str());
-        target(
-            &n["id"].to_string(),
-            class.unwrap_or_default(),
-            n["name"].as_str().unwrap_or_default(),
-            false,
-        )
-    })
+    ["nodes", "floating_nodes"]
+        .iter()
+        .filter_map(|k| node[k].as_array())
+        .flatten()
+        .find_map(sway_focused)
+}
+
+fn sway_target(window: &Value) -> Target {
+    let class = window["app_id"]
+        .as_str()
+        .or_else(|| window["window_properties"]["class"].as_str());
+    target(
+        &window["id"].to_string(),
+        class.unwrap_or_default(),
+        window["name"].as_str().unwrap_or_default(),
+        false,
+    )
 }
 
 /// Confere o foco, confere as teclas e cola em uma única avaliação dentro do compositor, sem
@@ -303,7 +343,15 @@ error("prosa:colada")"#
 }
 
 /// `None` quando este Hyprland não avalia Lua e é preciso usar a reserva.
-fn hyprland_paste(target: &Target) -> io::Result<Option<Delivery>> {
+fn hyprland_paste(
+    target: &Target,
+    refusal: &dyn Fn() -> Result<Option<&'static str>>,
+) -> Result<Option<Delivery>> {
+    let ask = |args: &[&str]| {
+        query("hyprctl", args)
+            .map(Output::text)
+            .map_err(insert_error)
+    };
     let is_address = target
         .id
         .strip_prefix("0x")
@@ -312,15 +360,18 @@ fn hyprland_paste(target: &Target) -> io::Result<Option<Delivery>> {
         return Ok(Some(Delivery::NotDelivered(NO_WINDOW.into())));
     }
     // Com a tela bloqueada a janela ativa continua a mesma, mas não recebe o teclado.
-    if query("hyprctl", &["-j", "locked"])?.text().contains("true") {
+    if ask(&["-j", "locked"])?.contains("true") {
         return Ok(Some(Delivery::NotDelivered(LOCKED.into())));
     }
     let script = paste_script(&target.id, target.terminal);
     let deadline = Instant::now() + MODIFIERS_TIMEOUT;
+    let refused = |why: &str| Ok(Some(Delivery::NotDelivered(why.into())));
     loop {
+        if let Some(why) = refusal()? {
+            return refused(why);
+        }
         // `eval` só devolve texto por erro, por isso o sucesso também é sinalizado assim.
-        let reply = query("hyprctl", &["eval", &script])?.text();
-        let refused = |why: &str| Ok(Some(Delivery::NotDelivered(why.into())));
+        let reply = ask(&["eval", &script])?;
         if reply.contains("prosa:colada") {
             return Ok(Some(Delivery::Pasted));
         } else if reply.contains("prosa:foco") {
@@ -336,6 +387,16 @@ fn hyprland_paste(target: &Target) -> io::Result<Option<Delivery>> {
 
 const SENSITIVE_HINT: &str = "x-kde-passwordManagerHint";
 const PLAIN: &str = "text/plain";
+/// Nomes com que o texto simples é oferecido.
+const PLAIN_NAMES: &[&str] = &[
+    "text/plain;charset=utf-8",
+    PLAIN,
+    "UTF8_STRING",
+    "STRING",
+    "TEXT",
+];
+/// Prazo para copiar os formatos secundários, que o app de origem gera na hora.
+const EXTRAS_TIMEOUT: Duration = Duration::from_millis(600);
 
 #[derive(Debug, Clone, Copy)]
 enum Clipboard {
@@ -347,10 +408,16 @@ enum Clipboard {
 enum Saved {
     Empty,
     Data {
-        mime: String,
-        bytes: Vec<u8>,
+        /// O principal vem primeiro.
+        formats: Vec<Format>,
         sensitive: bool,
     },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Format {
+    mime: String,
+    bytes: Vec<u8>,
 }
 
 impl Clipboard {
@@ -390,8 +457,7 @@ impl Clipboard {
                 cmd
             }
         };
-        // Grupo próprio: o processo que serve o conteúdo sobrevive ao fim do app.
-        match run(cmd.process_group(0), Some(bytes), false)?.ok {
+        match run(&mut cmd, Some(bytes), false)?.ok {
             true => Ok(()),
             false => Err(io::Error::other(
                 "a área de transferência recusou o conteúdo",
@@ -399,47 +465,80 @@ impl Clipboard {
         }
     }
 
-    /// Guarda um formato só: wl-copy e xclip não oferecem vários ao mesmo tempo.
-    fn save(self) -> io::Result<Saved> {
-        let types = self.types()?;
-        let Some(mime) = preferred_type(&types) else {
-            return Ok(Saved::Empty);
-        };
+    fn read_format(self, mime: &str) -> io::Result<Format> {
         let out = self.read(mime)?;
         if !out.ok {
             return Err(io::Error::other(
                 "a área de transferência não pôde ser lida",
             ));
         }
-        Ok(Saved::Data {
+        Ok(Format {
             mime: if is_plain(mime) { PLAIN } else { mime }.into(),
             bytes: out.bytes,
-            sensitive: types.iter().any(|t| t == SENSITIVE_HINT),
         })
     }
 
-    /// Devolve o conteúdo anterior, a menos que alguém já tenha copiado outra coisa.
-    fn restore(self, saved: &Saved, ours: &str) -> io::Result<()> {
+    /// No X11 guarda só o formato principal: o xclip não oferece vários ao mesmo tempo.
+    fn save(self) -> io::Result<Saved> {
+        let types = self.types()?;
+        let Some(main) = preferred_type(&types) else {
+            return Ok(Saved::Empty);
+        };
+        let mut formats = vec![self.read_format(main)?];
+        let sensitive = types.iter().any(|t| t == SENSITIVE_HINT);
+        if matches!(self, Self::Wayland) && !sensitive {
+            let deadline = Instant::now() + EXTRAS_TIMEOUT;
+            for mime in extra_types(&types, main) {
+                if Instant::now() > deadline {
+                    break;
+                }
+                formats.extend(self.read_format(mime));
+            }
+        }
+        Ok(Saved::Data { formats, sensitive })
+    }
+
+    /// Devolve o conteúdo anterior, a menos que alguém já tenha copiado outra coisa. O
+    /// resultado é o formato principal quando quem passa a servir a cópia é este processo.
+    fn restore(self, saved: Saved, ours: &str) -> io::Result<Option<Format>> {
         let plain = match self {
             Self::Wayland => PLAIN,
             Self::X11 => "UTF8_STRING",
         };
         if self.read(plain)?.bytes != ours.as_bytes() {
-            return Ok(());
+            return Ok(None);
         }
         match (saved, self) {
-            (
-                Saved::Data {
-                    mime,
-                    bytes,
-                    sensitive,
-                },
-                _,
-            ) => self.write(mime, bytes, *sensitive),
-            (Saved::Empty, Self::Wayland) => query("wl-copy", &["--clear"]).map(drop),
-            (Saved::Empty, Self::X11) => self.write(PLAIN, b"", false),
+            (Saved::Data { formats, sensitive }, _) => {
+                let Some(main) = formats.first().cloned() else {
+                    return Ok(None);
+                };
+                if formats.len() > 1 && serve(formats).is_ok() {
+                    return Ok(Some(main));
+                }
+                self.write(&main.mime, &main.bytes, sensitive)?;
+            }
+            (Saved::Empty, Self::Wayland) => drop(query("wl-copy", &["--clear"])?),
+            (Saved::Empty, Self::X11) => self.write(PLAIN, b"", false)?,
         }
+        Ok(None)
     }
+}
+
+/// Oferece vários formatos ao mesmo tempo, o que o wl-copy não faz. Quem responde é uma thread
+/// deste processo, então a cópia dura até outra tomar o lugar ou o app sair.
+fn serve(formats: Vec<Format>) -> std::result::Result<(), copy::Error> {
+    let mut sources = vec![];
+    for Format { mime, bytes } in formats {
+        let names: &[&str] = if mime == PLAIN { PLAIN_NAMES } else { &[&mime] };
+        sources.extend(names.iter().map(|name| MimeSource {
+            source: Source::Bytes(bytes.as_slice().into()),
+            mime_type: MimeType::Specific(name.to_string()),
+        }));
+    }
+    let mut options = copy::Options::new();
+    options.omit_additional_text_mime_types(true);
+    options.copy_multi(sources)
 }
 
 fn is_plain(mime: &str) -> bool {
@@ -467,6 +566,23 @@ fn preferred_type(types: &[String]) -> Option<&str> {
                 .find(|t| t.contains('/') && *t != SENSITIVE_HINT)
         })
         .map(String::as_str)
+}
+
+/// O que mais guardar além de `main`: texto simples, HTML, arquivos e formatos próprios dos apps.
+/// Imagens ficam de fora porque o app oferece a mesma em vários formatos, caros de gerar.
+fn extra_types<'a>(types: &'a [String], main: &str) -> Vec<&'a str> {
+    let plain = PLAIN_NAMES
+        .iter()
+        .find_map(|name| types.iter().find(|t| t == name))
+        .filter(|_| !is_plain(main));
+    let own = types.iter().filter(|t| {
+        t.contains('/')
+            && *t != main
+            && *t != SENSITIVE_HINT
+            && !is_plain(t)
+            && !t.starts_with("image/")
+    });
+    plain.into_iter().chain(own).map(String::as_str).collect()
 }
 
 /// Janela em que o texto foi selecionado. A seleção primária não diz de quem é nem some
@@ -533,6 +649,8 @@ pub struct Linux {
     desktop: Desktop,
     clipboard: Clipboard,
     pending: Mutex<Option<Pending>>,
+    /// Cópia do usuário que este processo está servindo.
+    served: Arc<Mutex<Option<Format>>>,
     selected_in: Arc<Mutex<Option<Origin>>>,
     last_selection: Mutex<String>,
     watcher: Mutex<Option<Watcher>>,
@@ -547,6 +665,15 @@ impl Default for Linux {
 impl Drop for Linux {
     fn drop(&mut self) {
         finish(&mut lock(&self.pending));
+    }
+}
+
+/// Motivo para não colar neste campo. Sem resposta do app, cola.
+fn refusal(field: Option<Field>) -> Option<&'static str> {
+    match field? {
+        Field::Password => Some(PASSWORD),
+        Field::Fixed => Some(NOT_TEXT),
+        Field::Editable => None,
     }
 }
 
@@ -570,6 +697,7 @@ impl Linux {
                 _ => Clipboard::Wayland,
             },
             pending: Mutex::default(),
+            served: Arc::default(),
             selected_in,
             last_selection: Mutex::default(),
             watcher: Mutex::new(watcher),
@@ -579,10 +707,16 @@ impl Linux {
 
 impl Platform for Linux {
     fn active_target(&self) -> Result<Target> {
-        self.desktop.active().map_err(insert_error)
+        let (target, pid) = self.desktop.window().map_err(insert_error)?;
+        let editable = field::focused(pid).map(|field| field == Field::Editable);
+        Ok(Target { editable, ..target })
     }
 
     fn selected_text(&self, target: &Target) -> Result<Option<String>> {
+        let (_, pid) = self.desktop.window().map_err(insert_error)?;
+        if field::focused(pid) == Some(Field::Password) {
+            return Ok(None);
+        }
         let out = match self.desktop {
             Desktop::Hyprland | Desktop::Sway if lock(&self.watcher).is_some() => {
                 let fresh = lock(&self.selected_in)
@@ -621,7 +755,7 @@ impl Platform for Linux {
         }
     }
 
-    fn insert(&self, target: &Target, text: &str) -> Result<Delivery> {
+    fn insert(&self, target: &Target, text: &str, cancel: &AtomicBool) -> Result<Delivery> {
         let refused = |why: &str| Ok(Delivery::NotDelivered(why.into()));
         if text.is_empty() {
             return refused("Não há texto para inserir");
@@ -634,34 +768,47 @@ impl Platform for Linux {
         }
         let mut pending = lock(&self.pending);
         finish(&mut pending);
-        if self.desktop.active().map_err(insert_error)?.id != target.id {
+        let (current, pid) = self.desktop.window().map_err(insert_error)?;
+        if current.id != target.id {
             return refused(FOCUS_LOST);
+        }
+        // O foco pode ter mudado de campo dentro da mesma janela desde o início da gravação.
+        let refusal = || {
+            let why = refusal(field::focused(pid));
+            match cancel.load(Ordering::SeqCst) {
+                true => Err(Error::Cancelled),
+                false => Ok(why),
+            }
+        };
+        if let Some(why) = refusal()? {
+            return refused(why);
         }
 
         let clipboard = self.clipboard;
-        let saved = clipboard.save();
-        clipboard
-            .write(PLAIN, text.as_bytes(), true)
-            .map_err(insert_error)?;
-        thread::sleep(SETTLE);
-        let delivery = self.desktop.paste(target);
+        // Sem uma cópia do que estava lá, colar custaria ao usuário o que ele tinha copiado.
+        let Ok(saved) = clipboard.save() else {
+            return refused(CLIPBOARD_BUSY);
+        };
+        let written = clipboard.write(PLAIN, text.as_bytes(), true);
+        let delivery = written.map_err(insert_error).and_then(|()| {
+            thread::sleep(SETTLE);
+            self.desktop.paste(target, &refusal)
+        });
         let pasted = matches!(delivery, Ok(Delivery::Pasted));
         if pasted {
             // O trecho selecionado foi substituído ou desmarcado.
             *lock(&self.selected_in) = None;
         }
-        if let Ok(saved) = saved {
-            let text = text.to_owned();
-            let (cancel, cancelled) = mpsc::channel();
-            let wait = if pasted { READ_TIME } else { Duration::ZERO };
-            let thread = thread::spawn(move || {
-                if cancelled.recv_timeout(wait).is_err() {
-                    let _ = clipboard.restore(&saved, &text);
-                }
-            });
-            *pending = Some(Pending { cancel, thread });
-        }
-        delivery.map_err(insert_error)
+        let (text, served) = (text.to_owned(), Arc::clone(&self.served));
+        let (cancel, cancelled) = mpsc::channel();
+        let wait = if pasted { READ_TIME } else { Duration::ZERO };
+        let thread = thread::spawn(move || {
+            if cancelled.recv_timeout(wait).is_err() {
+                *lock(&served) = clipboard.restore(saved, &text).unwrap_or_default();
+            }
+        });
+        *pending = Some(Pending { cancel, thread });
+        delivery
     }
 
     fn set_clipboard(&self, text: &str) -> Result<()> {
@@ -680,14 +827,23 @@ impl Platform for Linux {
         let own = std::process::id().to_string();
         let mut muted = Muted {
             known: streams.iter().map(|s| s.index).collect(),
-            streams: vec![],
+            streams: streams
+                .into_iter()
+                .filter(|s| !s.muted && s.pid != own)
+                .collect(),
         };
-        for stream in streams {
-            if !stream.muted && stream.pid != own && set_mute(stream.index, true) {
-                muted.streams.push(stream);
-            }
-        }
+        // Anotado antes de silenciar: uma queda no meio do caminho também é desfeita.
+        muted.save(state_file().as_deref());
+        muted.streams.retain(|s| set_mute(s.index, true));
         Ok(Box::new(muted))
+    }
+
+    fn recover_audio(&self) {
+        let Some(json) = state_file().and_then(|file| fs::read(file).ok()) else {
+            return;
+        };
+        // Soltar devolve o som e apaga a anotação.
+        drop(serde_json::from_slice::<Muted>(&json));
     }
 
     /// Vazio: no Hyprland e no Sway quem chama o Prosa é o atalho do compositor, e no X11 o do
@@ -764,6 +920,13 @@ impl Platform for Linux {
     fn shutdown(&self) {
         finish(&mut lock(&self.pending));
         lock(&self.watcher).take();
+        // O wl-copy continua servindo depois que o app sai, mas só o formato principal.
+        if let Some(Format { mime, bytes }) = lock(&self.served).take() {
+            let same = |out: Output| out.ok && out.bytes == bytes;
+            if self.clipboard.read(&mime).is_ok_and(same) {
+                let _ = self.clipboard.write(&mime, &bytes, false);
+            }
+        }
     }
 }
 
@@ -784,7 +947,7 @@ fn autostart_entry(exe: &str) -> String {
     )
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct Stream {
     index: u64,
     muted: bool,
@@ -830,25 +993,67 @@ fn set_mute(index: u64, on: bool) -> bool {
     query("pactl", &["set-sink-input-mute", &index.to_string(), state]).is_ok_and(|o| o.ok)
 }
 
+/// Fica na pasta da sessão, que some junto com os números dos fluxos. `PROSA_HOME` isola as
+/// instâncias de teste, como no resto do app.
+fn state_file() -> Option<PathBuf> {
+    ["PROSA_HOME", "XDG_RUNTIME_DIR"]
+        .iter()
+        .filter_map(|name| env::var_os(name).map(PathBuf::from))
+        .find(|dir| dir.is_absolute())
+        .map(|dir| dir.join("prosa-mudos.json"))
+}
+
+/// Fluxos de som que o Prosa silenciou. Soltar devolve o som.
+#[derive(Debug, Serialize, Deserialize)]
 struct Muted {
     known: HashSet<u64>,
     streams: Vec<Stream>,
 }
 
+impl Muted {
+    fn save(&self, file: Option<&Path>) {
+        let (false, Some(file)) = (self.streams.is_empty(), file) else {
+            return;
+        };
+        let json = serde_json::to_vec(self).map_err(io::Error::from);
+        if let Err(e) = json.and_then(|json| fs::write(file, json)) {
+            eprintln!("prosa: {}: {e}", file.display());
+        }
+    }
+
+    /// O WirePlumber lembra o mudo por aplicativo: um som aberto durante a gravação, no lugar
+    /// de um que silenciamos, nasce mudo e ficaria assim.
+    fn to_release(&self, now: &[Stream]) -> Vec<u64> {
+        let ours = |s: &Stream| {
+            let same_app = |o: &Stream| o.app == s.app;
+            match self.known.contains(&s.index) {
+                true => self
+                    .streams
+                    .iter()
+                    .any(|o| o.index == s.index && same_app(o)),
+                false => self.streams.iter().any(same_app),
+            }
+        };
+        now.iter()
+            .filter(|s| s.muted && ours(s))
+            .map(|s| s.index)
+            .collect()
+    }
+}
+
 impl Drop for Muted {
     fn drop(&mut self) {
-        for stream in &self.streams {
-            set_mute(stream.index, false);
+        if self.streams.is_empty() {
+            return;
         }
-        // O WirePlumber lembra o mudo por aplicativo: um som aberto durante a gravação, no
-        // lugar de um que silenciamos, nasce mudo e ficaria assim.
-        for new in streams().unwrap_or_default() {
-            let inherited = new.muted
-                && !self.known.contains(&new.index)
-                && self.streams.iter().any(|s| s.app == new.app);
-            if inherited {
-                set_mute(new.index, false);
-            }
+        // Sem resposta do servidor de áudio, a anotação fica para a próxima abertura.
+        let Ok(now) = streams() else { return };
+        let mut done = true;
+        for index in self.to_release(&now) {
+            done &= set_mute(index, false);
+        }
+        if let (true, Some(file)) = (done, state_file()) {
+            let _ = fs::remove_file(file);
         }
     }
 }
@@ -905,10 +1110,10 @@ mod tests {
             "nodes": [{"focused": false, "pid": 1, "id": 5, "app_id": "firefox"}],
             "floating_nodes": [{"focused": true, "pid": 2, "id": 9, "app_id": null,
                 "name": "Editor", "window_properties": {"class": "Gimp"}}]}]});
-        let t = sway_target(&tree);
+        let t = sway_target(sway_focused(&tree).unwrap());
         assert_eq!((t.id.as_str(), t.app.as_str()), ("9", "gimp"));
         let empty = json!({"nodes": [{"focused": true, "type": "workspace", "id": 3}]});
-        assert_eq!(sway_target(&empty), Target::default());
+        assert!(sway_focused(&empty).is_none());
     }
 
     #[test]
@@ -916,7 +1121,7 @@ mod tests {
         for id in ["", "0x", "12", r#"0x1" then os.execute("x") --"#] {
             let t = target(id, "foot", "", false);
             assert!(matches!(
-                hyprland_paste(&t),
+                hyprland_paste(&t, &|| Ok(None)),
                 Ok(Some(Delivery::NotDelivered(_)))
             ));
         }
@@ -946,6 +1151,66 @@ mod tests {
         );
         assert_eq!(pick(&["TARGETS", "TIMESTAMP"]), None);
         assert_eq!(pick(&[]), None);
+    }
+
+    #[test]
+    fn keeps_the_other_formats_of_a_rich_copy() {
+        let extra = |types: &[&str]| {
+            let types: Vec<String> = types.iter().map(|t| t.to_string()).collect();
+            let main = preferred_type(&types).unwrap();
+            extra_types(&types, main).join(" ")
+        };
+        let web = [
+            "text/html",
+            "text/plain",
+            "text/plain;charset=utf-8",
+            "UTF8_STRING",
+            "TARGETS",
+        ];
+        assert_eq!(extra(&web), "text/html");
+        assert_eq!(
+            extra(&["x-special/gnome-copied-files", "text/uri-list", "STRING"]),
+            "STRING text/uri-list"
+        );
+        assert_eq!(extra(&["image/png", "image/bmp", "text/html"]), "text/html");
+        assert_eq!(extra(&["UTF8_STRING", "TEXT", SENSITIVE_HINT]), "");
+    }
+
+    #[test]
+    fn only_a_known_wrong_field_stops_the_paste() {
+        assert_eq!(refusal(None), None);
+        assert_eq!(refusal(Some(Field::Editable)), None);
+        assert_eq!(refusal(Some(Field::Password)), Some(PASSWORD));
+        assert_eq!(refusal(Some(Field::Fixed)), Some(NOT_TEXT));
+    }
+
+    #[test]
+    fn gives_sound_back_only_to_what_was_muted_here() {
+        let stream = |index, app: &str, muted| Stream {
+            index,
+            muted,
+            pid: String::new(),
+            app: app.into(),
+        };
+        // 7 foi silenciado aqui; o usuário já tinha silenciado o 8, do mesmo app.
+        let saved = Muted {
+            known: HashSet::from([7, 8]),
+            streams: vec![stream(7, "player", false)],
+        };
+        let json = serde_json::to_vec(&saved).unwrap();
+        let read: Muted = serde_json::from_slice(&json).unwrap();
+        let now = [
+            stream(7, "player", true),
+            stream(8, "player", true),
+            stream(9, "player", true),
+            stream(10, "player", false),
+            stream(11, "outro", true),
+        ];
+        assert_eq!(read.to_release(&now), [7, 9]);
+        // Depois de um reinício do servidor de áudio o mesmo número é de outro app.
+        assert!(read.to_release(&[stream(7, "outro", true)]).is_empty());
+        // Nada a devolver: não mexe no servidor de áudio nem na anotação de ninguém.
+        std::mem::forget((saved, read));
     }
 
     #[test]
@@ -985,7 +1250,10 @@ mod tests {
         let echoed = run(&mut Command::new("cat"), Some("ação".as_bytes()), true).unwrap();
         assert_eq!(echoed.text(), "ação");
         let started = Instant::now();
-        assert!(run(Command::new("sleep").arg("30"), None, true).is_err());
+        // O filho também segura a saída, como o `cat` do wl-paste.
+        let mut stuck = Command::new("sh");
+        stuck.args(["-c", "sleep 30 & wait"]);
+        assert!(run(&mut stuck, None, true).is_err());
         assert!(started.elapsed() < COMMAND_TIMEOUT * 2);
         let missing = query("prosa-programa-inexistente", &[]).err().unwrap();
         assert!(missing.to_string().contains("não está instalado"));
@@ -998,7 +1266,7 @@ mod tests {
         }
     }
 
-    /// Testes contra uma sessão real (Hyprland ou Sway) com foot, wl-clipboard e jq:
+    /// Testes contra uma sessão real (Hyprland ou Sway) com foot, wl-clipboard e zenity:
     /// `cargo test -p prosa-platform live_ -- --ignored --test-threads=1`
     mod live {
         use super::*;
@@ -1007,13 +1275,13 @@ mod tests {
             "Olá, você já viu a ação do avô? “Não”, disse João…\nÀ noite: €5, 漢字 🎉";
 
         /// Terminal que grava em arquivo tudo o que recebe.
-        struct Field {
+        struct Terminal {
             child: Child,
             file: PathBuf,
             target: Target,
         }
 
-        impl Field {
+        impl Terminal {
             fn open(p: &Linux, name: &str) -> Self {
                 let file = env::temp_dir().join(format!("prosa-{name}"));
                 let _ = fs::remove_file(&file);
@@ -1039,7 +1307,7 @@ mod tests {
             }
         }
 
-        impl Drop for Field {
+        impl Drop for Terminal {
             fn drop(&mut self) {
                 let _ = self.child.kill();
                 let _ = self.child.wait();
@@ -1060,6 +1328,10 @@ mod tests {
             }
         }
 
+        fn insert(p: &Linux, target: &Target, text: &str) -> Result<Delivery> {
+            p.insert(target, text, &AtomicBool::new(false))
+        }
+
         fn copied() -> String {
             Clipboard::Wayland.read(PLAIN).unwrap().text()
         }
@@ -1069,14 +1341,14 @@ mod tests {
         fn live_pastes_and_gives_the_clipboard_back() {
             let p = Linux::new();
             p.set_clipboard("cópia anterior: maçã").unwrap();
-            let field = Field::open(&p, "campo");
+            let field = Terminal::open(&p, "campo");
             assert!(field.target.terminal);
-            assert_eq!(p.insert(&field.target, TEXT).unwrap(), Delivery::Pasted);
+            assert_eq!(insert(&p, &field.target, TEXT).unwrap(), Delivery::Pasted);
             until(|| (field.received() == TEXT).then_some(()));
             until(|| (copied() == "cópia anterior: maçã").then_some(()));
             // Duas inserções seguidas não trocam a cópia original pela ditada.
-            p.insert(&field.target, "um ").unwrap();
-            p.insert(&field.target, "dois").unwrap();
+            insert(&p, &field.target, "um ").unwrap();
+            insert(&p, &field.target, "dois").unwrap();
             until(|| (field.received() == format!("{TEXT}um dois")).then_some(()));
             until(|| (copied() == "cópia anterior: maçã").then_some(()));
         }
@@ -1086,16 +1358,19 @@ mod tests {
         fn live_refuses_when_focus_changed_or_window_closed() {
             let p = Linux::new();
             p.set_clipboard("intacta").unwrap();
-            let origin = Field::open(&p, "origem");
-            let other = Field::open(&p, "outra");
+            let origin = Terminal::open(&p, "origem");
+            let other = Terminal::open(&p, "outra");
             let refused = Delivery::NotDelivered(FOCUS_LOST.into());
-            assert_eq!(p.insert(&origin.target, TEXT).unwrap(), refused);
+            assert_eq!(insert(&p, &origin.target, TEXT).unwrap(), refused);
             // A troca também é notada depois que o texto já está na área de transferência.
-            assert_eq!(p.desktop.paste(&origin.target).unwrap(), refused);
+            assert_eq!(
+                p.desktop.paste(&origin.target, &|| Ok(None)).unwrap(),
+                refused
+            );
             let gone = origin.target.clone();
             let received = origin.received();
             drop(origin);
-            assert_eq!(p.insert(&gone, TEXT).unwrap(), refused);
+            assert_eq!(insert(&p, &gone, TEXT).unwrap(), refused);
             thread::sleep(Duration::from_millis(500));
             assert_eq!((received.as_str(), other.received().as_str()), ("", ""));
             assert_eq!(copied(), "intacta");
@@ -1105,18 +1380,149 @@ mod tests {
         #[ignore = "precisa de uma sessão gráfica"]
         fn live_restores_images_and_empty_clipboard() {
             let p = Linux::new();
-            let field = Field::open(&p, "imagem");
+            let field = Terminal::open(&p, "imagem");
             let png: Vec<u8> = (0..200_000u32).map(|i| (i * 7 % 251) as u8).collect();
             let clip = Clipboard::Wayland;
             clip.write("image/png", &png, false).unwrap();
-            p.insert(&field.target, "x").unwrap();
+            insert(&p, &field.target, "x").unwrap();
             until(|| (clip.types().unwrap() == ["image/png"]).then_some(()));
             assert_eq!(clip.read("image/png").unwrap().bytes, png);
 
             query("wl-copy", &["--clear"]).unwrap();
-            p.insert(&field.target, "y").unwrap();
+            insert(&p, &field.target, "y").unwrap();
             until(|| (field.received() == "xy").then_some(()));
             until(|| clip.types().unwrap().is_empty().then_some(()));
+        }
+
+        #[test]
+        #[ignore = "precisa de uma sessão gráfica"]
+        fn live_gives_back_every_format_of_a_rich_copy() {
+            let format = |mime: &str, text: &str| Format {
+                mime: mime.into(),
+                bytes: text.into(),
+            };
+            let rich = [
+                format(PLAIN, "negrito"),
+                format("text/html", "<b>negrito</b>"),
+                format("application/x-proprio", "\0\u{1}"),
+            ];
+            serve(rich.to_vec()).unwrap();
+            let clip = Clipboard::Wayland;
+            let intact = || {
+                rich.iter()
+                    .all(|f| clip.read(&f.mime).unwrap().bytes == f.bytes)
+            };
+            assert!(intact());
+            let p = Linux::new();
+            let field = Terminal::open(&p, "formatado");
+            for (typed, all) in [("um ", "um "), ("dois", "um dois")] {
+                assert_eq!(insert(&p, &field.target, typed).unwrap(), Delivery::Pasted);
+                until(|| (field.received() == all).then_some(()));
+                finish(&mut lock(&p.pending));
+                assert!(intact());
+            }
+            // Ao sair, o wl-copy assume pelo menos o texto.
+            p.shutdown();
+            until(|| (!clip.types().unwrap().iter().any(|t| t == "text/html")).then_some(()));
+            assert_eq!(copied(), "negrito");
+        }
+
+        #[test]
+        #[ignore = "precisa de uma sessão gráfica"]
+        fn live_keeps_a_clipboard_it_cannot_read() {
+            let p = Linux::new();
+            let field = Terminal::open(&p, "travada");
+            // Um dono que nunca entrega o conteúdo, como um app travado.
+            let owner = Helper(
+                Command::new("wl-copy")
+                    .args(["--foreground", "insubstituível"])
+                    .spawn()
+                    .unwrap(),
+            );
+            until(|| (copied() == "insubstituível").then_some(()));
+            let signal = |s| unsafe { libc::kill(owner.0.id() as i32, s) };
+            signal(libc::SIGSTOP);
+            let delivery = insert(&p, &field.target, TEXT);
+            signal(libc::SIGCONT);
+            assert_eq!(
+                delivery.unwrap(),
+                Delivery::NotDelivered(CLIPBOARD_BUSY.into())
+            );
+            assert_eq!(
+                (copied().as_str(), field.received().as_str()),
+                ("insubstituível", "")
+            );
+        }
+
+        #[test]
+        #[ignore = "precisa de uma sessão gráfica"]
+        fn live_cancel_stops_the_paste() {
+            let p = Linux::new();
+            p.set_clipboard("intacta").unwrap();
+            let field = Terminal::open(&p, "cancelada");
+            let on = AtomicBool::new(true);
+            let cancelled = p.insert(&field.target, TEXT, &on);
+            assert!(matches!(cancelled, Err(Error::Cancelled)));
+            // Cancelar com o texto já na área de transferência também vale.
+            let late = p.desktop.paste(&field.target, &|| Err(Error::Cancelled));
+            assert!(matches!(late, Err(Error::Cancelled)));
+            thread::sleep(Duration::from_millis(500));
+            assert_eq!(
+                (copied().as_str(), field.received().as_str()),
+                ("intacta", "")
+            );
+        }
+
+        /// Processo encerrado ao soltar.
+        struct Helper(Child);
+
+        impl Drop for Helper {
+            fn drop(&mut self) {
+                let _ = self.0.kill();
+                let _ = self.0.wait();
+            }
+        }
+
+        /// Diálogo do zenity (GTK) já em foco e respondendo pela acessibilidade.
+        fn dialog(p: &Linux, kind: &str) -> (Helper, Target) {
+            let child = Command::new("zenity")
+                .args([kind.to_owned(), format!("--title={kind}")])
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .unwrap();
+            let target = until(|| {
+                let t = p.active_target().unwrap();
+                (t.title == kind && t.editable.is_some()).then_some(t)
+            });
+            (Helper(child), target)
+        }
+
+        #[test]
+        #[ignore = "precisa de uma sessão gráfica"]
+        fn live_never_pastes_into_a_password_field() {
+            let p = Linux::new();
+            p.set_clipboard("intacta").unwrap();
+            // Terminais não respondem, e isso não pode virar "não aceita texto".
+            assert_eq!(Terminal::open(&p, "mudo").target.editable, None);
+            let (entry, target) = dialog(&p, "--entry");
+            assert_eq!(target.editable, Some(true));
+            assert_eq!(insert(&p, &target, TEXT).unwrap(), Delivery::Pasted);
+            finish(&mut lock(&p.pending));
+            drop(entry);
+
+            let (_password, target) = dialog(&p, "--password");
+            assert_eq!(target.editable, Some(false));
+            // O foco chegou à senha só depois do início da gravação.
+            let before = Target {
+                editable: None,
+                ..target
+            };
+            assert_eq!(
+                insert(&p, &before, TEXT).unwrap(),
+                Delivery::NotDelivered(PASSWORD.into())
+            );
+            assert_eq!(copied(), "intacta");
         }
 
         #[test]
@@ -1124,14 +1530,14 @@ mod tests {
         fn live_keeps_what_the_user_copied_meanwhile() {
             let p = Linux::new();
             p.set_clipboard("antes").unwrap();
-            let field = Field::open(&p, "concorrente");
-            p.insert(&field.target, TEXT).unwrap();
+            let field = Terminal::open(&p, "concorrente");
+            insert(&p, &field.target, TEXT).unwrap();
             until(|| (field.received() == TEXT).then_some(()));
             Clipboard::Wayland.write(PLAIN, b"nova", false).unwrap();
             finish(&mut lock(&p.pending));
             assert_eq!(copied(), "nova");
             // O botão copiar cancela a restauração em andamento.
-            p.insert(&field.target, TEXT).unwrap();
+            insert(&p, &field.target, TEXT).unwrap();
             p.set_clipboard("do cartão").unwrap();
             thread::sleep(READ_TIME + Duration::from_millis(500));
             assert_eq!(copied(), "do cartão");
@@ -1150,13 +1556,13 @@ mod tests {
             };
             select("antiga, de antes do app abrir");
             let p = Linux::new();
-            let first = Field::open(&p, "seleção");
+            let first = Terminal::open(&p, "seleção");
             thread::sleep(Duration::from_secs(1));
             assert_eq!(p.selected_text(&first.target).unwrap(), None);
             select("trecho com ção");
             let found = until(|| p.selected_text(&first.target).unwrap());
             assert_eq!(found, "trecho com ção");
-            let second = Field::open(&p, "vizinha");
+            let second = Terminal::open(&p, "vizinha");
             assert_eq!(p.selected_text(&second.target).unwrap(), None);
             query("wl-copy", &["--primary", "--clear"]).unwrap();
             until(|| {
@@ -1167,19 +1573,33 @@ mod tests {
             });
         }
 
+        /// Para ver o que cada app responde: deixe-o em foco e rode com `--nocapture`.
+        #[test]
+        #[ignore = "diagnóstico"]
+        fn live_prints_the_focused_field() {
+            let (target, pid) = Linux::new().desktop.window().unwrap();
+            let started = Instant::now();
+            let field = field::focused(pid);
+            println!(
+                "{} ({pid}): {field:?} em {:?}",
+                target.app,
+                started.elapsed()
+            );
+        }
+
         /// Precisa de um teclado real: segure Ctrl por um instante quando o teste pedir.
         #[test]
         #[ignore = "precisa de uma sessão Hyprland e de alguém no teclado"]
         fn live_waits_for_held_modifiers() {
             let p = Linux::new();
-            let field = Field::open(&p, "segurando");
+            let field = Terminal::open(&p, "segurando");
             println!("segure Ctrl");
             let down = || {
                 let out = query("hyprctl", &["repl", "hl.is_key_down(37)"]).unwrap();
                 out.text().contains("true").then_some(())
             };
             until(down);
-            assert_eq!(p.insert(&field.target, TEXT).unwrap(), Delivery::Pasted);
+            assert_eq!(insert(&p, &field.target, TEXT).unwrap(), Delivery::Pasted);
             assert!(down().is_none());
             until(|| (field.received() == TEXT).then_some(()));
         }
@@ -1229,6 +1649,14 @@ mod tests {
             println!("a nova faixa nasceu muda: {}", muted("player"));
             drop(guard);
             assert!(!muted("player"));
+            assert!(muted("silenciado"));
+            let file = state_file().unwrap();
+            assert!(!file.exists());
+            // Uma queda durante a gravação: ninguém solta o guarda, a próxima abertura desfaz.
+            std::mem::forget(Linux::new().mute_others().unwrap());
+            assert!(muted("player") && file.exists());
+            Linux::new().recover_audio();
+            assert!(!muted("player") && !file.exists());
             assert!(muted("silenciado"));
             for mut child in players {
                 child.kill().unwrap();

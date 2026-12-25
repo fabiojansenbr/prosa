@@ -2,20 +2,21 @@
 //! quê, em `capabilities/`. Tudo que toca disco, rede ou outro processo é `async`, isto é,
 //! roda fora da thread principal.
 use crate::{
-    app::{lock, App, Status},
+    app::{App, Status},
     capture::{self, Microphone},
     engine::Msg,
     panels, pipeline,
 };
 use base64::{prelude::BASE64_STANDARD, Engine as _};
 use prosa_core::{
-    config::{Config, LlmKind, SttKind},
+    config::{Config, LlmKind},
     llm::{self, CliStatus, Prompt},
     platform::Permissions,
     session::{Event, Mode},
     store::{Entry, HistoryFilter, Import, Stats, Style, Word, WordFilter, WordSource},
     stt, Error, Result,
 };
+use prosa_platform::omarchy_theme::{self, SystemTheme};
 use std::{
     fs,
     path::PathBuf,
@@ -64,6 +65,12 @@ pub fn set_translate_target(app: Shared, lang: String) {
     app.send(Msg::Language(lang));
 }
 
+/// Tema ativo do Omarchy; `None` fora dele.
+#[tauri::command(async)]
+pub fn system_theme() -> Option<SystemTheme> {
+    omarchy_theme::read()
+}
+
 #[tauri::command]
 pub fn strip_controls(handle: AppHandle, controls: Vec<[f64; 4]>) {
     panels::set_strip_controls(&handle, controls);
@@ -81,13 +88,11 @@ pub fn history_list(
 
 #[tauri::command(async)]
 pub fn history_delete(app: Shared, ids: Vec<i64>) -> Result<()> {
-    lock(&app.selections).retain(|id, _| !ids.contains(id));
     app.store.delete(&ids).map(drop)
 }
 
 #[tauri::command(async)]
 pub fn history_clear(app: Shared) -> Result<()> {
-    lock(&app.selections).clear();
     app.store.clear().map(drop)
 }
 
@@ -196,19 +201,18 @@ pub fn request_permissions(app: Shared) {
 
 #[tauri::command(async)]
 pub fn set_key(app: Shared, provider: String, key: String) -> Result<()> {
-    app.vault.set(&provider, &key)
+    app.set_key(&provider, &key)
 }
 
 #[tauri::command(async)]
 pub fn has_key(app: Shared, provider: String) -> Result<bool> {
-    app.vault.get(&provider).map(|key| key.is_some())
+    app.has_key(&provider)
 }
 
 #[tauri::command(async)]
 pub fn test_stt(app: Shared) -> Result<String> {
     let cfg = app.config().stt;
-    let optional = matches!(cfg.kind, SttKind::Custom | SttKind::Local);
-    let key = app.key(cfg.kind, optional)?;
+    let key = app.stt_key(&cfg)?;
     // A amostra é em português, qualquer que seja o idioma de quem usa.
     let request = stt::Request {
         wav: SAMPLE,
@@ -221,9 +225,7 @@ pub fn test_stt(app: Shared) -> Result<String> {
 #[tauri::command(async)]
 pub fn test_llm(app: Shared) -> Result<String> {
     let cfg = app.config().llm;
-    let optional =
-        cfg.kind.is_subscription() || matches!(cfg.kind, LlmKind::Ollama | LlmKind::Custom);
-    let key = app.key(cfg.kind, optional)?;
+    let key = app.llm_key(&cfg)?;
     let prompt = Prompt {
         system: "Você confirma que uma conexão funciona. Responda com uma frase curta.".into(),
         user: "Diga que está tudo funcionando.".into(),

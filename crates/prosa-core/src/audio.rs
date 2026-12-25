@@ -93,17 +93,47 @@ pub fn trim_silence(samples: &[f32], threshold: f32) -> Option<&[f32]> {
     Some(&samples[start..end])
 }
 
+/// Nível de cada quadro, do mais baixo ao mais alto.
+fn sorted_levels(samples: &[f32]) -> Vec<f32> {
+    let mut levels: Vec<f32> = samples.chunks(FRAME).map(rms).collect();
+    levels.sort_by(f32::total_cmp);
+    levels
+}
+
+/// O som quase não varia, como o de um ventilador. A fala, mesmo mais baixa que o ruído, sobe
+/// acima dele por ao menos 60 ms. Medido sem os graves (abaixo de uns 300 Hz), onde o ronco de
+/// um motor oscila bastante e a fala tem pouco a perder.
+fn is_steady(samples: &[f32]) -> bool {
+    const OVER_NOISE: f32 = 1.5;
+    let mut low = 0.0;
+    let treble: Vec<f32> = samples
+        .iter()
+        .map(|s| {
+            low += (s - low) * 0.11;
+            s - low
+        })
+        .collect();
+    let levels = sorted_levels(&treble);
+    let noise = levels[levels.len() / 10];
+    trim_silence(&treble, noise * OVER_NOISE).is_none()
+}
+
 /// Só a fala, sem o silêncio das pontas. O limiar acompanha o ruído do ambiente, para que um
 /// sussurro não passe por silêncio. Com `boost`, fala baixa é amplificada.
 pub fn speech(samples: &[f32], boost: bool) -> Option<Vec<f32>> {
     const LOUD_ENOUGH: f32 = 0.05;
     const MAX_GAIN: f32 = 12.0;
-    let mut levels: Vec<f32> = samples.chunks(FRAME).map(rms).collect();
-    if levels.is_empty() {
+    if samples.is_empty() {
         return None;
     }
-    levels.sort_by(f32::total_cmp);
+    let levels = sorted_levels(samples);
     let noise = levels[levels.len() / 10];
+    // Ventilador e ar-condicionado passam do teto do limiar. Num trecho curto a fala pode ser
+    // uma vogal só, tão constante quanto eles, e aí a regra não vale.
+    let long = samples.len() >= TARGET_RATE as usize;
+    if long && is_steady(samples) {
+        return None;
+    }
     let threshold = (noise * 2.5).clamp(0.0015, 0.01);
     let mut out = trim_silence(samples, threshold)?.to_vec();
     if boost {
@@ -263,6 +293,40 @@ mod tests {
         assert!(normal.iter().all(|s| s.abs() <= 0.5));
         assert!(speech(&vec![0.001; 32_000], true).is_none());
         assert!(speech(&[], true).is_none());
+    }
+
+    /// Ruído de ventilador: passa-baixa de um polo, como o que o Whisper transcreveu.
+    fn fan(secs: usize, level: f32) -> Vec<f32> {
+        let (mut seed, mut low) = (0x2545_f491_4f6c_dd1du64, 0.0);
+        let noise: Vec<f32> = (0..secs * TARGET_RATE as usize)
+            .map(|_| {
+                seed ^= seed << 13;
+                seed ^= seed >> 7;
+                seed ^= seed << 17;
+                low += ((seed >> 40) as f32 / 8_388_608.0 - 1.0 - low) * 0.1;
+                low
+            })
+            .collect();
+        let gain = level / rms(&noise);
+        noise.iter().map(|v| v * gain).collect()
+    }
+
+    #[test]
+    fn steady_noise_is_not_speech_but_speech_over_it_is() {
+        for (secs, level) in [(1, 0.015), (5, 0.004), (5, 0.015), (60, 0.1)] {
+            assert!(speech(&fan(secs, level), true).is_none(), "{secs} {level}");
+        }
+        // Sílabas da mesma altura do ruído, no meio de um minuto dele.
+        let mut noisy = fan(60, 0.015);
+        for syllable in 0..8 {
+            let at = 480_000 + syllable * 4_000;
+            for (s, t) in noisy[at..].iter_mut().zip(tone(TARGET_RATE, 150)) {
+                *s += t * 0.06;
+            }
+        }
+        assert!(speech(&noisy, true).is_some());
+        // Uma palavra curta pode ser uma vogal só.
+        assert!(speech(&tone(TARGET_RATE, 600), true).is_some());
     }
 
     #[test]

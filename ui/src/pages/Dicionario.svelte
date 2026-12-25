@@ -4,7 +4,7 @@
   import Estado from '../components/Estado.svelte'
   import { call, saveFile, type Config, type Word, type WordFilter } from '../lib/api'
   import { app, wordBin } from '../lib/app.svelte'
-  import { count, errorText } from '../lib/format'
+  import { count, errorText, wordsGoTo } from '../lib/format'
 
   let { config = $bindable() }: { config: Config } = $props()
   let filter = $state<WordFilter>('all')
@@ -100,6 +100,7 @@
 <header>
   <h1>Dicionário</h1>
   <p class="medio">Nomes e termos que a transcrição precisa acertar.</p>
+  <p class="miudo medio destino">{wordsGoTo(config)} <button class="texto miudo" onclick={() => (app.page = 'modelos')}>Mudar</button></p>
 </header>
 
 <form class="linha" onsubmit={add}>
@@ -158,6 +159,7 @@
     form.linha .cresce { flex-basis: 100%; }
   }
   header { margin-bottom: 1.2rem; }
+  .destino { max-width: 44rem; margin-top: 0.4rem; }
   #erro-palavra { min-height: 1.5rem; padding-top: 0.15rem; }
   .barra { display: grid; gap: 0.7rem; margin: 1.6rem 0 0.8rem; }
   .selecao { min-height: 2.2rem; gap: 1rem; }

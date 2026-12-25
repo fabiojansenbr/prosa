@@ -7,7 +7,7 @@
   import { call, on, type Config, type Entry, type Stats } from '../lib/api'
   import { app } from '../lib/app.svelte'
   import { count, DONE, errorText, hour, num, span } from '../lib/format'
-  import { plain } from '../lib/markdown'
+  import { plain, withoutBold } from '../lib/markdown'
   import { needsKey, providerName } from '../lib/providers'
   import { comboLabel, SLOT } from '../lib/shortcuts'
 
@@ -93,7 +93,7 @@
           <li>
             <span class="miudo fraco numeros">{hour(e.created_at)}<br />{DONE[e.mode]}</span>
             <p class="escrita">{e.mode === 'ask' ? plain(e.text) : e.text}</p>
-            <button class="texto miudo" aria-label="Copiar texto das {hour(e.created_at)}" onclick={() => app.copy(e.text)}>Copiar</button>
+            <button class="texto miudo" aria-label="Copiar texto das {hour(e.created_at)}" onclick={() => app.copy(e.mode === 'ask' ? withoutBold(e.text) : e.text)}>Copiar</button>
           </li>
         {/each}
       </ul>

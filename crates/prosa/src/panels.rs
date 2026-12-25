@@ -1,6 +1,8 @@
 //! As três janelas: a principal, a faixa de gravação e o cartão. As duas últimas aparecem
 //! sobre tudo, em todas as áreas de trabalho, e nunca tiram o foco do campo do usuário.
-use std::thread;
+use crate::app::App;
+use prosa_core::config::Edge;
+use std::{sync::Arc, thread};
 use tauri::{
     webview::PageLoadEvent, AppHandle, Manager, Result, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder,
@@ -57,7 +59,10 @@ pub fn create_strip(app: &AppHandle) -> Result<()> {
 
 pub fn show_strip(app: &AppHandle, kind: Strip) {
     if let Some(window) = app.get_webview_window(STRIP) {
-        let _ = app.run_on_main_thread(move || native::show_strip(&window, kind));
+        let edge = app
+            .try_state::<Arc<App>>()
+            .map_or(Edge::Top, |app| app.config().strip_edge);
+        let _ = app.run_on_main_thread(move || native::show_strip(&window, kind, edge));
     }
 }
 
@@ -156,10 +161,13 @@ mod native {
     }
     const LAYER_OVERLAY: c_int = 3;
     const EDGE_TOP: c_int = 2;
+    const EDGE_BOTTOM: c_int = 3;
     const KEYBOARD_NONE: c_int = 0;
     const KEYBOARD_EXCLUSIVE: c_int = 1;
     const KEYBOARD_ON_DEMAND: c_int = 2;
-    /// Ignora o espaço reservado pela barra: a faixa cola na borda da tela.
+    /// O compositor encosta a faixa no espaço que as barras reservaram, qualquer que seja a
+    /// altura delas, e sem reservar nada para ela.
+    const BESIDE_BARS: c_int = 0;
     const OVER_BARS: c_int = -1;
     const CARD_MARGIN: c_int = 64;
 
@@ -217,9 +225,8 @@ mod native {
             gtk_layer_set_layer(window, LAYER_OVERLAY);
             gtk_layer_set_anchor(window, EDGE_TOP, 1);
             gtk_layer_set_keyboard_mode(window, KEYBOARD_NONE);
-            if strip {
-                gtk_layer_set_exclusive_zone(window, OVER_BARS);
-            } else {
+            gtk_layer_set_exclusive_zone(window, BESIDE_BARS);
+            if !strip {
                 gtk_layer_set_margin(window, EDGE_TOP, CARD_MARGIN);
             }
         }
@@ -236,7 +243,8 @@ mod native {
             return;
         }
         SHOWN.set(None);
-        set_top(&window, 1 - STRIP_SIZE.1);
+        // Medido da borda da tela; ao lado da barra, ela seria coberta.
+        attach(&window, Edge::Top, 1 - STRIP_SIZE.1, OVER_BARS);
         set_namespace(&window, Strip::Message);
         window.show_all();
         glib::timeout_add_local_once(TIME, move || {
@@ -250,8 +258,19 @@ mod native {
         window.upcast_ref::<gtk::Window>().to_glib_none().0
     }
 
-    fn set_top(window: &gtk::ApplicationWindow, margin: c_int) {
-        unsafe { gtk_layer_set_margin(raw(window), EDGE_TOP, margin) };
+    fn attach(window: &gtk::ApplicationWindow, edge: Edge, margin: c_int, zone: c_int) {
+        let window = raw(window);
+        let at = match edge {
+            Edge::Top => EDGE_TOP,
+            Edge::Bottom => EDGE_BOTTOM,
+        };
+        unsafe {
+            for side in [EDGE_TOP, EDGE_BOTTOM] {
+                gtk_layer_set_anchor(window, side, (side == at).into());
+                gtk_layer_set_margin(window, side, if side == at { margin } else { 0 });
+            }
+            gtk_layer_set_exclusive_zone(window, zone);
+        }
     }
 
     fn set_namespace(window: &gtk::ApplicationWindow, kind: Strip) {
@@ -271,7 +290,7 @@ mod native {
         });
     }
 
-    pub fn show_strip(window: &WebviewWindow, kind: Strip) {
+    pub fn show_strip(window: &WebviewWindow, kind: Strip, edge: Edge) {
         let Ok(window) = window.gtk_window() else {
             return;
         };
@@ -282,10 +301,10 @@ mod native {
         // O nome só vale para uma superfície nova.
         window.hide();
         if layered() {
-            set_top(&window, 0);
+            attach(&window, edge, 0, BESIDE_BARS);
             set_namespace(&window, kind);
         } else {
-            center_top(&window, 0);
+            center(&window, edge, 0);
         }
         window.show_all();
     }
@@ -295,7 +314,7 @@ mod native {
             return;
         };
         if !layered() {
-            center_top(&window, CARD_MARGIN);
+            center(&window, Edge::Top, CARD_MARGIN);
             window.show_all();
             return;
         }
@@ -305,11 +324,16 @@ mod native {
         }
     }
 
-    fn center_top(window: &gtk::ApplicationWindow, top: i32) {
+    fn center(window: &gtk::ApplicationWindow, edge: Edge, margin: i32) {
         let display = WidgetExt::display(window);
         if let Some(monitor) = display.primary_monitor().or_else(|| display.monitor(0)) {
             let area = monitor.workarea();
-            let left = area.x() + (area.width() - window.size_request().0).max(0) / 2;
+            let (width, height) = window.size_request();
+            let left = area.x() + (area.width() - width).max(0) / 2;
+            let top = match edge {
+                Edge::Top => margin,
+                Edge::Bottom => (area.height() - height - margin).max(0),
+            };
             window.move_(left, area.y() + top);
         }
     }
@@ -338,8 +362,8 @@ mod native {
 
     const CARD_MARGIN: f64 = 64.0;
 
-    /// Centro do alto da tela em que o mouse está.
-    fn place(window: &WebviewWindow, size: (i32, i32), top: f64) {
+    /// Centrada junto a uma borda da área livre da tela em que o mouse está.
+    fn place(window: &WebviewWindow, size: (i32, i32), edge: Edge, margin: f64) {
         let pointer = window.cursor_position().ok();
         let monitor = pointer
             .and_then(|p| window.monitor_from_point(p.x, p.y).ok().flatten())
@@ -348,22 +372,26 @@ mod native {
         let scale = monitor.scale_factor();
         let area = monitor.work_area();
         let position = area.position.to_logical::<f64>(scale);
-        let available = area.size.to_logical::<f64>(scale).width;
-        let width = f64::from(size.0).min(available);
-        let _ = window.set_size(LogicalSize::new(width, size.1.into()));
+        let free = area.size.to_logical::<f64>(scale);
+        let (width, height) = (f64::from(size.0).min(free.width), f64::from(size.1));
+        let top = match edge {
+            Edge::Top => margin,
+            Edge::Bottom => free.height - height - margin,
+        };
+        let _ = window.set_size(LogicalSize::new(width, height));
         let _ = window.set_position(LogicalPosition::new(
-            position.x + (available - width) / 2.0,
+            position.x + (free.width - width) / 2.0,
             position.y + top,
         ));
     }
 
-    pub fn show_strip(window: &WebviewWindow, _: Strip) {
-        place(window, STRIP_SIZE, 0.0);
+    pub fn show_strip(window: &WebviewWindow, _: Strip, edge: Edge) {
+        place(window, STRIP_SIZE, edge, 0.0);
         present(window);
     }
 
     pub fn show_card(window: &WebviewWindow) {
-        place(window, CARD_SIZE, CARD_MARGIN);
+        place(window, CARD_SIZE, Edge::Top, CARD_MARGIN);
         present(window);
     }
 

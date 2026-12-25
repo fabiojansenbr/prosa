@@ -23,6 +23,8 @@ Uso: prosa [comando]
 
 Sem comando, abre o Prosa.";
 
+/// Abre só na bandeja. É como o sistema chama o Prosa ao entrar na sessão.
+pub const HIDDEN: &str = "--hidden";
 const CLOSED: &str = "O Prosa não está aberto.";
 const TIMEOUT: Duration = Duration::from_secs(2);
 
@@ -50,7 +52,7 @@ impl Command {
     pub fn parse<S: AsRef<str>>(args: &[S]) -> Option<Self> {
         let args: Vec<_> = args.iter().map(AsRef::as_ref).collect();
         Some(match args[..] {
-            [] => Self::Open,
+            [] | [HIDDEN] => Self::Open,
             ["-h" | "--help" | "help"] => Self::Help,
             ["-V" | "--version"] => Self::Version,
             _ => Self::Send(Request::parse(&args)?),
@@ -242,6 +244,7 @@ mod tests {
     fn arguments() {
         let parse = |line: &str| Command::parse(&line.split_whitespace().collect::<Vec<_>>());
         assert_eq!(parse(""), Some(Command::Open));
+        assert_eq!(parse("--hidden"), Some(Command::Open));
         assert_eq!(
             parse("toggle"),
             Some(Command::Send(Request::Toggle(Mode::Dictate)))
@@ -251,7 +254,13 @@ mod tests {
             Some(Command::Send(Request::Start(Mode::Ask)))
         );
         assert_eq!(parse("stop ditar"), Some(Command::Send(Request::Stop)));
-        for wrong in ["gravar", "toggle voar", "cancel ditar", "status --xml"] {
+        for wrong in [
+            "gravar",
+            "toggle voar",
+            "cancel ditar",
+            "status --xml",
+            "--hidden status",
+        ] {
             assert_eq!(parse(wrong), None, "{wrong}");
         }
     }

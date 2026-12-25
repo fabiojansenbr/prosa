@@ -1,12 +1,15 @@
 //! Transcrição de fala: provedores de nuvem, servidor próprio e whisper.cpp local.
 use crate::{
     config::{SttConfig, SttKind},
+    llm::find_program,
+    text::clean,
     Error, Result,
 };
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 use serde_json::{json, Value};
 use std::{
     borrow::Cow,
+    ffi::{OsStr, OsString},
     fs,
     io::{Read, Write},
     path::{Path, PathBuf},
@@ -533,7 +536,9 @@ fn timeout_for(bytes: usize, slow: bool) -> Duration {
     Duration::from_secs(floor + (bytes / rate) as u64)
 }
 
-fn is_loopback(url: &str) -> bool {
+/// O endereço fica nesta máquina? Olha o servidor da URL, não o texto: em
+/// `http://localhost:x@exemplo.com` ele é `exemplo.com`.
+pub fn is_loopback(url: &str) -> bool {
     match Url::parse(url).ok().as_ref().and_then(Url::host) {
         Some(Host::Domain(d)) => d.eq_ignore_ascii_case("localhost"),
         Some(Host::Ipv4(ip)) => ip.is_loopback(),
@@ -718,14 +723,27 @@ fn with_header(header: &[u8], pcm: &[u8]) -> Vec<u8> {
 // ---------------------------------------------------------------- texto recebido
 
 fn finish(text: &str, hints: &[String]) -> Result<String> {
+    let text = clean(text);
     let text = text.trim();
-    // Em silêncio, o Whisper às vezes devolve o próprio prompt. Com um ou dois
-    // termos pode ser fala de verdade.
-    let echo = hints.len() > 2 && whisper_prompt(hints).is_some_and(|p| p == text);
-    if echo || is_silence_artifact(text) {
+    if is_prompt_echo(text, hints) || is_silence_artifact(text) {
         return Err(Error::NoSpeech);
     }
     Ok(text.to_owned())
+}
+
+/// Sem fala, o Whisper às vezes devolve o próprio prompt ou um pedaço dele. Só conta como eco a
+/// sequência de dois ou mais termos na ordem e na grafia do dicionário, sem mais nada. Um termo
+/// sozinho, ou um dicionário de até dois, pode ser fala de verdade.
+fn is_prompt_echo(text: &str, hints: &[String]) -> bool {
+    let sent = within_tokens(hints, 200);
+    let echoes = |run: &[String]| {
+        let run = run.join(", ");
+        run.trim_end_matches('.') == text.trim_end_matches('.')
+    };
+    // Um ditado comum é descartado aqui sem comparar trecho por trecho.
+    hints.len() > 2
+        && sent.iter().any(|term| text.starts_with(&**term))
+        && (2..=sent.len()).any(|terms| sent.windows(terms).any(echoes))
 }
 
 /// Só descarta o que ninguém ditaria: rótulos de som entre colchetes e créditos
@@ -788,20 +806,13 @@ fn local(
         [one] => one.clone(),
         _ => "auto".into(),
     };
-    // `base_url` pode ter sobrado de um servidor remoto: o modo local a ignora.
-    let configured = cfg.base_url.trim().trim_end_matches('/');
-    let server = if is_loopback(configured) {
-        Some(configured)
-    } else {
-        is_whisper_server(LOCAL_SERVER).then_some(LOCAL_SERVER)
-    };
-    if let Some(base) = server {
+    let model = cfg.local_model_path.trim();
+    if let Some(base) = local_server(cfg, LOCAL_SERVER) {
         if let Some(text) = ask_server(base, wav, prompt.as_deref(), &language, cancel)? {
             return finish_local(&text, hints);
         }
     }
 
-    let model = cfg.local_model_path.trim();
     if model.is_empty() {
         return Err(Error::NotConfigured(
             "arquivo do modelo do whisper.cpp, ou um whisper-server aberto".into(),
@@ -812,11 +823,22 @@ fn local(
             "modelo do whisper.cpp (não encontrei {model})"
         )));
     }
-    let cli = find_cli().ok_or_else(|| {
+    let cli = find_program("whisper-cli").ok_or_else(|| {
         Error::NotConfigured("whisper.cpp (não encontrei o programa whisper-cli)".into())
     })?;
     let text = run_cli(&cli, model, wav, prompt.as_deref(), &language, cancel)?;
     finish_local(&text, hints)
+}
+
+/// O endereço que a pessoa informou ou, sem ele nem arquivo de modelo, um whisper-server na
+/// porta de costume. Com arquivo, ninguém que esteja nessa porta recebe o áudio.
+fn local_server<'a>(cfg: &'a SttConfig, usual: &'a str) -> Option<&'a str> {
+    // `base_url` pode ter sobrado de um servidor remoto: o modo local a ignora.
+    let configured = cfg.base_url.trim().trim_end_matches('/');
+    if is_loopback(configured) {
+        return Some(configured);
+    }
+    (cfg.local_model_path.trim().is_empty() && is_whisper_server(usual)).then_some(usual)
 }
 
 /// Com ruído, o whisper.cpp inventa rótulos como `[Balão]`. Só vale aqui: na
@@ -879,28 +901,16 @@ fn ask_server(
     }
 }
 
-fn find_cli() -> Option<PathBuf> {
-    let path = std::env::var_os("PATH").unwrap_or_default();
-    let mut dirs: Vec<PathBuf> = std::env::split_paths(&path).collect();
-    // Aplicativo aberto pela interface do sistema recebe um PATH reduzido.
-    dirs.extend(["/usr/local/bin", "/opt/homebrew/bin"].map(PathBuf::from));
-    if let Some(home) = std::env::var_os("HOME") {
-        dirs.push(Path::new(&home).join(".local/bin"));
-    }
-    let file = format!("whisper-cli{}", std::env::consts::EXE_SUFFIX);
-    dirs.iter().map(|d| d.join(&file)).find(|p| p.is_file())
-}
+/// Arquivo temporário legível só pelo usuário, apagado em qualquer saída.
+struct TempFile(PathBuf);
 
-/// Áudio temporário legível só pelo usuário, apagado em qualquer saída.
-struct TempWav(PathBuf);
-
-impl TempWav {
-    fn new(wav: &[u8]) -> Result<Self> {
+impl TempFile {
+    fn new(extension: &str, bytes: &[u8]) -> Result<Self> {
         let dir = std::env::var_os("XDG_RUNTIME_DIR")
             .map(PathBuf::from)
             .filter(|d| d.is_dir())
             .unwrap_or_else(std::env::temp_dir);
-        let path = dir.join(format!("prosa-{}.wav", unique()));
+        let path = dir.join(format!("prosa-{}.{extension}", unique()));
         let mut options = fs::OpenOptions::new();
         options.write(true).create_new(true);
         #[cfg(unix)]
@@ -908,12 +918,12 @@ impl TempWav {
         let fail = |e: std::io::Error| Error::Storage(e.to_string());
         let mut file = options.open(&path).map_err(fail)?;
         let temp = Self(path);
-        file.write_all(wav).map_err(fail)?;
+        file.write_all(bytes).map_err(fail)?;
         Ok(temp)
     }
 }
 
-impl Drop for TempWav {
+impl Drop for TempFile {
     fn drop(&mut self) {
         let _ = fs::remove_file(&self.0);
     }
@@ -931,29 +941,37 @@ fn run_cli(
         provider: provider_name(SttKind::Local).into(),
         message,
     };
-    let audio = TempWav::new(wav)?;
+    let audio = TempFile::new("wav", wav)?;
     let threads = thread::available_parallelism().map_or(4, |n| n.get().min(8));
-    let mut command = Command::new(cli);
+    let threads = threads.to_string();
     // Mantém as marcas de tempo: sem elas o whisper.cpp avança em blocos fixos de
     // 30 s e corta palavras. `strip_timestamps` as remove.
+    let mut args = ["-np", "-t", &threads, "-l", language, "-m", model, "-f"]
+        .map(OsStr::new)
+        .to_vec();
+    args.push(audio.0.as_os_str());
+    if let Some(prompt) = prompt {
+        args.extend(["--prompt", prompt].map(OsStr::new));
+    }
+    let mut command = Command::new(cli);
+    // Os nomes do dicionário não vão na linha de comando, que as outras contas do computador
+    // podem ler. O whisper-cli aceita os argumentos num arquivo, um por linha. No Windows ela
+    // já é privada, e o arquivo mudaria a codificação dos caminhos.
+    let _file = if cfg!(windows) {
+        command.args(&args);
+        None
+    } else {
+        let lines = args.join(OsStr::new("\n"));
+        let file = TempFile::new("args", lines.as_encoded_bytes())?;
+        let mut arg = OsString::from("@");
+        arg.push(&file.0);
+        command.arg(arg);
+        Some(file)
+    };
     command
-        .args([
-            "-np",
-            "-t",
-            &threads.to_string(),
-            "-l",
-            language,
-            "-m",
-            model,
-        ])
-        .arg("-f")
-        .arg(&audio.0)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    if let Some(prompt) = prompt {
-        command.args(["--prompt", prompt]);
-    }
     #[cfg(windows)]
     std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0800_0000);
 
@@ -1426,6 +1444,37 @@ mod tests {
     }
 
     #[test]
+    fn a_piece_of_the_dictionary_is_an_echo_but_speech_with_its_words_is_not() {
+        let hints = strings(&["Prosa", "Thaís Nakamura", "Svelte", "Omarchy", "Acme Inc."]);
+        for echo in [
+            "Thaís Nakamura, Svelte.",
+            "Prosa, Thaís Nakamura, Svelte, Omarchy, Acme Inc.",
+            "Svelte, Omarchy",
+        ] {
+            assert!(finish(echo, &hints).is_err(), "{echo}");
+        }
+        for said in [
+            "Svelte.",
+            "Svelte, Thaís Nakamura.",
+            "Prosa, Svelte.",
+            "Thaís Nakamura e Svelte.",
+            "Thaís Nakamura, Svelte, tudo certo.",
+            "Aplausos",
+        ] {
+            assert_eq!(finish(said, &hints).unwrap(), said);
+        }
+        assert!(finish("Prosa, Thaís Nakamura.", &hints[..2]).is_ok());
+    }
+
+    #[test]
+    fn control_characters_never_come_out_of_a_transcription() {
+        assert_eq!(
+            finish("oi\u{1b}[201~\r\nls\u{3}", &[]).unwrap(),
+            "oi[201~\nls"
+        );
+    }
+
+    #[test]
     fn hint_budget_counts_other_alphabets() {
         let ascii = vec!["abcdefgh".to_owned(); 100];
         assert_eq!(within_tokens(&ascii, 200).len(), 60);
@@ -1466,10 +1515,37 @@ mod tests {
     }
 
     #[test]
+    fn the_model_file_wins_over_whoever_is_on_the_usual_port() {
+        let page = (200, "<h1>Whisper.cpp Server</h1>");
+        let (usual, server) = serve(vec![page]);
+        let cfg = |base: &str, model: &str| SttConfig {
+            base_url: base.into(),
+            local_model_path: model.into(),
+            ..config(SttKind::Local)
+        };
+        assert_eq!(local_server(&cfg("", "/m.bin"), &usual), None);
+        let remote = cfg("https://exemplo.com", "/m.bin");
+        assert_eq!(local_server(&remote, &usual), None);
+        // O servidor falso atende um pedido só: chegar aqui prova que nada foi perguntado antes.
+        assert_eq!(local_server(&cfg("", " "), &usual), Some(&*usual));
+        assert_eq!(server.join().unwrap().len(), 1);
+        let own = cfg("http://localhost:9000/", "/m.bin");
+        assert_eq!(local_server(&own, &usual), Some("http://localhost:9000"));
+    }
+
+    #[test]
     fn loopback_and_whisper_identity() {
         assert!(is_loopback("http://localhost:8080"));
         assert!(is_loopback("http://[::1]:8080/x"));
-        assert!(!is_loopback("http://localhost.exemplo.com"));
+        for far in [
+            "http://localhost.exemplo.com",
+            "http://127.exemplo.com",
+            "http://localhost:x@exemplo.com/v1",
+            "http://127.0.0.1:9000@exemplo.com/v1",
+            "http://192.168.0.2:8080",
+        ] {
+            assert!(!is_loopback(far), "{far}");
+        }
         assert!(!is_loopback(""));
         let (base, _h) = serve(vec![(200, "<h1>Whisper.cpp Server</h1>")]);
         assert!(is_whisper_server(&base));
@@ -1491,7 +1567,8 @@ mod tests {
         };
         let log = dir.join("log");
         let record = format!(
-            "while [ \"$1\" != -f ]; do shift; done; echo \"$2\" > {0}; ls -l \"$2\" >> {0}; echo \"$4\" >> {0}",
+            "echo \"$*\" > {0}; ls -l \"${{1#@}}\" >> {0}; cat \"${{1#@}}\" >> {0}; \
+             echo >> {0}; ls -l \"$(sed -n 9p \"${{1#@}}\")\" >> {0}",
             log.display()
         );
         let wav = encode_wav(&[0.1; 160]);
@@ -1506,10 +1583,15 @@ mod tests {
         );
         assert_eq!(run(&ok).unwrap().trim(), "Olá, mundo.");
         let seen = fs::read_to_string(&log).unwrap();
-        let mut lines = seen.lines();
-        assert!(!Path::new(lines.next().unwrap()).exists());
-        assert!(lines.next().unwrap().starts_with("-rw-------"));
-        assert_eq!(lines.next().unwrap(), "Prosa.");
+        let lines: Vec<_> = seen.lines().collect();
+        // Só o nome do arquivo aparece na lista de processos.
+        let file = lines[0].strip_prefix('@').unwrap();
+        assert!(!Path::new(file).exists() && !lines[0].contains("Prosa"));
+        assert!(lines[1].starts_with("-rw-------"), "{seen}");
+        assert_eq!(lines[5..9], ["-l", "pt", "-m", "m.bin"]);
+        assert!(lines[9] == "-f" && !Path::new(lines[10]).exists());
+        assert_eq!(lines[11..13], ["--prompt", "Prosa."]);
+        assert!(lines[13].starts_with("-rw-------"), "{seen}");
 
         let bad = script("bad", "echo 'modelo corrompido' >&2; exit 3");
         assert!(matches!(

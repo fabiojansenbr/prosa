@@ -1,16 +1,20 @@
 //! Estado compartilhado entre o motor, os comandos da interface, a CLI e a bandeja.
-use crate::{engine::Msg, panels, paths, vault::Vault};
+use crate::{
+    engine::Msg,
+    panels, paths,
+    vault::{self, Vault},
+};
 use prosa_core::{
-    config::{Config, SttKind},
+    config::{Cleanup, Config, LlmConfig, LlmKind, SttConfig, SttKind},
     platform::{Platform, Target},
     session::{Event, Mode},
     store::Store,
+    stt::is_loopback,
     Error, Result,
 };
-use prosa_platform::keys::Matcher;
+use prosa_platform::keys::{self, Matcher};
 use serde::Serialize;
 use std::{
-    collections::HashMap,
     fs,
     io::Write,
     path::PathBuf,
@@ -30,7 +34,7 @@ pub enum Phase {
     Idle,
     Recording,
     Processing,
-    /// O pedido permite busca na web e a resposta está demorando o que uma busca demora.
+    /// O provedor avisou que está pesquisando na web agora.
     Searching,
 }
 
@@ -41,8 +45,12 @@ pub struct State {
     pub mode: Mode,
     pub elapsed_ms: u64,
     pub remaining_ms: u64,
+    /// Para onde vai o áudio.
     #[serde(rename = "where")]
     pub place: String,
+    /// Para onde vai o texto; vazio no nível literal, que não passa pela IA.
+    #[serde(rename = "text_where")]
+    pub text_place: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -50,6 +58,8 @@ pub struct Card {
     pub title: String,
     pub source: String,
     pub body: String,
+    /// Resposta da IA. Sem isso, `body` é texto a mostrar e copiar como está.
+    pub markdown: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -57,6 +67,21 @@ pub struct Notice {
     pub text: String,
     /// Palavras que o aviso permite tirar do dicionário.
     pub undo: Option<Vec<i64>>,
+}
+
+/// Evento `error`.
+#[derive(Debug, Clone, Serialize)]
+pub struct Failure {
+    #[serde(flatten)]
+    pub error: Error,
+    /// Item do histórico que tem o áudio desta falha; sem ele não há o que repetir.
+    pub entry: Option<i64>,
+}
+
+impl From<Error> for Failure {
+    fn from(error: Error) -> Self {
+        Self { error, entry: None }
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -72,6 +97,7 @@ struct Live {
     since: Instant,
     limit: Duration,
     place: String,
+    text_place: String,
     card: Option<Card>,
 }
 
@@ -84,8 +110,6 @@ pub struct App {
     live: Mutex<Live>,
     to_engine: Sender<Msg>,
     listener: Mutex<Option<Box<dyn Send>>>,
-    /// Trechos dos pedidos que falharam, para Repetir; ficam só na memória.
-    pub selections: Mutex<HashMap<i64, String>>,
     /// Muda a cada texto inserido: só o último é observado em busca de correções.
     corrections: AtomicU64,
 }
@@ -115,18 +139,35 @@ pub fn kind_name(kind: impl Serialize) -> String {
 
 /// `local` quando o áudio não sai deste computador.
 fn place(cfg: &Config) -> String {
-    let url = cfg.stt.base_url.trim();
-    let host = url.split_once("://").map_or(url, |(_, rest)| rest);
-    let here = ["localhost", "127.0.0.1", "[::1]"].iter().any(|h| {
-        host.strip_prefix(h)
-            .is_some_and(|r| r.is_empty() || r.starts_with([':', '/']))
-    });
-    if cfg.stt.kind == SttKind::Custom && here {
+    if cfg.stt.kind == SttKind::Custom && is_loopback(cfg.stt.base_url.trim()) {
         "local".into()
     } else {
         kind_name(cfg.stt.kind)
     }
 }
+
+/// O mesmo para o texto do que se fala com `app` em foco; vazio quando nenhuma IA o recebe.
+pub fn text_place(cfg: &Config, mode: Mode, app: &str) -> String {
+    if mode == Mode::Dictate && cfg.cleanup_for(app) == Cleanup::Verbatim {
+        return String::new();
+    }
+    let url = cfg.llm.base_url.trim();
+    let here = match cfg.llm.kind {
+        LlmKind::Ollama => url.is_empty() || is_loopback(url),
+        LlmKind::Custom => is_loopback(url),
+        _ => false,
+    };
+    if here {
+        "local".into()
+    } else {
+        kind_name(cfg.llm.kind)
+    }
+}
+
+/// Nomes no cofre das chaves dos servidores próprios: um para cada função, que podem ser de
+/// donos diferentes.
+const STT_SERVER: &str = "custom_stt";
+const LLM_SERVER: &str = "custom_llm";
 
 fn config_file() -> PathBuf {
     paths::config_dir().join("config.json")
@@ -173,12 +214,12 @@ impl App {
                 since: Instant::now(),
                 limit: Duration::ZERO,
                 place: place(&config),
+                text_place: text_place(&config, Mode::Dictate, ""),
                 card: None,
             }),
             config: RwLock::new(config),
             to_engine,
             listener: Mutex::default(),
-            selections: Mutex::default(),
             corrections: AtomicU64::default(),
         };
         Ok(app)
@@ -210,6 +251,15 @@ impl App {
         if new.shortcuts != old.shortcuts {
             Matcher::new(&new.shortcuts)?;
         }
+        // Só o que mudou: um endereço ruim já no arquivo não pode travar as outras preferências.
+        for (new, old) in [
+            (&new.stt.base_url, &old.stt.base_url),
+            (&new.llm.base_url, &old.llm.base_url),
+        ] {
+            if new != old {
+                vault::refuse_credentials(new)?;
+            }
+        }
         if new.autostart != old.autostart {
             self.platform.set_autostart(new.autostart)?;
         }
@@ -225,12 +275,64 @@ impl App {
         Ok(())
     }
 
-    /// Chave do provedor. Os que funcionam sem chave não podem parar por falta de cofre.
-    pub fn key(&self, kind: impl Serialize, optional: bool) -> Result<Option<String>> {
-        match self.vault.get(&kind_name(kind)) {
-            Err(_) if optional => Ok(None),
-            other => other,
+    /// Toda transcrição passa por aqui antes, e por isso aqui o endereço também é conferido.
+    pub fn stt_key(&self, cfg: &SttConfig) -> Result<Option<String>> {
+        vault::refuse_credentials(&cfg.base_url)?;
+        match cfg.kind {
+            SttKind::Local => Ok(None),
+            // Quem funciona sem chave não pode parar por falta de cofre.
+            SttKind::Custom => Ok(self.server_key(STT_SERVER, &cfg.base_url).unwrap_or(None)),
+            kind => self.vault.get(&kind_name(kind)),
         }
+    }
+
+    /// Como `stt_key`, para tudo que vai à IA.
+    pub fn llm_key(&self, cfg: &LlmConfig) -> Result<Option<String>> {
+        vault::refuse_credentials(&cfg.base_url)?;
+        match cfg.kind {
+            LlmKind::Ollama => Ok(None),
+            LlmKind::Custom => Ok(self.server_key(LLM_SERVER, &cfg.base_url).unwrap_or(None)),
+            kind if kind.is_subscription() => Ok(None),
+            kind => self.vault.get(&kind_name(kind)),
+        }
+    }
+
+    fn server_key(&self, name: &str, url: &str) -> Result<Option<String>> {
+        let Some(origin) = vault::origin(url) else {
+            return Ok(None);
+        };
+        let stored = self.vault.get(name)?;
+        Ok(stored.and_then(|s| vault::unbind(&origin, &s)))
+    }
+
+    /// Endereço ao qual a chave pertence, se `name` for de um servidor próprio.
+    fn server_url(&self, name: &str) -> Option<String> {
+        let cfg = self.config();
+        match name {
+            STT_SERVER => Some(cfg.stt.base_url),
+            LLM_SERVER => Some(cfg.llm.base_url),
+            _ => None,
+        }
+    }
+
+    pub fn set_key(&self, name: &str, key: &str) -> Result<()> {
+        match self.server_url(name) {
+            Some(url) if !key.trim().is_empty() => {
+                let origin = vault::origin(&url).ok_or_else(|| {
+                    Error::NotConfigured("o endereço do servidor, antes da chave".into())
+                })?;
+                self.vault.set(name, &vault::bind(&origin, key))
+            }
+            _ => self.vault.set(name, key),
+        }
+    }
+
+    pub fn has_key(&self, name: &str) -> Result<bool> {
+        let key = match self.server_url(name) {
+            Some(url) => self.server_key(name, &url),
+            None => self.vault.get(name),
+        };
+        Ok(key?.is_some())
     }
 
     // Atalhos
@@ -290,22 +392,33 @@ impl App {
                 elapsed_ms: elapsed.as_millis() as u64,
                 remaining_ms: (live.limit - elapsed).as_millis() as u64,
                 place: live.place.clone(),
+                text_place: live.text_place.clone(),
             },
             card: live.card.clone(),
         }
     }
 
     pub fn recording(&self, mode: Mode, since: Instant, limit: Duration) {
+        let text_place = text_place(&self.config(), mode, "");
         {
             let mut live = lock(&self.live);
+            live.text_place = text_place;
             (live.phase, live.mode) = (Phase::Recording, mode);
             (live.since, live.limit) = (since, limit);
         }
+        keys::set_recording(true);
         self.emit_state();
     }
 
     pub fn set_phase(&self, phase: Phase) {
         lock(&self.live).phase = phase;
+        keys::set_recording(phase != Phase::Idle);
+        self.emit_state();
+    }
+
+    /// O app em foco, que pode ter nível próprio, só é conhecido depois de a gravação começar.
+    pub fn set_text_place(&self, place: String) {
+        lock(&self.live).text_place = place;
         self.emit_state();
     }
 
@@ -323,9 +436,9 @@ impl App {
         panels::show_card(&self.handle);
     }
 
-    pub fn show_error(&self, error: Error) {
+    pub fn show_error(&self, failure: Failure) {
         panels::show_strip(&self.handle, panels::Strip::Message);
-        self.emit("error", error);
+        self.emit("error", failure);
     }
 
     pub fn show_notice(&self, notice: Notice) {
@@ -429,7 +542,19 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use prosa_core::config::{LlmKind, SttConfig};
+
+    #[test]
+    fn failure_event_carries_the_entry_beside_the_error() {
+        let json = |error, entry| serde_json::to_value(Failure { error, entry }).unwrap();
+        assert_eq!(
+            json(Error::Network("Groq".into()), Some(7)),
+            serde_json::json!({"kind": "network", "detail": "Groq", "entry": 7})
+        );
+        assert_eq!(
+            json(Error::NoSpeech, None),
+            serde_json::json!({"kind": "no_speech", "entry": null})
+        );
+    }
 
     #[test]
     fn only_a_loopback_server_counts_as_local() {
@@ -449,8 +574,45 @@ mod tests {
             at(SttKind::Custom, "http://localhost.evil.com/v1"),
             "custom"
         );
+        for disguised in [
+            "http://localhost:x@evil.example/v1",
+            "http://127.0.0.1:9000@evil.example/v1",
+            "http://127.evil.example/v1",
+        ] {
+            assert_eq!(at(SttKind::Custom, disguised), "custom", "{disguised}");
+        }
         assert_eq!(at(SttKind::Custom, "https://stt.exemplo.com"), "custom");
         assert_eq!(at(SttKind::Groq, "http://localhost"), "groq");
+    }
+
+    #[test]
+    fn the_strip_says_where_the_text_goes() {
+        let cfg = |kind, url: &str| Config {
+            llm: LlmConfig {
+                kind,
+                base_url: url.into(),
+                ..Default::default()
+            },
+            app_rules: vec![prosa_core::config::AppRule {
+                app: "banco".into(),
+                cleanup: Some(Cleanup::Verbatim),
+                tone: Default::default(),
+                note: String::new(),
+            }],
+            ..Default::default()
+        };
+        let at = |kind, url: &str| text_place(&cfg(kind, url), Mode::Dictate, "slack");
+        assert_eq!(at(LlmKind::ClaudeCli, ""), "claude_cli");
+        assert_eq!(at(LlmKind::Ollama, ""), "local");
+        assert_eq!(at(LlmKind::Ollama, "http://127.evil.example/v1"), "ollama");
+        assert_eq!(at(LlmKind::Custom, "http://localhost:1/v1"), "local");
+        assert_eq!(
+            at(LlmKind::Custom, "http://localhost:1@evil.example"),
+            "custom"
+        );
+        let literal = cfg(LlmKind::Groq, "");
+        assert_eq!(text_place(&literal, Mode::Dictate, "banco"), "");
+        assert_eq!(text_place(&literal, Mode::Translate, "banco"), "groq");
     }
 
     #[test]

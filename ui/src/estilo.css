@@ -18,6 +18,8 @@
   --acafrao-texto: #855000;
   --erro: #a52a1d;
   --certo: #1c6843;
+  /* Bolinha da chave ligada, sobre a tinta. */
+  --pino: var(--acafrao);
   --foco: #182036;
   --escrita: 'Literata Variable', 'Noto Serif', Georgia, serif;
   --ui: 'Atkinson Hyperlegible Next Variable', 'Noto Sans', system-ui, sans-serif;

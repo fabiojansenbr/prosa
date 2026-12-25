@@ -90,7 +90,7 @@
           <dl>
             <div><dt>Sem conta</dt><dd>Nada para criar nem para assinar aqui.</dd></div>
             <div><dt>Você escolhe o destino</dt><dd>O áudio vai para o provedor que você escolher, ou não sai deste computador.</dd></div>
-            <div><dt>Tudo guardado aqui</dt><dd>Histórico, dicionário e estilo ficam nesta máquina.</dd></div>
+            <div><dt>Guardado aqui</dt><dd>Histórico, dicionário e estilo ficam nesta máquina. As palavras do dicionário também vão, com cada pedido, para quem transcreve e para quem revisa; o estilo, só para quem revisa.</dd></div>
           </dl>
         </div>
       {:else if step === 1}<Modelos bind:config only="stt" />
