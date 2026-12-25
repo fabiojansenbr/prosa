@@ -48,17 +48,21 @@ fn portuguese() -> Dictation {
     }
 }
 
+/// Uma das frases de `SAID`, de 1 a 4.
+fn phrase(i: usize) -> Vec<f32> {
+    let path = format!("{}/tests/audio/fala{i}.wav", env!("CARGO_MANIFEST_DIR"));
+    let wav = fs::read(path).unwrap();
+    let (samples, _) = wav[44..].as_chunks();
+    let samples = samples.iter().map(|&b| i16::from_le_bytes(b));
+    samples.map(|s| s as f32 / 32_768.0).collect()
+}
+
 /// As quatro frases, cada uma seguida de uma pausa.
 fn speech() -> Vec<f32> {
-    let mut out = vec![];
-    for i in 1..=4 {
-        let path = format!("{}/tests/audio/fala{i}.wav", env!("CARGO_MANIFEST_DIR"));
-        let wav = fs::read(path).unwrap();
-        let samples = wav[44..].chunks_exact(2);
-        out.extend(samples.map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32_768.0));
-        out.extend(vec![0.0; RATE / 2]);
-    }
-    out
+    let pause = vec![0.0; RATE / 2];
+    (1..=4)
+        .flat_map(|i| [phrase(i), pause.clone()].concat())
+        .collect()
 }
 
 fn words(text: &str) -> Vec<String> {
@@ -275,6 +279,81 @@ fn a_card_that_fails_midway_hands_over_to_the_processor() {
 
 #[test]
 #[ignore = "precisa de modelo"]
+fn a_card_that_rested_is_tried_again() {
+    let mut options = options();
+    options.break_gpu_after = Some(1);
+    options.retry_gpu_after = Some(Duration::from_secs(1));
+    let engine = Engine::load(&model(), options).unwrap();
+    let card = engine.device();
+    speak(&engine, &portuguese(), &speech()).unwrap();
+    assert_eq!(engine.is_fallback(), card.id != "cpu");
+    let limit = Instant::now() + Duration::from_secs(20);
+    while engine.is_fallback() && Instant::now() < limit {
+        thread::sleep(Duration::from_millis(50));
+    }
+    assert_eq!(engine.device(), card);
+    let text = speak(&engine, &portuguese(), &speech()).unwrap();
+    assert!(errors(&SAID.join(" "), &text) <= 4, "{text}");
+    assert_eq!(engine.device(), card);
+}
+
+/// Quem repete uma frase e segue falando não perde o que vem depois.
+#[test]
+#[ignore = "precisa de modelo"]
+fn speech_after_a_repetition_is_kept() {
+    let engine = engine();
+    let breath = vec![0.0; RATE / 10];
+    let mut pcm = [phrase(4), breath].concat().repeat(4);
+    pcm.extend(phrase(2));
+    let whole = engine.transcribe(&pcm, &portuguese(), &never()).unwrap();
+    let live = speak(&engine, &portuguese(), &pcm).unwrap();
+    for text in [whole, live] {
+        assert!(words(&text).iter().any(|w| w == "tráfego"), "{text}");
+        assert!(
+            words(&text).ends_with(&["minha".into(), "casa".into()]),
+            "{text}"
+        );
+    }
+}
+
+#[test]
+#[ignore = "precisa de modelo"]
+fn a_broken_microphone_does_not_spoil_the_next_dictation() {
+    let engine = engine();
+    let mut pcm = speech();
+    for (i, bad) in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, 1e30]
+        .into_iter()
+        .enumerate()
+    {
+        pcm[RATE + i * 4_000] = bad;
+    }
+    for pcm in [pcm, vec![f32::NAN; 2 * RATE], speech()] {
+        let stream = engine.start_stream(&portuguese(), None).unwrap();
+        stream.push(&pcm);
+        let text = stream.finish(&never());
+        if pcm[0].is_nan() {
+            assert_eq!(text, Err(Error::NoSpeech));
+        } else {
+            let text = text.unwrap();
+            assert!(errors(&SAID.join(" "), &text) <= 4, "{text}");
+        }
+    }
+}
+
+#[test]
+#[ignore = "precisa de modelo"]
+fn a_panic_on_the_screen_does_not_cost_the_dictation() {
+    let engine = engine();
+    let broken = Box::new(|_: &str| panic!("defeito de propósito"));
+    let stream = engine.start_stream(&portuguese(), Some(broken)).unwrap();
+    stream.push(&speech());
+    let text = stream.finish(&never()).unwrap();
+    assert!(errors(&SAID.join(" "), &text) <= 4, "{text}");
+    assert!(engine.is_loaded());
+}
+
+#[test]
+#[ignore = "precisa de modelo"]
 fn a_broken_file_is_an_error_and_not_a_crash() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("quebrado.bin");
@@ -289,25 +368,29 @@ fn a_broken_file_is_an_error_and_not_a_crash() {
     );
 }
 
-/// Sair do programa com o modelo aberto não pode virar relatório de erro do sistema.
+/// Sair do programa em qualquer momento, com o modelo aberto ou ainda abrindo, não pode virar
+/// relatório de erro do sistema.
 #[test]
 #[ignore = "precisa de modelo"]
-fn leaving_with_the_model_open_is_clean() {
+fn leaving_at_any_moment_is_clean() {
     const CHILD: &str = "PROSA_TEST_CHILD";
-    if env::var_os(CHILD).is_some() {
-        let engine = engine();
-        engine.warm_up().unwrap();
-        std::mem::forget(engine);
+    if let Some(wait) = env::var_os(CHILD) {
+        thread::spawn(|| {
+            let engine = engine();
+            let _ = engine.warm_up();
+            let _ = engine.transcribe(&speech(), &portuguese(), &never());
+            std::mem::forget(engine);
+        });
+        let wait = wait.to_str().unwrap().parse().unwrap();
+        thread::sleep(Duration::from_millis(wait));
         std::process::exit(0);
     }
-    let status = Command::new(env::current_exe().unwrap())
-        .args([
-            "--exact",
-            "leaving_with_the_model_open_is_clean",
-            "--ignored",
-        ])
-        .env(CHILD, "1")
-        .status()
-        .unwrap();
-    assert!(status.success(), "{status}");
+    for wait in [0, 20, 60, 120, 250, 500, 900, 1_500, 3_000, 8_000] {
+        let status = Command::new(env::current_exe().unwrap())
+            .args(["--exact", "leaving_at_any_moment_is_clean", "--ignored"])
+            .env(CHILD, wait.to_string())
+            .status()
+            .unwrap();
+        assert!(status.success(), "saindo depois de {wait} ms: {status}");
+    }
 }

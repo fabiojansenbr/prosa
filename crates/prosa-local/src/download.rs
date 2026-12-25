@@ -31,6 +31,26 @@ pub fn download(
     download_from(model.url, model, dir, cancel, progress)
 }
 
+/// Confere a soma de um modelo já instalado. Se não bate, apaga o arquivo e devolve
+/// [`Error::Checksum`]: use quando ele não abriu, ou quando o programa caiu ao abri-lo.
+pub fn verify(model: &Model, dir: &Path) -> Result<()> {
+    let path = dir.join(model.file);
+    let mut hash = Sha256::new();
+    let mut file = File::open(&path).map_err(|_| Error::MissingModel)?;
+    resume(&mut file, model.size, &mut hash, &AtomicBool::new(false))?;
+    if hex(hash) == model.sha256 {
+        return Ok(());
+    }
+    drop(file);
+    fs::remove_file(&path).map_err(storage)?;
+    Err(Error::Checksum)
+}
+
+fn hex(hash: Sha256) -> String {
+    let bytes = hash.finalize();
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
 fn storage(e: std::io::Error) -> Error {
     Error::Storage(e.to_string())
 }
@@ -63,7 +83,7 @@ fn download_from(
     let mut done = resume(&mut file, model.size, &mut hash, cancel)?;
     progress(done, model.size);
     if done < model.size {
-        let blocks = receive(request(url, &mut file, &mut done, &mut hash)?);
+        let blocks = receive(request(url, model, &mut file, &mut done, &mut hash)?);
         let mut told = done;
         let mut heard = Instant::now();
         loop {
@@ -96,7 +116,7 @@ fn download_from(
         return Err(Error::Network("a conexão caiu no meio".into()));
     }
     file.sync_all().map_err(storage)?;
-    let sum: String = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
+    let sum = hex(hash);
     drop(file);
     if done != model.size || sum != model.sha256 {
         // Retomar um arquivo errado daria errado para sempre.
@@ -153,6 +173,7 @@ fn resume(file: &mut File, size: u64, hash: &mut Sha256, cancel: &AtomicBool) ->
 /// Pede o que falta. Se o servidor não aceitar continuar, recomeça do zero.
 fn request(
     url: &str,
+    model: &Model,
     file: &mut File,
     done: &mut u64,
     hash: &mut Sha256,
@@ -168,9 +189,20 @@ fn request(
         call = call.header("Range", format!("bytes={done}-"));
     }
     let reply = call.call().map_err(|e| Error::Network(e.to_string()))?;
+    // Uma rede que pede login responde 200 com uma página no lugar do arquivo.
+    let expected = |bytes: u64| reply.body().content_length() == Some(bytes);
+    let stranger = || Error::Network("a resposta não é o modelo; veja se a rede pede login".into());
     match reply.status().as_u16() {
-        206 if *done > 0 => {}
+        206 if *done > 0 => {
+            if !expected(model.size - *done) {
+                return Err(stranger());
+            }
+        }
         200 => {
+            // O que já chegou só é jogado fora por uma resposta que o substitui inteiro.
+            if !expected(model.size) {
+                return Err(stranger());
+            }
             file.set_len(0).map_err(storage)?;
             file.seek(SeekFrom::Start(0)).map_err(storage)?;
             hash.reset();
@@ -201,11 +233,7 @@ mod tests {
     }
 
     fn sum(bytes: &[u8]) -> &'static str {
-        let hex: String = Sha256::digest(bytes)
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect();
-        hex.leak()
+        hex(Sha256::new_with_prefix(bytes)).leak()
     }
 
     /// Servidor de um pedido só. Devolve o cabeçalho `Range` recebido.
@@ -303,11 +331,58 @@ mod tests {
     }
 
     #[test]
+    fn a_login_page_does_not_erase_what_was_downloaded() {
+        let dir = tempfile::tempdir().unwrap();
+        let model = Model {
+            sha256: sum(BODY),
+            ..model()
+        };
+        let part = dir.path().join("teste.bin.part");
+        fs::write(&part, &BODY[..10]).unwrap();
+        for status in ["200 OK", "206 Partial Content"] {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let url = format!("http://{}/m.bin", listener.local_addr().unwrap());
+            let server = thread::spawn(move || {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut lines = BufReader::new(stream.try_clone().unwrap()).lines();
+                while lines.next().is_some_and(|l| !l.unwrap().is_empty()) {}
+                let page = "<html>entre na rede</html>";
+                let head = format!("HTTP/1.1 {status}\r\nContent-Length: {}", page.len());
+                write!(stream, "{head}\r\n\r\n{page}").unwrap();
+            });
+            let got = run(&url, &model, dir.path());
+            assert!(matches!(got, Err(Error::Network(_))), "{got:?}");
+            server.join().unwrap();
+            assert_eq!(fs::read(&part).unwrap(), &BODY[..10]);
+        }
+        let (url, server) = serve(true, usize::MAX);
+        assert!(run(&url, &model, dir.path()).is_ok());
+        assert_eq!(server.join().unwrap().as_deref(), Some("10-"));
+    }
+
+    #[test]
     fn a_wrong_file_never_gets_the_final_name() {
         let dir = tempfile::tempdir().unwrap();
         let (url, _) = serve(true, usize::MAX);
         assert_eq!(run(&url, &model(), dir.path()), Err(Error::Checksum));
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn a_damaged_model_is_found_and_removed() {
+        let dir = tempfile::tempdir().unwrap();
+        let model = Model {
+            sha256: sum(BODY),
+            ..model()
+        };
+        let path = dir.path().join("teste.bin");
+        assert_eq!(verify(&model, dir.path()), Err(Error::MissingModel));
+        fs::write(&path, BODY).unwrap();
+        assert_eq!(verify(&model, dir.path()), Ok(()));
+        fs::write(&path, [&BODY[1..], b"!"].concat()).unwrap();
+        assert!(model.installed(dir.path()), "o tamanho sozinho não basta");
+        assert_eq!(verify(&model, dir.path()), Err(Error::Checksum));
+        assert!(!path.exists());
     }
 
     #[test]

@@ -29,18 +29,12 @@ impl Default for Policy {
     fn default() -> Self {
         Self {
             steps: [(0, 60), (150, 35), (250, 20), (400, 12), (700, 8)],
-            limit: 1_000,
+            limit: 400,
         }
     }
 }
 
 impl Policy {
-    /// Para áudio já inteiro: o máximo de contexto que cabe na janela de 30 s do Whisper.
-    pub const WHOLE: Self = Self {
-        steps: [(0, 150), (1_000, 25), (1_100, 15), (1_200, 10), (1_300, 6)],
-        limit: 1_400,
-    };
-
     fn needed(&self, frames: usize) -> usize {
         let step = self.steps.iter().rev().find(|s| frames >= s.0);
         step.map_or(usize::MAX, |s| s.1)
@@ -70,9 +64,9 @@ pub struct Segmenter {
 }
 
 impl Segmenter {
-    pub fn new(policy: Policy) -> Self {
+    pub fn new() -> Self {
         Self {
-            policy,
+            policy: Policy::default(),
             levels: vec![],
             pending: Vec::with_capacity(FRAME),
             from: 0,
@@ -204,7 +198,7 @@ mod tests {
     }
 
     fn cut(pcm: &[f32], block: usize) -> Vec<Span> {
-        let mut s = Segmenter::new(Policy::default());
+        let mut s = Segmenter::new();
         let mut spans: Vec<Span> = pcm.chunks(block).flat_map(|b| s.push(b)).collect();
         spans.extend(s.open());
         spans

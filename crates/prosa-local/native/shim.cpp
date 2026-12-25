@@ -2,11 +2,19 @@
 // nova do whisper.cpp não muda a disposição de nada do lado do Rust, e nenhuma exceção escapa.
 #include "whisper.h"
 #include "ggml-backend.h"
+#ifdef GGML_USE_VULKAN
+#    include "ggml-vulkan.h"
+#endif
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <mutex>
 #include <vector>
 
@@ -14,6 +22,7 @@
 bool whisper_prosa_keep_silence(struct whisper_context * ctx);
 bool whisper_prosa_use_silence(struct whisper_context * ctx, int frames);
 int whisper_prosa_encode(struct whisper_context * ctx, int n_threads, ggml_abort_callback abort, void * data);
+int whisper_prosa_decode(struct whisper_context * ctx, const whisper_token * tokens, int n, int past, int last, int threads);
 
 struct ps_ctx {
     whisper_context * wctx = nullptr;
@@ -22,18 +31,104 @@ struct ps_ctx {
 
 static std::mutex all_mutex;
 static std::vector<ps_ctx *> all;
-static bool closing = false;
+static std::condition_variable settled;
+static int moving = 0;
+static std::atomic<bool> closing{false};
+
+// Quem abre ou fecha um modelo, ou pergunta pelas placas. A saída do programa espera por eles, e
+// depois que ela começa ninguém mais entra.
+struct Moving {
+    const bool allowed;
+    Moving() : allowed(enter()) {}
+    ~Moving() {
+        if (!allowed) return;
+        std::lock_guard<std::mutex> list(all_mutex);
+        --moving;
+        settled.notify_all();
+    }
+    Moving(const Moving &) = delete;
+
+private:
+    static bool enter() {
+        std::lock_guard<std::mutex> list(all_mutex);
+        if (closing) return false;
+        ++moving;
+        return true;
+    }
+};
 
 // O Metal derruba o processo na saída se ainda houver um modelo aberto. Esta função entra na fila
 // de saída depois das do ggml, logo roda antes delas.
 static void release_all() {
-    std::lock_guard<std::mutex> list(all_mutex);
+    std::unique_lock<std::mutex> list(all_mutex);
     closing = true;
+    // Um driver travado não pode impedir o programa de sair.
+    settled.wait_for(list, std::chrono::seconds(10), [] { return moving == 0; });
     for (ps_ctx * c : all) {
         std::lock_guard<std::mutex> lock(c->busy);
         whisper_free(c->wctx);
         c->wctx = nullptr;
     }
+}
+
+// A lista de aparelhos do ggml pode ganhar as placas depois de criada, então quem a percorre se
+// reveza. O Vulkan só entra aqui: carregar o driver já basta para derrubar o programa se ele tiver
+// defeito, e escolher o processador precisa evitar isso.
+static std::mutex devices_mutex;
+
+static void find_cards() {
+#ifdef GGML_USE_VULKAN
+    static const bool found = [] {
+        if (ggml_backend_reg_t reg = ggml_backend_vk_reg()) ggml_backend_register(reg);
+        return true;
+    }();
+    (void) found;
+#endif
+}
+
+// Na saída do programa, o que foi criado por último é destruído primeiro. Criar aqui tudo o que o ggml
+// deixaria para o meio da abertura faz `release_all` rodar antes de qualquer destruição.
+static void prepare_exit() {
+    ggml_backend_dev_t cpu = ggml_backend_dev_by_type(GGML_BACKEND_DEVICE_TYPE_CPU);
+    std::vector<ggml_backend_buffer_type_t> types;
+    for (size_t i = 0; i < ggml_backend_dev_count(); ++i) {
+        ggml_backend_dev_t dev = ggml_backend_dev_get(i);
+        types.push_back(ggml_backend_dev_buffer_type(dev));
+        ggml_backend_dev_host_buffer_type(dev);
+    }
+    auto more = (ggml_backend_dev_get_extra_bufts_t) ggml_backend_reg_get_proc_address(
+        ggml_backend_dev_backend_reg(cpu), "ggml_backend_dev_get_extra_bufts");
+    if (more) {
+        for (auto * type = more(cpu); type && *type; ++type) types.push_back(*type);
+    }
+    // Perguntar se a multiplicação serve cria as tabelas de cada tipo de memória.
+    for (ggml_backend_buffer_type_t type : types) {
+        ggml_context * ctx = ggml_init({8 * ggml_tensor_overhead(), nullptr, true});
+        ggml_tensor * weights = ggml_new_tensor_2d(ctx, GGML_TYPE_Q8_0, 256, 256);
+        ggml_tensor * product = ggml_mul_mat(ctx, weights, ggml_new_tensor_2d(ctx, GGML_TYPE_F32, 256, 1));
+        weights->buffer = ggml_backend_buft_alloc_buffer(type, 0);
+        ggml_backend_dev_supports_op(cpu, product);
+        ggml_backend_buffer_free(weights->buffer);
+        ggml_free(ctx);
+    }
+    atexit(release_all);
+}
+
+// Lê o arquivo do modelo, e desiste no meio se o programa estiver saindo.
+static whisper_context * read_model(const char * path, whisper_context_params params) {
+    std::ifstream file(std::filesystem::u8path(path), std::ios::binary);
+    if (!file) return nullptr;
+    whisper_model_loader loader = {};
+    loader.context = &file;
+    loader.read = [](void * file, void * out, size_t size) {
+        // O cabeçalho e o vocabulário são lidos até o fim: um deles pela metade derrubaria o ggml.
+        if (closing && size > 1 << 16) return size;
+        static_cast<std::ifstream *>(file)->read((char *) out, size);
+        return size;
+    };
+    loader.eof = [](void * file) { return closing || static_cast<std::ifstream *>(file)->eof(); };
+    loader.close = [](void *) {};
+    return whisper_init_with_params(&loader, params);
 }
 
 static void on_log(ggml_log_level level, const char * text, void *) {
@@ -69,11 +164,13 @@ void ps_quiet() {
     ggml_log_set(on_log, nullptr);
 }
 
-const char * ps_version() { return whisper_version(); }
-
 // Placas de vídeo na ordem em que o whisper.cpp as numera.
 int ps_gpu_count() {
+    const Moving moving;
+    if (!moving.allowed) return 0;
     try {
+        std::lock_guard<std::mutex> list(devices_mutex);
+        find_cards();
         int n = 0;
         for (size_t i = 0; i < ggml_backend_dev_count(); ++i) n += is_gpu(ggml_backend_dev_get(i));
         return n;
@@ -83,7 +180,10 @@ int ps_gpu_count() {
 }
 
 int ps_gpu(int index, char * backend, char * name, size_t cap, int * integrated, uint64_t * free, uint64_t * total) {
+    const Moving moving;
+    if (!moving.allowed) return -1;
     try {
+        std::lock_guard<std::mutex> list(devices_mutex);
         for (size_t i = 0; i < ggml_backend_dev_count(); ++i) {
             ggml_backend_dev_t dev = ggml_backend_dev_get(i);
             if (!is_gpu(dev) || index-- > 0) continue;
@@ -103,23 +203,25 @@ int ps_gpu(int index, char * backend, char * name, size_t cap, int * integrated,
 
 // `gpu` negativo usa o processador.
 ps_ctx * ps_open(const char * path, int gpu) {
+    const Moving moving;
+    if (!moving.allowed) return nullptr;
     try {
+        std::lock_guard<std::mutex> devices(devices_mutex);
+        if (gpu >= 0) find_cards();
+        static const bool prepared = (prepare_exit(), true);
         auto params = whisper_context_default_params();
         params.use_gpu = gpu >= 0;
         params.gpu_device = std::max(gpu, 0);
         params.flash_attn = true; // o silêncio guardado depende disto
-        whisper_context * wctx = whisper_init_from_file_with_params(path, params);
+        whisper_context * wctx = read_model(path, params);
         if (!wctx) return nullptr;
+        // De novo, por causa do que uma placa só cria com o modelo aberto.
+        static const int again = atexit(release_all);
+        (void) prepared, (void) again;
         auto * c = new ps_ctx;
         c->wctx = wctx;
+        // Se a saída começou agora, ela espera por esta função e solta o modelo em seguida.
         std::lock_guard<std::mutex> list(all_mutex);
-        static const int registered = atexit(release_all);
-        (void) registered;
-        if (closing) {
-            whisper_free(wctx);
-            delete c;
-            return nullptr;
-        }
         all.push_back(c);
         return c;
     } catch (...) {
@@ -128,6 +230,9 @@ ps_ctx * ps_open(const char * path, int gpu) {
 }
 
 void ps_close(ps_ctx * c) {
+    const Moving moving;
+    // O programa está saindo: `release_all` já soltou o modelo, ou vai soltar.
+    if (!moving.allowed) return;
     {
         std::lock_guard<std::mutex> list(all_mutex);
         all.erase(std::remove(all.begin(), all.end(), c), all.end());
@@ -163,14 +268,21 @@ bool ps_use_silence(ps_ctx * c, int frames) {
 
 // Zero se terminou, 1 se `stop` pediu para parar no meio, negativo em caso de erro.
 int ps_encode(ps_ctx * c, int threads, bool (*stop)(void *), void * data) {
-    return guarded(c, -1, [&](whisper_context * w) { return whisper_prosa_encode(w, threads, stop, data); });
+    struct Ask { bool (*stop)(void *); void * data; } ask{stop, data};
+    const auto either = [](void * p) {
+        const auto * ask = static_cast<Ask *>(p);
+        return closing || ask->stop(ask->data);
+    };
+    return guarded(c, -1, [&](whisper_context * w) { return whisper_prosa_encode(w, threads, either, &ask); });
 }
 
-// Notas (`logits`) do último token, válidas até a próxima chamada; nulo em caso de erro.
-const float * ps_decode(ps_ctx * c, const int32_t * tokens, int n, int past, int threads) {
-    return guarded(c, (const float *) nullptr, [&](whisper_context * w) -> const float * {
-        if (whisper_decode(w, tokens, n, past, threads)) return nullptr;
-        return whisper_get_logits(w) + (size_t) (n - 1) * whisper_n_vocab(w);
+// Copia para `out` as notas (`logits`) dos `last` últimos tokens, uma linha por token. Zero se deu certo.
+int ps_decode(ps_ctx * c, const int32_t * tokens, int n, int past, int last, int threads, float * out) {
+    return guarded(c, -1, [&](whisper_context * w) {
+        if (whisper_prosa_decode(w, tokens, n, past, last, threads)) return -1;
+        const size_t row = whisper_n_vocab(w);
+        memcpy(out, whisper_get_logits(w) + (n - last) * row, last * row * sizeof(float));
+        return 0;
     });
 }
 

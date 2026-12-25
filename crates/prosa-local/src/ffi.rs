@@ -4,7 +4,6 @@ use std::{
     panic::{catch_unwind, AssertUnwindSafe},
     path::Path,
     ptr::NonNull,
-    slice,
     sync::Once,
 };
 
@@ -41,8 +40,10 @@ extern "C" {
         tokens: *const i32,
         n: c_int,
         past: c_int,
+        last: c_int,
         threads: c_int,
-    ) -> *const f32;
+        out: *mut f32,
+    ) -> c_int;
     fn ps_tokenize(ctx: *mut Ctx, text: *const c_char, out: *mut i32, cap: c_int) -> c_int;
     fn ps_piece(ctx: *mut Ctx, token: i32, out: *mut c_char, cap: c_int) -> c_int;
     fn ps_special(ctx: *mut Ctx, out: *mut i32) -> c_int;
@@ -54,6 +55,11 @@ fn quiet() {
     static ONCE: Once = Once::new();
     // SAFETY: só troca a função de registro do whisper.cpp, uma vez.
     ONCE.call_once(|| unsafe { ps_quiet() });
+}
+
+/// `PROSA_WHISPER_LOG` mostra o que o motor faz.
+pub fn verbose() -> bool {
+    std::env::var_os("PROSA_WHISPER_LOG").is_some()
 }
 
 /// Placa de vídeo como o ggml a descreve.
@@ -123,6 +129,9 @@ pub struct Special {
 pub struct Model {
     ctx: NonNull<Ctx>,
     pub special: Special,
+    /// Notas da última chamada a [`Model::decode`]. A cópia fica aqui porque, na saída do programa,
+    /// outra thread solta a memória do whisper.cpp.
+    logits: Vec<f32>,
 }
 
 // SAFETY: o whisper.cpp não depende da thread que criou o modelo; só não aceita duas ao mesmo
@@ -154,6 +163,7 @@ impl Model {
                 audio_ctx: v[10] as usize,
                 languages: v[11] as usize,
             },
+            logits: vec![],
         };
         (status == 0).then_some(model)
     }
@@ -200,23 +210,38 @@ impl Model {
         (status >= 0).then_some(status == 0)
     }
 
-    /// Notas do próximo token depois de `tokens`, que entram na posição `past`.
-    pub fn decode(&mut self, tokens: &[i32], past: usize, threads: usize) -> Option<&[f32]> {
-        if tokens.is_empty() || past + tokens.len() > self.special.text_ctx {
+    /// Lê `tokens`, que entram na posição `past`. As notas dos `last` últimos ficam em
+    /// [`Model::row`]. Devolve nada se o aparelho falhou, também quando ele devolve lixo.
+    pub fn decode(
+        &mut self,
+        tokens: &[i32],
+        past: usize,
+        last: usize,
+        threads: usize,
+    ) -> Option<()> {
+        if !(1..=tokens.len()).contains(&last) || past + tokens.len() > self.special.text_ctx {
             return None;
         }
-        // SAFETY: o ponteiro devolvido aponta para `vocab` números que o whisper.cpp só reescreve
-        // na próxima chamada, que o empréstimo de `self` impede enquanto a fatia existir.
-        unsafe {
-            let logits = ps_decode(
+        self.logits.resize(last * self.special.vocab, 0.0);
+        // SAFETY: `tokens` e `logits` valem durante a chamada, que escreve `last` linhas de `vocab`
+        // números.
+        let status = unsafe {
+            ps_decode(
                 self.ctx.as_ptr(),
                 tokens.as_ptr(),
                 tokens.len() as c_int,
                 past as c_int,
+                last as c_int,
                 threads as c_int,
-            );
-            (!logits.is_null()).then(|| slice::from_raw_parts(logits, self.special.vocab))
-        }
+                self.logits.as_mut_ptr(),
+            )
+        };
+        (status == 0 && self.logits.iter().all(|l| l.is_finite())).then_some(())
+    }
+
+    /// Notas de cada token do vocabulário para vir depois do token `i` entre os `last`.
+    pub fn row(&self, i: usize) -> &[f32] {
+        &self.logits[i * self.special.vocab..][..self.special.vocab]
     }
 
     pub fn tokenize(&mut self, text: &str) -> Vec<i32> {
@@ -273,4 +298,30 @@ pub fn language_id(code: &str) -> Option<usize> {
     // SAFETY: `code` vale durante a chamada.
     let id = unsafe { ps_lang_id(code.as_ptr()) };
     usize::try_from(id).ok()
+}
+
+/// Núcleos do processador, sem contar as threads extras de cada um.
+#[cfg(windows)]
+pub fn windows_cores() -> Option<usize> {
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetLogicalProcessorInformationEx(kind: c_int, out: *mut u32, size: *mut u32) -> c_int;
+    }
+    const CORE: c_int = 0;
+    let mut size = 0;
+    // SAFETY: sem lugar para escrever, a função só diz quantos bytes precisa.
+    unsafe { GetLogicalProcessorInformationEx(CORE, std::ptr::null_mut(), &mut size) };
+    let mut buffer = vec![0u32; (size as usize).div_ceil(4) + 1];
+    // SAFETY: `buffer` tem ao menos `size` bytes, alinhados como a estrutura pede.
+    let ok = unsafe { GetLogicalProcessorInformationEx(CORE, buffer.as_mut_ptr(), &mut size) };
+    if ok == 0 {
+        return None;
+    }
+    // Um registro por núcleo; o segundo número de cada registro é o tamanho dele em bytes.
+    let (mut at, mut count) = (0, 0);
+    while at < size as usize / 4 {
+        at += buffer[at + 1].max(8) as usize / 4;
+        count += 1;
+    }
+    (count > 0).then_some(count)
 }

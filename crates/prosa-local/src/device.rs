@@ -174,21 +174,35 @@ pub(crate) fn cpu_supported() -> bool {
 /// Threads para o Whisper: os núcleos de verdade, até oito. Mais que isso só disputa memória.
 pub(crate) fn default_threads() -> usize {
     let logical = std::thread::available_parallelism().map_or(4, |n| n.get());
-    #[cfg(target_os = "macos")]
-    let real = performance_cores().unwrap_or(logical / 2);
-    #[cfg(not(target_os = "macos"))]
-    let real = logical / 2;
+    // Sem saber, supõe duas threads por núcleo, o comum nos PCs.
+    let real = cores().unwrap_or(logical / 2);
     real.clamp(2, 8).min(logical)
 }
 
-/// No Apple Silicon, os núcleos econômicos atrasam os outros.
+/// No Apple Silicon, só os núcleos rápidos: os econômicos atrasam os outros.
 #[cfg(target_os = "macos")]
-fn performance_cores() -> Option<usize> {
+fn cores() -> Option<usize> {
     let out = std::process::Command::new("/usr/sbin/sysctl")
         .args(["-n", "hw.perflevel0.physicalcpu"])
         .output()
         .ok()?;
     String::from_utf8(out.stdout).ok()?.trim().parse().ok()
+}
+
+/// Threads do mesmo núcleo têm a mesma lista de vizinhas.
+#[cfg(target_os = "linux")]
+fn cores() -> Option<usize> {
+    let mut seen = std::collections::HashSet::new();
+    for entry in std::fs::read_dir("/sys/devices/system/cpu").ok()?.flatten() {
+        let list = entry.path().join("topology/thread_siblings_list");
+        seen.extend(std::fs::read_to_string(list));
+    }
+    (!seen.is_empty()).then_some(seen.len())
+}
+
+#[cfg(windows)]
+fn cores() -> Option<usize> {
+    ffi::windows_cores()
 }
 
 #[cfg(test)]
@@ -252,5 +266,6 @@ mod tests {
         assert!(cpu_supported());
         let logical = std::thread::available_parallelism().unwrap().get();
         assert!((1..=logical).contains(&default_threads()));
+        assert!((1..=logical).contains(&cores().unwrap()));
     }
 }
