@@ -106,3 +106,13 @@ com “Operation not permitted” no contêiner. O GTK também registrou
 “gtk_widget_get_scale_factor: assertion 'GTK_IS_WIDGET (widget)' failed”
 na abertura ou saída (28 registros na primeira rodada com repetições e 16 na
 segunda). Não houve queda associada. A origem do aviso do GTK ficou em aberto.
+
+## Terceira rodada, em `63c4833`
+
+Mesmo roteiro, modelo e ambiente, depois da correção do fim da fala. Passaram 28 de 28 casos.
+
+- O PipeWire passou a informar blocos de 50 ms (`2400/48000`), e não mais de 2 s.
+- No caso `cauda`, o WAV salvo tem 1,48 s com e sem a pausa extra, e os dois colam "Não seja bobo."
+- Nos ditados curtos, o tempo entre pedir para parar e o texto colado foi de cerca de 0,93 s para
+  cerca de 0,27 s, com carga média de 1 minuto entre 0,8 e 2,5. São tempos indicativos.
+- Continuam sem teste: placa de vídeo, Hyprland, teclado físico, microfone real e os pacotes finais.
