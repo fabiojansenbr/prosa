@@ -51,8 +51,9 @@ fn main() {
         c.define("GGML_CPU_ARM_ARCH", "armv8.2-a+dotprod+fp16");
     }
     if toolchain == "msvc" {
-        // O Rust sempre liga a biblioteca C de versão final, também no perfil de depuração.
-        c.define("CMAKE_MSVC_RUNTIME_LIBRARY", "MultiThreadedDLL");
+        // Dentro do programa, como o Tauri já faz com a do Rust: a DLL do C++ (MSVCP140) não vem com
+        // o Windows, e sem ela o Prosa nem abriria.
+        c.define("CMAKE_MSVC_RUNTIME_LIBRARY", "MultiThreaded");
     }
     println!("cargo:rerun-if-env-changed=VULKAN_SDK");
     let out = c.build();

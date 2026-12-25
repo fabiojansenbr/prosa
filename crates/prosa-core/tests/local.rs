@@ -22,4 +22,21 @@ fn arquivo_antigo_e_queda_da_placa() {
     local::retry_gpu().unwrap();
     assert!(!marker.exists());
     assert!(!local::fell_back());
+
+    // Um modelo que se estragou no disco é apagado, e a tela volta a oferecer o download.
+    let model = &prosa_local::model::MODELS[4];
+    let file = local::dir().join(model.file);
+    fs::create_dir_all(local::dir()).unwrap();
+    fs::File::create(&file)
+        .unwrap()
+        .set_len(model.size)
+        .unwrap();
+    cfg.local_model_path.clear();
+    cfg.model = model.id.into();
+    cfg.local_device = "cpu".into();
+    assert_eq!(local::chosen(&cfg), Some(model));
+    assert!(local::prepare(&cfg));
+    assert!(local::state().error.is_some());
+    assert!(!file.exists());
+    assert_eq!(local::chosen(&cfg), None);
 }

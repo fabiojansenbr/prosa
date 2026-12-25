@@ -1,6 +1,10 @@
 //! Modelos do Whisper que o Prosa oferece, todos do repositório oficial do whisper.cpp.
 use crate::device::{Backend, Device};
-use std::path::Path;
+use std::{
+    fs::File,
+    io::{BufReader, Read},
+    path::Path,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Model {
@@ -133,9 +137,116 @@ impl Model {
     }
 }
 
+/// O arquivo tem o começo de um modelo do Whisper e o tamanho que esse começo promete? O whisper.cpp
+/// confia nesses números, e um deles errado derruba o programa inteiro.
+pub(crate) fn plausible(path: &Path) -> bool {
+    let Ok(file) = File::open(path) else {
+        return false;
+    };
+    let len = file.metadata().map_or(0, |m| m.len());
+    describes_whisper(&mut BufReader::new(file), len).unwrap_or(false)
+}
+
+fn describes_whisper(file: &mut impl Read, len: u64) -> std::io::Result<bool> {
+    let mut number = [0; 4];
+    let mut next = |file: &mut dyn Read| {
+        file.read_exact(&mut number)?;
+        Ok::<u64, std::io::Error>(u32::from_le_bytes(number).into())
+    };
+    let mut head = [0; 14];
+    for n in &mut head {
+        *n = next(file)?;
+    }
+    let [magic, vocab, audio_ctx, state, heads, layers, text_ctx, text_state, text_heads, text_layers, mels, kind, filters, bins] =
+        head;
+    let known = magic == 0x6767_6d6c
+        && (51_864..=51_866).contains(&vocab)
+        && (audio_ctx, text_ctx) == (1_500, 448)
+        && [384, 512, 768, 1_024, 1_280].contains(&state)
+        && (text_state, text_heads) == (state, heads)
+        && heads == state / 64
+        && [4, 6, 12, 24, 32].contains(&layers)
+        && (1..=32).contains(&text_layers)
+        && [80, 128].contains(&mels)
+        && matches!(kind % 1_000, 0..=3 | 7..=14)
+        && (filters, bins) == (mels, 201);
+    if !known {
+        return Ok(false);
+    }
+    // Nem o formato mais apertado gasta menos de 2,5 bits por peso.
+    let weights = state * state * (12 * layers + 16 * text_layers) + vocab * state;
+    if len < weights * 5 / 16 {
+        return Ok(false);
+    }
+    let skip = |file: &mut dyn Read, bytes: u64| {
+        std::io::copy(&mut file.take(bytes), &mut std::io::sink())
+    };
+    skip(file, filters * bins * 4)?;
+    let words = next(file)?;
+    for _ in 0..words.min(vocab) {
+        let size = next(file)?;
+        if size > 256 {
+            return Ok(false);
+        }
+        skip(file, size)?;
+    }
+    Ok(words <= vocab)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// O começo de um `base`, com um vocabulário de uma palavra só.
+    fn header() -> Vec<u8> {
+        let numbers = [
+            0x6767_6d6c,
+            51_865,
+            1_500,
+            512,
+            8,
+            6,
+            448,
+            512,
+            8,
+            6,
+            80,
+            2_007,
+            80,
+            201,
+        ];
+        let mut out: Vec<u8> = numbers.into_iter().flat_map(u32::to_le_bytes).collect();
+        out.resize(out.len() + 80 * 201 * 4, 0);
+        out.extend([1u32, 2].into_iter().flat_map(u32::to_le_bytes));
+        out.extend(b"oi");
+        out
+    }
+
+    #[test]
+    fn only_a_whisper_file_reaches_the_engine() {
+        const SIZE: u64 = 81_768_585;
+        let check = |bytes: &[u8], len| describes_whisper(&mut &bytes[..], len).unwrap_or(false);
+        assert!(check(&header(), SIZE));
+        assert!(!check(&header(), 3_000_000), "faltam os pesos");
+        assert!(!check(b"", SIZE));
+        assert!(!check(&header()[..30], SIZE));
+        // Nenhum número do cabeçalho pode ser qualquer coisa.
+        for field in 0..14 {
+            for wrong in [0, 5, 0x7fff_ffff, u32::MAX] {
+                // Existe modelo com cinco níveis de texto e com pesos do tipo zero.
+                if [(9, 5), (11, 0)].contains(&(field, wrong)) {
+                    continue;
+                }
+                let mut bytes = header();
+                bytes[field * 4..][..4].copy_from_slice(&wrong.to_le_bytes());
+                assert!(!check(&bytes, SIZE), "campo {field} com {wrong}");
+            }
+        }
+        let mut bytes = header();
+        let word = bytes.len() - 6;
+        bytes[word..][..4].copy_from_slice(&u32::MAX.to_le_bytes());
+        assert!(!check(&bytes, SIZE), "palavra enorme");
+    }
 
     fn device(backend: Backend, integrated: bool, gb: u64) -> Device {
         Device {

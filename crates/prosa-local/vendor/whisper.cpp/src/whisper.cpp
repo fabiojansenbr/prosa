@@ -9485,3 +9485,14 @@ int whisper_prosa_encode(struct whisper_context * ctx, int n_threads, ggml_abort
     state.encode_abort = nullptr;
     return ok ? 0 : state.encode_aborted ? 1 : -1;
 }
+
+// PROSA: like whisper_decode, but keeps the logits of the `last` tokens and not only of the final one
+int whisper_prosa_decode(struct whisper_context * ctx, const whisper_token * tokens, int n_tokens, int n_past, int last, int n_threads) {
+    whisper_state & state = *ctx->state;
+    whisper_batch_prep_legacy(state.batch, tokens, n_tokens, n_past, 0);
+    for (int i = n_tokens - last; i < n_tokens; ++i) {
+        state.batch.logits[i] = 1;
+    }
+    whisper_kv_cache_seq_rm(state.kv_self, 0, n_past, -1);
+    return whisper_decode_internal(*ctx, state, state.batch, n_threads, false, nullptr, nullptr) ? 0 : 1;
+}

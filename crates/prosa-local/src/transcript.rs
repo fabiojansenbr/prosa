@@ -60,6 +60,13 @@ impl Transcript {
             return None;
         }
         let start = self.window.map_or(first.start, |w| w.start);
+        if last.end - start > WINDOW {
+            // Ninguém teve tempo de reler: fica como está.
+            self.settled = self.text();
+            self.revised.clear();
+            self.recent.clear();
+            return None;
+        }
         Some(Reading {
             span: Span {
                 start,
@@ -69,16 +76,19 @@ impl Transcript {
         })
     }
 
-    /// Troca o texto da janela pelo revisado, a não ser que ele tenha perdido parte da fala.
-    pub fn revise(&mut self, reading: &Reading, text: String) {
-        let mut known = std::mem::take(&mut self.revised);
-        for (_, heard) in self.recent.drain(..) {
-            text::join(&mut known, &heard);
-        }
-        let words = |s: &str| s.split_whitespace().count();
-        let lost = words(&text) * 10 < words(&known) * 7;
-        self.revised = if lost { known } else { text };
+    /// Troca o texto da janela pelo revisado, sem perder a fala que ele tenha pulado.
+    pub fn revise(&mut self, reading: &Reading, text: &str) {
+        let mut known = vec![self.revised.as_str()];
+        known.extend(self.recent.iter().map(|(_, heard)| heard.as_str()));
+        self.revised = text::merge(&known, text);
+        self.recent.clear();
         self.window = Some(reading.span);
+    }
+
+    /// Com mais este trecho, os que esperam revisão não caberiam numa janela só?
+    pub fn is_full(&self, next: Span) -> bool {
+        let first = self.recent.first();
+        first.is_some_and(|(first, _)| next.end - first.start > WINDOW)
     }
 
     pub fn text(&self) -> String {
@@ -110,14 +120,14 @@ mod tests {
         t.add(span(410, 800), "Mercado ontem.".into());
         let r = t.revision().unwrap();
         assert_eq!((r.span, r.before.as_str()), (span(0, 800), ""));
-        t.revise(&r, "Eu fui ao mercado ontem.".into());
+        t.revise(&r, "Eu fui ao mercado ontem.");
         assert_eq!(t.text(), "Eu fui ao mercado ontem.");
         assert_eq!(t.revision(), None, "nada novo");
 
         t.add(span(810, 1_100), "Voltei.".into());
         let r = t.revision().unwrap();
         assert_eq!(r.span, span(0, 1_100));
-        t.revise(&r, "Eu fui ao mercado ontem. Voltei.".into());
+        t.revise(&r, "Eu fui ao mercado ontem. Voltei.");
         // A janela encheu: a próxima começa depois dela, com o texto pronto como contexto.
         t.add(span(1_110, 1_300), "Dormi.".into());
         assert_eq!(t.revision(), None);
@@ -125,7 +135,7 @@ mod tests {
         let r = t.revision().unwrap();
         assert_eq!(r.span, span(1_110, 1_500));
         assert_eq!(r.before, "Eu fui ao mercado ontem. Voltei.");
-        t.revise(&r, "Dormi e acordei.".into());
+        t.revise(&r, "Dormi e acordei.");
         assert_eq!(
             t.text(),
             "Eu fui ao mercado ontem. Voltei. Dormi e acordei."
@@ -133,12 +143,12 @@ mod tests {
     }
 
     #[test]
-    fn a_reading_that_lost_words_is_refused() {
+    fn a_reading_that_skipped_speech_does_not_erase_it() {
         let mut t = Transcript::default();
         t.add(span(0, 400), "Um dois três quatro.".into());
         t.add(span(410, 800), "Cinco seis sete oito.".into());
         let r = t.revision().unwrap();
-        t.revise(&r, "Um dois.".into());
+        t.revise(&r, "Um dois três quatro.");
         assert_eq!(t.text(), "Um dois três quatro. Cinco seis sete oito.");
     }
 }

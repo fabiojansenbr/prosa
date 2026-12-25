@@ -27,6 +27,24 @@ struct Open {
     device: DeviceChoice,
     idle_minutes: u32,
     engine: Arc<Engine>,
+    /// Modelo do catálogo, se não for um arquivo próprio.
+    model: Option<&'static Model>,
+    /// Sugestão que saiu do aquecimento.
+    lighter: Option<&'static str>,
+}
+
+impl Open {
+    /// Quando a placa falha e o processador assume, um modelo pesado fica lento até ela voltar.
+    fn state(&self) -> State {
+        let falling = self.engine.is_fallback().then_some(self.model).flatten();
+        let lighter = falling.and_then(Model::lighter).map(|m| m.id);
+        State {
+            device: Some(self.engine.device().id),
+            from: Some((self.path.clone(), self.device.clone())),
+            lighter: self.lighter.or(lighter),
+            ..State::default()
+        }
+    }
 }
 
 impl From<prosa_local::Error> for Error {
@@ -249,10 +267,7 @@ pub fn refresh() {
     let Ok(open) = OPEN.try_lock() else { return };
     if let Some(o) = open.as_ref() {
         if o.engine.is_loaded() {
-            publish(State {
-                device: Some(o.engine.device().id),
-                ..state()
-            });
+            publish(o.state());
         } else {
             publish(State::default());
         }
@@ -328,7 +343,18 @@ fn ensure(open: &mut Option<Open>, cfg: &SttConfig) -> Result<Arc<Engine>> {
             idle_unload: (!idle.is_zero()).then_some(idle),
             ..Options::default()
         };
-        let engine = Arc::new(Engine::load(&path, options)?);
+        let model = chosen(cfg);
+        if let Some(model) = model.filter(|_| fell_back()) {
+            // O Prosa caiu com o modelo em uso: a causa também pode ser o arquivo.
+            prosa_local::verify(model, dir())?;
+        }
+        let engine = Engine::load(&path, options).inspect_err(|e| {
+            if let (prosa_local::Error::BadModel, Some(model)) = (e, model) {
+                // Se estiver danificado, é apagado, e a tela oferece baixar de novo.
+                let _ = prosa_local::verify(model, dir());
+            }
+        });
+        let engine = Arc::new(engine?);
         let speed = engine.warm_up()?;
         Ok((engine, speed))
     };
@@ -338,19 +364,17 @@ fn ensure(open: &mut Option<Open>, cfg: &SttConfig) -> Result<Arc<Engine>> {
             ..State::default()
         });
     })?;
-    let from = Some((path.clone(), device.clone()));
-    *open = Some(Open {
+    let model = chosen(cfg);
+    let now = Open {
         path,
         device,
         idle_minutes: cfg.local_idle_minutes,
         engine: Arc::clone(&engine),
-    });
-    publish(State {
-        device: Some(engine.device().id),
-        from,
-        lighter: suggestion(chosen(cfg), speed.five_seconds),
-        ..State::default()
-    });
+        model,
+        lighter: suggestion(model, speed.five_seconds),
+    };
+    publish(now.state());
+    *open = Some(now);
     Ok(engine)
 }
 

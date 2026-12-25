@@ -126,7 +126,7 @@ struct ggml_backend_registry {
 #ifdef GGML_USE_SYCL
         register_backend(ggml_backend_sycl_reg());
 #endif
-#ifdef GGML_USE_VULKAN
+#if 0 // PROSA: quem só usa o processador não carrega o driver de vídeo; ver native/shim.cpp.
     // Add runtime disable check
     if (getenv("GGML_DISABLE_VULKAN") == nullptr) {
         register_backend(ggml_backend_vk_reg());

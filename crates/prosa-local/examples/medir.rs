@@ -65,10 +65,9 @@ fn read_wav(path: &str) -> Vec<f32> {
         plain && number(24) == RATE as u32,
         "{path}: preciso de WAV de 16 kHz, mono, 16 bits"
     );
-    let samples = wav[44..].chunks_exact(2);
-    samples
-        .map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32_768.0)
-        .collect()
+    let (samples, _) = wav[44..].as_chunks();
+    let samples = samples.iter().map(|&b| i16::from_le_bytes(b));
+    samples.map(|s| f32::from(s) / 32_768.0).collect()
 }
 
 /// Até a última palavra: o último décimo de segundo com volume de fala.

@@ -7,7 +7,7 @@ backends cpu, blas, metal, vulkan e cuda.
 
 ## O que mudou
 
-Só `src/whisper.cpp`, em trechos marcados com `PROSA`:
+Trechos marcados com `PROSA`. Em `src/whisper.cpp`:
 
 1. **Silêncio depois da fala** (`whisper_prosa_keep_silence`, `whisper_prosa_use_silence`). Com
    `audio_ctx` reduzido, o decodificador não vê o silêncio que vem depois da fala, não sabe que
@@ -19,9 +19,16 @@ Só `src/whisper.cpp`, em trechos marcados com `PROSA`:
    a memória esquecida derrubava o programa na saída.
 4. **Placa sem memória para o modelo**: o original ignora a falha e derruba o processo ao carregar os
    pesos. Agora abrir devolve erro, e o Prosa passa para o processador.
+5. **Notas de vários tokens de uma vez** (`whisper_prosa_decode`). O original só calcula as notas do
+   último token do lote. Com as de todos, a leitura feita durante a fala é conferida num passo só.
+
+Em `ggml/src/ggml-backend-reg.cpp`:
+
+6. **O Vulkan não entra sozinho na lista de aparelhos**. O original carrega o driver de vídeo mesmo
+   para quem escolheu o processador. Agora `native/shim.cpp` o registra só quando uma placa é pedida.
 
 ## Para atualizar
 
 Copie as mesmas pastas da versão nova, refaça os trechos marcados com `PROSA` (`git diff` entre as
-duas versões do arquivo mostra todos), acerte `WHISPER_VERSION` em `native/CMakeLists.txt` e rode os
+duas versões mostra todos), acerte `WHISPER_VERSION` em `native/CMakeLists.txt` e rode os
 testes de `tests/modelo.rs` com um modelo turbo e um small.
