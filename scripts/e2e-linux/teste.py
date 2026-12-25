@@ -130,7 +130,7 @@ def fechar():
         exigir(codigo == 0, f"saída {codigo}")
 
 
-def abrir(modo="normal", lento=False, mudo=False):
+def abrir(modo="normal", lento=False, mudo=False, **extra):
     global app
     fechar()
     arq = perfil / "modelos" / modelo.name
@@ -146,7 +146,7 @@ def abrir(modo="normal", lento=False, mudo=False):
                stt=dict(kind="local", model=motor, languages=["pt"]),
                cleanup="full" if modo.startswith("ia") else "verbatim",
                short_words=0 if modo == "ia" else 5,
-               llm=dict(kind="custom", base_url="http://127.0.0.1:18765/v1", model="teste"))
+               llm=dict(kind="custom", base_url="http://127.0.0.1:18765/v1", model="teste"), **extra)
     (perfil / "config.json").write_text(json.dumps(cfg))
     env = os.environ.copy()
     if lento:
@@ -287,6 +287,8 @@ CORRECAO = "Correção local confirmada."
 class Servidor(http.server.BaseHTTPRequestHandler):
     falhar = False
     pedidos = 0
+    resposta = CORRECAO
+    corpo = ""
 
     def do_POST(self):
         corpo = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
@@ -294,10 +296,11 @@ class Servidor(http.server.BaseHTTPRequestHandler):
             self.send_error(400)
             return
         Servidor.pedidos += 1
+        Servidor.corpo = json.dumps(corpo["messages"], ensure_ascii=False)
         if Servidor.falhar:
             self.send_error(503)
             return
-        resposta = json.dumps({"choices": [{"message": {"role": "assistant", "content": CORRECAO}}]}).encode()
+        resposta = json.dumps({"choices": [{"message": {"role": "assistant", "content": Servidor.resposta}}]}).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(resposta)))
@@ -320,6 +323,47 @@ def curto():
     ditar("ia-curto", audio="curto", destino="gtk")
     exigir(Servidor.pedidos == antes, "mandou o texto curto para a IA")
     exigir(item()["raw"] == item()["text"] != CORRECAO, "mudou o texto curto")
+
+
+def falar(nome, comando, destino):
+    """Grava com qualquer comando de `start` e devolve o que chegou ao programa."""
+    foco(destino)
+    arquivo = Path(destino + ".txt")
+    antes = arquivo.read_bytes() if arquivo.exists() else b""
+    executar(comandos, "start", *comando)
+    esperar(lambda: fase() == "recording", 3)
+    pausa(.23)
+    foto(nome + "-gravando")
+    executar("paplay", "--latency-msec=40", "curto.wav")
+    pausa(.12)
+    executar(comandos, "stop")
+    esperar(lambda: fase() == "idle", 60)
+    pausa(1)
+    foto(nome)
+    depois = arquivo.read_bytes() if arquivo.exists() else b""
+    # A entrada do GTK é regravada inteira; o terminal só acumula.
+    recebido = depois[len(antes):].decode()
+    registrar(teste=nome, colado=recebido, item=item())
+    return recebido
+
+
+def linhas(liga):
+    """Várias linhas só entram no terminal quando a pessoa deixou."""
+    Servidor.resposta = "Comprar:\n- pão\n- leite"
+    recebido = falar(f"linhas-{liga}", ["ditar"], "foot")
+    Servidor.resposta = CORRECAO
+    exigir(item()["text"].count("\n") == 2, "o histórico perdeu as linhas")
+    esperado = item()["text"] if liga else ""
+    exigir(recebido.replace("\r", "\n") == esperado, "colagem errada no terminal")
+
+
+def idioma():
+    """O comando escolhe o idioma da tradução, entre os que estão em Ajustes."""
+    recusa = sp.run([comandos, "start", "traduzir", "ja"], capture_output=True, text=True, timeout=6)
+    exigir(recusa.returncode == 2 and fase() == "idle", "aceitou idioma fora da lista")
+    for codigo, nome in (("es", "Spanish"), ("en", "English")):
+        falar(f"idioma-{codigo}", ["traduzir", codigo], "foot")
+        exigir(f"Target language: {nome} ({codigo})" in Servidor.corpo, f"não pediu {nome}")
 
 
 def ler_tela(caminho):
@@ -504,6 +548,11 @@ def principal():
         caso("historico", historico)
         abrir("ia-curto")
         caso("ia-curto", curto)
+        abrir("ia", indicator="glow", translate_targets=["en", "es"])
+        caso("linhas-no-cartao", linhas, False)
+        caso("idioma", idioma)
+        abrir("ia", terminal_lines=True)
+        caso("linhas-coladas", linhas, True)
         servidor.shutdown()
     fechar()
     caso("reiniciar", reiniciar)
