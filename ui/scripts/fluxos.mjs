@@ -665,6 +665,19 @@ await flow('ponte do Tauri: fechar a janela não perde a última mudança', '', 
   await p.evaluate(() => window.dispatchEvent(new Event('pagehide')))
   assert.equal((await calls('set_config')).at(-1).config.stt.kind, 'open_ai')
 })
+await flow('ponte do Tauri: a prática avisa quando o atalho foi o de outro modo', '', async (p) => {
+  await p.addInitScript(() => {
+    window.instead = ({ get_config }) => ({ get_config: { ...get_config, onboarded: false, stt: { ...get_config.stt, kind: 'groq' } }, has_key: true })
+  })
+  await tauri(p, '?pagina=boas-vindas&passo=6')
+  const field = p.locator('#treino-translate')
+  if (!(await field.count())) await p.getByRole('button', { name: /Prática/ }).click()
+  await field.click()
+  await p.evaluate(() => window.fire('finished', { mode: 'dictate' }))
+  await p.getByText('O atalho usado foi o de ditar. Para traduzir, use').waitFor()
+  await p.evaluate(() => window.fire('finished', { mode: 'translate' }))
+  await gone(p.getByText('O atalho usado foi'))
+})
 
 await browser.close()
 await server.close()

@@ -21,6 +21,7 @@
   let perms = $state.raw<{ microphone: boolean | null; accessibility: boolean | null }>()
   let permError = $state('')
   let done = $state<Record<Mode, boolean>>({ dictate: false, ask: false, translate: false })
+  let mixed = $state<{ here: Mode; used: Mode }>()
   let boxes = $state<Record<Mode, string>>({
     dictate: '',
     ask: 'Venho por meio desta informar que a reunião que estava marcada para amanhã infelizmente não vai poder acontecer.',
@@ -73,7 +74,12 @@
     if (config.stt.kind === 'local') void motor.refresh()
     void checkPerms()
     window.addEventListener('focus', checkPerms)
-    const off = on('finished', ({ mode }) => (done[mode] = true))
+    const off = on('finished', ({ mode }) => {
+      done[mode] = true
+      // Os atalhos são parecidos: quem ditou no campo de traduzir acharia que a tradução falhou.
+      const here = TASKS.find((t) => document.activeElement?.id === `treino-${t.mode}`)?.mode
+      mixed = here && here !== mode ? { here, used: mode } : undefined
+    })
     return () => (off(), window.removeEventListener('focus', checkPerms))
   })
   const PERMS = [['microphone', 'Microfone', 'Para ouvir enquanto você grava.'], ['accessibility', 'Acessibilidade', 'Para escutar o atalho e colar o texto no app em foco.']] as const
@@ -145,6 +151,9 @@
               <button class="botao" onmousedown={(e) => e.preventDefault()} onclick={() => toggle(t.mode)}>{live ? 'Encerrar' : 'Gravar sem o atalho'}</button>
               {#if done[t.mode]}<span class="certo" role="status">Feito</span>{/if}
             </div>
+            {#if mixed?.here === t.mode}
+              <p class="miudo" role="status">O atalho usado foi o de {TASKS.find((o) => o.mode === mixed?.used)?.title.toLowerCase()}. Para {t.title.toLowerCase()}, use {config.shortcuts[t.mode].map(comboLabel).join(' ou ') || 'o botão acima'}.</p>
+            {/if}
           </Secao>
         {/each}
       {/if}
