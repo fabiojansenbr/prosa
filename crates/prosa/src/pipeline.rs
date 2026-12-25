@@ -1,7 +1,7 @@
 //! Do áudio gravado ao texto entregue: transcreve, revisa, guarda no histórico e só então cola.
 use crate::{
-    app::{self, App, Card, Failure},
-    capture::{Capture, Tap},
+    app::{self, App, Card, Failure, Notice},
+    capture::{Capture, Take, Tap},
     engine::Msg,
     sounds::{self, Sound},
 };
@@ -29,9 +29,11 @@ use std::{
 };
 
 /// A tecla costuma ser solta junto com a última sílaba, que ainda está nos buffers do sistema.
-const TAIL: Duration = Duration::from_millis(150);
+pub const TAIL: Duration = Duration::from_millis(150);
 const INTERRUPTED: &str = "O Prosa fechou antes de terminar";
 const CANCELLED: &str = "Cancelado";
+/// A interface reconhece este texto e o anterior.
+pub const UNDER_WAY: &str = "Em andamento";
 const MANY_LINES: &str =
     "ele tem mais de uma linha, e o terminal poderia executar cada uma sozinho";
 /// A cada tantos ditados, o perfil de estilo do tipo de app é revisto.
@@ -64,6 +66,7 @@ pub enum After {
     Nothing,
     Failed(Failure),
     Card(Card),
+    Warned(Notice),
 }
 
 enum Outcome {
@@ -75,7 +78,7 @@ enum Outcome {
 struct Spoken {
     cfg: Config,
     reservation: Option<Arc<local::Reservation>>,
-    samples: Vec<f32>,
+    take: Take,
     live: Option<JoinHandle<Option<Live>>>,
     entry: Entry,
     language: Option<String>,
@@ -123,13 +126,12 @@ pub fn listen(
 }
 
 /// Para a captura e reúne o que as threads auxiliares descobriram.
-fn stop(app: &App, recording: Recording, tail: Duration) -> Spoken {
-    if !tail.is_zero() {
-        thread::sleep(tail);
+fn stop(app: &App, recording: Recording, whole: bool) -> Spoken {
+    if whole {
         recording.capture.settle();
     }
     let elapsed = recording.started.elapsed();
-    let samples = recording.capture.finish();
+    let take = recording.capture.finish();
     let (hush, sounds) = (recording.hush, app.config().sounds);
     thread::spawn(move || {
         drop(hush.join());
@@ -147,9 +149,9 @@ fn stop(app: &App, recording: Recording, tail: Duration) -> Spoken {
         ..Entry::new(recording.mode, created_at, app::local_day(created_at))
     };
     Spoken {
-        cfg: finish_config(recording.cfg, &app.config()),
+        cfg: finish_config(recording.cfg, &app.config(), &target.app),
         reservation: recording.reservation,
-        samples,
+        take,
         live: recording.live,
         entry,
         language: recording.language,
@@ -198,8 +200,13 @@ fn count(store: &Store, entry: &Entry, retention: Retention) -> Result<()> {
     Ok(())
 }
 
-/// Mantém os destinos anunciados ao começar e respeita novas restrições de privacidade.
-fn finish_config(mut cfg: Config, now: &Config) -> Config {
+/// Mantém os destinos anunciados ao começar e respeita novas restrições de privacidade. Vale de
+/// novo antes de cada pedido: a pessoa pode ter desligado algo enquanto o Prosa transcrevia.
+fn finish_config(mut cfg: Config, now: &Config, app: &str) -> Config {
+    if now.cleanup_for(app) == Cleanup::Verbatim {
+        cfg.cleanup = Cleanup::Verbatim;
+        cfg.app_rules.iter_mut().for_each(|r| r.cleanup = None);
+    }
     if cfg.retention != Retention::Never {
         cfg.retention = now.retention;
     }
@@ -211,13 +218,13 @@ fn finish_config(mut cfg: Config, now: &Config) -> Config {
 }
 
 pub fn discard(app: &App, recording: Recording) {
-    let mut spoken = stop(app, recording, Duration::ZERO);
+    let mut spoken = stop(app, recording, false);
     let cfg = spoken.cfg;
     // Sem áudio guardado não há o que repetir, e um item vazio só atrapalha.
     if cfg.retention == Retention::Never || !cfg.keep_audio {
         return;
     }
-    let wav = audio::speech(&spoken.samples, cfg.whisper_boost)
+    let wav = audio::speech(&spoken.take.samples, cfg.whisper_boost)
         .map(|s| audio::encode_wav(&s))
         .unwrap_or_default();
     if wav.is_empty() {
@@ -244,23 +251,34 @@ pub fn run(
     let Spoken {
         cfg,
         reservation: _reservation,
-        samples,
+        take,
         live,
         mut entry,
         language,
         target,
         selection,
-    } = stop(app, recording, TAIL);
+    } = stop(app, recording, true);
+    let Take {
+        samples,
+        lost,
+        refused,
+    } = take;
     let place = app::text_place(&cfg, entry.mode, &target.app);
     app.send(Msg::TextPlace(job, place));
     let speech = audio::speech(&samples, cfg.whisper_boost);
     let wav = audio::encode_wav(speech.as_deref().unwrap_or(&samples));
     entry.provider = app::kind_name(cfg.stt.kind);
-    let mut stored = open_entry(app, &cfg, &mut entry, &wav, INTERRUPTED);
+    // Repetir este item agora disputaria com o ditado que ainda vai escrever nele.
+    let (mut stored, _busy) = app.open_item(|| {
+        let stored = open_entry(app, &cfg, &mut entry, &wav, INTERRUPTED);
+        (stored, entry.id)
+    });
     kept.store(repeatable(&entry).unwrap_or(0), Ordering::Relaxed);
 
     let result = if cancel.load(Ordering::Relaxed) {
         Err(Error::Cancelled)
+    } else if let Some(e) = refused {
+        Err(e)
     } else if speech.is_some() {
         compose(
             app,
@@ -276,7 +294,7 @@ pub fn run(
                 job: Some(job),
             },
         )
-    } else if samples.iter().all(|s| *s == 0.0) {
+    } else if !samples.is_empty() && samples.iter().all(|s| *s == 0.0) {
         Err(Error::Microphone(
             "não chegou nenhum som; veja se ele está mudo ou sem permissão".into(),
         ))
@@ -298,7 +316,8 @@ pub fn run(
 
     // O texto fica guardado antes de qualquer tentativa de inserir.
     entry.status = Status::Ok;
-    entry.error = None;
+    let gap = incomplete(lost);
+    entry.error.clone_from(&gap);
     stored = stored.and(save(&app.store, &entry));
     let after = deliver(app, &cfg, &mut entry, target, selection, outcome, cancel);
     stored = stored.and(count(&app.store, &entry, cfg.retention));
@@ -307,8 +326,19 @@ pub fn run(
     }
     match (after, stored) {
         (After::Nothing, Err(e)) => After::Failed(e.into()),
+        (After::Nothing, Ok(())) => gap.map_or(After::Nothing, |text| {
+            After::Warned(Notice { text, undo: None })
+        }),
         (after, _) => after,
     }
+}
+
+/// Um estalo não importa; meia palavra, sim.
+fn incomplete(lost: Duration) -> Option<String> {
+    (lost > Duration::from_millis(150)).then(|| {
+        let seconds = format!("{:.1}", lost.as_secs_f32()).replace('.', ",");
+        format!("O microfone falhou por {seconds} s. Confira se falta alguma palavra")
+    })
 }
 
 fn failed(store: &Store, entry: &mut Entry, error: Error) -> After {
@@ -357,7 +387,7 @@ fn deliver(
                 Err(e) => return failed(&app.store, entry, e),
             };
             let Some(why) = refused else {
-                if cfg.learn_words {
+                if cfg.learn_words && app.config().learn_words {
                     app.watch_corrections(target, text);
                 }
                 return After::Nothing;
@@ -484,6 +514,11 @@ fn compose(app: &Arc<App>, cfg: &Config, entry: &mut Entry, mut r: Request) -> R
     if r.cancel.load(Ordering::Relaxed) {
         return Err(Error::Cancelled);
     }
+    // Transcrever pode ter demorado: o que a pessoa restringiu nesse meio-tempo já vale.
+    let cfg = &finish_config(cfg.clone(), &app.config(), &r.target.app);
+    if entry.mode == Mode::Dictate {
+        entry.cleanup = Some(cfg.cleanup_for(&r.target.app));
+    }
     let style = match cfg.learn_style {
         true => app
             .store
@@ -567,6 +602,7 @@ fn asked_about(entry: &Entry) -> Result<Option<&str>> {
 /// Refaz um item do histórico com o mesmo áudio e as preferências de agora. Não insere nada.
 pub fn retry(app: &Arc<App>, id: i64) -> Result<Entry> {
     let gone = || Error::Storage("o item não existe mais".into());
+    let _busy = app.claim(id)?;
     let old = app.store.get(id)?.ok_or_else(gone)?;
     let (cfg, _reservation) = app.speech_config();
     let wav = old
@@ -652,6 +688,17 @@ fn learn_style(app: Arc<App>, cfg: Config, entry: Entry) {
         if samples.len() < 5 {
             return;
         }
+        // Entre o ditado e aqui a pessoa pode ter desligado o aprendizado.
+        let now = app.config();
+        let cfg = Config {
+            learn_style: cfg.learn_style && now.learn_style,
+            cleanup: now.cleanup,
+            app_rules: now.app_rules,
+            ..cfg
+        };
+        if !cfg.learn_style || !teaches(&cfg, &entry) {
+            return;
+        }
         let current = app.store.style(category).unwrap_or_default();
         let prompt = text::style_prompt(&samples, &current, &cfg);
         let Ok(key) = app.llm_key(&cfg.llm) else {
@@ -681,12 +728,47 @@ mod tests {
         now.stt.kind = SttKind::Groq;
         now.stt.model.clear();
         now.retention = Retention::Never;
-        let cfg = finish_config(start.clone(), &now);
+        let cfg = finish_config(start.clone(), &now, "");
         assert_eq!(cfg.stt, start.stt);
         assert_eq!(cfg.retention, Retention::Never);
-        let cloud = finish_config(now.clone(), &start);
+        let cloud = finish_config(now.clone(), &start, "");
         assert_eq!(cloud.stt, now.stt);
         assert_eq!(cloud.retention, Retention::Never);
+    }
+
+    #[test]
+    fn restricoes_novas_valem_para_o_ditado_em_andamento() {
+        use prosa_core::config::{AppRule, Tone};
+        let rule = |app: &str, cleanup| AppRule {
+            app: app.into(),
+            cleanup: Some(cleanup),
+            tone: Tone::Auto,
+            note: String::new(),
+        };
+        let start = Config {
+            app_rules: vec![rule("slack", Cleanup::Full)],
+            ..Config::default()
+        };
+        let mut now = start.clone();
+        (now.send_app_context, now.learn_style) = (false, false);
+        now.cleanup = Cleanup::Verbatim;
+        let cfg = finish_config(start.clone(), &now, "slack");
+        assert!(!cfg.send_app_context && !cfg.learn_style);
+        // A regra do app continua valendo mais que o nível geral.
+        assert_eq!(cfg.cleanup_for("slack"), Cleanup::Full);
+        now.app_rules[0].cleanup = Some(Cleanup::Verbatim);
+        let cfg = finish_config(start.clone(), &now, "slack");
+        assert_eq!(cfg.cleanup_for("slack"), Cleanup::Verbatim);
+        // O contrário não vale: o que começou literal não vai para a IA.
+        let cfg = finish_config(now, &start, "slack");
+        assert_eq!(cfg.cleanup_for("slack"), Cleanup::Verbatim);
+    }
+
+    #[test]
+    fn avisa_quando_falta_um_pedaco_da_fala() {
+        assert_eq!(incomplete(Duration::from_millis(50)), None);
+        let text = incomplete(Duration::from_millis(420)).unwrap();
+        assert!(text.contains("0,4 s"), "{text}");
     }
 
     #[test]

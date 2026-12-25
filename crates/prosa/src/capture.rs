@@ -1,4 +1,5 @@
 //! Captura do microfone, aberta só durante a gravação. O áudio já fica em 16 kHz mono.
+use crate::app::lock;
 use cpal::{
     traits::{DeviceTrait, HostTrait, StreamTrait},
     ErrorKind, FromSample, Sample, SampleFormat, SizedSample,
@@ -10,10 +11,11 @@ use prosa_core::{
 use prosa_local::Feeder;
 use serde::Serialize;
 use std::{
+    collections::VecDeque,
     env, fs,
     sync::{
         atomic::{AtomicBool, AtomicU32, Ordering},
-        Arc, Mutex, MutexGuard, PoisonError,
+        mpsc, Arc, Mutex, MutexGuard,
     },
     thread,
     time::{Duration, Instant},
@@ -25,11 +27,78 @@ const TEST_WAV: &str = "PROSA_TEST_WAV";
 /// Blocos de 50 ms: curtos para o texto acompanhar a fala, longos para não falhar com a máquina cheia.
 const BLOCKS_PER_SECOND: u32 = 20;
 
+/// O microfone que demora mais que isto para abrir continua abrindo, mas não segura o motor.
+const OPENING: Duration = Duration::from_millis(500);
+/// Sem nenhum som depois disto, o microfone não vai responder.
+const SILENT: Duration = Duration::from_secs(5);
+/// Quanto esperar por um bloco. Se o sistema recusar blocos curtos, os do PipeWire podem ter 2 s.
+const QUIET: Duration = Duration::from_millis(2500);
+
+fn seconds(samples: usize) -> Duration {
+    Duration::from_secs_f64(samples as f64 / f64::from(TARGET_RATE))
+}
+
+/// Diz em que instante cada amostra foi dita, pela contagem de amostras. A hora de chegada não
+/// serve: com a máquina cheia, um bloco pode chegar bem depois de gravado.
+#[derive(Default)]
+struct Clock {
+    /// Chegada de cada bloco recente e o instante da amostra zero segundo ele.
+    recent: VecDeque<(Instant, Instant)>,
+    /// O menor atraso recente é o mais próximo da verdade.
+    zero: Option<Instant>,
+    /// Som que o sistema descartou: depois disso, a contagem fica para trás de vez.
+    lost: Duration,
+}
+
+impl Clock {
+    /// Um atraso maior que isto, que não se desfaz em `WINDOW`, é som perdido.
+    const STEP: Duration = Duration::from_millis(40);
+    const WINDOW: Duration = Duration::from_secs(4);
+
+    fn arrived(&mut self, end: usize, at: Instant) {
+        let zero = at.checked_sub(seconds(end)).unwrap_or(at);
+        self.recent.push_back((at, zero));
+        while self
+            .recent
+            .front()
+            .is_some_and(|(t, _)| at.saturating_duration_since(*t) > Self::WINDOW)
+        {
+            self.recent.pop_front();
+        }
+        let now = self.recent.iter().map(|(_, z)| *z).min().unwrap_or(zero);
+        if let Some(before) = self.zero {
+            let (late, early) = (
+                now.saturating_duration_since(before),
+                before.saturating_duration_since(now),
+            );
+            if late > Self::STEP {
+                self.lost += late;
+            } else if early > Self::STEP {
+                self.lost = self.lost.saturating_sub(early);
+            }
+        }
+        self.zero = Some(now);
+    }
+
+    /// Quantas amostras cabem até `at`.
+    fn position(&self, at: Instant) -> Option<usize> {
+        let elapsed = at.saturating_duration_since(self.zero?);
+        Some((elapsed.as_secs_f64() * f64::from(TARGET_RATE)) as usize)
+    }
+
+    fn last(&self) -> Option<Instant> {
+        self.recent.back().map(|(at, _)| *at)
+    }
+}
+
 /// O que já foi gravado e quem mais precisa ouvir.
 #[derive(Default)]
 struct Heard {
     pcm: Vec<f32>,
     feeder: Option<Feeder>,
+    clock: Clock,
+    /// Até onde vai a fala. O que for dito depois não entra.
+    until: Option<Instant>,
     closed: bool,
 }
 
@@ -37,17 +106,17 @@ struct Heard {
 struct Shared {
     samples: Mutex<Heard>,
     level: AtomicU32,
-    /// Blocos recebidos, para saber quando chegou o que foi dito por último.
-    blocks: AtomicU32,
     broken: AtomicBool,
+    /// Por que o microfone não abriu.
+    refused: Mutex<Option<Error>>,
 }
 
 impl Shared {
     fn samples(&self) -> MutexGuard<'_, Heard> {
-        self.samples.lock().unwrap_or_else(PoisonError::into_inner)
+        lock(&self.samples)
     }
 
-    fn push(&self, resampler: &mut Resampler, mono: &[f32]) {
+    fn push(&self, resampler: &mut Resampler, mono: &[f32], at: Instant) {
         let mut heard = self.samples();
         if heard.closed {
             return;
@@ -59,6 +128,14 @@ impl Shared {
                 *sample = 0.0;
             }
         }
+        let end = heard.pcm.len();
+        heard.clock.arrived(end, at);
+        let until = heard.until.and_then(|t| heard.clock.position(t));
+        if let Some(until) = until.filter(|&until| until <= end) {
+            // O que já foi entregue a quem transcreve não volta atrás.
+            heard.pcm.truncate(until.max(before));
+            heard.closed = true;
+        }
         self.level.store(
             audio::rms(&heard.pcm[before..]).to_bits(),
             Ordering::Relaxed,
@@ -66,18 +143,23 @@ impl Shared {
         if let Some(feeder) = &heard.feeder {
             feeder.push(&heard.pcm[before..]);
         }
-        drop(heard);
-        self.blocks.fetch_add(1, Ordering::Release);
     }
 
-    /// Espera o próximo bloco: o som chega depois de dito, e só ele traz o que já foi falado até
-    /// aqui. Um microfone que parou não pode prender o ditado, por isso há um limite.
-    fn settle(&self, limit: Duration) {
-        let (before, since) = (self.blocks.load(Ordering::Acquire), Instant::now());
-        while self.blocks.load(Ordering::Acquire) == before
-            && !self.broken.load(Ordering::Relaxed)
-            && since.elapsed() < limit
-        {
+    /// Espera a fala chegar inteira até o instante pedido em `until`. Um microfone que parou não
+    /// pode prender o ditado: sem blocos novos por `quiet`, desiste.
+    fn settle(&self, quiet: Duration) {
+        let began = Instant::now();
+        loop {
+            {
+                let heard = self.samples();
+                let last = heard.clock.last().map_or(began, |t| t.max(began));
+                if heard.closed || last.elapsed() > quiet || began.elapsed() > quiet * 2 {
+                    return;
+                }
+            }
+            if self.broken.load(Ordering::Relaxed) || lock(&self.refused).is_some() {
+                return;
+            }
             thread::sleep(Duration::from_millis(3));
         }
     }
@@ -98,28 +180,54 @@ impl Tap {
     }
 }
 
+/// O microfone, que abre e fecha fora do motor: o serviço de áudio pode não responder.
+#[derive(Default)]
+struct Slot {
+    stream: Option<cpal::Stream>,
+    closed: bool,
+}
+
 enum Source {
-    Microphone { _stream: cpal::Stream },
+    Microphone(Arc<Mutex<Slot>>),
     File(Arc<AtomicBool>),
 }
 
 impl Drop for Source {
     fn drop(&mut self) {
-        if let Self::File(stop) = self {
-            stop.store(true, Ordering::Relaxed);
+        match self {
+            Self::File(stop) => stop.store(true, Ordering::Relaxed),
+            Self::Microphone(slot) => {
+                let mut slot = lock(slot);
+                slot.closed = true;
+                if let Some(stream) = slot.stream.take() {
+                    let _ = thread::Builder::new().spawn(move || drop(stream));
+                }
+            }
         }
     }
+}
+
+/// O que ficou de uma gravação encerrada.
+pub struct Take {
+    pub samples: Vec<f32>,
+    /// Fala que não chegou: o sistema descartou ou o microfone parou antes da hora.
+    pub lost: Duration,
+    /// O microfone nunca entregou som.
+    pub refused: Option<Error>,
 }
 
 pub struct Capture {
     source: Source,
     shared: Arc<Shared>,
+    started: Instant,
 }
 
 impl Capture {
-    /// Vazio usa o microfone padrão, e também o usa se o escolhido não estiver conectado.
+    /// Vazio usa o microfone padrão, e também o usa se o escolhido não estiver conectado. Um
+    /// microfone lento continua abrindo depois da volta; `refused` conta se ele falhar.
     pub fn start(microphone: &str) -> Result<Self> {
         let shared = Arc::<Shared>::default();
+        let started = Instant::now();
         let source = match env::var_os(TEST_WAV) {
             Some(path) => {
                 let samples = fs::read(path)
@@ -128,11 +236,16 @@ impl Capture {
                     .ok_or_else(|| Error::Microphone(format!("{TEST_WAV} não é um WAV PCM")))?;
                 play_file(samples, Arc::clone(&shared))
             }
-            None => Source::Microphone {
-                _stream: open(microphone, &shared).map_err(explain)?,
-            },
+            None => {
+                let (id, heard) = (microphone.to_owned(), Arc::clone(&shared));
+                Source::Microphone(connect(&shared, OPENING, move || open(&id, &heard))?)
+            }
         };
-        Ok(Self { source, shared })
+        Ok(Self {
+            source,
+            shared,
+            started,
+        })
     }
 
     /// Volume do último bloco recebido.
@@ -145,23 +258,79 @@ impl Capture {
         self.shared.broken.load(Ordering::Relaxed)
     }
 
+    /// O microfone não abriu, ou abriu e não entrega nada.
+    pub fn refused(&self) -> Option<Error> {
+        let why = lock(&self.shared.refused).clone();
+        why.or_else(|| {
+            let silent = self.shared.samples().clock.last().is_none();
+            (silent && self.started.elapsed() > SILENT).then(no_answer)
+        })
+    }
+
     pub fn tap(&self) -> Tap {
         Tap(Arc::clone(&self.shared))
     }
 
-    /// Garante que o fim da fala já chegou. Só então se pode fechar o microfone.
-    pub fn settle(&self) {
-        // Se o sistema recusar blocos curtos, os do PipeWire podem ter 2 s.
-        self.shared.settle(Duration::from_millis(2500));
+    /// A fala termina em `at`: o que ainda não chegou é esperado, e o que vier depois fica fora.
+    pub fn end_at(&self, at: Instant) {
+        self.shared.samples().until = Some(at);
     }
 
-    pub fn finish(self) -> Vec<f32> {
+    /// Só feche o microfone depois disto, ou o fim da fala se perde.
+    pub fn settle(&self) {
+        self.shared.settle(QUIET);
+    }
+
+    pub fn finish(self) -> Take {
         drop(self.source);
         let mut heard = self.shared.samples();
-        heard.closed = true;
         heard.feeder = None;
-        // Quem ainda vai ligar um ouvinte precisa do áudio; por isso ele não sai daqui.
-        heard.pcm.clone()
+        let mut lost = heard.clock.lost;
+        let silent = heard.clock.last().is_none();
+        if !heard.closed {
+            let until = heard.until.and_then(|t| heard.clock.position(t));
+            lost += seconds(until.unwrap_or(0).saturating_sub(heard.pcm.len()));
+        }
+        heard.closed = true;
+        let refused = lock(&self.shared.refused).take();
+        Take {
+            // Quem ainda vai ligar um ouvinte precisa do áudio; por isso ele não sai daqui.
+            samples: heard.pcm.clone(),
+            lost,
+            refused: refused.or_else(|| silent.then(no_answer)),
+        }
+    }
+}
+
+fn no_answer() -> Error {
+    Error::Microphone("ele não respondeu; reconecte-o ou escolha outro em Ajustes".into())
+}
+
+/// Abre o microfone noutra thread e espera por ela até `patience`.
+fn connect(
+    shared: &Arc<Shared>,
+    patience: Duration,
+    open: impl FnOnce() -> std::result::Result<cpal::Stream, cpal::Error> + Send + 'static,
+) -> Result<Arc<Mutex<Slot>>> {
+    let slot = Arc::<Mutex<Slot>>::default();
+    let (tell, opened) = mpsc::channel();
+    let (ours, status) = (Arc::clone(&slot), Arc::clone(shared));
+    thread::spawn(move || {
+        let result = open().map_err(explain).map(|stream| {
+            let mut slot = lock(&ours);
+            // Quem pediu já desistiu: `stream` fecha ao sair daqui.
+            if !slot.closed {
+                slot.stream = Some(stream);
+            }
+        });
+        if let Err(e) = &result {
+            *lock(&status.refused) = Some(e.clone());
+        }
+        let _ = tell.send(result);
+    });
+    match opened.recv_timeout(patience) {
+        Ok(Err(e)) => Err(e),
+        _ => Ok(slot),
     }
 }
 
@@ -231,8 +400,9 @@ where
     device.build_input_stream(
         config,
         move |data: &[T], _| {
+            let at = Instant::now();
             let samples: Vec<f32> = data.iter().map(|s| f32::from_sample(*s)).collect();
-            audio.push(&mut resampler, &audio::to_mono(&samples, channels));
+            audio.push(&mut resampler, &audio::to_mono(&samples, channels), at);
         },
         move |e| {
             let harmless = matches!(
@@ -263,7 +433,7 @@ fn play_file(samples: Vec<f32>, shared: Arc<Shared>) -> Source {
             let at = (i as usize * STEP).min(samples.len());
             let mut block = samples[at..(at + STEP).min(samples.len())].to_vec();
             block.resize(STEP, 0.0);
-            shared.push(&mut resampler, &block);
+            shared.push(&mut resampler, &block, Instant::now());
         }
     });
     Source::File(stop)
@@ -293,37 +463,132 @@ pub fn microphones() -> Result<Vec<Microphone>> {
 mod tests {
     use super::*;
 
+    const BLOCK: usize = 800; // 50 ms
+
+    fn ms(n: u64) -> Duration {
+        Duration::from_millis(n)
+    }
+
+    /// Fala de volume `value` gravada até `end` amostras, que chega em `at`.
+    fn block(shared: &Shared, value: f32, len: usize, at: Instant) {
+        shared.push(&mut Resampler::new(TARGET_RATE), &vec![value; len], at);
+    }
+
+    fn take(shared: Arc<Shared>) -> Take {
+        let source = Source::File(Arc::default());
+        let started = Instant::now();
+        Capture {
+            source,
+            shared,
+            started,
+        }
+        .finish()
+    }
+
     #[test]
     fn ignora_amostras_invalidas_e_blocos_depois_do_fim() {
         let shared = Shared::default();
         let mut rate = Resampler::new(TARGET_RATE);
-        shared.push(
-            &mut rate,
-            &[0.2, f32::NAN, f32::INFINITY, f32::NEG_INFINITY, -0.5],
-        );
+        let odd = [0.2, f32::NAN, f32::INFINITY, f32::NEG_INFINITY, -0.5];
+        shared.push(&mut rate, &odd, Instant::now());
         shared.samples().closed = true;
-        shared.push(&mut rate, &[0.7]);
+        shared.push(&mut rate, &[0.7], Instant::now());
         assert_eq!(shared.samples().pcm, [0.2, 0.0, 0.0, 0.0, -0.5]);
         assert!(f32::from_bits(shared.level.load(Ordering::Relaxed)).is_finite());
     }
-    #[test]
-    fn o_fim_da_fala_chega_antes_de_fechar_o_microfone() {
-        let shared = Arc::<Shared>::default();
-        let late = Arc::clone(&shared);
-        let mic = thread::spawn(move || {
-            thread::sleep(Duration::from_millis(80));
-            late.push(&mut Resampler::new(TARGET_RATE), &[0.5]);
-        });
-        shared.settle(Duration::from_secs(5));
-        assert_eq!(shared.samples().pcm, [0.5]);
-        mic.join().unwrap();
 
-        // Microfone parado ou desconectado: a espera acaba.
-        shared.settle(Duration::from_millis(20));
+    #[test]
+    fn o_fim_atrasado_da_fala_nao_se_perde() {
+        let shared = Arc::<Shared>::default();
+        let start = Instant::now();
+        for i in 1..=10 {
+            block(&shared, 0.1, BLOCK, start + ms(50 * i));
+        }
+        // A tecla é solta aos 500 ms; a fala vale até 600. Os dois últimos blocos atrasam.
+        shared.samples().until = Some(start + ms(600));
+        block(&shared, 0.2, BLOCK, start + ms(710));
+        assert!(!shared.samples().closed, "ainda falta um bloco");
+        block(&shared, 0.3, BLOCK, start + ms(760));
+        assert!(shared.samples().closed);
+        let take = take(shared);
+        assert_eq!(take.samples.len(), 12 * BLOCK);
+        assert_eq!(take.samples.last(), Some(&0.3));
+        assert_eq!(take.lost, Duration::ZERO);
+        assert!(take.refused.is_none());
+    }
+
+    #[test]
+    fn o_que_se_diz_depois_de_soltar_a_tecla_fica_fora() {
+        let shared = Arc::<Shared>::default();
+        let start = Instant::now();
+        // Um bloco de 2 s que termina 400 ms depois do fim da fala.
+        shared.samples().until = Some(start + ms(1600));
+        block(&shared, 0.1, 2 * TARGET_RATE as usize, start + ms(2000));
+        assert!(shared.samples().closed);
+        assert_eq!(take(shared).samples.len(), 16 * TARGET_RATE as usize / 10);
+    }
+
+    #[test]
+    fn conta_o_som_que_o_sistema_descartou_mas_nao_o_atraso() {
+        let start = Instant::now();
+        // Por 10 s: um tranco de 300 ms sem perda aos 2 s.
+        let late = Shared::default();
+        for i in 1..=200u64 {
+            let delay = if (40..46).contains(&i) { 300 } else { i % 7 };
+            block(&late, 0.1, BLOCK, start + ms(50 * i + delay));
+        }
+        assert_eq!(late.samples().clock.lost, Duration::ZERO);
+        // O mesmo tempo, com 300 ms de som que nunca chegou.
+        let gap = Shared::default();
+        for i in (1..=200u64).filter(|i| !(40..46).contains(i)) {
+            block(&gap, 0.1, BLOCK, start + ms(50 * i + i % 7));
+        }
+        let lost = gap.samples().clock.lost;
+        assert!((ms(290)..ms(310)).contains(&lost), "{lost:?}");
+    }
+
+    #[test]
+    fn microfone_que_parou_nao_prende_o_ditado() {
+        let shared = Arc::<Shared>::default();
+        let start = Instant::now();
+        block(&shared, 0.1, BLOCK, start);
+        shared.samples().until = Some(start + ms(1000));
+        shared.settle(ms(20));
         shared.broken.store(true, Ordering::Relaxed);
-        let since = Instant::now();
         shared.settle(Duration::from_secs(5));
+        assert!(start.elapsed() < Duration::from_secs(1));
+        let take = take(shared);
+        assert!(take.lost > ms(900), "{:?}", take.lost);
+        assert!(take.refused.is_none());
+    }
+
+    #[test]
+    fn microfone_que_nao_responde_nao_trava_o_motor() {
+        let shared = Arc::<Shared>::default();
+        let (release, wait) = mpsc::channel::<()>();
+        let since = Instant::now();
+        let slot = connect(&shared, ms(20), move || {
+            let _ = wait.recv();
+            Err(ErrorKind::DeviceBusy.into())
+        })
+        .unwrap();
         assert!(since.elapsed() < Duration::from_secs(1));
+        drop(Source::Microphone(slot));
+        assert!(matches!(
+            take(Arc::clone(&shared)).refused,
+            Some(Error::Microphone(_))
+        ));
+        // A resposta que chega tarde ainda é contada a quem estiver ouvindo.
+        drop(release);
+        shared.settle(Duration::from_secs(5));
+        while lock(&shared.refused).is_none() {
+            thread::sleep(ms(1));
+        }
+
+        let refused = connect(&shared, Duration::from_secs(5), || {
+            Err(ErrorKind::DeviceBusy.into())
+        });
+        assert!(refused.is_err());
     }
 
     #[test]
@@ -359,7 +624,12 @@ mod tests {
         for late in [0.0, seconds / 2.0, seconds + 0.2] {
             let shared = Arc::<Shared>::default();
             let source = play_file(speech.clone(), Arc::clone(&shared));
-            let capture = Capture { source, shared };
+            let started = Instant::now();
+            let capture = Capture {
+                source,
+                shared,
+                started,
+            };
             let tap = capture.tap();
             let opening = {
                 let cfg = cfg.clone();
@@ -371,7 +641,7 @@ mod tests {
                 })
             };
             thread::sleep(Duration::from_secs_f32(seconds));
-            assert!(capture.finish().len() >= speech.len());
+            assert!(capture.finish().samples.len() >= speech.len());
             let live = opening.join().unwrap();
             let text = live.finish(&AtomicBool::new(false)).unwrap();
             let text = text.to_lowercase();

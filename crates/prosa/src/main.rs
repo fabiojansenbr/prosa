@@ -92,6 +92,7 @@ fn main() -> ExitCode {
             commands::test_stt,
             commands::test_llm,
             commands::local_status,
+            commands::local_open,
             commands::local_retry_gpu,
             commands::local_download,
             commands::local_download_cancel,

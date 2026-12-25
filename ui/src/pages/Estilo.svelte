@@ -2,6 +2,7 @@
   import { onMount } from 'svelte'
   import Chave from '../components/Chave.svelte'
   import Confirmar from '../components/Confirmar.svelte'
+  import Excecoes from '../components/Excecoes.svelte'
   import Estado from '../components/Estado.svelte'
   import Marcas from '../components/Marcas.svelte'
   import Secao from '../components/Secao.svelte'
@@ -72,6 +73,7 @@
       </label>
     {/each}
   </div>
+  <Excecoes bind:config />
 </Secao>
 
 <Secao title="Por aplicativo" hint="Vale quando o nome aparece no app em foco. A regra mais específica ganha.">

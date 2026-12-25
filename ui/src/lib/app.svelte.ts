@@ -10,6 +10,12 @@ export const PAGE_NAME: Record<Page, string> = {
 
 export interface Toast { id: number; text: string; bad?: boolean; undo?: () => void; end?: () => void }
 
+/** O que decide para onde vão a voz e o texto, e o que fica guardado. */
+const privacy = (c: Config) => JSON.stringify([
+  c.stt.kind, c.llm.kind, c.llm.web_search, c.cleanup, c.app_rules.map((r) => [r.app, r.cleanup]),
+  c.send_app_context, c.learn_style, c.learn_words, c.retention, c.keep_audio, c.microphone,
+])
+
 const first = new URLSearchParams(globalThis.location?.search).get('pagina') as Page
 
 class App {
@@ -20,7 +26,11 @@ class App {
   failure = $state('')
   /** Sobe quando o dicionário muda fora da página dele. */
   wordsRev = $state(0)
+  /** O último texto mandado ao Rust. */
   #saved = ''
+  /** O último que ele confirmou, ao qual se volta se uma mudança falhar. */
+  #stored = ''
+  #queue = Promise.resolve()
   #timer = 0
   #next = 1
 
@@ -28,7 +38,7 @@ class App {
     this.failure = ''
     try {
       const [config, status] = await Promise.all([call('get_config'), call('get_status')])
-      this.#saved = JSON.stringify(config)
+      this.#saved = this.#stored = JSON.stringify(config)
       this.config = config
       this.status = status
     } catch (e) {
@@ -38,11 +48,13 @@ class App {
 
   /** Outra janela (a faixa) também muda preferências; sem isto, salvar aqui as desfaria. */
   async refresh() {
-    if (!this.config || JSON.stringify(this.config) !== this.#saved) return
+    await this.#queue
+    const known = this.#saved
+    if (!this.config || JSON.stringify(this.config) !== known) return
     const fresh = await call('get_config').catch(() => null)
-    if (!fresh || JSON.stringify(this.config) !== this.#saved) return
+    if (!fresh || this.#saved !== known || JSON.stringify(this.config) !== known) return
     const text = JSON.stringify(fresh)
-    if (text !== this.#saved) [this.#saved, this.config] = [text, fresh]
+    if (text !== known) [this.#saved, this.#stored, this.config] = [text, text, fresh]
   }
 
   /** Chamado dentro de um `$effect`: serializar lê todos os campos e o torna dependente deles. */
@@ -50,21 +62,27 @@ class App {
     const text = JSON.stringify(this.config)
     if (!text || text === this.#saved) return
     clearTimeout(this.#timer)
+    // Quem escolhe "Neste computador" e já aperta o atalho não pode mandar a voz para a nuvem.
+    if (privacy(JSON.parse(text)) !== privacy(JSON.parse(this.#saved))) return void this.flush()
     this.#timer = window.setTimeout(() => void this.flush(), 250)
   }
 
-  async flush() {
+  /** Volta quando tudo que foi mudado até aqui já vale. Uma de cada vez: a ordem importa. */
+  flush(): Promise<void> {
     clearTimeout(this.#timer)
     const text = JSON.stringify(this.config)
-    if (!text || text === this.#saved) return
-    const before = this.#saved
+    if (!text || text === this.#saved) return this.#queue
     this.#saved = text
-    try {
-      await call('set_config', { config: JSON.parse(text) })
-    } catch (e) {
-      if (this.#saved === text) [this.#saved, this.config] = [before, JSON.parse(before)]
-      this.fail(e, 'A mudança não foi salva.')
+    const save = async () => {
+      try {
+        await call('set_config', { config: JSON.parse(text) })
+        this.#stored = text
+      } catch (e) {
+        if (this.#saved === text) [this.#saved, this.config] = [this.#stored, JSON.parse(this.#stored)]
+        this.fail(e, 'A mudança não foi salva.')
+      }
     }
+    return (this.#queue = this.#queue.then(save))
   }
 
   say(text: string, more: Partial<Toast> = {}) {

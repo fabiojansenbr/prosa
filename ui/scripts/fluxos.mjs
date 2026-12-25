@@ -408,8 +408,8 @@ await flow('ponte do Tauri: começar no computador e salvar a escolha depois de 
       get_config: { ...get_config, onboarded: false, stt: { ...get_config.stt, kind: 'local' } },
       has_key: false,
       local_status: {
-        models: [{ id: 'small-q8_0', name: 'Equilibrado', recommended: true, installed: false, size: 264464607 }],
-        devices: [], ready: false, opening: false, free: null,
+        models: [{ id: 'small-q8_0', name: 'Equilibrado', recommended: true, installed: false, partial: 0, size: 264464607 }],
+        devices: [], ready: false, opening: false, pending: false, free: null,
       },
     })
   })
@@ -545,6 +545,90 @@ await flow('ponte do Tauri: faixa e cartão', '', async (p) => {
   await p.getByText('corpo').waitFor()
   await p.keyboard.press('Escape')
   assert.equal((await calls('plugin:window|hide')).length, 1)
+})
+
+await flow('ponte do Tauri: o destino da voz é salvo na hora do clique, e as mudanças vão em ordem', '', async (p) => {
+  await p.addInitScript(() => {
+    window.instead = ({ get_config }) => ({ get_config: { ...get_config, stt: { ...get_config.stt, kind: 'groq' } }, has_key: true })
+  })
+  const calls = await tauri(p, '?pagina=modelos')
+  await p.evaluate(() => (window.slow = 120))
+  const s = p.getByRole('region', { name: 'Transcrição' })
+  await s.getByRole('radio', { name: /Neste computador/ }).check()
+  await p.waitForFunction(() => window.calls.some(([c, a]) => c === 'set_config' && a.config.stt.kind === 'local'), null, { timeout: 60, polling: 5 })
+  // A segunda mudança espera a primeira ser confirmada.
+  await s.getByRole('radio', { name: /OpenAI/ }).check()
+  await p.waitForTimeout(30)
+  assert.equal((await p.evaluate(() => window.calls.filter(([c]) => c === 'set_config').length)), 1)
+  await p.waitForTimeout(300)
+  assert.deepEqual((await calls('set_config')).map((a) => a.config.stt.kind), ['local', 'open_ai'])
+})
+await flow('ponte do Tauri: cancelar no fim do download não troca o modelo', '', async (p) => {
+  await p.addInitScript(() => {
+    window.instead = () => ({
+      local_status: {
+        models: [{ id: 'small-q8_0', name: 'Equilibrado', recommended: true, installed: false, partial: 0, size: 264464607 }],
+        devices: [], ready: false, opening: false, pending: false, free: null,
+      },
+    })
+  })
+  const calls = await tauri(p, '?pagina=modelos')
+  await p.evaluate(() => (window.slow = 400))
+  await button(p, 'Baixar').click()
+  await button(p, 'Cancelar').click()
+  await button(p, 'Baixar').waitFor()
+  await p.waitForTimeout(500)
+  assert.equal((await calls('local_download')).length, 1)
+  assert.deepEqual(await calls('set_config'), [])
+})
+await flow('ponte do Tauri: a prévia não some a cada segundo', '', async (p) => {
+  await p.addInitScript(() => {
+    window.instead = ({ get_config }) => ({ get_config: { ...get_config, live_text: true } })
+  })
+  await tauri(p, 'faixa.html')
+  const state = (mode, elapsed_ms) => p.evaluate(([mode, elapsed_ms]) =>
+    window.fire('state', { phase: 'recording', mode, elapsed_ms, remaining_ms: 9e5, where: 'local', text_where: '' }), [mode, elapsed_ms])
+  await state('dictate', 0)
+  await p.waitForTimeout(100)
+  await p.evaluate(() => window.fire('partial', { text: 'Esta é a prévia' }))
+  await p.getByText('Esta é a prévia').waitFor()
+  await state('dictate', 1000)
+  await p.waitForTimeout(50)
+  assert.equal(await p.getByText('Esta é a prévia').count(), 1)
+  await state('ask', 0)
+  await gone(p.getByText('Esta é a prévia'))
+})
+await flow('modelo local: um download pela metade continua depois de reabrir o app', '?pagina=modelos&local=metade', async (p) => {
+  const row = p.locator('li').filter({ hasText: 'O melhor texto' })
+  await button(row, 'Retomar').click()
+  await row.getByText('Selecionado').waitFor()
+})
+await flow('boas-vindas: o modelo fora da memória não impede a prática', '?pagina=boas-vindas&passo=6&local=dormindo', async (p) => {
+  await button(p, 'Gravar sem o atalho').first().waitFor()
+  await button(p, 'Transcrição').click()
+  await button(p, 'Preparar agora').click()
+  await p.getByText('Rodando em Apple M2').waitFor()
+})
+await flow('boas-vindas: exercício que falhou não fica como feito', '?pagina=boas-vindas&passo=6&local=pronto&ditado=falha', async (p) => {
+  await button(p, 'Gravar sem o atalho').first().click()
+  await button(p, 'Encerrar').first().click()
+  await p.getByRole('alert').or(p.getByText('Anthropic')).first().waitFor()
+  assert.equal(await p.getByText('Feito').count(), 0)
+})
+await flow('boas-vindas: dá para ditar sem nenhuma IA', '?pagina=boas-vindas&passo=3', async (p) => {
+  const ai = p.getByRole('switch', { name: 'Revisar os meus ditados com IA' })
+  assert.equal(await ai.isChecked(), true)
+  await ai.uncheck()
+  await p.getByText('Com regra própria').waitFor()
+  await reread(p)
+  assert.equal(await ai.isChecked(), false)
+})
+await flow('literal: mostra os apps que ainda passam pela IA e deixa mudar', '?pagina=estilo', async (p) => {
+  assert.equal(await p.getByText('Com regra própria').count(), 0)
+  await p.getByRole('radio', { name: /Literal/ }).check()
+  await p.getByText('Com regra própria').getByText('slack').waitFor()
+  await button(p, 'Deixar literais também').click()
+  await gone(p.getByText('Com regra própria'))
 })
 
 await browser.close()

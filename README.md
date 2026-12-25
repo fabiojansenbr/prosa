@@ -68,7 +68,9 @@ Cada etapa tem a sua escolha na página **Modelos**, e dá para misturar.
 
 Em **Modelos > Transcrição > Neste computador**, clique em **Baixar** e depois em **Usar**.
 Só precisa de internet para baixar o modelo. Para manter também o texto na máquina, escolha
-**Estilo > Revisão > Literal** para ditar ou configure o Ollama local.
+**Estilo > Revisão > Literal** para ditar ou configure o Ollama local. Uma regra em **Por aplicativo**
+vale mais que o nível geral: se algum app tiver a dele, o Prosa avisa ali mesmo. Perguntar e
+traduzir sempre passam pela IA.
 
 Reserve no disco o tamanho de cada download, com alguma folga. A memória abaixo foi medida num
 Mac mini M2 de 24 GB e varia de um computador para outro.

@@ -116,6 +116,8 @@ export interface LocalModel {
   memory: number
   licence: string
   installed: boolean
+  /** Bytes de um download interrompido, que continua de onde parou. */
+  partial: number
   recommended: boolean
   chosen: boolean
 }
@@ -126,6 +128,8 @@ export interface LocalStatus {
   device: string | null
   ready: boolean
   opening: boolean
+  /** O modelo aberto ainda é o de antes: a troca espera o ditado em andamento. */
+  pending: boolean
   free: number | null
   lighter: string | null
   fell_back: boolean
@@ -137,6 +141,8 @@ export interface Commands {
   local_download(a: { id: string }): void
   local_download_cancel(): void
   local_delete(a: { id: string }): void
+  /** Traz de volta à memória o modelo que saiu dela por falta de uso. */
+  local_open(): void
   local_retry_gpu(): void
   get_config(): Config
   set_config(a: { config: Config }): void
@@ -193,6 +199,8 @@ export interface Events {
   download: { id: string; done: number; total: number }
   partial: { text: string }
   state: State
+  /** Um pedido terminou bem; falha e cancelamento não passam por aqui. */
+  finished: { mode: Mode }
   level: { rms: number }
   card: Card
   notice: Notice

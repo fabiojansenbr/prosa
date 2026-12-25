@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte'
   import Atalhos from '../components/Atalhos.svelte'
+  import Chave from '../components/Chave.svelte'
   import { motor } from '../lib/motor.svelte'
   import MotorLocal from '../components/MotorLocal.svelte'
   import Microfone from '../components/Microfone.svelte'
@@ -30,6 +31,15 @@
     { mode: 'ask', title: 'Perguntar', hint: 'Selecione o texto abaixo, aperte o atalho e diga: “deixa mais curto e direto”.' },
     { mode: 'translate', title: 'Traduzir', hint: 'Clique no campo, aperte o atalho e fale em português.' },
   ]
+
+  // Um modelo que só saiu da memória volta com o próprio ditado, e isso não pode tirar os botões
+  // de quem está gravando.
+  const usable = $derived.by(() => {
+    if (config.stt.kind !== 'local' || app.status.phase !== 'idle') return true
+    const s = motor.status
+    if (!s || s.opening || s.error || motor.progress) return false
+    return s.ready || s.pending || !!config.stt.local_model_path.trim() || s.models.some((m) => m.chosen && m.installed)
+  })
 
   async function go(n: number) {
     step = n
@@ -63,11 +73,7 @@
     if (config.stt.kind === 'local') void motor.refresh()
     void checkPerms()
     window.addEventListener('focus', checkPerms)
-    let last = app.status.phase
-    const off = on('state', (s) => {
-      if (s.phase === 'idle' && (last === 'processing' || last === 'searching')) done[s.mode] = true
-      last = s.phase
-    })
+    const off = on('finished', ({ mode }) => (done[mode] = true))
     return () => (off(), window.removeEventListener('focus', checkPerms))
   })
   const PERMS = [['microphone', 'Microfone', 'Para ouvir enquanto você grava.'], ['accessibility', 'Acessibilidade', 'Para escutar o atalho e colar o texto no app em foco.']] as const
@@ -97,7 +103,13 @@
           </dl>
         </div>
       {:else if step === 1}<Modelos bind:config only="stt" />
-      {:else if step === 2}<Modelos bind:config only="llm" />
+      {:else if step === 2}
+        <Secao title="Ditados">
+          <Chave bind:checked={() => config.cleanup !== 'verbatim', (on) => (config.cleanup = on ? 'full' : 'verbatim')}
+            label="Revisar os meus ditados com IA"
+            hint="Desligado, o texto sai como foi transcrito, sem chave nem internet. Perguntar e traduzir sempre usam a IA escolhida abaixo." />
+        </Secao>
+        <Modelos bind:config only="llm" />
       {:else if step === 3}
         {#if perms && (perms.microphone !== null || perms.accessibility !== null)}
           <Secao title="Permissões" hint="O sistema pede a sua autorização.">
@@ -116,7 +128,7 @@
           <Atalhos bind:value={config.shortcuts} />
           <Omarchy />
         </Secao>
-      {:else if config.stt.kind === 'local' && !motor.status?.ready}
+      {:else if !usable}
         <div class="pilha">
           <p>A prática começa quando o modelo estiver pronto.</p>
           <MotorLocal bind:config simple />

@@ -87,6 +87,7 @@ static CHANGED: OnceLock<Box<dyn Fn() + Send + Sync>> = OnceLock::new();
 static CLOSING: AtomicBool = AtomicBool::new(false);
 static STATE: Mutex<State> = Mutex::new(State {
     device: None,
+    from: None,
     opening: false,
     lighter: None,
     error: None,
@@ -97,6 +98,8 @@ static DEVICES: OnceLock<Vec<prosa_local::Device>> = OnceLock::new();
 #[derive(Default, Clone, PartialEq)]
 pub struct State {
     pub device: Option<String>,
+    /// O arquivo e o aparelho pedidos quando este modelo foi aberto.
+    from: Option<(PathBuf, DeviceChoice)>,
     pub opening: bool,
     pub lighter: Option<&'static str>,
     pub error: Option<String>,
@@ -123,6 +126,13 @@ fn publish(state: State) {
 pub fn state() -> State {
     lock(&STATE).clone()
 }
+
+/// O que está aberto é o que `cfg` pede? Durante um ditado, a troca de modelo fica esperando.
+pub fn serves(state: &State, cfg: &SttConfig) -> bool {
+    let wanted = file(cfg).ok().map(|path| (path, choice(cfg)));
+    cfg.kind == SttKind::Local && wanted.is_some() && state.from == wanted
+}
+
 /// A tela de boas-vindas pode pedir a lista antes de a pessoa escolher o provedor.
 pub fn request_devices(cfg: &SttConfig) {
     static REQUESTED: AtomicBool = AtomicBool::new(false);
@@ -328,6 +338,7 @@ fn ensure(open: &mut Option<Open>, cfg: &SttConfig) -> Result<Arc<Engine>> {
             ..State::default()
         });
     })?;
+    let from = Some((path.clone(), device.clone()));
     *open = Some(Open {
         path,
         device,
@@ -336,6 +347,7 @@ fn ensure(open: &mut Option<Open>, cfg: &SttConfig) -> Result<Arc<Engine>> {
     });
     publish(State {
         device: Some(engine.device().id),
+        from,
         lighter: suggestion(chosen(cfg), speed.five_seconds),
         ..State::default()
     });
@@ -411,6 +423,28 @@ mod tests {
             Some(MODELS[2].id)
         );
         assert_eq!(suggestion(Some(&MODELS[4]), Duration::from_secs(2)), None);
+    }
+
+    #[test]
+    fn o_modelo_de_antes_nao_passa_pelo_escolhido_agora() {
+        let cfg = |path: &str, device: &str| SttConfig {
+            local_model_path: path.into(),
+            local_device: device.into(),
+            ..SttConfig::default()
+        };
+        let state = State {
+            device: Some("cpu".into()),
+            from: Some(("/a.bin".into(), DeviceChoice::Cpu)),
+            ..State::default()
+        };
+        assert!(serves(&state, &cfg("/a.bin", "cpu")));
+        assert!(!serves(&state, &cfg("/b.bin", "cpu")));
+        assert!(!serves(&state, &cfg("/a.bin", "")));
+        let cloud = SttConfig {
+            kind: SttKind::Groq,
+            ..cfg("/a.bin", "cpu")
+        };
+        assert!(!serves(&state, &cloud));
     }
 
     #[test]

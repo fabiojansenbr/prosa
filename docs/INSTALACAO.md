@@ -162,6 +162,8 @@ O que cada fornecedor diz sobre isso:
 **Transcrição.** O Whisper já vem no Prosa. Depois de baixar um modelo, dá para transcrever sem
 internet. A voz fica no computador. Se escolher uma revisão na nuvem, o texto vai para o serviço
 escolhido. Para ditar sem mandar nenhum dos dois, use **Estilo > Revisão > Literal** ou o Ollama local.
+Com o Literal, um app que tenha regra própria em **Por aplicativo** continua mandando o texto para a
+IA; o Prosa mostra quais são e deixa mudar todos de uma vez. Perguntar e traduzir sempre usam a IA.
 
 1. Abra **Modelos > Transcrição > Neste computador**. Comece pelo modelo recomendado.
 2. Confira o espaço livre e clique em **Baixar**. O arquivo vem do Hugging Face. O Prosa confere a

@@ -15,7 +15,7 @@
   const lighter = $derived(status?.models.find(m => m.id === status?.lighter))
   const own = $derived(!!config.stt.local_model_path.trim())
   const chosen = $derived(!own && status?.models.find(m => m.chosen && m.installed))
-  const tooLarge = (m: LocalModel) => !m.installed && !fits(status?.free ?? null, m.size, motor.saved[m.id])
+  const tooLarge = (m: LocalModel) => !m.installed && !fits(status?.free ?? null, m.size, m.partial)
   let confirm = $state<Confirmar>()
   let removing = $state<LocalModel>()
 
@@ -35,7 +35,12 @@
   }
 
   function select(model: LocalModel) {
-    if (model.installed) return motor.run(() => use(model.id))
+    if (model.installed)
+      return motor.run(async () => {
+        await use(model.id)
+        // Já era o escolhido e tinha saído da memória: nada muda nas preferências.
+        if (app.config?.stt.kind === 'local') await call('local_open')
+      })
     const path = config.stt.local_model_path
     return motor.download(model, async () => {
       if (app.config?.stt.local_model_path === path) await use(model.id)
@@ -48,7 +53,7 @@
     <span class="miudo erro">Espaço insuficiente</span>
   {:else}
     <button class={['botao', { cheio: simple || (model.recommended && !chosen && !own) }]}
-      disabled={motor.busy} onclick={() => select(model)}>{model.id in motor.saved ? 'Retomar' : label}</button>
+      disabled={motor.busy} onclick={() => select(model)}>{model.partial ? 'Retomar' : label}</button>
   {/if}
 {/snippet}
 
@@ -71,11 +76,12 @@
   {#if motor.failure}<p class="erro" role="alert">{motor.failure}</p>{/if}
   <div role="status">
     {#if status.opening}Preparando o modelo…
+    {:else if status.pending}A troca será feita quando o ditado atual terminar.
     {:else if status.ready}
       <span class="certo">{status.device === 'cpu' ? 'Rodando no processador' : device ? 'Rodando em ' + device.name : 'Pronto para ditar'}{own ? ' · Arquivo próprio' : ''}</span>
     {:else if progress}Baixando o modelo.{simple ? ' Você já pode continuar.' : ''}
     {:else if status.error}<span class="erro">{status.error}</span>
-    {:else if chosen || own}O modelo está fora da memória.
+    {:else if chosen || own}O modelo saiu da memória e volta no próximo ditado.
     {:else}Baixe um modelo para começar.{/if}
   </div>
   {#if status.free !== null && (simple ? recommended && tooLarge(recommended) : status.models.some(tooLarge))}
@@ -99,9 +105,9 @@
   {#if simple}
     {#if progress}
       {@render transfer()}
-    {:else if recommended && !status.ready && !status.opening}
+    {:else if recommended && !status.ready && !status.opening && !status.pending}
       <div class="linha">
-        {@render action(recommended, recommended.installed ? 'Usar o modelo recomendado' : 'Baixar o modelo recomendado (' + bytes(recommended.size) + ')')}
+        {@render action(recommended, recommended.installed ? (recommended === chosen ? 'Preparar agora' : 'Usar o modelo recomendado') : 'Baixar o modelo recomendado (' + bytes(recommended.size) + ')')}
       </div>
     {/if}
   {:else}

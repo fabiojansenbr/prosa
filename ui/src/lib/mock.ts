@@ -156,7 +156,7 @@ if (scenario === 'longo') {
 type Listeners = { [K in keyof Events]: Set<(p: Events[K]) => void> }
 
 export function create() {
-  const listeners: Listeners = { local: new Set(), download: new Set(), partial: new Set(), state: new Set(), level: new Set(), card: new Set(), notice: new Set(), error: new Set(), system_theme: new Set() }
+  const listeners: Listeners = { local: new Set(), download: new Set(), partial: new Set(), state: new Set(), finished: new Set(), level: new Set(), card: new Set(), notice: new Set(), error: new Set(), system_theme: new Set() }
   const emit = <K extends keyof Events>(event: K, payload: Events[K]) => listeners[event].forEach((f) => f(payload))
   let history = scenario === 'vazio' ? [] : entries()
   let dictionary = scenario === 'vazio' ? [] : [...words]
@@ -190,6 +190,8 @@ export function create() {
     await wait(1200)
     if (id !== run) return
     set({ phase: 'idle' })
+    if (url.get('ditado') === 'falha') return fail({ kind: 'not_configured', detail: 'a chave de Anthropic', entry: null })
+    emit('finished', { mode: state.mode })
     if (state.mode === 'ask') emit('card', answer)
   }
 
@@ -230,9 +232,10 @@ export function create() {
   ] as const
   const models = catalog.map(([id, name, note, size, memory], i) => ({
     id, name, note, size, memory: memory * 1e6, licence: 'MIT', recommended: i === 0,
-    installed: !!local && ['pronto', 'lento', 'placa', 'abrindo', 'erro'].includes(local) && (i === 0 || i === 4),
+    installed: !!local && ['pronto', 'lento', 'placa', 'abrindo', 'erro', 'dormindo'].includes(local) && (i === 0 || i === 4),
   }))
-  const saved = new Map<string, number>()
+  const saved = new Map<string, number>(local === 'metade' ? [[catalog[0][0], 600e6]] : [])
+  let loaded = local !== 'dormindo'
   let fallback = local === 'placa'
   let opening = local === 'abrindo'
   let cancelled = false
@@ -241,6 +244,7 @@ export function create() {
     opening = true
     changed()
     await wait(450)
+    loaded = true
     opening = false
     changed()
   }
@@ -255,16 +259,17 @@ export function create() {
     local_status: () => {
       const chosen = models.find(m => m.installed && m.id === config.stt.model) ?? models.find(m => m.installed)
       const error = local === 'erro' ? 'O arquivo do modelo está danificado.' : null
-      const ready = config.stt.kind === 'local' && !!(chosen || config.stt.local_model_path) && !opening && !error
+      const ready = config.stt.kind === 'local' && !!(chosen || config.stt.local_model_path) && !opening && !error && loaded
       return {
-        models: models.map(m => ({ ...m, chosen: chosen === m })),
+        models: models.map(m => ({ ...m, chosen: chosen === m, partial: saved.get(m.id) ?? 0 })),
         devices: [{ id: 'gpu', name: 'Apple M2' }, { id: 'cpu', name: 'Processador' }],
         device: ready ? (fallback ? 'cpu' : config.stt.local_device || 'gpu') : null,
-        ready, opening, error, fell_back: fallback,
+        ready, opening, pending: false, error, fell_back: fallback,
         lighter: local === 'lento' && chosen === models[0] ? models[2].id : null,
-        free: local === 'espaco' ? 1e8 : local === 'desconhecido' ? null : 20e9,
+        free: local === 'espaco' ? 1e8 : local === 'metade' ? 3e8 : local === 'desconhecido' ? null : 20e9,
       }
     },
+    local_open: () => { if (!loaded) void prepare() },
     local_retry_gpu: () => { fallback = false; void prepare() },
     local_delete: ({ id }) => {
       models.find(m => m.id === id)!.installed = false

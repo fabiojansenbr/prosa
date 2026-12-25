@@ -34,6 +34,7 @@
     "allow-test-stt",
     "allow-test-llm",
     "allow-local-status",
+    "allow-local-open",
     "allow-local-retry-gpu",
     "allow-local-download",
     "allow-local-download-cancel",

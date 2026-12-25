@@ -1,6 +1,7 @@
 <script lang="ts">
   import MotorLocal from '../components/MotorLocal.svelte'
   import Chave from '../components/Chave.svelte'
+  import Excecoes from '../components/Excecoes.svelte'
   import Provedor from '../components/Provedor.svelte'
   import Secao from '../components/Secao.svelte'
   import type { Config } from '../lib/api'
@@ -32,6 +33,7 @@
 {#if only !== 'stt'}
   <Secao title="Revisão" hint="Pontua, corrige, traduz e responde. Recebe só o texto.">
     {#if config.cleanup === 'verbatim'}<p class="medio">Os ditados estão no nível literal e não passam por aqui. Perguntas e traduções passam.</p>{/if}
+    <Excecoes bind:config />
     <Provedor bind:config={config.llm} groups={llm} test="test_llm" />
     <Chave bind:checked={config.llm.web_search} label="Buscar na web quando a pergunta pedir" hint="Vale para o modo Perguntar, nos provedores que oferecem busca." />
   </Secao>

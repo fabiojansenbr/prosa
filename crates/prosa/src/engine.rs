@@ -168,7 +168,7 @@ impl Engine {
         let now = at.saturating_duration_since(self.origin).as_millis() as u64;
         match self.session.handle(event, now) {
             Action::Start(mode) => self.start(mode, at),
-            Action::Finish(_) => self.finish(),
+            Action::Finish(_) => self.finish(at),
             Action::Discard => self.discard(),
             // Em repouso, cancelar ainda tira da tela um aviso ou erro.
             Action::None if idle && event == Event::Cancel => panels::hide_strip(&self.app.handle),
@@ -186,7 +186,7 @@ impl Engine {
         struct Level {
             rms: f32,
         }
-        let broken = capture.broken();
+        let (broken, refused) = (capture.broken(), capture.refused());
         self.app.emit(
             "level",
             Level {
@@ -194,6 +194,14 @@ impl Engine {
             },
         );
         if self.recording.is_none() {
+            if let Some(e) = refused {
+                self.mic_test = None;
+                self.app.show_error(e.into());
+            }
+            return;
+        }
+        if let Some(e) = refused {
+            self.no_microphone(e);
             return;
         }
         if self.beats.is_multiple_of(20) {
@@ -231,10 +239,7 @@ impl Engine {
         let capture = match Capture::start(&cfg.microphone) {
             Ok(capture) => capture,
             Err(e) => {
-                self.session.state = State::Idle;
-                self.app.set_phase(Phase::Idle);
-                panels::hide_strip(&self.app.handle);
-                self.app.show_error(e.into());
+                self.no_microphone(e);
                 return;
             }
         };
@@ -277,11 +282,27 @@ impl Engine {
         panels::show_strip(&self.app.handle, panels::Strip::Recording);
     }
 
-    fn finish(&mut self) {
+    /// Não há o que aproveitar: nada foi gravado.
+    fn no_microphone(&mut self, e: Error) {
+        if let Some(recording) = self.recording.take() {
+            recording.cancel.store(true, Ordering::Relaxed);
+        }
+        self.session.state = State::Idle;
+        self.app.set_phase(Phase::Idle);
+        panels::hide_strip(&self.app.handle);
+        self.app.show_error(e.into());
+    }
+
+    /// `at`: quando a pessoa mandou parar, que pode ter sido antes de a mensagem chegar aqui.
+    fn finish(&mut self, at: Instant) {
         let Some(recording) = self.recording.take() else {
             self.session.state = State::Idle;
             return;
         };
+        // Antes de tudo que demora: o que for dito depois da tecla não faz parte do ditado.
+        recording
+            .capture
+            .end_at(at.min(Instant::now()) + pipeline::TAIL);
         self.last_job += 1;
         let (id, cancel) = (self.last_job, Arc::clone(&recording.cancel));
         self.job = Some(Job {
@@ -305,12 +326,20 @@ impl Engine {
             return; // cancelado: a tela já é de outra gravação
         }
         self.job = None;
+        let mode = match self.session.state {
+            State::Processing { mode } => Some(mode),
+            _ => None,
+        };
         self.session.handle(Event::Done, 0);
         self.app.set_phase(Phase::Idle);
         panels::hide_strip(&self.app.handle);
+        if let (Some(mode), false) = (mode, matches!(after, After::Failed(_))) {
+            self.app.emit("finished", serde_json::json!({"mode": mode}));
+        }
         match after {
             After::Failed(failure) => self.app.show_error(failure),
             After::Card(card) => self.app.show_card(card),
+            After::Warned(notice) => self.app.show_notice(notice),
             After::Nothing => {
                 if let Some(notice) = self.waiting.pop() {
                     self.app.show_notice(notice);

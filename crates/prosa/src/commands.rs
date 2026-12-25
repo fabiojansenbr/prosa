@@ -99,7 +99,12 @@ pub fn history_list(
     query: String,
     offset: u32,
 ) -> Result<Vec<Entry>> {
-    app.store.list(filter, &query, PAGE, offset)
+    let mut page = app.store.list(filter, &query, PAGE, offset)?;
+    // No disco ele já consta como interrompido, para o caso de o Prosa cair.
+    for entry in page.iter_mut().filter(|e| app.is_busy(e.id)) {
+        entry.error = Some(pipeline::UNDER_WAY.into());
+    }
+    Ok(page)
 }
 
 #[tauri::command(async)]
@@ -248,6 +253,8 @@ pub struct LocalStatus {
     device: Option<String>,
     ready: bool,
     opening: bool,
+    /// O modelo aberto é o de antes: a troca espera o ditado em andamento.
+    pending: bool,
     free: Option<u64>,
     lighter: Option<&'static str>,
     fell_back: bool,
@@ -263,6 +270,8 @@ struct LocalModel {
     memory: u64,
     licence: &'static str,
     installed: bool,
+    /// Bytes de um download interrompido, que continua de onde parou.
+    partial: u64,
     recommended: bool,
     /// É o que os ditados usam agora.
     chosen: bool,
@@ -302,12 +311,16 @@ pub fn local_status(app: Shared) -> LocalStatus {
         memory: m.memory,
         licence: m.licence,
         installed: m.installed(local::dir()),
+        partial: partial(m, local::dir()),
         recommended: m == best,
         chosen: Some(m) == chosen,
     });
+    let open = state.device.is_some();
+    let current = local::serves(&state, &cfg);
     LocalStatus {
         models: models.collect(),
-        ready: state.device.is_some(),
+        ready: open && current,
+        pending: open && !current,
         opening: state.opening,
         free: free_space(local::dir()),
         lighter: state.lighter,
@@ -329,6 +342,12 @@ pub fn local_status(app: Shared) -> LocalStatus {
                 .collect()
         },
     }
+}
+
+/// Traz de volta à memória o modelo que saiu dela por falta de uso.
+#[tauri::command(async)]
+pub fn local_open(app: Shared) {
+    app.open_local();
 }
 
 #[tauri::command(async)]
@@ -357,16 +376,22 @@ fn free_space(dir: &std::path::Path) -> Option<u64> {
     }
 }
 
+fn partial(model: &model::Model, dir: &std::path::Path) -> u64 {
+    if model.installed(dir) {
+        return 0;
+    }
+    fs::metadata(dir.join(format!("{}.part", model.file)))
+        .ok()
+        .map(|m| m.len())
+        .filter(|&n| n <= model.size)
+        .unwrap_or(0)
+}
+
 fn check_space(model: &model::Model, dir: &std::path::Path, free: Option<u64>) -> Result<()> {
     if model.installed(dir) {
         return Ok(());
     }
-    let part = dir.join(format!("{}.part", model.file));
-    let done = fs::metadata(part)
-        .ok()
-        .map(|m| m.len())
-        .filter(|&n| n <= model.size)
-        .unwrap_or(0);
+    let done = partial(model, dir);
     if let Some(bytes) = free {
         let missing = (model.size - done).saturating_sub(bytes);
         if missing > 0 {
@@ -511,6 +536,7 @@ mod tests {
         };
         let part = dir.join(format!("{}.part", model.file));
         fs::write(&part, b"1234").unwrap();
+        assert_eq!(partial(&model, dir), 4);
         assert!(check_space(&model, dir, Some(6)).is_ok());
         let err = check_space(&model, dir, Some(5)).unwrap_err();
         assert!(err.to_string().contains("falta espaço"));

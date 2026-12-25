@@ -18,7 +18,8 @@
 
   let view = $state<'final' | 'raw' | 'marks'>('final')
   let busy = $state(false)
-  const failed = $derived(entry.status === 'failed')
+  const waiting = $derived(entry.error === 'Em andamento')
+  const failed = $derived(entry.status === 'failed' && !waiting)
   const dropped = $derived(failed && entry.error === 'Cancelado')
   const ask = $derived(entry.mode === 'ask')
   const both = $derived(!!entry.raw && !!entry.text && entry.raw !== entry.text)
@@ -50,7 +51,7 @@
     <span class="corpo">
       {#if !open}
         <span class={['resumo', { escrita: !!shown }]}>
-          {#if shown}{ask && entry.text ? plain(shown) : shown}{:else}<span class={dropped ? 'fraco' : 'erro'}>{dropped ? 'Descartado antes de virar texto' : (entry.error ?? 'Não virou texto')}</span>{/if}
+          {#if shown}{ask && entry.text ? plain(shown) : shown}{:else}<span class={dropped || waiting ? 'fraco' : 'erro'}>{dropped ? 'Descartado antes de virar texto' : (entry.error ?? 'Não virou texto')}</span>{/if}
         </span>
       {/if}
       <span class="origem miudo fraco">{DONE[entry.mode]}{entry.app ? ` em ${entry.app}` : ''}{open && entry.title ? `, ${entry.title}` : ''}{#if failed}&ensp;<span class={['selo', { ruim: !dropped }]}>{dropped ? 'Descartado' : 'Falhou'}</span>{/if}</span>
@@ -79,7 +80,7 @@
       <div class="linha">
         {#if shown}<button class="botao" onclick={() => app.copy(shown)}>{view === 'raw' && both && !ask ? 'Copiar bruto' : 'Copiar'}</button>{/if}
         {#if entry.audio}
-          <button class="botao" disabled={busy} onclick={retry}>{busy ? 'Repetindo…' : 'Repetir'}</button>
+          <button class="botao" disabled={busy || waiting} onclick={retry}>{busy ? 'Repetindo…' : 'Repetir'}</button>
           <button class="botao" onclick={exportAudio}>Salvar áudio</button>
         {:else}<span class="miudo fraco">Sem áudio guardado</span>{/if}
         <button class="texto perigo" onclick={() => historyBin.drop([entry.id], 'Item apagado.')}>Apagar</button>

@@ -6,7 +6,6 @@ import { fits } from './local'
 class Motor {
   status = $state.raw<LocalStatus>()
   progress = $state.raw<Events['download']>()
-  saved = $state<Record<string, number>>({})
   failure = $state('')
   unavailable = $state('')
   cancelling = $state(false)
@@ -49,18 +48,18 @@ class Motor {
     }
   }
 
-  download({ id, size }: LocalModel, choose: () => Promise<void>) {
+  download({ id }: LocalModel, choose: () => Promise<void>) {
     return this.run(async () => {
       await this.refresh()
-      if (!this.status || !fits(this.status.free, size, this.saved[id])) return
-      this.progress = { id, done: this.saved[id] ?? 0, total: size }
+      const model = this.status?.models.find((m) => m.id === id)
+      if (!this.status || !model || !fits(this.status.free, model.size, model.partial)) return
+      this.progress = { id, done: model.partial, total: model.size }
       try {
         await call('local_download', { id })
-        delete this.saved[id]
-        await choose()
+        // Cancelar no último instante: o arquivo fica, mas quem desistiu não troca de modelo.
+        if (!this.cancelling) await choose()
       } catch (e) {
-        if (this.cancelling || (e as { kind?: string })?.kind === 'cancelled') this.saved[id] = this.progress.done
-        else throw e
+        if (!this.cancelling && (e as { kind?: string })?.kind !== 'cancelled') throw e
       } finally {
         this.progress = undefined
         this.cancelling = false

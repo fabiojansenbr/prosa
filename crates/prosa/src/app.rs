@@ -16,6 +16,7 @@ use prosa_core::{
 use prosa_platform::keys::{self, Matcher};
 use serde::Serialize;
 use std::{
+    collections::HashSet,
     fs,
     io::Write,
     path::PathBuf,
@@ -108,12 +109,29 @@ pub struct App {
     pub store: Store,
     pub vault: Vault,
     config: RwLock<Config>,
+    /// Duas mudanças ao mesmo tempo não podem se desfazer.
+    saving: Mutex<()>,
+    /// Itens do histórico em que alguém está escrevendo.
+    busy: Arc<Mutex<HashSet<i64>>>,
     local: std::sync::OnceLock<mpsc::SyncSender<()>>,
     live: Mutex<Live>,
     to_engine: Sender<Msg>,
     listener: Mutex<Option<Box<dyn Send>>>,
     /// Muda a cada texto inserido: só o último é observado em busca de correções.
     corrections: AtomicU64,
+}
+
+/// Enquanto existir, ninguém mais escreve no item.
+pub struct Claim(Arc<Mutex<HashSet<i64>>>, i64);
+
+impl Drop for Claim {
+    fn drop(&mut self) {
+        lock(&self.0).remove(&self.1);
+    }
+}
+
+fn claim(busy: &Arc<Mutex<HashSet<i64>>>, id: i64) -> Option<Claim> {
+    lock(busy).insert(id).then(|| Claim(Arc::clone(busy), id))
 }
 
 pub fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -220,6 +238,8 @@ impl App {
                 card: None,
             }),
             config: RwLock::new(config),
+            saving: Mutex::default(),
+            busy: Arc::default(),
             local: Default::default(),
             to_engine,
             listener: Mutex::default(),
@@ -255,6 +275,7 @@ impl App {
     }
 
     pub fn set_config(&self, new: Config) -> Result<()> {
+        let _saving = lock(&self.saving);
         let old = self.config();
         if new == old {
             return Ok(());
@@ -384,6 +405,26 @@ impl App {
             None => self.vault.get(name),
         };
         Ok(key?.is_some())
+    }
+
+    // Histórico
+
+    /// Reserva o item para repetir. Falha se ele ainda está sendo escrito.
+    pub fn claim(&self, id: i64) -> Result<Claim> {
+        claim(&self.busy, id)
+            .ok_or_else(|| Error::Storage("este item ainda está em andamento".into()))
+    }
+
+    /// Cria um item já reservado: a lista fica fechada para ninguém o pegar entre uma coisa e outra.
+    pub fn open_item<T>(&self, create: impl FnOnce() -> (T, i64)) -> (T, Option<Claim>) {
+        let mut busy = lock(&self.busy);
+        let (made, id) = create();
+        let new = id > 0 && busy.insert(id);
+        (made, new.then(|| Claim(Arc::clone(&self.busy), id)))
+    }
+
+    pub fn is_busy(&self, id: i64) -> bool {
+        lock(&self.busy).contains(&id)
     }
 
     // Atalhos
@@ -606,6 +647,16 @@ mod tests {
             json(Error::NoSpeech, None),
             serde_json::json!({"kind": "no_speech", "entry": null})
         );
+    }
+
+    #[test]
+    fn um_item_so_tem_um_dono_por_vez() {
+        let busy = Arc::default();
+        let first = claim(&busy, 7).unwrap();
+        assert!(claim(&busy, 7).is_none());
+        assert!(claim(&busy, 8).is_some());
+        drop(first);
+        assert!(claim(&busy, 7).is_some());
     }
 
     #[test]

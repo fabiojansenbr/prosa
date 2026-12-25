@@ -30,8 +30,9 @@
   const ending = $derived(recording && left <= 60_000)
 
   function set(s: State) {
-    partial = ''
     const started = s.phase === 'recording' && status.phase !== 'recording'
+    // Durante a gravação o estado chega a cada segundo; a prévia só cai com outra gravação.
+    if (started || s.phase !== 'recording' || s.mode !== status.mode) partial = ''
     got = now = performance.now()
     status = s
     if (s.phase === 'idle') return

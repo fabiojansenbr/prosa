@@ -28,8 +28,10 @@ fn runtime_dir() -> PathBuf {
         .unwrap_or_else(data_dir)
 }
 
+/// Junto dos dados, que é o que a trava protege: duas sessões do mesmo usuário podem ter pastas de
+/// execução diferentes.
 pub fn lock_file() -> PathBuf {
-    runtime_dir().join("prosa.lock")
+    data_dir().join("prosa.lock")
 }
 
 #[cfg(unix)]
