@@ -518,7 +518,7 @@ impl App {
         }
         keys::set_recording(phase != Phase::Idle);
         if matches!(phase, Phase::Processing | Phase::Searching) {
-            panels::working(&self.handle);
+            panels::working(&self.handle, phase == Phase::Searching);
         }
         self.emit_state();
     }

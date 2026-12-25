@@ -36,19 +36,19 @@ Legenda: ✔ mesma função · ★ o Prosa vai além · — fora do escopo (serv
 ## Queixas públicas que viraram requisito
 1. Reescrita excessiva: nível de correção por app e texto bruto a um clique.
 2. Só nuvem: o Prosa baixa o modelo e transcreve enquanto você fala, na placa ou no processador.
-   A faixa indica onde o áudio é tratado e pode mostrar o texto provisório.
+   A faixa larga, opcional, indica onde o áudio é tratado e pode mostrar o texto provisório.
 3. No Hyprland: colagem dada como certa sem ter chegado, janela que rouba o foco, resposta
    gerada e nunca exibida, captura exclusiva do teclado, queda ao sair pela bandeja.
 4. Espaço indevido entre japonês e latim.
 
 ## Correções da revisão de lacunas (valem sobre a tabela acima)
-- **Cancelar**: Esc ou o botão da faixa. Nada é inserido, mas o áudio e um item "descartado" ficam
+- **Cancelar**: Esc, ou o botão da cápsula ou da faixa. Nada é inserido, mas o áudio e um item "descartado" ficam
   no histórico com Repetir, exceto com retenção "nunca" ou com a guarda de áudio desligada.
   Esc só é escutado durante a gravação ou o processamento.
 - **Encerrar**: o atalho principal (ditar) encerra qualquer modo.
 - **Ação em site**: a busca leva só o assunto, nunca a frase falada inteira
   ("abre o YouTube e procura vídeos de café" busca "vídeos de café").
-- **Busca na web**: a faixa mostra um estado próprio enquanto pesquisa.
+- **Busca na web**: a tela diz "Pesquisando na web" enquanto pesquisa.
 - **Limite de tempo**: contagem no último minuto; no fim, o texto vai para o histórico e é entregue.
 - **Erros** (sem fala, rede, tempo esgotado, provedor, microfone): mensagem clara, nada é
   inserido e o áudio fica disponível para Repetir.

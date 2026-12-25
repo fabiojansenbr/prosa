@@ -10,12 +10,12 @@
   import type { Config } from '../lib/api'
   import { app } from '../lib/app.svelte'
   import { doneAt, llmWhere, sttWhere, wordsGoTo } from '../lib/format'
-  import { omarchy } from '../lib/tema.svelte'
+  import { glows, omarchy } from '../lib/tema.svelte'
 
   let { config = $bindable() }: { config: Config } = $props()
   let site = $state({ name: '', url: '' })
   let siteError = $state('')
-  const linux = /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent)
+  const shown = $derived(config.indicator === 'glow' && !glows ? 'pill' : config.indicator)
   const edges: ['top' | 'bottom', string][] = [['top', 'No alto da tela'], ['bottom', 'No pé da tela']]
   const looks = {
     glow: 'As bordas da tela se acendem e seguem a sua voz, com uma cor para cada modo. No último minuto a luz pulsa. Avisos e erros aparecem numa cápsula.',
@@ -82,12 +82,12 @@
   {#if omarchy.found}<p class="miudo fraco">{config.theme === 'system' ? 'Usa as cores do tema ativo do Omarchy e muda junto com ele.' : 'Usa as cores do próprio Prosa, qualquer que seja o tema do Omarchy.'}</p>{/if}
   <div class="linha">
     <span>Enquanto grava</span>
-    <Escolha bind:value={config.indicator} label="Enquanto grava" options={[...(linux ? [['glow', 'Brilho nas bordas'] as [string, string]] : []), ['pill', 'Cápsula'], ['bar', 'Faixa']]} />
+    <Escolha bind:value={() => shown, (v) => (config.indicator = v)} label="Enquanto grava" options={[...(glows ? [['glow', 'Brilho nas bordas'] as [string, string]] : []), ['pill', 'Cápsula'], ['bar', 'Faixa']]} />
   </div>
-  <p class="miudo fraco">{looks[config.indicator]}</p>
+  <p class="miudo fraco">{looks[shown]}</p>
   <div class="linha">
-    <span>{config.indicator === 'glow' ? 'Lugar dos avisos' : config.indicator === 'pill' ? 'Lugar da cápsula' : 'Lugar da faixa'}</span>
-    {#if config.indicator === 'bar'}<Escolha bind:value={config.strip_edge} label="Lugar da faixa" options={edges} />
+    <span>{shown === 'glow' ? 'Lugar dos avisos' : shown === 'pill' ? 'Lugar da cápsula' : 'Lugar da faixa'}</span>
+    {#if shown === 'bar'}<Escolha bind:value={config.strip_edge} label="Lugar da faixa" options={edges} />
     {:else}<Escolha bind:value={config.pill_edge} label="Lugar da cápsula" options={edges} />{/if}
   </div>
   <Chave bind:checked={config.autostart} label="Abrir o Prosa ao entrar no sistema" />

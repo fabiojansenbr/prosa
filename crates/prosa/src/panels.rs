@@ -39,6 +39,8 @@ pub enum Strip {
 }
 
 /// A página do cartão pode terminar de carregar depois de uma gravação já o ter dispensado.
+/// Há superfícies sobre a tela para o brilho. Só se pode perguntar na thread principal.
+static GLOWS: AtomicBool = AtomicBool::new(false);
 static CARD_WANTED: AtomicBool = AtomicBool::new(false);
 
 /// Segura a faixa enquanto a página não tem o que mostrar: uma faixa vazia parece defeito. O
@@ -88,7 +90,11 @@ fn look(app: &AppHandle) -> Value {
     let theme = app
         .try_state::<Arc<App>>()
         .map_or("system".into(), |app| app.config().theme);
-    json!({ "theme": theme, "system": prosa_platform::omarchy_theme::read() })
+    json!({
+        "theme": theme,
+        "system": prosa_platform::omarchy_theme::read(),
+        "glow": GLOWS.load(Ordering::Relaxed),
+    })
 }
 
 /// Fundo da janela. `system` é a aparência do sistema, que só vale sem um tema escolhido nem o
@@ -157,6 +163,8 @@ fn panel(app: &AppHandle, label: &str, title: &str, size: (i32, i32)) -> Result<
             .skip_taskbar(true)
             .accept_first_mouse(true)
             .transparent(strip)
+            // A sombra do sistema desenharia uma moldura em volta da parte transparente.
+            .shadow(!strip)
             .background_color(backdrop(&look, Theme::Light, clear))
             .initialization_script(first_look(&look))
             .on_page_load(move |window, load| {
@@ -177,6 +185,8 @@ fn panel(app: &AppHandle, label: &str, title: &str, size: (i32, i32)) -> Result<
 
 /// Criada ao abrir o app, e não no primeiro ditado, para aparecer junto com a tecla.
 pub fn create_strip(app: &AppHandle) -> Result<()> {
+    #[cfg(target_os = "linux")]
+    GLOWS.store(layered(), Ordering::Relaxed);
     panel(app, STRIP, "Prosa: gravação", STRIP_SIZE).map(drop)
 }
 
@@ -210,12 +220,14 @@ pub fn hear(app: &AppHandle, rms: f32, open: bool, ending: bool) {
     let _ = (app, rms, open, ending);
 }
 
-/// A gravação acabou e o texto está sendo escrito.
-pub fn working(app: &AppHandle) {
+/// A gravação acabou e o texto está sendo escrito. A pesquisa na web é dita por escrito também
+/// com o brilho: a pessoa pode tê-la desligado.
+pub fn working(app: &AppHandle, searching: bool) {
     #[cfg(target_os = "linux")]
     let _ = app.run_on_main_thread(crate::glow::work);
-    #[cfg(not(target_os = "linux"))]
-    let _ = app;
+    if searching {
+        show_strip(app, Strip::Recording);
+    }
 }
 
 fn show_strip(app: &AppHandle, kind: Strip) {

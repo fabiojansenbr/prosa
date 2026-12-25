@@ -643,6 +643,9 @@ await flow('faixa: só chama a pessoa para falar quando o microfone abre', 'faix
 await flow('cápsula: pequena, sobre fundo transparente, e a faixa larga só quando escolhida', 'faixa.html?cena=traduzindo', async (p) => {
   const box = () => p.locator('div.faixa').evaluate((e) => e.getBoundingClientRect().width)
   const back = () => p.evaluate(() => getComputedStyle(document.documentElement).backgroundColor)
+  // No macOS os botões ficam sempre à vista.
+  await p.addInitScript(() => Object.defineProperty(navigator, 'userAgent', { value: 'Mozilla/5.0 (X11; Linux x86_64)' }))
+  await p.reload()
   await p.setViewportSize({ width: 960, height: 48 })
   assert.ok((await box()) < 160, `largura ${await box()}`)
   assert.equal(await button(p, 'Encerrar').count(), 0)
@@ -656,13 +659,37 @@ await flow('cápsula: pequena, sobre fundo transparente, e a faixa larga só qua
   assert.equal(await box(), 960)
   assert.notEqual(await back(), 'rgba(0, 0, 0, 0)')
 })
-await flow('ajustes: o brilho só é oferecido no Linux', '?pagina=ajustes', async (p) => {
-  const glow = () => p.getByRole('radio', { name: 'Brilho nas bordas' }).count()
-  assert.equal(await glow(), 0)
-  await p.addInitScript(() => Object.defineProperty(navigator, 'userAgent', { value: 'Mozilla/5.0 (X11; Linux x86_64)' }))
+await flow('ajustes: o brilho só é oferecido onde existe, e sem ele vale a cápsula', '?pagina=ajustes&indicador=glow', async (p) => {
+  const glow = p.getByRole('radio', { name: 'Brilho nas bordas' })
+  assert.equal(await glow.count(), 0)
+  assert.ok(await p.getByRole('radio', { name: 'Cápsula' }).isChecked())
+  await p.addInitScript(() => (window.__PROSA_TEMA__ = { theme: 'light', system: null, glow: true }))
   await p.reload()
-  await p.getByRole('radio', { name: 'Brilho nas bordas' }).check({ force: true })
+  assert.ok(await glow.isChecked())
   await p.getByText('As bordas da tela se acendem').waitFor()
+})
+await flow('cápsula: some em repouso, e clicar duas vezes em Encerrar não cancela', '', async (p) => {
+  await p.addInitScript(() => {
+    window.instead = ({ get_config }) => ({ get_config: { ...get_config, indicator: 'pill' }, strip_ready: false })
+  })
+  await p.setViewportSize({ width: 960, height: 48 })
+  const calls = await tauri(p, 'faixa.html')
+  const state = (phase) => p.evaluate((phase) => window.fire('state', { phase, mode: 'dictate', elapsed_ms: 0, remaining_ms: 9e5, where: 'local', text_where: '' }), phase)
+  assert.equal(await p.locator('div.faixa').isVisible(), false)
+  assert.equal(await p.locator('canvas').count(), 0)
+  await state('recording')
+  await p.locator('div.faixa').hover()
+  const at = await button(p, 'Encerrar').boundingBox()
+  await p.mouse.click(at.x + at.width - 3, at.y + at.height / 2)
+  await state('processing')
+  await p.waitForTimeout(50)
+  await p.mouse.click(at.x + at.width - 3, at.y + at.height / 2)
+  assert.equal((await calls('toggle')).length, 1)
+  assert.equal((await calls('cancel')).length, 0)
+  await state('searching')
+  await p.locator('.capsula').getByText('Pesquisando na web').last().waitFor()
+  await state('idle')
+  assert.equal(await p.locator('div.faixa').isVisible(), false)
 })
 await flow('ponte do Tauri: o item cancelado deixa de estar em andamento', '', async (p) => {
   const entry = { id: 7, created_at: Date.now(), mode: 'dictate', app: 'slack', title: '', raw: '', text: '', status: 'failed', error: 'Em andamento', audio: '7.wav', duration_ms: 900 }

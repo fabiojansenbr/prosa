@@ -452,7 +452,8 @@ dofile("/usr/share/prosa/omarchy/hyprland.lua")
 Se depois você trocar os atalhos no Prosa, ele diz qual linha usar no lugar dela.
 
 No Sway, ditar e colar num terminal foi testado sem tela física; no X11, não **[não testado]**. Nos
-dois, ligue você mesmo os atalhos do ambiente aos comandos `prosa toggle …`. Para colar, o Sway precisa do `wtype`, e o X11, do `xclip` e do `xdotool`.
+dois, ligue você mesmo os atalhos do ambiente aos comandos `prosa toggle …` e `prosa cancel`: ali o Esc não
+cancela sozinho. Se preferir um botão de cancelar na tela, escolha **Cápsula** em **Ajustes**. Para colar, o Sway precisa do `wtype`, e o X11, do `xclip` e do `xdotool`.
 
 ## Atualizar e desinstalar
 

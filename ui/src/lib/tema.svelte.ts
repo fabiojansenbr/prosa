@@ -4,7 +4,9 @@ import { palette, type SystemTheme } from './paleta'
 const dark = matchMedia('(prefers-color-scheme: dark)')
 const root = document.documentElement
 /** O app entrega o tema antes de a página existir (`first_look`, em panels.rs). */
-const first = (window as { __PROSA_TEMA__?: { theme: string; system: SystemTheme | null } }).__PROSA_TEMA__
+const first = (window as { __PROSA_TEMA__?: { theme: string; system: SystemTheme | null; glow?: boolean } }).__PROSA_TEMA__
+/** Este ambiente tem o brilho nas bordas; sem ele, vale a cápsula. */
+export const glows = !!first?.glow
 let theme = first?.theme ?? 'system'
 let system: { mode: string; vars: Record<string, string>; colors: Record<string, string> } | null = null
 

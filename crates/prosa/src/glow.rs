@@ -131,7 +131,13 @@ fn draw(light: &Light, side: Side, area: &gtk::DrawingArea, cr: &cairo::Context)
     let _ = cr.paint();
     cr.set_operator(cairo::Operator::Over);
 
-    let time = light.born.elapsed().as_secs_f64();
+    // Quem desligou as animações do sistema vê a luz parada, que só segue a voz.
+    let moves = gtk::Settings::default().is_none_or(|s| s.is_gtk_enable_animations());
+    let time = if moves {
+        light.born.elapsed().as_secs_f64()
+    } else {
+        0.0
+    };
     let long = matches!(side, Side::Top | Side::Bottom);
     let length = if long { width } else { height };
     // Os lados se cobrem nos cantos, e a luz deles se soma ali.
@@ -217,8 +223,9 @@ fn pane(side: Side) -> Option<(Side, gtk::Window, gtk::DrawingArea)> {
         c"prosa-brilho"
     };
     attach_sides(&window, name, sides);
-    // Nenhum clique é da luz.
-    window.connect_realize(|window| {
+    // Nenhum clique é da luz. A cada vez que aparece, ela é uma superfície nova, que o compositor
+    // cria aceitando todos: pedir isto só uma vez valeria só para o primeiro ditado.
+    window.connect_map(|window| {
         window.input_shape_combine_region(Some(&cairo::Region::create()));
     });
     Some((side, window, area))

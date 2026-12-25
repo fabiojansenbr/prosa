@@ -25,6 +25,8 @@
   let busy = $state(false)
   /** O mouse está sobre a cápsula: só então ela mostra os botões. */
   let over = $state(false)
+  // Com barras de rolagem que somem, o WebKit do macOS só conta o mouse da janela ativa, e esta nunca é.
+  const buttons = $derived(over || /Mac/.test(navigator.userAgent))
   let timer = 0
   let strip: HTMLElement
   let sent = ''
@@ -206,7 +208,7 @@
 {/snippet}
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class={['faixa', { baixo: (wide ? config?.strip_edge : (config?.pill_edge ?? 'bottom')) === 'bottom', capsula: !wide }]} bind:this={strip}
+<div class={['faixa', { baixo: (wide ? config?.strip_edge : (config?.pill_edge ?? 'bottom')) === 'bottom', capsula: !wide, vazia: !wide && status.phase === 'idle' && !error && !notice }]} bind:this={strip}
   onmousedown={still} onmousemove={() => (over = true)} onmouseleave={() => (over = false)}>
   {#if error}
     <p class="recado" role="alert"><strong class="erro">{error}.</strong> {after}</p>
@@ -216,24 +218,26 @@
     <p class="recado" role="status">{notice.text}</p>
     {#if notice.undo?.length}<button class="botao" onclick={undo}>Desfazer</button>{/if}
     <button class="botao" onclick={close}>Fechar</button>
-  {:else if !wide}
+  {:else if !wide && status.phase !== 'idle'}
     {@render spoken()}
     {#if status.mode === 'ask'}<strong>{MODE.ask}</strong>{/if}
     <Barras {level} pace={!recording ? 'escrevendo' : open ? 'ouvindo' : 'parada'} colors={modeColors(live.colors, status.mode)} />
     {#if opening}<span aria-hidden="true">Espere para falar</span>{/if}
+    {#if status.phase === 'searching'}<span aria-hidden="true">Pesquisando na web</span>{/if}
     {#if ending}<span class="tempo numeros"><span class="so-leitor">Encerra em</span>{clock(left + 999)}</span>{/if}
     {#if status.mode === 'translate' && config}
-      {#if over && recording}{@render targets(config)}{:else}<strong title={langName(target)}>{target.toUpperCase()}</strong>{/if}
+      {#if buttons && recording}{@render targets(config)}{:else}<strong title={langName(target)}>{target.toUpperCase()}</strong>{/if}
     {/if}
-    {#if over && status.phase !== 'idle'}
-      {#if recording}<button class="icone" aria-label="Encerrar" title="Encerrar" onclick={() => run(() => call('toggle', { mode: status.mode }))}>
+    {#if buttons}
+      <!-- O lugar dele fica: senão, no segundo clique de um clique duplo, o Cancelar estaria ali. -->
+      <button class={['icone', { vago: !recording }]} disabled={!recording} aria-label="Encerrar" title="Encerrar" onclick={() => run(() => call('toggle', { mode: status.mode }))}>
         <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 8.5 3.4 3.4L13 4.6" /></svg>
-      </button>{/if}
+      </button>
       <button class="icone" aria-label="Cancelar" title="Cancelar" onclick={() => run(() => call('cancel'))}>
         <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8" /></svg>
       </button>
     {/if}
-  {:else}
+  {:else if wide}
     {@render spoken()}
     <strong class={{ marca: recording }}>{status.phase === 'idle' ? 'Prosa' : MODE[status.mode]}</strong>
     {#if recording}
@@ -280,6 +284,8 @@
   }
   .capsula.baixo { margin-top: calc(100vh - 40px); border: 1px solid var(--borda); }
   .capsula .tempo { min-width: 0; color: var(--tinta); font-weight: 650; }
+  .vazia, .vago { visibility: hidden; }
+  .capsula .alvos { flex: 0 1 auto; min-width: 0; }
   .capsula .longo { display: none; }
   .capsula .recado { flex: 0 1 auto; }
   .capsula .botao { min-height: 1.55rem; border-radius: 999px; }

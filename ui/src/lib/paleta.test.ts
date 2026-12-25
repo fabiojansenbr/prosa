@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { PAPERS } from './numeros'
-import { contrast, palette, type SystemTheme } from './paleta'
+import { CAPSULE, contrast, modeColors, palette, type SystemTheme } from './paleta'
 
 const check = (theme: SystemTheme) => {
   const v = palette(theme)!
@@ -45,4 +45,11 @@ describe('paleta do sistema', () => {
       check({ mode, colors })
     }
   })
+})
+
+it('as cores dos modos aparecem na cápsula escura até com um tema claro', () => {
+  const white = { accent: '#6e6e6e', magenta: '#2a2a2a', green: '#3a3a3a', cyan: '#3e3e3e', orange: '#4a4a4a', red: '#2a2a2a' }
+  for (const theme of [null, white])
+    for (const mode of ['dictate', 'ask', 'translate'] as const)
+      for (const color of modeColors(theme, mode)) expect(contrast(color, CAPSULE)).toBeGreaterThanOrEqual(4.5)
 })

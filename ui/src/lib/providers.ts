@@ -35,7 +35,7 @@ export const LLM: Provider<LlmKind>[] = [
   { kind: 'claude_cli', name: 'Claude Code', model: 'sonnet', plan: 'assinatura Claude', login: 'claude' },
   { kind: 'codex_cli', name: 'Codex', model: 'gpt-6-luna', plan: 'assinatura ChatGPT', login: 'codex login' },
   { kind: 'antigravity_cli', name: 'Antigravity', model: 'gemini-helium-low', plan: 'assinatura Google AI', login: 'agy',
-    note: 'O Antigravity não tem como desligar a busca na web. O Prosa pede que ele não busque quando ela não vale e mostra na faixa se ele buscar. O Antigravity também pode guardar no histórico dele os textos que recebe; apagar no Prosa não os apaga lá.' },
+    note: 'O Antigravity não tem como desligar a busca na web. O Prosa pede que ele não busque quando ela não vale e mostra na tela se ele buscar. O Antigravity também pode guardar no histórico dele os textos que recebe; apagar no Prosa não os apaga lá.' },
   { kind: 'ollama', name: 'Ollama', model: 'gemma4:e4b' },
 ]
 
