@@ -18,7 +18,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: pacotes-${{ github.ref }}
+  # Pedidos separados para sistemas diferentes podem terminar sem cancelar um ao outro.
+  group: pacotes-${{ github.ref }}-${{ inputs.sistema || 'todos' }}
   cancel-in-progress: true
 
 defaults:
@@ -79,6 +80,14 @@ jobs:
           cp packaging/aur/prosa-[0-9]*-x86_64.pkg.tar.zst pacote/
           pacman -U --noconfirm pacote/*.pkg.tar.zst
           prosa --version
+          /usr/lib/prosa/prosa --version
+          cmp LICENSE /usr/share/licenses/prosa/LICENSE
+          cmp crates/prosa-local/vendor/whisper.cpp/LICENSE /usr/share/licenses/prosa/LICENSE-whisper.cpp
+          readelf -d /usr/lib/prosa/prosa > dependencias.txt
+          if grep -F 'libvulkan.so' dependencias.txt; then
+            echo "O Prosa exige o Vulkan para abrir"
+            exit 1
+          fi
           cd pacote
           sha256sum -- *.pkg.tar.zst | tee SHA256SUMS
 
@@ -202,6 +211,9 @@ jobs:
       - name: Gerar as somas
         run: |
           mkdir pacote
+          licencas=target/release/bundle/macos/Prosa.app/Contents/Resources/licencas
+          cmp LICENSE "$licencas/Prosa.txt"
+          cmp crates/prosa-local/vendor/whisper.cpp/LICENSE "$licencas/whisper.cpp.txt"
           cp target/release/bundle/dmg/*.dmg pacote/
           cd pacote
           shasum -a 256 -- *.dmg | tee SHA256SUMS
