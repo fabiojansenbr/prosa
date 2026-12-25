@@ -26,7 +26,7 @@
   function addSite(e: SubmitEvent) {
     e.preventDefault()
     const url = site.url.trim()
-    if (!/^https?:\/\/\S+$/.test(url) || !url.includes('{q}')) return void (siteError = 'O endereço precisa começar com https:// e ter {q} no lugar da busca.')
+    if (!/^https?:\/\/\S+$/.test(url)) return void (siteError = 'O endereço precisa começar com https:// e não ter espaços.')
     config.sites.push({ name: site.name.trim(), url })
     site = { name: '', url: '' }
     siteError = ''
@@ -57,6 +57,8 @@
 
 <Secao title="Gravação">
   <Chave bind:checked={config.sounds} label="Sons ao começar e encerrar" />
+  <Chave bind:checked={config.terminal_lines} label="Colar várias linhas no terminal"
+    hint="Desligado, um texto com mais de uma linha aparece num cartão, para você copiar. Ligue se o seu terminal só cola e espera o Enter; em alguns, cada linha seria executada." />
   <Chave bind:checked={config.mute_others} label="Silenciar outros apps enquanto gravo" />
   <Numero bind:value={config.max_minutes} min={1} max={60} label="Limite por ditado" unit="minutos" />
   <p class="miudo fraco">O último minuto é avisado na tela. No fim, o texto é entregue normalmente.</p>
@@ -74,7 +76,8 @@
     <input class="cresce" aria-label="Endereço da busca" placeholder="https://site.com/busca?q=&#123;q&#125;" spellcheck="false" bind:value={site.url} aria-invalid={!!siteError} oninput={() => (siteError = '')} />
     <button class="botao" disabled={!site.name.trim() || !site.url.trim()}>Adicionar</button>
   </form>
-  {#if siteError}<p class="erro miudo" role="alert">{siteError}</p>{/if}
+  {#if siteError}<p class="erro miudo" role="alert">{siteError}</p>
+  {:else}<p class="miudo fraco">Ponha &#123;q&#125; no lugar da busca. Sem ele, o Prosa só abre o endereço.</p>{/if}
 </Secao>
 
 <Secao title="Aparência e início">

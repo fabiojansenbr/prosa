@@ -44,6 +44,8 @@ const config: Config = {
     { name: 'Google', url: 'https://www.google.com/search?q={q}' },
     { name: 'YouTube', url: 'https://www.youtube.com/results?search_query={q}' },
   ],
+  terminal_lines: false,
+  revision: 1,
   theme: url.get('tema') ?? 'system',
   strip_edge: url.get('borda') === 'bottom' ? 'bottom' : 'top',
   pill_edge: url.get('borda') === 'top' ? 'top' : 'bottom',

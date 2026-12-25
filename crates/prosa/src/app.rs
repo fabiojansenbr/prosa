@@ -201,11 +201,12 @@ fn load_config() -> Config {
     let Ok(text) = fs::read(&file) else {
         return Config::default();
     };
-    serde_json::from_slice(&text).unwrap_or_else(|e| {
+    let read: Config = serde_json::from_slice(&text).unwrap_or_else(|e| {
         eprintln!("prosa: preferências ilegíveis ({e}); usando as padrão");
         let _ = fs::rename(&file, file.with_extension("json.invalido"));
         Config::default()
-    })
+    });
+    read.upgraded()
 }
 
 fn save_config(cfg: &Config) -> Result<()> {

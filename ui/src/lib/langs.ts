@@ -1,5 +1,5 @@
 const CODES =
-  'pt-BR pt-PT en-US en-GB es-ES es-419 fr-FR fr-CA zh-Hans zh-Hant pt en es fr zh ' +
+  'pt-BR pt-PT en-US en-GB en-AU en-CA es-ES es-419 es-MX es-US fr-FR fr-CA zh-Hans zh-Hant pt en es fr zh ' +
   'af am ar as az ba be bg bn bo br bs ca cs cy da de el et eu fa fi fil fo ga gl gu ha haw he hi hr ht hu hy id ' +
   'is it ja jv ka kk km kn ko la lb ln lo lt lv mg mi mk ml mn mr ms mt my ne nl nn no oc pa pl ps ro ru sa sd si ' +
   'sk sl sn so sq sr su sv sw ta te tg th tk tr tt uk ur uz vi yi yo yue zu'

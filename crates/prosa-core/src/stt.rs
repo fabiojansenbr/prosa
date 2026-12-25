@@ -237,8 +237,8 @@ fn gemini_languages(languages: &[String]) -> Vec<String> {
         .map(|l| {
             let code = match l.to_ascii_lowercase().as_str() {
                 "pt" => "pt-BR",
-                "en" => "en-US",
-                "es" => "es-419",
+                "en" | "en-ca" => "en-US",
+                "es" | "es-mx" | "es-us" => "es-419",
                 "fr" => "fr-FR",
                 "de" => "de-DE",
                 "it" => "it-IT",
@@ -454,7 +454,13 @@ fn deepgram(
     query.append_pair("smart_format", "true");
     match languages {
         [one] => {
-            query.append_pair("language", one);
+            // Variantes que o Deepgram não tem.
+            let code = match one.to_ascii_lowercase().as_str() {
+                "en-ca" => "en",
+                "es-mx" | "es-us" => "es-419",
+                _ => one,
+            };
+            query.append_pair("language", code);
         }
         many if nova3 => {
             query.append_pair("language", "multi");

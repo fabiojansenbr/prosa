@@ -40,6 +40,8 @@ export interface Config {
   cjk_latin_space: boolean
   typing_wpm: number
   sites: Site[]
+  terminal_lines: boolean
+  revision: number
   theme: string
   /** Borda da tela em que a faixa aparece. */
   strip_edge: 'top' | 'bottom'

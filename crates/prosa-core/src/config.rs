@@ -187,6 +187,8 @@ pub struct Config {
     pub cjk_latin_space: bool,
     pub typing_wpm: u32,
     pub sites: Vec<Site>,
+    /// Cola num terminal textos de várias linhas, em vez de mostrar no cartão.
+    pub terminal_lines: bool,
     pub theme: String,
     pub strip_edge: Edge,
     pub indicator: Indicator,
@@ -195,6 +197,9 @@ pub struct Config {
     /// Mostra na faixa o texto enquanto a pessoa fala. Só na transcrição local.
     pub live_text: bool,
     pub autostart: bool,
+    /// Que ajustes de versões novas este arquivo já recebeu; um arquivo antigo não tem o campo.
+    #[serde(default)]
+    pub revision: u32,
 }
 
 impl Default for SttConfig {
@@ -252,10 +257,6 @@ impl Default for Shortcuts {
 
 impl Default for Config {
     fn default() -> Self {
-        let site = |name: &str, url: &str| Site {
-            name: name.into(),
-            url: url.into(),
-        };
         Self {
             onboarded: false,
             stt: SttConfig::default(),
@@ -278,26 +279,64 @@ impl Default for Config {
             send_app_context: true,
             cjk_latin_space: false,
             typing_wpm: 45,
-            sites: vec![
-                site("Google", "https://www.google.com/search?q={q}"),
-                site(
-                    "YouTube",
-                    "https://www.youtube.com/results?search_query={q}",
-                ),
-                site("Amazon", "https://www.amazon.com.br/s?k={q}"),
-                site("GitHub", "https://github.com/search?q={q}"),
-            ],
+            sites: SITES.iter().map(site).collect(),
+            terminal_lines: false,
             theme: "system".into(),
             strip_edge: Edge::Top,
             indicator: Indicator::default(),
             pill_edge: Edge::Bottom,
             live_text: false,
             autostart: false,
+            revision: REVISION,
         }
     }
 }
 
+const REVISION: u32 = 1;
+
+/// Os quatro primeiros são os que já vinham antes da revisão 1.
+const SITES: [(&str, &str); 9] = [
+    ("Google", "https://www.google.com/search?q={q}"),
+    (
+        "YouTube",
+        "https://www.youtube.com/results?search_query={q}",
+    ),
+    ("Amazon", "https://www.amazon.com.br/s?k={q}"),
+    ("GitHub", "https://github.com/search?q={q}"),
+    ("Gmail", "https://mail.google.com/mail/u/0/#search/{q}"),
+    (
+        "Google Agenda",
+        "https://calendar.google.com/calendar/u/0/r/search?q={q}",
+    ),
+    (
+        "Google Drive",
+        "https://drive.google.com/drive/search?q={q}",
+    ),
+    ("Google Maps", "https://maps.google.com/?q={q}"),
+    (
+        "Wikipédia",
+        "https://pt.wikipedia.org/w/index.php?search={q}",
+    ),
+];
+
+fn site((name, url): &(&str, &str)) -> Site {
+    Site {
+        name: (*name).into(),
+        url: (*url).into(),
+    }
+}
+
 impl Config {
+    /// Leva a um arquivo de uma versão anterior o que mudou no padrão, sem mexer no que a pessoa
+    /// escolheu.
+    pub fn upgraded(mut self) -> Self {
+        if self.revision < 1 && self.sites == SITES[..4].iter().map(site).collect::<Vec<_>>() {
+            self.sites = SITES.iter().map(site).collect();
+        }
+        self.revision = REVISION;
+        self
+    }
+
     /// Regra do app em foco; a mais específica (nome mais longo) vence.
     pub fn rule_for(&self, app: &str) -> Option<&AppRule> {
         let app = app.to_lowercase();
@@ -330,6 +369,25 @@ mod tests {
         );
         let back: Config = serde_json::from_str(&serde_json::to_string(&c).unwrap()).unwrap();
         assert_eq!(back, c);
+    }
+
+    #[test]
+    fn new_default_sites_reach_only_an_untouched_list() {
+        let old = |n: usize| Config {
+            sites: SITES[..n].iter().map(site).collect(),
+            revision: 0,
+            ..Default::default()
+        };
+        assert_eq!(old(4).upgraded(), Config::default());
+        assert_eq!(old(3).upgraded().sites.len(), 3);
+        // Quem tirou os novos depois não os recebe de novo.
+        let chosen = Config {
+            revision: 1,
+            ..old(4)
+        };
+        assert_eq!(chosen.upgraded().sites.len(), 4);
+        let file: Config = serde_json::from_str("{}").unwrap();
+        assert_eq!(file.revision, 0);
     }
 
     #[test]

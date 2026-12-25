@@ -396,7 +396,7 @@ fn deliver(
     }
     match outcome {
         Outcome::Write(text) => {
-            let refused = match paste(&*app.platform, &target, &text, cancel) {
+            let refused = match paste(&*app.platform, cfg, &target, &text, cancel) {
                 Ok(refused) => refused,
                 Err(e) => return failed(&app.store, entry, e),
             };
@@ -438,6 +438,7 @@ fn deliver(
 /// `Some` diz por que o texto não chegou e vai para o cartão; o único erro é o cancelamento.
 fn paste(
     platform: &dyn Platform,
+    cfg: &Config,
     target: &Target,
     text: &str,
     cancel: &AtomicBool,
@@ -447,7 +448,7 @@ fn paste(
             "O cursor não estava num campo que aceite texto".into(),
         ));
     }
-    if text::needs_card(text, target) {
+    if text::needs_card(text, target, cfg) {
         return Ok(Some(MANY_LINES.into()));
     }
     match platform.insert(target, text, cancel) {
@@ -575,12 +576,28 @@ fn compose(app: &Arc<App>, cfg: &Config, entry: &mut Entry, mut r: Request) -> R
             Outcome::Write(text::tidy(&think(app, cfg, &prompt, &r)?.text, cfg))
         }
         Mode::Ask => {
-            let prompt = text::ask_prompt(&entry.raw, r.selection, &ctx);
-            let reply = think(app, cfg, &prompt, &r)?;
-            match text::parse_ask(&reply.text, r.selection, &ctx) {
+            let ask = |found: Option<&str>| {
+                let prompt = text::ask_prompt(&entry.raw, r.selection, found, &ctx);
+                think(app, cfg, &prompt, &r)
+            };
+            let mut reply = ask(None)?;
+            let mut outcome = text::parse_ask(&reply.text, r.selection, &ctx);
+            if outcome == AskOutcome::Search {
+                let found = think(app, cfg, &text::search_prompt(&entry.raw, cfg), &r)?;
+                reply = ask(Some(&found.text))?;
+                reply.sources = found.sources;
+                outcome = text::parse_ask(&reply.text, r.selection, &ctx);
+            }
+            match outcome {
                 AskOutcome::Replace(t) | AskOutcome::Insert(t) => Outcome::Write(t),
                 AskOutcome::Answer(t) => Outcome::Show(with_sources(t, &reply.sources)),
                 AskOutcome::Open(url) => Outcome::Visit(url),
+                AskOutcome::Search => {
+                    return Err(Error::Provider {
+                        provider: "A IA".into(),
+                        message: "a busca não trouxe o que faltava".into(),
+                    })
+                }
             }
         }
     };
@@ -895,7 +912,13 @@ mod tests {
                 editable,
                 ..Default::default()
             };
-            paste(&Fake(reply), &target, "oi", &AtomicBool::new(cancelled))
+            paste(
+                &Fake(reply),
+                &Config::default(),
+                &target,
+                "oi",
+                &AtomicBool::new(cancelled),
+            )
         };
         let moved = || Ok(Delivery::NotDelivered("a janela mudou".into()));
         assert!(matches!(run(Ok(Delivery::Pasted), None, false), Ok(None)));
@@ -908,12 +931,13 @@ mod tests {
     #[test]
     fn several_lines_never_reach_a_terminal() {
         let run = |text, terminal| {
+            let cfg = Config::default();
             let target = Target {
                 terminal,
                 ..Default::default()
             };
             let fake = Fake(Ok(Delivery::Pasted));
-            paste(&fake, &target, text, &AtomicBool::new(false)).unwrap()
+            paste(&fake, &cfg, &target, text, &AtomicBool::new(false)).unwrap()
         };
         assert_eq!(run("touch a\necho ok", true).as_deref(), Some(MANY_LINES));
         assert_eq!(run("touch a", true), None);

@@ -92,6 +92,16 @@ pub fn complete(
     answer(cfg, key, p, cancel, &|_| {}).map(|r| r.text)
 }
 
+/// O provedor busca na web, e a pessoa deixou.
+pub fn searches(cfg: &LlmConfig) -> bool {
+    cfg.web_search
+        && match cfg.kind {
+            LlmKind::Ollama | LlmKind::Custom => false,
+            LlmKind::Groq => cfg.model.trim().is_empty() || cfg.model.contains("gpt-oss"),
+            _ => true,
+        }
+}
+
 /// Como `complete`, com as fontes da busca. Só busca se o pedido e a configuração permitirem.
 /// `on_search` recebe `true` quando o provedor avisa que começou a buscar e `false` quando
 /// terminou; nem todos avisam.
@@ -105,7 +115,7 @@ pub fn answer(
     if cancel.load(Ordering::Relaxed) {
         return Err(Error::Cancelled);
     }
-    let search = p.web_search && cfg.web_search;
+    let search = p.web_search && searches(cfg);
     let model = match cfg.model.trim() {
         "" => default_model(cfg.kind),
         m => m,
