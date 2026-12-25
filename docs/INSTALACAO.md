@@ -320,6 +320,7 @@ tirá-los no Prosa não os desliga.
 |---|---|
 | `prosa` | Abre o Prosa, ou mostra a janela se já estiver aberto |
 | `prosa toggle ditar` | Começa a gravar ou encerra. Também `perguntar` e `traduzir` |
+| `prosa toggle traduzir en` ou `prosa start traduzir en` | Traduz para inglês só nesta gravação. Use um código de “Traduzir para”. Sem o código, vale o primeiro idioma |
 | `prosa start ditar` e `prosa stop ditar` | O apertar e o soltar de um atalho segurado. O segundo só encerra a gravação que é dele |
 | `prosa stop` | Encerra a gravação, seja qual for |
 | `prosa cancel` | Descarta a gravação ou o que está sendo escrito |

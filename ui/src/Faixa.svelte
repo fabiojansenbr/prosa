@@ -17,7 +17,7 @@
   let partial = $state('')
   let level = $state(0)
   let open = $state(true)
-  let target = $state('')
+  let target = $derived(status.language ?? config?.translate_targets[0] ?? 'en')
   let error = $state('')
   let notice = $state.raw<Notice | null>(null)
   let retryId = $state<number>()
@@ -37,7 +37,6 @@
   // Abrir costuma ser instantâneo; só o microfone lento, como o Bluetooth, precisa do recado.
   const opening = $derived(recording && !open && status.elapsed_ms + drift > 400)
   const ending = $derived(recording && left <= 60_000)
-  // Com o brilho nas bordas, só os avisos passam por aqui, na forma da cápsula.
   const wide = $derived(config?.indicator === 'bar')
   $effect(() => void document.body.classList.toggle('larga', wide))
 
@@ -59,7 +58,6 @@
     try {
       config = await call('get_config')
       setTheme(config.theme)
-      target = config.translate_targets[0] ?? 'en'
     } catch {
       // Sem preferências a faixa ainda grava; só não mostra os idiomas.
     }

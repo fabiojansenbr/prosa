@@ -57,6 +57,7 @@ export interface State {
   phase: Phase
   mode: Mode
   elapsed_ms: number
+  language?: string | null
   remaining_ms: number
   /** Para onde vai o áudio: "local" ou o identificador do provedor de transcrição. */
   where: string
