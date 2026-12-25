@@ -5,6 +5,12 @@ name: Pacotes
 
 on:
   workflow_dispatch:
+    inputs:
+      sistema:
+        description: Sistema a compilar
+        type: choice
+        options: [todos, linux, windows, macos]
+        default: todos
   push:
     tags: ['v*']
 
@@ -27,10 +33,14 @@ env:
 jobs:
   linux:
     name: Testes no Linux e pacote Arch x86_64
+    if: github.event_name == 'push' || inputs.sistema == 'todos' || inputs.sistema == 'linux'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     # Sem versão fixa de propósito: o Arch só funciona inteiro e atualizado, como no Omarchy.
-    container: archlinux:base-devel
+    container:
+      image: archlinux:base-devel
+      # Sem um init, processos órfãos nunca são recolhidos e o teste de cancelamento os vê vivos.
+      options: --init
     steps:
       # O git vem antes do checkout: sem ele, a ação troca o clone por um download pela API.
       - name: Atualizar o Arch
@@ -81,6 +91,7 @@ jobs:
 
   windows:
     name: Testes e instalador do Windows
+    if: github.event_name == 'push' || inputs.sistema == 'todos' || inputs.sistema == 'windows'
     runs-on: windows-latest
     timeout-minutes: 90
     steps:
@@ -122,6 +133,7 @@ jobs:
 
   macos:
     name: dmg do macOS (${{ matrix.arch }})
+    if: github.event_name == 'push' || inputs.sistema == 'todos' || inputs.sistema == 'macos'
     strategy:
       fail-fast: false
       matrix:
