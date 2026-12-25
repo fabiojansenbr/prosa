@@ -35,6 +35,8 @@ const SILENT: Duration = Duration::from_secs(5);
 const QUIET: Duration = Duration::from_millis(2500);
 /// Pausa que separa um bloco de um monte deles entregue de uma vez, depois de um tranco.
 const LULL: Duration = Duration::from_millis(8);
+/// A mesma pausa enquanto só chegou o primeiro monte: ele pode vir em partes.
+const FIRST_LULL: Duration = Duration::from_millis(80);
 /// Atraso do aparelho que se aceita como verdadeiro. O tranco do sistema não entra aqui.
 const LATENCY: Duration = Duration::from_millis(300);
 
@@ -46,8 +48,9 @@ fn seconds(samples: usize) -> Duration {
 /// serve: com a máquina cheia, um bloco pode chegar bem depois de gravado.
 #[derive(Default)]
 struct Clock {
-    /// Chegada de cada bloco recente e o instante da amostra zero segundo ele.
-    recent: VecDeque<(Instant, Instant)>,
+    /// Chegada de cada bloco recente, o instante da amostra zero segundo ele e o atraso que o
+    /// aparelho declarou.
+    recent: VecDeque<(Instant, Instant, Duration)>,
     /// O menor atraso recente é o mais próximo da verdade.
     zero: Option<Instant>,
     /// Som que o sistema descartou: depois disso, a contagem fica para trás de vez.
@@ -62,21 +65,27 @@ impl Clock {
     const SPAN: Duration = Duration::from_millis(200);
 
     /// Devolve se o bloco de `len` amostras, que termina em `end`, chegou no ritmo da fala.
-    fn arrived(&mut self, len: usize, end: usize, at: Instant) -> bool {
+    fn arrived(&mut self, len: usize, end: usize, at: Instant, latency: Duration) -> bool {
         let pace = self.last().is_some_and(|last| {
             let (gap, len) = (at.saturating_duration_since(last), seconds(len));
             gap >= len / 2 && gap <= len * 3 / 2
         });
         let zero = at.checked_sub(seconds(end)).unwrap_or(at);
-        self.recent.push_back((at, zero));
+        // No PulseAudio o primeiro bloco chega antes de o atraso ser medido.
+        let latency = if self.zero.is_some() {
+            latency
+        } else {
+            LATENCY
+        };
+        self.recent.push_back((at, zero, latency));
         while self
             .recent
             .front()
-            .is_some_and(|(t, _)| at.saturating_duration_since(*t) > Self::WINDOW)
+            .is_some_and(|(t, ..)| at.saturating_duration_since(*t) > Self::WINDOW)
         {
             self.recent.pop_front();
         }
-        let now = self.recent.iter().map(|(_, z)| *z).min().unwrap_or(zero);
+        let now = self.recent.iter().map(|(_, z, _)| *z).min().unwrap_or(zero);
         // Para menos vale na hora: nada chega antes de ser dito.
         if self.zero.is_none_or(|before| now <= before) || self.spans(self.recent.len(), 2) {
             self.moved(now);
@@ -86,7 +95,7 @@ impl Clock {
 
     /// Os últimos `n` blocos são ao menos `least` e cobrem `SPAN`?
     fn spans(&self, n: usize, least: usize) -> bool {
-        let mut last = self.recent.iter().rev().take(n).map(|(at, _)| *at);
+        let mut last = self.recent.iter().rev().take(n).map(|(at, ..)| *at);
         let end = last.next();
         let start = last.next_back();
         n >= least
@@ -111,11 +120,11 @@ impl Clock {
     /// A fala acabou e não dá para esperar `WINDOW`: se os últimos blocos vêm todos com o mesmo
     /// atraso, no ritmo da fala, o que falta não está a caminho.
     fn trust_the_last(&mut self) {
-        let Some(&(_, last)) = self.recent.back() else {
+        let Some(&(_, last, _)) = self.recent.back() else {
             return;
         };
         let (mut low, mut high, mut run) = (last, last, 0);
-        for (_, zero) in self.recent.iter().rev() {
+        for (_, zero, _) in self.recent.iter().rev() {
             let (l, h) = (low.min(*zero), high.max(*zero));
             if h.saturating_duration_since(l) > Self::STEP {
                 break;
@@ -138,14 +147,21 @@ impl Clock {
     }
 
     fn last(&self) -> Option<Instant> {
-        self.recent.back().map(|(at, _)| *at)
+        self.recent.back().map(|(at, ..)| *at)
     }
 
-    /// Quanto o microfone demorou a entregar a primeira amostra.
+    /// O menor atraso recente que o aparelho declarou entre ouvir e entregar.
+    fn latency(&self) -> Duration {
+        let known = self.recent.iter().filter(|_| self.recent.len() > 1);
+        let least = known.map(|(.., l)| *l).min().unwrap_or_default();
+        least.min(LATENCY)
+    }
+
+    /// Quanto o microfone demorou a ouvir a primeira amostra.
     fn opening(&self, started: Instant) -> Duration {
         self.zero.map_or(Duration::ZERO, |zero| {
             zero.saturating_duration_since(started)
-                .saturating_sub(self.lost)
+                .saturating_sub(self.lost + self.latency())
         })
     }
 }
@@ -158,8 +174,8 @@ struct Heard {
     /// Quanto de `pcm` quem transcreve já recebeu: isso não volta atrás.
     fed: usize,
     clock: Clock,
-    /// O menor atraso que o aparelho declarou entre ouvir e entregar.
-    latency: Option<Duration>,
+    /// Quanto de `pcm` chegou antes de a fala acabar: foi dito a tempo, sem dúvida nenhuma.
+    sure: usize,
     /// Até onde vai a fala. O que for dito depois não entra.
     until: Option<Instant>,
     closed: bool,
@@ -168,8 +184,8 @@ struct Heard {
 impl Heard {
     /// Onde a fala acaba, em amostras.
     fn end(&self) -> Option<usize> {
-        let latency = self.latency.unwrap_or_default().min(LATENCY);
-        self.clock.position(self.until? + latency)
+        let end = self.clock.position(self.until? + self.clock.latency());
+        end.map(|end| end.max(self.sure))
     }
 
     fn feed(&mut self) {
@@ -227,9 +243,11 @@ impl Shared {
             audio::rms(&heard.pcm[before..]).to_bits(),
             Ordering::Relaxed,
         );
-        heard.latency = Some(heard.latency.map_or(latency, |l| l.min(latency)));
         let end = heard.pcm.len();
-        let pace = heard.clock.arrived(end - before, end, at);
+        let pace = heard.clock.arrived(end - before, end, at, latency);
+        if heard.until.is_none_or(|until| at <= until) {
+            heard.sure = end;
+        }
         let Some(until) = heard.until else {
             heard.feed();
             return;
@@ -252,7 +270,12 @@ impl Shared {
             {
                 let mut heard = self.samples();
                 let last = heard.clock.last();
-                if last.is_some_and(|t| t.elapsed() >= LULL) || began.elapsed() > quiet / 2 {
+                let lull = if heard.clock.spans(heard.clock.recent.len(), 2) {
+                    LULL
+                } else {
+                    FIRST_LULL
+                };
+                if last.is_some_and(|t| t.elapsed() >= lull) || began.elapsed() > quiet / 2 {
                     heard.close_if_whole();
                 }
                 let last = last.map_or(began, |t| t.max(began));
@@ -298,18 +321,22 @@ impl Tap {
     /// Espera o microfone entregar o primeiro som. `false` se isso não vai acontecer.
     pub fn wait_open(&self, cancel: &AtomicBool) -> bool {
         let began = Instant::now();
-        while !cancel.load(Ordering::Relaxed) && began.elapsed() < SILENT {
+        loop {
             let heard = self.0.samples();
+            // Antes de tudo: o motor conta com o aviso se o microfone já abriu.
             if heard.clock.last().is_some() {
                 return true;
             }
-            if heard.closed || lock(&self.0.refused).is_some() {
+            if cancel.load(Ordering::Relaxed)
+                || began.elapsed() > SILENT
+                || heard.closed
+                || lock(&self.0.refused).is_some()
+            {
                 return false;
             }
             drop(heard);
             thread::sleep(Duration::from_millis(3));
         }
-        false
     }
 }
 
@@ -426,10 +453,13 @@ impl Capture {
             lost += seconds(missing);
             heard.close();
         }
-        // Quem não esperou o aviso falou para um microfone ainda fechado.
         let opening = heard.clock.opening(self.started);
         if opening > OPENING {
-            lost += opening;
+            // Quem não esperou o aviso já estava falando quando o microfone abriu.
+            let first = &heard.pcm[..heard.pcm.len().min(TARGET_RATE as usize / 5)];
+            if audio::speech(first, false).is_some() {
+                lost += opening;
+            }
             if heard.pcm.is_empty() {
                 mute = Some(Error::Microphone(
                     "ele demorou a abrir; espere o aviso sonoro para falar".into(),
@@ -625,8 +655,11 @@ mod tests {
     }
 
     fn take(shared: Arc<Shared>) -> Take {
+        finished(shared, Instant::now())
+    }
+
+    fn finished(shared: Arc<Shared>, started: Instant) -> Take {
         let source = Source::File(Arc::default());
-        let started = Instant::now();
         Capture {
             source,
             shared,
@@ -731,6 +764,28 @@ mod tests {
     }
 
     #[test]
+    fn falha_bem_na_hora_de_soltar_nao_apaga_o_que_ja_chegou() {
+        let shared = Arc::<Shared>::default();
+        let start = Instant::now() - ms(20_000);
+        told(&shared, 0, 8350, 50, |t| start + ms(t));
+        shared.samples().until = Some(start + ms(8400));
+        told(&shared, 9300, 11_000, 50, |t| start + ms(t));
+        assert!(shared.samples().closed);
+        let take = take(shared);
+        assert!(take.samples.len() >= 8350 * 16, "{}", take.samples.len());
+        assert!(take.samples.len() <= 8450 * 16, "{}", take.samples.len());
+    }
+
+    #[test]
+    fn trocar_de_modo_com_o_microfone_aberto_mantem_o_aviso() {
+        let shared = Arc::<Shared>::default();
+        let cancel = AtomicBool::new(true);
+        assert!(!Tap(Arc::clone(&shared)).wait_open(&cancel));
+        block(&shared, 0.1, BLOCK, Instant::now());
+        assert!(Tap(shared).wait_open(&cancel));
+    }
+
+    #[test]
     fn tudo_entregue_de_uma_vez_depois_do_fim_nao_se_perde() {
         for len in [10, 50] {
             let shared = Arc::<Shared>::default();
@@ -767,7 +822,9 @@ mod tests {
         for i in 1..=60u64 {
             let mut rate = Resampler::new(TARGET_RATE);
             let at = start + ms(50 * i + 250);
-            shared.push(&mut rate, &[0.1; BLOCK], at, ms(250 + i % 3 * 30));
+            // O primeiro bloco chega antes de o PulseAudio medir.
+            let declared = if i == 1 { 0 } else { 250 + i % 3 * 30 };
+            shared.push(&mut rate, &[0.1; BLOCK], at, ms(declared));
         }
         assert_eq!(take(shared).samples.len(), 2150 * 16);
     }
@@ -779,19 +836,20 @@ mod tests {
             let shared = Arc::<Shared>::default();
             shared.samples().until = Some(started + ms(until));
             told(&shared, opens, until + 2000, 50, |t| started + ms(t));
-            let source = Source::File(Arc::default());
-            Capture {
-                source,
-                shared,
-                started,
-            }
-            .finish()
+            finished(shared, started)
         };
         let quick = late(200, 6150);
         assert_eq!(quick.lost, Duration::ZERO);
         let slow = late(2000, 6150);
         assert_eq!((slow.lost, slow.samples.len()), (ms(2000), 4150 * 16));
         assert!(slow.refused.is_none());
+        // Quem esperou o aviso não perdeu nada: o começo é silêncio.
+        let shared = Arc::<Shared>::default();
+        for i in 1..=60 {
+            let volume = if i < 10 { 0.0 } else { 0.1 };
+            block(&shared, volume, BLOCK, started + ms(2000 + 50 * i));
+        }
+        assert_eq!(finished(shared, started).lost, Duration::ZERO);
         let never = late(1200, 1150);
         assert!(never.samples.is_empty() && never.refused.is_some());
     }
