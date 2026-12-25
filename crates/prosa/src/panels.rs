@@ -418,12 +418,25 @@ mod native {
         glib::timeout_add_local_once(LIMIT, move || open_gate(&webview));
     }
 
+    /// `Adwaita-dark` nas configurações, `Adwaita:dark` na variável.
+    fn dark_name(theme: &str) -> bool {
+        let name = theme.to_lowercase();
+        name.ends_with("-dark") || name.ends_with(":dark")
+    }
+
     /// O mesmo critério do WebKit para `prefers-color-scheme`.
     pub fn appearance(_: &WebviewWindow) -> Theme {
-        let dark = gtk::Settings::default().is_some_and(|s| {
-            let name = s.gtk_theme_name().unwrap_or_default().to_lowercase();
-            s.is_gtk_application_prefer_dark_theme() || name.ends_with("-dark")
-        });
+        // `GTK_THEME` manda no GTK sem aparecer nas configurações dele.
+        let forced = std::env::var("GTK_THEME")
+            .ok()
+            .filter(|name| !name.is_empty());
+        let dark = match forced {
+            Some(name) => dark_name(&name),
+            None => gtk::Settings::default().is_some_and(|s| {
+                s.is_gtk_application_prefer_dark_theme()
+                    || s.gtk_theme_name().is_some_and(|name| dark_name(&name))
+            }),
+        };
         if dark {
             Theme::Dark
         } else {
