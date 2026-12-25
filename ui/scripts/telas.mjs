@@ -29,6 +29,8 @@ const shots = [
     await p.locator('li input[type=checkbox]').nth(4).check()
     await p.getByRole('button', { name: 'Apagar', exact: true }).click()
   }],
+  ['ajustes-sobre', '/?pagina=ajustes&estado=mac', narrow, (p) => p.getByText('Sobre', { exact: true }).scrollIntoViewIfNeeded()],
+  ['estilo-perfil', '/?pagina=estilo', narrow, (p) => p.getByText('Faltam 3 ditados revisados.').scrollIntoViewIfNeeded()],
   ['ajustes-captura', '/?pagina=ajustes', wide, async (p) => {
     await p.getByRole('button', { name: 'Adicionar atalho para Ditar' }).click()
     await p.keyboard.press('Shift+KeyA')

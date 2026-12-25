@@ -6,13 +6,13 @@
   import Estado from '../components/Estado.svelte'
   import Marcas from '../components/Marcas.svelte'
   import Secao from '../components/Secao.svelte'
-  import { call, type Cleanup, type Config, type Tone } from '../lib/api'
+  import { call, on, type Commands, type Cleanup, type Config, type Tone } from '../lib/api'
   import { app } from '../lib/app.svelte'
   import { errorText, llmWhere, whereText } from '../lib/format'
   import { providerName } from '../lib/providers'
 
   let { config = $bindable() }: { config: Config } = $props()
-  let profile = $state.raw<{ category: string; text: string }[]>()
+  let profile = $state.raw<ReturnType<Commands['style_get']>>()
   let error = $state('')
   let apps = $state.raw<string[]>([])
   let fresh = $state('')
@@ -42,6 +42,7 @@
     call('history_list', { filter: 'all', query: '', offset: 0 })
       .then((list) => (apps = [...new Set(list.map((e) => e.app).filter(Boolean))]))
       .catch(() => {})
+    return on('finished', load)
   })
   function add(e: SubmitEvent) {
     e.preventDefault()
@@ -54,7 +55,7 @@
   async function reset() {
     try {
       await call('style_reset')
-      profile = []
+      await load()
       app.say('Perfil apagado. O Prosa recomeça do zero.')
     } catch (e) {
       app.fail(e)
@@ -124,16 +125,24 @@
     hint="De tempos em tempos, até 20 ditados recentes do mesmo tipo de app vão, como você os falou, para a IA que revisa ({reviser === 'local' ? `${providerName(config.llm.kind)}, neste computador` : whereText(reviser)}). Ela descreve o seu jeito de escrever. Ditados no nível literal nunca vão." />
   {#if !profile || error}
     <Estado loading={!error} {error} retry={load} />
-  {:else if !profile.length}
-    <p class="medio">{config.learn_style ? 'Ainda não há o que mostrar. O perfil aparece depois de alguns ditados.' : 'Desligado, e nada foi aprendido.'}</p>
+  {:else if !profile.profiles.length && !config.learn_style}
+    <p class="medio">Desligado, e nada foi aprendido.</p>
   {:else}
     <dl class={{ apagado: !config.learn_style }}>
-      {#each profile as s (s.category)}
+      {#each profile.profiles as s (s.category)}
         <div><dt>{CATEGORY[s.category] ?? s.category}</dt><dd class="escrita">{s.text}</dd></div>
       {/each}
+      {#if config.learn_style}
+        {#each Object.entries(CATEGORY) as [key, label] (key)}
+          {#if !profile.profiles.some((s) => s.category === key)}
+            {const n = $derived(profile.remaining[key])}
+            <div><dt>{label}</dt><dd class="medio">{n === 0 ? 'Já há ditados suficientes para a próxima análise.' : n === 1 ? 'Falta 1 ditado revisado.' : `Faltam ${n} ditados revisados.`}</dd></div>
+          {/if}
+        {/each}
+      {/if}
     </dl>
     {#if !config.learn_style}<p class="miudo medio">O perfil está guardado, mas não é usado.</p>{/if}
-    <button class="texto perigo" onclick={() => forget.ask()}>Esquecer meu estilo</button>
+    {#if profile.profiles.length}<button class="texto perigo" onclick={() => forget.ask()}>Esquecer meu estilo</button>{/if}
   {/if}
 </Secao>
 

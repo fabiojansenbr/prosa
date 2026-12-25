@@ -3,6 +3,7 @@
   import Compartilhar from '../components/Compartilhar.svelte'
   import Estado from '../components/Estado.svelte'
   import Mapa from '../components/Mapa.svelte'
+  import Permissoes from '../components/Permissoes.svelte'
   import Secao from '../components/Secao.svelte'
   import { call, on, type Config, type Entry, type Stats } from '../lib/api'
   import { app } from '../lib/app.svelte'
@@ -54,6 +55,7 @@
 
 <h1 class="so-leitor">Início</h1>
 
+<Permissoes warning />
 {#if missing}
   <p class="falta"><span>{missing.text}</span> <button class="botao" onclick={() => (app.page = 'modelos')}>Configurar</button></p>
 {/if}

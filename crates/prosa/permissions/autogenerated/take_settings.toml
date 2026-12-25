@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-take-settings"
+description = "Enables the take_settings command without any pre-configured scope."
+commands.allow = ["take_settings"]
+
+[[permission]]
+identifier = "deny-take-settings"
+description = "Denies the take_settings command without any pre-configured scope."
+commands.deny = ["take_settings"]

@@ -1,5 +1,6 @@
 import { motor } from './motor.svelte'
-import { call, on, type Config, type State } from './api'
+import { issue } from './sobre'
+import { call, listening, on, type Config, type State } from './api'
 import { errorText } from './format'
 
 export const PAGES = ['inicio', 'historico', 'dicionario', 'estilo', 'modelos', 'ajustes'] as const
@@ -116,6 +117,13 @@ class App {
       this.fail(e)
     }
   }
+  async report(failure?: string | null) {
+    try {
+      await this.open(issue(await call('about'), failure))
+    } catch (e) {
+      this.fail(e)
+    }
+  }
   async open(url: string) {
     try {
       await call('open_url', { url })
@@ -134,8 +142,15 @@ class App {
   }
 
   listen() {
+    const settings = async () => {
+      if (await call('take_settings')) this.page = 'ajustes'
+    }
     const offs = [
       motor.listen(),
+      on('settings', settings),
+      on('microphone', (id) => {
+        if (this.config) this.config.microphone = id
+      }),
       on('state', (s) => (this.status = s)),
       on('error', (e) => this.fail(e)),
       on('notice', ({ text, undo }) => {
@@ -143,6 +158,8 @@ class App {
         this.say(text, undo?.length ? { undo: () => void this.forget(undo) } : {})
       }),
     ]
+    // A bandeja pode ter criado a janela antes de haver ouvintes.
+    void listening().then(settings).catch((e) => this.fail(e))
     return () => offs.forEach((off) => off())
   }
 }
