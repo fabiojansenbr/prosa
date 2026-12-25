@@ -20,6 +20,7 @@ const config: Config = {
   stt: { local_device: '', local_idle_minutes: 30, kind: local || url.get('pagina') === 'boas-vindas' ? 'local' : 'groq', model: '', base_url: '', languages: ['pt-BR', 'en'], local_model_path: '' },
   llm: { kind: 'claude_cli', model: '', base_url: '', web_search: true },
   cleanup: 'full',
+  short_words: 5,
   app_rules: [
     { app: 'slack', cleanup: 'light', tone: 'casual', note: '' },
     { app: 'code', cleanup: null, tone: 'technical', note: 'Manter nomes de função em inglês' },

@@ -21,6 +21,8 @@ export interface Config {
   stt: { kind: SttKind; model: string; base_url: string; languages: string[]; local_model_path: string; local_device: string; local_idle_minutes: number }
   llm: { kind: LlmKind; model: string; base_url: string; web_search: boolean }
   cleanup: Cleanup
+  /** Ditados de até tantas palavras não passam pela IA; zero manda todos. */
+  short_words: number
   app_rules: AppRule[]
   shortcuts: Shortcuts
   translate_targets: string[]

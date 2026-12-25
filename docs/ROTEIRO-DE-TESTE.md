@@ -11,7 +11,7 @@ encerrar.
 
 | Nº | Faça | Deve acontecer |
 |---|---|---|
-| 1 | No terminal, rode `pacman -Q prosa` | Responde `prosa 0.1.0-4` |
+| 1 | No terminal, rode `pacman -Q prosa` | Responde `prosa 0.1.0-5` |
 | 2 | Rode `prosa` e feche esse terminal | O terminal fica livre, e o Prosa continua aberto depois de fechá-lo |
 | 3 | Veja **Modelos** e **Ajustes** | Modelo, microfone e atalhos continuam como você deixou |
 | 4 | Em **Modelos > Transcrição > Onde rodar**, procure a RTX 5070 | Ela aparece na lista; deixe em **Automático** |
@@ -19,7 +19,7 @@ encerrar.
 | 6 | Repita com `Alt+Espaço`: um toque, fale, outro toque | Mesmo resultado |
 | 7 | Fale: "o preço é vinte, não, trinta reais" | Fica só trinta reais |
 | 8 | Fale por 1 minuto, sem parar para respirar muito | Nada falta no meio nem no fim, e nenhuma frase se repete |
-| 9 | Fale só "E aí?" e, depois, só "Sim." | O texto curto aparece |
+| 9 | Fale só "E aí?" e, depois, só "Sim, pode ser." | O texto curto aparece quase na hora, sem esperar a IA |
 | 10 | Comece a ditar, fique calado e encerre | Aviso de que não houve fala; nada é colado |
 | 11 | Comece a ditar e aperte `Esc` | Nada é colado; em Histórico fica um item descartado, com **Repetir** |
 | 12 | `Ctrl+Espaço`, fale em português, `Ctrl+Espaço` | O texto sai em inglês |

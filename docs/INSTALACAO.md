@@ -30,14 +30,14 @@ Você precisa de:
 
 - Omarchy 4.5 ou mais novo, que é quando ele passou a aceitar outros programas de ditado. Para
   conferir, rode `omarchy version`.
-- O arquivo do pacote, `prosa-0.1.0-4-x86_64.pkg.tar.zst`. Ele não está em nenhuma loja: vem de quem
+- O arquivo do pacote, `prosa-0.1.0-5-x86_64.pkg.tar.zst`. Ele não está em nenhuma loja: vem de quem
   compilou, ou [de você mesmo](#compilar-a-partir-do-código).
 
 **1. Instale o pacote.** Supondo que ele esteja em Downloads:
 
 ```bash
 cd ~/Downloads
-sudo pacman -U ./prosa-0.1.0-4-x86_64.pkg.tar.zst
+sudo pacman -U ./prosa-0.1.0-5-x86_64.pkg.tar.zst
 ```
 
 O computador pede a sua senha e baixa o que faltar. Se vier também um arquivo `SHA256SUMS`, confira
@@ -228,6 +228,11 @@ ollama pull gemma4:e4b
 ```
 
 Em **Modelos > Revisão**, escolha **Ollama**; o endereço já vem certo.
+
+**Ditados curtos.** Um ditado de até 5 palavras sai como foi transcrito, sem esperar a IA. Ele ainda vai
+para ela se tiver hesitação, correção no meio da fala, pontuação ditada ou um nome quase igual a um do
+dicionário, e nos apps em que você definiu tom ou instrução. O limite fica em **Estilo > Revisão > Entregar
+sem a IA**. Em **Histórico**, **Repetir** sempre passa pela IA.
 
 **Sem revisão nenhuma.** Em **Estilo > Revisão**, o nível **Literal** entrega a transcrição como veio.
 Traduzir e perguntar continuam precisando de uma IA. Os ditados literais nunca vão para ela, nem para

@@ -166,6 +166,9 @@ pub struct Config {
     pub stt: SttConfig,
     pub llm: LlmConfig,
     pub cleanup: Cleanup,
+    /// Ditados de até tantas palavras saem sem passar pela IA, se não houver o que revisar neles.
+    /// Zero manda todos.
+    pub short_words: u32,
     pub app_rules: Vec<AppRule>,
     pub shortcuts: Shortcuts,
     pub translate_targets: Vec<String>,
@@ -258,6 +261,7 @@ impl Default for Config {
             stt: SttConfig::default(),
             llm: LlmConfig::default(),
             cleanup: Cleanup::default(),
+            short_words: 5,
             app_rules: vec![],
             shortcuts: Shortcuts::default(),
             translate_targets: vec!["en".into(), "es".into()],

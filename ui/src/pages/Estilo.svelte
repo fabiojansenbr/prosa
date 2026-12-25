@@ -25,6 +25,7 @@
     { key: 'light', name: 'Leve', hint: 'Pontua, tira vícios e respeita quando você se corrige.', text: 'Avisa a Bia que a entrega ficou pra quarta de manhã.' },
     { key: 'full', name: 'Completa', hint: 'Também ajusta frases, monta listas e separa parágrafos.', text: 'Avise a Bia: a entrega ficou para quarta de manhã.' },
   ]
+  const SHORT = [3, 5, 8, 12]
   const TONES: [Tone, string][] = [['auto', 'conforme o app'], ['casual', 'informal'], ['neutral', 'neutro'], ['formal', 'formal'], ['technical', 'técnico']]
   const CATEGORY: Record<string, string> = { chat: 'Conversas', email: 'E-mail', code: 'Código', docs: 'Documentos', other: 'Outros apps' }
 
@@ -74,6 +75,18 @@
     {/each}
   </div>
   <Excecoes bind:config />
+  {#if config.cleanup !== 'verbatim'}
+    <label class="curtos">Entregar sem a IA
+      <select bind:value={config.short_words}>
+        <option value={0}>nenhum ditado</option>
+        {#each SHORT.includes(config.short_words) || !config.short_words ? SHORT : [config.short_words, ...SHORT] as n (n)}
+          <option value={n}>ditados de até {n} palavras</option>
+        {/each}
+      </select>
+    </label>
+    <p class="miudo medio">Texto curto sai mais rápido, como foi transcrito. A IA ainda revisa se houver hesitação, correção no
+      meio da fala ou um nome quase igual a um do dicionário, e nos apps com tom ou instrução próprios. No Histórico, <strong>Repetir</strong> sempre passa por ela.</p>
+  {/if}
 </Secao>
 
 <Secao title="Por aplicativo" hint="Vale quando o nome aparece no app em foco. A regra mais específica ganha.">
@@ -138,6 +151,7 @@
   .niveis label:first-child { padding-top: 0; }
   .niveis label:last-child { border: 0; }
   .niveis label > :not(:first-child) { padding-left: 1.55rem; }
+  .curtos { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.7rem; }
   .prova { font-size: 1.05rem; }
   ul { list-style: none; }
   li { display: grid; grid-template-columns: minmax(5rem, 1fr) auto auto auto; gap: 0.5rem 1rem; align-items: center; padding: 0.7rem 0; border-bottom: 1px solid var(--pauta); }

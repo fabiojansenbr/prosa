@@ -144,7 +144,8 @@ def abrir(modo="normal", lento=False, mudo=False):
                # A leitura da tela depende dos textos da faixa.
                indicator="bar",
                stt=dict(kind="local", model=motor, languages=["pt"]),
-               cleanup="full" if modo == "ia" else "verbatim",
+               cleanup="full" if modo.startswith("ia") else "verbatim",
+               short_words=0 if modo == "ia" else 5,
                llm=dict(kind="custom", base_url="http://127.0.0.1:18765/v1", model="teste"))
     (perfil / "config.json").write_text(json.dumps(cfg))
     env = os.environ.copy()
@@ -310,6 +311,15 @@ def revisao(falhar):
     ditar("ia-erro" if falhar else "ia", audio="10s" if falhar else "curto",
           destino="gtk", acao="falha-ia" if falhar else "ia", folga=2.2 if falhar else 0)
     exigir(Servidor.pedidos > antes, "servidor local não recebeu pedido")
+
+
+def curto():
+    """A fala curta sai sem a IA, que está ligada e responderia outra coisa."""
+    Servidor.falhar = False
+    antes = Servidor.pedidos
+    ditar("ia-curto", audio="curto", destino="gtk")
+    exigir(Servidor.pedidos == antes, "mandou o texto curto para a IA")
+    exigir(item()["raw"] == item()["text"] != CORRECAO, "mudou o texto curto")
 
 
 def ler_tela(caminho):
@@ -492,6 +502,8 @@ def principal():
         caso("ia", revisao, False)
         caso("ia-erro", revisao, True)
         caso("historico", historico)
+        abrir("ia-curto")
+        caso("ia-curto", curto)
         servidor.shutdown()
     fechar()
     caso("reiniciar", reiniciar)

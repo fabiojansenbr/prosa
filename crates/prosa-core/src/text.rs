@@ -154,6 +154,85 @@ pub fn dictate_prompt(raw: &str, ctx: &Context) -> Option<Prompt> {
     ))
 }
 
+/// Hesitação, correção no meio da fala ou pontuação ditada, já sem acentos: nada disso pode sair
+/// como veio. Um engano aqui só custa a espera da IA.
+const CUES: &str = " hum | hm | hmm | uh | uhm | ahn | eh | ne | tipo | digo | alias | quer dizer \
+| ou melhor | corrigindo | na verdade | i mean | wait | actually | you know | perdon | mejor dicho \
+| o sea | virgula | ponto | pontos | linha | paragrafo | aspas | parenteses | parentese \
+| interrogacao | exclamacao | travessao | hifen | barra | arroba | emoji | comma | period | colon \
+| line | paragraph | quote | quotes | coma | punto | puntos | linea | parrafo | comillas ";
+
+/// Um ditado curto e limpo, que a IA devolveria igual: dá para entregar sem esperar por ela.
+pub fn ready_as_spoken(raw: &str, ctx: &Context) -> bool {
+    let rule = ctx.cfg.rule_for(&ctx.target.app);
+    if rule.is_some_and(|r| r.tone != Tone::Auto || !r.note.trim().is_empty()) {
+        return false;
+    }
+    let spoken: Vec<&str> = raw
+        .split_whitespace()
+        .filter(|w| w.contains(char::is_alphanumeric))
+        .collect();
+    let count: usize = spoken
+        .iter()
+        .map(|w| {
+            w.chars()
+                .filter(|c| unspaced(*c))
+                .count()
+                .div_ceil(2)
+                .max(1)
+        })
+        .sum();
+    if spoken.is_empty() || count > ctx.cfg.short_words as usize {
+        return false;
+    }
+    // Um telefone ou documento pode precisar de reagrupamento.
+    if raw.contains("...")
+        || raw.contains('…')
+        || raw.chars().filter(char::is_ascii_digit).count() > 4
+    {
+        return false;
+    }
+    let words: Vec<&str> = spoken
+        .iter()
+        .map(|w| w.trim_matches(|c: char| !c.is_alphanumeric()))
+        .collect();
+    let folded: Vec<String> = words.iter().map(|w| fold(w)).collect();
+    let stutter = folded.windows(2).any(|w| w[0] == w[1]);
+    // "Terça, não, quarta": a negação depois de uma pausa costuma desfazer o que veio antes.
+    let took_back = folded.iter().skip(1).zip(&spoken).any(|(word, before)| {
+        matches!(word.as_str(), "nao" | "no") && !before.ends_with(char::is_alphanumeric)
+    });
+    let line = format!(" {} ", folded.join(" "));
+    let cue = CUES.split('|').any(|cue| line.contains(cue));
+    !(stutter || took_back || cue || misspells(&words, ctx.words))
+}
+
+/// Escritas sem espaço entre as palavras. Duas letras valem uma palavra.
+fn unspaced(c: char) -> bool {
+    is_cjk(c)
+        || matches!(c, '\u{E00}'..='\u{EFF}' | '\u{1000}'..='\u{109F}' | '\u{1780}'..='\u{17FF}')
+}
+
+/// Algum trecho parece um termo do dicionário, mas não está escrito como ele.
+fn misspells(spoken: &[&str], dictionary: &[String]) -> bool {
+    let key = |s: &str| -> Vec<char> { fold(s).chars().filter(|c| c.is_alphanumeric()).collect() };
+    // Um nome pode ter sido ouvido em mais pedaços ou em menos.
+    let heard: Vec<(String, Vec<char>)> = (1..=spoken.len())
+        .flat_map(|n| spoken.windows(n))
+        .map(|w| (w.join(" "), key(&w.concat())))
+        .collect();
+    dictionary.iter().map(|word| word.trim()).any(|word| {
+        let wanted = key(word);
+        wanted.len() > 1
+            && !heard.iter().any(|(text, _)| text == word)
+            && heard.iter().any(|(_, k)| {
+                let longest = k.len().max(wanted.len());
+                k.len().abs_diff(wanted.len()) * 3 <= longest
+                    && levenshtein(k, &wanted) * 3 <= longest
+            })
+    })
+}
+
 pub fn translate_prompt(raw: &str, lang: &str, ctx: &Context) -> Prompt {
     let lang: String = lang
         .chars()
@@ -652,6 +731,11 @@ pub fn needs_card(text: &str, target: &Target) -> bool {
     target.terminal && text.contains(['\n', '\r'])
 }
 
+/// Texto que não passou pela IA: nada do que a pessoa disse pode ser tomado por enfeite de resposta.
+pub fn as_spoken(raw: &str, cfg: &Config) -> String {
+    clean(&cjk_spacing(raw.trim(), cfg.cjk_latin_space))
+}
+
 /// Um ditado que seja inteiro uma citação perde as aspas: daqui não há como saber quem as pôs.
 pub fn tidy(text: &str, cfg: &Config) -> String {
     let text = without_preamble(without_thinking(text).trim());
@@ -1103,6 +1187,63 @@ mod tests {
         let other = target("firefox", None);
         assert!(dictate_prompt("oi", &ctx(&other, &cfg)).is_some());
         assert!(dictate_prompt(" \n", &ctx(&other, &cfg)).is_none());
+    }
+
+    #[test]
+    fn only_short_and_clean_speech_skips_the_model() {
+        let t = target("firefox", None);
+        let cfg = Config::default();
+        let words = ["Kauê".to_string(), "Supabase".into(), "Hyprland".into()];
+        let ready = |raw: &str| {
+            let ctx = Context {
+                words: &words,
+                ..ctx(&t, &cfg)
+            };
+            ready_as_spoken(raw, &ctx)
+        };
+        for raw in [
+            "Sim.",
+            "Tá bom, obrigado!",
+            "E aí?",
+            "Eu não vou hoje.",
+            "Fala com o Kauê.",
+            "Chego em 10 minutos.",
+            "はい、わかりました。",
+        ] {
+            assert!(ready(raw), "{raw}");
+        }
+        for raw in [
+            "",
+            "...",
+            "Vamos marcar a reunião para quinta.",
+            "Terça, não, quarta.",
+            "Quinta, quer dizer, sexta.",
+            "O o relatório.",
+            "Hum, pode ser.",
+            "Eu acho que...",
+            "Oi vírgula tudo bem",
+            "Fala com o Cauê.",
+            "Abre o super base.",
+            "Reinicia o hyprland.",
+            "21 98765 4321",
+            "明日の会議は三時に変更になりました。",
+        ] {
+            assert!(!ready(raw), "{raw}");
+        }
+    }
+
+    #[test]
+    fn the_short_limit_and_the_app_rule_are_respected() {
+        let t = target("slack", None);
+        let ready = |cfg: &Config| ready_as_spoken("Bom dia.", &ctx(&t, cfg));
+        assert!(ready(&with_rule(None, Tone::Auto, " ")));
+        assert!(!ready(&with_rule(None, Tone::Formal, "")));
+        assert!(!ready(&with_rule(None, Tone::Auto, "Sem ponto final")));
+        let off = Config {
+            short_words: 0,
+            ..Default::default()
+        };
+        assert!(!ready(&off));
     }
 
     #[test]

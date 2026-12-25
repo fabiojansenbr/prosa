@@ -38,7 +38,7 @@ não está no AUR nem em nenhuma loja: peça o arquivo a quem compilou ou
 1. Na pasta em que o pacote está, instale:
 
    ```bash
-   sudo pacman -U ./prosa-0.1.0-4-x86_64.pkg.tar.zst
+   sudo pacman -U ./prosa-0.1.0-5-x86_64.pkg.tar.zst
    ```
 
 2. Faça dele o ditado do Omarchy, sem `sudo`. Isso liga os atalhos e recarrega o Hyprland:

@@ -33,6 +33,7 @@ o modelo ou devolve a memória na nuvem. Devolve `false` para tentar depois se h
 fontes. `on_search` só é chamado quando o provedor avisa que começou ou terminou uma busca.
 
 ## prosa_core::text (puro, sem rede)
+`text::ready_as_spoken(raw, ctx)`: ditado curto e limpo, até `Config::short_words`, que sai sem a IA
 `Context { target: &Target, words: &[String], style: &str, cfg: &Config }`
 `dictate_prompt(raw, &Context) -> Option<Prompt>` (`None` = literal)
 `translate_prompt(raw, lang, &Context) -> Prompt`
@@ -46,7 +47,7 @@ fontes. `on_search` só é chamado quando o provedor avisa que começou ou termi
 ## prosa_core::store (SQLite)
 `Store::open(path)`; histórico (inserir, listar com filtro e busca, atualizar, apagar, apagar tudo,
 expurgo por retenção), dicionário (CRUD, CSV, lote), estilo e estatísticas.
-`Entry.cleanup: Option<Cleanup>`: nível que valeu no ditado; `None` nos outros modos e em itens antigos.
+`Entry.cleanup: Option<Cleanup>`: nível que valeu no ditado, ou `verbatim` se ele era curto e saiu sem a IA; `None` nos outros modos e em itens antigos.
 `style_samples(limit) -> Vec<Entry>`: ditados já revisados pela IA. O aprendizado de estilo só usa estes,
 menos os de apps que hoje são literais.
 
