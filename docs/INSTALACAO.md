@@ -392,6 +392,8 @@ Prefere o visual próprio do Prosa? Em **Ajustes > Aparência e início**, troqu
 | O Prosa fecha ao usar a placa | Em **Onde rodar**, escolha **Só o processador**. Se nem abrir, com o app fechado edite `config.json` na pasta de preferências e defina `"local_device": "cpu"` dentro de `"stt"` |
 | Demora para transcrever | Experimente o Equilibrado ou o Leve. Se só demora depois de uma pausa, aumente o tempo até soltar a memória |
 | "Microfone indisponível: não chegou nenhum som" | O microfone está mudo ou é o errado. Teste em **Ajustes > Microfone** |
+| "Abrindo o microfone. Espere para falar" | É comum com fone Bluetooth. Comece a falar quando ouvir o som de início ou vir a onda da voz |
+| "O microfone falhou por … s" | O sistema perdeu um pedaço do som, ou você começou a falar antes de o microfone abrir. Confira o texto. Se repetir, use outro microfone ou um com fio |
 | "Não ouvi nenhuma fala" | Fale mais perto ou deixe ligado **Reforçar fala baixa** |
 | O texto foi para o cartão | O cartão diz o motivo: a janela mudou, a tela bloqueou, uma tecla ficou presa ou o cursor não estava num campo |
 | Transcreve no idioma errado | Marque os idiomas em **Ajustes > Idiomas que você fala** |
