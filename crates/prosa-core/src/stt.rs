@@ -48,7 +48,7 @@ pub fn default_model(kind: SttKind) -> &'static str {
         SttKind::Gemini => "gemini-transcribe-1",
         // Nome que os servidores no formato da OpenAI costumam aceitar.
         SttKind::Custom => "whisper-1",
-        SttKind::Local => "large-v3-turbo",
+        SttKind::Local => "",
     }
 }
 

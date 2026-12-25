@@ -108,6 +108,7 @@ pub struct App {
     pub store: Store,
     pub vault: Vault,
     config: RwLock<Config>,
+    local: std::sync::OnceLock<mpsc::SyncSender<()>>,
     live: Mutex<Live>,
     to_engine: Sender<Msg>,
     listener: Mutex<Option<Box<dyn Send>>>,
@@ -219,6 +220,7 @@ impl App {
                 card: None,
             }),
             config: RwLock::new(config),
+            local: Default::default(),
             to_engine,
             listener: Mutex::default(),
             corrections: AtomicU64::default(),
@@ -244,6 +246,14 @@ impl App {
             .clone()
     }
 
+    /// Uma troca de provedor só vale para os próximos pedidos.
+    pub fn speech_config(&self) -> (Config, Option<Arc<local::Reservation>>) {
+        let current = self.config.read().unwrap_or_else(PoisonError::into_inner);
+        let mut cfg = current.clone();
+        let reservation = local::reserve(&mut cfg.stt).map(Arc::new);
+        (cfg, reservation)
+    }
+
     pub fn set_config(&self, new: Config) -> Result<()> {
         let old = self.config();
         if new == old {
@@ -266,7 +276,12 @@ impl App {
         }
         save_config(&new)?;
         *self.config.write().unwrap_or_else(PoisonError::into_inner) = new.clone();
-        lock(&self.live).place = place(&new);
+        {
+            let mut live = lock(&self.live);
+            if live.phase == Phase::Idle {
+                live.place = place(&new);
+            }
+        }
         if new.shortcuts != old.shortcuts {
             self.listen();
         }
@@ -282,27 +297,40 @@ impl App {
         Ok(())
     }
 
-    /// Deixa o modelo local pronto, para o primeiro ditado não esperar por ele, ou devolve a memória
-    /// se a transcrição agora é na nuvem.
-    pub fn open_local(&self) {
-        let cfg = self.config().stt;
+    /// Uma fila só para as trocas. Ao acordar, lê a escolha mais recente.
+    pub fn watch_local(self: &Arc<Self>) {
+        let (send, recv) = mpsc::sync_channel(1);
+        let _ = self.local.set(send);
+        let app = Arc::clone(self);
         thread::spawn(move || {
-            if cfg.kind != SttKind::Local {
-                return local::release();
-            }
-            // Sem modelo baixado não há o que abrir, e a tela de modelos já diz isso.
-            let ready = local::engine(&cfg).and_then(|e| Ok(e.warm_up()?));
-            if let Err(e) = ready {
-                eprintln!("prosa: modelo local: {e}");
+            let mut pending = true;
+            loop {
+                if pending {
+                    pending = !local::prepare(&app.config().stt);
+                }
+                match recv.recv_timeout(Duration::from_secs(1)) {
+                    Ok(()) => pending = true,
+                    Err(mpsc::RecvTimeoutError::Timeout) => local::refresh(),
+                    Err(_) => break,
+                }
             }
         });
     }
 
+    pub fn open_local(&self) {
+        if let Some(send) = self.local.get() {
+            let _ = send.try_send(());
+        }
+        self.emit("local", ());
+    }
+
     /// Toda transcrição passa por aqui antes, e por isso aqui o endereço também é conferido.
     pub fn stt_key(&self, cfg: &SttConfig) -> Result<Option<String>> {
+        if cfg.kind == SttKind::Local {
+            return Ok(None);
+        }
         vault::refuse_credentials(&cfg.base_url)?;
         match cfg.kind {
-            SttKind::Local => Ok(None),
             // Quem funciona sem chave não pode parar por falta de cofre.
             SttKind::Custom => Ok(self.server_key(STT_SERVER, &cfg.base_url).unwrap_or(None)),
             kind => self.vault.get(&kind_name(kind)),
@@ -415,10 +443,11 @@ impl App {
         }
     }
 
-    pub fn recording(&self, mode: Mode, since: Instant, limit: Duration) {
-        let text_place = text_place(&self.config(), mode, "");
+    pub fn recording(&self, cfg: &Config, mode: Mode, since: Instant, limit: Duration) {
+        let text_place = text_place(cfg, mode, "");
         {
             let mut live = lock(&self.live);
+            live.place = place(cfg);
             live.text_place = text_place;
             (live.phase, live.mode) = (Phase::Recording, mode);
             (live.since, live.limit) = (since, limit);
@@ -428,7 +457,13 @@ impl App {
     }
 
     pub fn set_phase(&self, phase: Phase) {
-        lock(&self.live).phase = phase;
+        {
+            let mut live = lock(&self.live);
+            live.phase = phase;
+            if phase == Phase::Idle {
+                live.place = place(&self.config());
+            }
+        }
         keys::set_recording(phase != Phase::Idle);
         self.emit_state();
     }
@@ -546,11 +581,13 @@ impl App {
 
     /// Solta os atalhos, guarda o que estiver em andamento e devolve o sistema como estava.
     pub fn shutdown(&self) {
+        local::closing();
         *lock(&self.listener) = None;
         let (done, wait) = mpsc::channel();
         self.send(Msg::Quit(done));
         let _ = wait.recv_timeout(Duration::from_secs(4));
         self.platform.shutdown();
+        local::shutdown();
     }
 }
 

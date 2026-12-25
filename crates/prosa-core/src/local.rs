@@ -1,12 +1,20 @@
 //! O Whisper dentro do Prosa: um motor só, que fica aberto entre um ditado e outro.
-use crate::{config::SttConfig, Error, Result};
+mod guard;
+use crate::{
+    config::{SttConfig, SttKind},
+    Error, Result,
+};
 use prosa_local::{
     model::{self, Model, MODELS},
     DeviceChoice, Dictation, Engine, Feeder, OnPartial, Options, Stream,
 };
 use std::{
+    fs,
     path::{Path, PathBuf},
-    sync::{atomic::AtomicBool, Arc, Mutex, MutexGuard, OnceLock, PoisonError},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex, MutexGuard, OnceLock, PoisonError,
+    },
     time::Duration,
 };
 
@@ -16,7 +24,7 @@ static OPEN: Mutex<Option<Open>> = Mutex::new(None);
 /// O motor aberto e as preferências com que foi aberto.
 struct Open {
     path: PathBuf,
-    device: String,
+    device: DeviceChoice,
     idle_minutes: u32,
     engine: Arc<Engine>,
 }
@@ -27,9 +35,9 @@ impl From<prosa_local::Error> for Error {
         match e {
             E::NoSpeech => Self::NoSpeech,
             E::Cancelled => Self::Cancelled,
-            E::MissingModel | E::BadModel => {
-                Self::NotConfigured("o modelo de transcrição, em Modelos".into())
-            }
+            E::MissingModel => Self::NotConfigured(
+                "baixe um modelo em Modelos ou escolha um arquivo deste computador".into(),
+            ),
             E::Network(_) => Self::Network("o servidor dos modelos".into()),
             E::Storage(why) => Self::Storage(why),
             e => Self::Provider {
@@ -41,7 +49,9 @@ impl From<prosa_local::Error> for Error {
 }
 
 /// Pasta dos modelos. O app diz qual é uma vez, ao abrir.
-pub fn set_dir(dir: PathBuf) {
+pub fn set_dir(dir: PathBuf, changed: impl Fn() + Send + Sync + 'static) {
+    guard::init(dir.with_file_name("prosa-placa"));
+    let _ = CHANGED.set(Box::new(changed));
     let _ = DIR.set(dir);
 }
 
@@ -51,6 +61,9 @@ pub fn dir() -> &'static Path {
 
 /// O modelo que será usado: o escolhido ou, sem ele, o mais preciso já baixado.
 pub fn chosen(cfg: &SttConfig) -> Option<&'static Model> {
+    if !cfg.local_model_path.trim().is_empty() {
+        return None;
+    }
     let ready = |m: &&Model| m.installed(dir());
     // `model` pode ter sobrado de outro provedor.
     let picked = model::by_id(cfg.model.trim()).filter(ready);
@@ -66,48 +79,267 @@ fn file(cfg: &SttConfig) -> Result<PathBuf> {
     Ok(dir().join(model.file))
 }
 
-fn lock() -> MutexGuard<'static, Option<Open>> {
-    OPEN.lock().unwrap_or_else(PoisonError::into_inner)
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// O motor das preferências atuais. Bloqueia enquanto o modelo abre, da primeira vez.
-pub fn engine(cfg: &SttConfig) -> Result<Arc<Engine>> {
+static CHANGED: OnceLock<Box<dyn Fn() + Send + Sync>> = OnceLock::new();
+static CLOSING: AtomicBool = AtomicBool::new(false);
+static STATE: Mutex<State> = Mutex::new(State {
+    device: None,
+    opening: false,
+    lighter: None,
+    error: None,
+});
+static DEVICES: OnceLock<Vec<prosa_local::Device>> = OnceLock::new();
+
+/// A interface nunca espera a abertura nem chama o driver.
+#[derive(Default, Clone, PartialEq)]
+pub struct State {
+    pub device: Option<String>,
+    pub opening: bool,
+    pub lighter: Option<&'static str>,
+    pub error: Option<String>,
+}
+
+fn changed() {
+    if CLOSING.load(Ordering::Acquire) {
+        return;
+    }
+    if let Some(f) = CHANGED.get() {
+        f();
+    }
+}
+
+fn publish(state: State) {
+    let mut old = lock(&STATE);
+    if *old != state {
+        *old = state;
+        drop(old);
+        changed();
+    }
+}
+
+pub fn state() -> State {
+    lock(&STATE).clone()
+}
+/// A tela de boas-vindas pode pedir a lista antes de a pessoa escolher o provedor.
+pub fn request_devices(cfg: &SttConfig) {
+    static REQUESTED: AtomicBool = AtomicBool::new(false);
+    if DEVICES.get().is_none()
+        && choice(cfg) != DeviceChoice::Cpu
+        && !REQUESTED.swap(true, Ordering::AcqRel)
+    {
+        std::thread::spawn(|| {
+            let _open = lock(&OPEN);
+            if !CLOSING.load(Ordering::Acquire) {
+                if let Err(e) = detect() {
+                    eprintln!("prosa: placa de vídeo: {e}");
+                }
+            }
+        });
+    }
+}
+
+pub fn devices() -> &'static [prosa_local::Device] {
+    DEVICES.get().map_or(&[], Vec::as_slice)
+}
+
+pub fn fell_back() -> bool {
+    guard::failed()
+}
+
+pub fn retry_gpu() -> Result<()> {
+    guard::retry()?;
+    changed();
+    Ok(())
+}
+
+fn choice(cfg: &SttConfig) -> DeviceChoice {
+    if fell_back() {
+        DeviceChoice::Cpu
+    } else {
+        DeviceChoice::parse(&cfg.local_device)
+    }
+}
+
+fn detect() -> Result<()> {
+    if DEVICES.get().is_none() {
+        let _guard = guard::protect(true)?;
+        DEVICES.get_or_init(prosa_local::devices);
+        changed();
+    }
+    Ok(())
+}
+
+/// Uma reserva cobre também a espera pelo modelo e a segunda tentativa com o WAV.
+static USERS: Mutex<usize> = Mutex::new(0);
+pub struct Reservation;
+
+pub fn reserve(cfg: &mut SttConfig) -> Option<Reservation> {
+    if cfg.kind != SttKind::Local {
+        return None;
+    }
+    *lock(&USERS) += 1;
+    if let Some(model) = chosen(cfg) {
+        cfg.model = model.id.into();
+    }
+    Some(Reservation)
+}
+
+impl Drop for Reservation {
+    fn drop(&mut self) {
+        *lock(&USERS) -= 1;
+    }
+}
+
+pub fn delete(model: &Model) -> Result<()> {
+    let busy = || Error::Storage("aguarde o fim da transcrição ou da abertura do modelo".into());
+    let mut open = OPEN.try_lock().map_err(|_| busy())?;
+    let users = lock(&USERS);
+    if *users != 0 {
+        return Err(busy());
+    }
+    let path = dir().join(model.file);
+    if open.as_ref().is_some_and(|o| o.path == path) {
+        *open = None;
+        publish(State::default());
+    }
+    fs::remove_file(path).map_err(|e| Error::Storage(e.to_string()))
+}
+
+/// Chamado fora da thread da interface. Se há um ditado, a troca fica para depois.
+pub fn prepare(cfg: &SttConfig) -> bool {
+    let mut open = lock(&OPEN);
+    if CLOSING.load(Ordering::Acquire) {
+        return true;
+    }
+    if *lock(&USERS) != 0 {
+        return false;
+    }
+    if cfg.kind != SttKind::Local || file(cfg).is_err() {
+        *open = None;
+        publish(State::default());
+        if cfg.kind == SttKind::Local && choice(cfg) != DeviceChoice::Cpu {
+            if let Err(e) = detect() {
+                publish(State {
+                    error: Some(e.to_string()),
+                    ..State::default()
+                });
+            }
+        }
+    } else {
+        let _ = ensure(&mut open, cfg);
+    }
+    true
+}
+
+/// O motor pode soltar a memória por conta própria ou trocar de aparelho durante a fala.
+pub fn refresh() {
+    let Ok(open) = OPEN.try_lock() else { return };
+    if let Some(o) = open.as_ref() {
+        if o.engine.is_loaded() {
+            publish(State {
+                device: Some(o.engine.device().id),
+                ..state()
+            });
+        } else {
+            publish(State::default());
+        }
+    }
+}
+
+/// O fim da sessão pode dar pouco tempo ao app para sair.
+pub fn closing() {
+    CLOSING.store(true, Ordering::Release);
+    guard::close();
+}
+
+pub fn shutdown() {
+    closing();
+    // A destruição das bibliotecas do sistema não pode coincidir com Engine::load.
+    *lock(&OPEN) = None;
+}
+
+fn suggestion(model: Option<&Model>, elapsed: Duration) -> Option<&'static str> {
+    if elapsed > Duration::from_millis(700) {
+        Some(model?.lighter()?.id)
+    } else {
+        None
+    }
+}
+
+fn engine(cfg: &SttConfig, cancel: &AtomicBool) -> Result<Arc<Engine>> {
+    let mut open = lock(&OPEN);
+    if cancel.load(Ordering::Relaxed) {
+        return Err(Error::Cancelled);
+    }
+    let engine = ensure(&mut open, cfg)?;
+    if cancel.load(Ordering::Relaxed) {
+        return Err(Error::Cancelled);
+    }
+    Ok(engine)
+}
+
+fn ensure(open: &mut Option<Open>, cfg: &SttConfig) -> Result<Arc<Engine>> {
+    if CLOSING.load(Ordering::Acquire) {
+        return Err(Error::Cancelled);
+    }
     let path = file(cfg)?;
-    let mut open = lock();
-    if let Some(o) = &*open {
+    let device = choice(cfg);
+    if let Some(o) = open.as_ref() {
         if o.path == path
-            && o.device == cfg.local_device
+            && o.device == device
             && o.idle_minutes == cfg.local_idle_minutes
+            && o.engine.is_loaded()
         {
             return Ok(Arc::clone(&o.engine));
         }
     }
-    // Primeiro solta o antigo: dois modelos abertos não cabem em toda placa.
+    publish(State {
+        opening: true,
+        ..State::default()
+    });
     *open = None;
-    let idle = Duration::from_secs(60 * u64::from(cfg.local_idle_minutes));
-    let options = Options {
-        device: DeviceChoice::parse(&cfg.local_device),
-        idle_unload: (!idle.is_zero()).then_some(idle),
-        ..Options::default()
+    let load = || -> Result<_> {
+        if !path.is_file() {
+            return Err(Error::NotConfigured(
+                "não encontrei o arquivo do modelo. Escolha outro em Modelos".into(),
+            ));
+        }
+        let gpu = device != DeviceChoice::Cpu;
+        if gpu {
+            detect()?;
+        }
+        let _guard = guard::protect(gpu && devices().iter().any(|d| d.id != "cpu"))?;
+        let idle = Duration::from_secs(60 * u64::from(cfg.local_idle_minutes));
+        let options = Options {
+            device: device.clone(),
+            idle_unload: (!idle.is_zero()).then_some(idle),
+            ..Options::default()
+        };
+        let engine = Arc::new(Engine::load(&path, options)?);
+        let speed = engine.warm_up()?;
+        Ok((engine, speed))
     };
-    let engine = Arc::new(Engine::load(&path, options)?);
+    let (engine, speed) = load().inspect_err(|e| {
+        publish(State {
+            error: Some(e.to_string()),
+            ..State::default()
+        });
+    })?;
     *open = Some(Open {
         path,
-        device: cfg.local_device.clone(),
+        device,
         idle_minutes: cfg.local_idle_minutes,
         engine: Arc::clone(&engine),
     });
+    publish(State {
+        device: Some(engine.device().id),
+        lighter: suggestion(chosen(cfg), speed.five_seconds),
+        ..State::default()
+    });
     Ok(engine)
-}
-
-/// O motor já aberto, para mostrar o aparelho em uso.
-pub fn current() -> Option<Arc<Engine>> {
-    lock().as_ref().map(|o| Arc::clone(&o.engine))
-}
-
-/// Devolve a memória ao sistema. O próximo ditado abre o modelo de novo.
-pub fn release() {
-    *lock() = None;
 }
 
 fn dictation(languages: &[String], words: &[String]) -> Dictation {
@@ -122,15 +354,23 @@ pub struct Live {
     stream: Stream,
     /// Trocar de modelo no meio do ditado não pode derrubar o motor dele.
     _engine: Arc<Engine>,
+    _guard: Option<guard::Use>,
 }
 
 impl Live {
-    pub fn start(cfg: &SttConfig, words: &[String], partial: Option<OnPartial>) -> Result<Self> {
-        let engine = engine(cfg)?;
+    pub fn start(
+        cfg: &SttConfig,
+        words: &[String],
+        partial: Option<OnPartial>,
+        cancel: &AtomicBool,
+    ) -> Result<Self> {
+        let engine = engine(cfg, cancel)?;
+        let guard = guard::protect(engine.device().id != "cpu")?;
         let stream = engine.start_stream(&dictation(&cfg.languages, words), partial)?;
         Ok(Self {
             stream,
             _engine: engine,
+            _guard: guard,
         })
     }
 
@@ -151,7 +391,9 @@ pub(crate) fn transcribe(
     languages: &[String],
     cancel: &AtomicBool,
 ) -> Result<String> {
-    Ok(engine(cfg)?.transcribe(pcm, &dictation(languages, words), cancel)?)
+    let engine = engine(cfg, cancel)?;
+    let _guard = guard::protect(engine.device().id != "cpu")?;
+    Ok(engine.transcribe(pcm, &dictation(languages, words), cancel)?)
 }
 
 #[cfg(test)]
@@ -159,12 +401,59 @@ mod tests {
     use super::*;
 
     #[test]
+    fn so_sugere_um_modelo_mais_leve_acima_de_700_ms() {
+        assert_eq!(
+            suggestion(Some(&MODELS[0]), Duration::from_millis(700)),
+            None
+        );
+        assert_eq!(
+            suggestion(Some(&MODELS[0]), Duration::from_millis(701)),
+            Some(MODELS[2].id)
+        );
+        assert_eq!(suggestion(Some(&MODELS[4]), Duration::from_secs(2)), None);
+    }
+
+    #[test]
+    fn estado_nao_espera_a_abertura() {
+        let _opening = lock(&OPEN);
+        let _ = state();
+        refresh();
+        let _ = devices();
+    }
+
+    #[test]
+    fn reserva_impede_apagar_e_trocar_durante_o_ditado() {
+        let mut cfg = SttConfig::default();
+        assert!(reserve(&mut cfg).is_none());
+        cfg.kind = SttKind::Local;
+        cfg.local_model_path = "arquivo.bin".into();
+        let reservation = reserve(&mut cfg).unwrap();
+        assert!(delete(&MODELS[0])
+            .unwrap_err()
+            .to_string()
+            .contains("aguarde"));
+        assert!(!prepare(&SttConfig::default()));
+        drop(reservation);
+        assert!(prepare(&SttConfig::default()));
+    }
+
+    #[test]
+    fn preferencias_antigas_mantem_o_arquivo_e_ignoram_o_endereco() {
+        let cfg: SttConfig = serde_json::from_str(r#"{"kind":"local","local_model_path":"/modelo.bin","base_url":"http://localhost:8080","model":"large-v3-turbo"}"#).unwrap();
+        assert_eq!(file(&cfg).unwrap(), PathBuf::from("/modelo.bin"));
+        assert!(chosen(&cfg).is_none());
+        assert_eq!(cfg.local_idle_minutes, 30);
+        assert_eq!(choice(&cfg), DeviceChoice::Auto);
+    }
+
+    #[test]
     fn without_a_model_it_asks_for_one() {
         let cfg = SttConfig {
+            local_device: "cpu".into(),
             local_model_path: "/nao/existe.bin".into(),
             ..SttConfig::default()
         };
-        let err = engine(&cfg).err().unwrap();
+        let err = engine(&cfg, &AtomicBool::new(false)).err().unwrap();
         assert!(matches!(err, Error::NotConfigured(_)), "{err}");
     }
 }
