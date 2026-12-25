@@ -30,14 +30,14 @@ Você precisa de:
 
 - Omarchy 4.5 ou mais novo, que é quando ele passou a aceitar outros programas de ditado. Para
   conferir, rode `omarchy version`.
-- O arquivo do pacote, `prosa-0.1.0-2-x86_64.pkg.tar.zst`. Ele não está em nenhuma loja: vem de quem
+- O arquivo do pacote, `prosa-0.1.0-3-x86_64.pkg.tar.zst`. Ele não está em nenhuma loja: vem de quem
   compilou, ou [de você mesmo](#compilar-a-partir-do-código).
 
 **1. Instale o pacote.** Supondo que ele esteja em Downloads:
 
 ```bash
 cd ~/Downloads
-sudo pacman -U ./prosa-0.1.0-2-x86_64.pkg.tar.zst
+sudo pacman -U ./prosa-0.1.0-3-x86_64.pkg.tar.zst
 ```
 
 O computador pede a sua senha e baixa o que faltar. Se vier também um arquivo `SHA256SUMS`, confira
@@ -66,7 +66,7 @@ praticar. Se escolher um serviço na nuvem, use **Testar** antes de confiar nele
 **5. Deixe-o aberto.** Fechar a janela não encerra o Prosa: ele continua na bandeja, a área de ícones
 da barra. Para que abra sozinho ao ligar o computador, use **Ajustes > Abrir o Prosa ao entrar no
 sistema** **[não testado]**. Se ele estiver fechado quando você apertar o atalho de ditar, o Omarchy o
-abre. Nesse caso, e logo depois de entrar na sessão, a faixa pode demorar uns segundos a aparecer: a
+abre. Nesse caso, e logo depois de entrar na sessão, a cápsula pode demorar uns segundos a aparecer: a
 gravação já está valendo.
 
 Opcional: para o Prosa aparecer no menu em Setup > Defaults > Dictation, copie a entrada de
@@ -211,7 +211,8 @@ pode demorar enquanto o Prosa prepara a placa. Em **Soltar a memória depois de*
 ou 60 minutos sem uso, ou nunca. O padrão é 30 minutos. Depois disso, o próximo ditado precisa
 carregar o modelo de novo.
 
-**Enquanto fala.** Ligue **Mostrar o texto enquanto falo** para ver uma prévia na faixa. As
+**Enquanto fala.** Ligue **Mostrar o texto enquanto falo** para ver uma prévia. Ela só
+aparece com **Faixa** escolhida em **Ajustes > Aparência e início > Enquanto grava**. As
 palavras podem mudar até o fim da frase. Só o resultado final é colado. Se sempre dita na mesma
 língua, fixe o idioma para evitar erros em frases curtas.
 
@@ -234,9 +235,19 @@ aprender o seu estilo.
 
 1. Clique no campo onde quer escrever.
 2. Segure o `Alt direito`, fale e solte. Ou aperte `Alt+Espaço`, fale e aperte de novo.
-3. Uma faixa aparece no alto da tela com a onda da sua voz, o tempo e para onde o áudio vai: "neste
-   computador" ou o nome do provedor. Enquanto o texto é escrito, ela mostra também para onde ele vai, ou
-   "sem IA" no nível literal. Depois ela some e o texto está no campo.
+3. As bordas da tela se acendem e seguem a sua voz. Enquanto o texto é escrito, duas luzes correm em
+   volta da tela; depois elas somem e o texto está no campo. Cada modo tem as suas cores, tiradas do tema:
+   assim dá para ver se o atalho foi o certo. Luz cinza e fraca é o microfone ainda abrindo: espere para
+   falar. No último minuto do limite, a luz pulsa.
+
+Em **Ajustes > Aparência e início > Enquanto grava** dá para trocar o brilho por:
+
+- **Cápsula**: pequena, no pé da tela, com barras que seguem a voz. Passe o mouse para encerrar, cancelar
+  ou trocar o idioma da tradução.
+- **Faixa**: larga, com o tempo e para onde vão o áudio e o texto: "neste computador" ou o nome do provedor.
+
+Avisos e erros aparecem sempre por escrito, numa cápsula ou na faixa. O brilho só existe no Linux, em
+ambientes como o Hyprland; no Windows, no macOS, no GNOME e em sessões X11 vale a cápsula.
 
 Fique na mesma janela até o texto aparecer. Se você mudar, o Prosa não cola no lugar errado: mostra o
 texto num cartão, com botão de copiar. Num terminal, um texto de mais de uma linha também vai para o
@@ -253,7 +264,7 @@ cartão, porque cada linha colada poderia ser executada sem você apertar Enter.
 | "Procura tênis de corrida na Amazon" | O site abre com a busca pronta. Já vêm Google, YouTube, Amazon e GitHub; a lista está em **Ajustes > Sites** |
 
 **Traduzir** vem com inglês e espanhol. A lista fica em **Ajustes > Traduzir para**; o primeiro é o
-padrão, e dá para trocar na própria faixa enquanto fala.
+padrão, e dá para trocar enquanto fala, na cápsula (com o mouse por cima) ou na faixa.
 
 Outras coisas úteis:
 
@@ -353,7 +364,8 @@ ele lê o `colors.toml` que o Omarchy publica em `~/.local/state/omarchy/current
 contraste para o texto continuar legível.
 
 Prefere o visual próprio do Prosa? Em **Ajustes > Aparência e início**, troque **Como o Omarchy** por
-**Papel claro** ou **Papel escuro**. Ali também dá para pôr a faixa de gravação no pé da tela.
+**Papel claro** ou **Papel escuro**. Ali também se escolhe o que aparece
+enquanto grava e em que borda da tela.
 
 ## Limites conhecidos
 
@@ -378,7 +390,7 @@ Prefere o visual próprio do Prosa? Em **Ajustes > Aparência e início**, troqu
 | O que aparece | O que fazer |
 |---|---|
 | `omarchy-install-dictation-prosa` responde "Não encontrei omarchy-dictation-use no PATH" | O Omarchy é antigo ou não é um Omarchy. Atualize com `omarchy update`, ou veja [Outros Linux](#outros-linux) |
-| O atalho não faz nada | Rode `omarchy default dictation`; deve responder `prosa`. Se não, repita o passo 2. Depois teste `prosa toggle ditar` no terminal: se a faixa aparecer, o problema está no atalho |
+| O atalho não faz nada | Rode `omarchy default dictation`; deve responder `prosa`. Se não, repita o passo 2. Depois teste `prosa toggle ditar` no terminal: se a tela mostrar que está gravando, o problema está no atalho |
 | Trocou o atalho em Ajustes e nada mudou | Clique em **Gravar atalhos no Hyprland** |
 | `Ctrl+Alt+Espaço` abre outro ditado | O Superwhisper, que vem no Omarchy, usa essa mesma combinação. Troque o atalho de traduzir no Prosa ou, se não usa mais o outro, remova-o com `omarchy-remove-dictation-superwhisper` **[não testado]** |
 | "O Prosa não está aberto." | Rode `prosa` |

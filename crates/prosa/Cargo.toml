@@ -36,7 +36,7 @@ prosa-local.workspace = true
 prosa-platform.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-tauri = { version = "2.13", features = ["image-png", "tray-icon"] }
+tauri = { version = "2.13", features = ["image-png", "macos-private-api", "tray-icon"] }
 tauri-plugin-dialog = "2.9"
 tempfile = "3"
 

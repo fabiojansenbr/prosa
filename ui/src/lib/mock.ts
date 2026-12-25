@@ -45,6 +45,8 @@ const config: Config = {
   ],
   theme: url.get('tema') ?? 'system',
   strip_edge: url.get('borda') === 'bottom' ? 'bottom' : 'top',
+  pill_edge: url.get('borda') === 'top' ? 'top' : 'bottom',
+  indicator: (url.get('indicador') ?? 'pill') as Config['indicator'],
   autostart: false,
 }
 

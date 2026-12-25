@@ -1,12 +1,14 @@
 <script lang="ts">
   import { onMount } from 'svelte'
+  import Barras from './components/Barras.svelte'
   import Traco from './components/Traco.svelte'
   import { call, hideWindow, listening, on, type AppError, type Config, type Notice, type State } from './lib/api'
   import { clock, errorText, loudness, MODE, whereParts } from './lib/format'
   import { langName } from './lib/langs'
   import { withoutBold } from './lib/markdown'
   import { comboLabel } from './lib/shortcuts'
-  import { setTheme } from './lib/tema.svelte'
+  import { modeColors } from './lib/paleta'
+  import { live, setTheme } from './lib/tema.svelte'
 
   let config = $state.raw<Config>()
   let status = $state.raw<State>({ phase: 'idle', mode: 'dictate', elapsed_ms: 0, remaining_ms: 0, where: '', text_where: '' })
@@ -21,6 +23,8 @@
   let retryId = $state<number>()
   let after = $state('')
   let busy = $state(false)
+  /** O mouse está sobre a cápsula: só então ela mostra os botões. */
+  let over = $state(false)
   let timer = 0
   let strip: HTMLElement
   let sent = ''
@@ -31,12 +35,16 @@
   // Abrir costuma ser instantâneo; só o microfone lento, como o Bluetooth, precisa do recado.
   const opening = $derived(recording && !open && status.elapsed_ms + drift > 400)
   const ending = $derived(recording && left <= 60_000)
+  // Com o brilho nas bordas, só os avisos passam por aqui, na forma da cápsula.
+  const wide = $derived(config?.indicator === 'bar')
+  $effect(() => void document.body.classList.toggle('larga', wide))
 
   function set(s: State) {
     const started = s.phase === 'recording' && status.phase !== 'recording'
     // Durante a gravação o estado chega a cada segundo; a prévia só cai com outra gravação.
     if (started || s.phase !== 'recording' || s.mode !== status.mode) partial = ''
-    if (started) open = true
+    // A cápsula nova nasce sem botões, mesmo que a anterior tenha sumido debaixo do mouse.
+    if (started) (open = true), (over = false)
     got = now = performance.now()
     status = s
     if (s.phase === 'idle') return
@@ -63,6 +71,10 @@
     error = ''
     notice = null
     if (status.phase === 'idle') void hideWindow().catch(() => {})
+  }
+  /** Sem gravação antes dele, o aviso ainda não sabe a forma escolhida. */
+  function told() {
+    if (status.phase === 'idle') void prefs()
   }
   function fail(e: unknown, entry = (e as AppError | null)?.entry) {
     error = errorText(e)
@@ -132,7 +144,9 @@
   }
 
   function report() {
-    const controls = [...strip.querySelectorAll('button')].map((b) => {
+    // A cápsula inteira recebe o mouse; da faixa, só os botões.
+    const targets = wide ? [...strip.querySelectorAll('button')] : [strip]
+    const controls = targets.map((b) => {
       const r = b.getBoundingClientRect()
       return [r.x, r.y, r.width, r.height]
     })
@@ -150,15 +164,18 @@
         if (recording && status.where === 'local' && config?.live_text) partial = text
       }),
       on('level', (l) => ((level = loudness(l.rms)), (open = l.open))),
-      on('error', (e) => (e.kind === 'cancelled' ? undefined : fail(e))),
+      on('error', (e) => (e.kind === 'cancelled' ? undefined : (told(), fail(e)))),
       on('notice', (n) => {
+        told()
         notice = n
         leaveIn(n.undo?.length ? 9_000 : 5_000)
       }),
     ]
     void start().catch(() => {})
+    const sizes = new ResizeObserver(report)
+    sizes.observe(strip)
     const tick = setInterval(() => recording && (now = performance.now()), 200)
-    return () => (offs.forEach((off) => off()), changes.disconnect(), clearInterval(tick), clearTimeout(timer))
+    return () => (offs.forEach((off) => off()), changes.disconnect(), sizes.disconnect(), clearInterval(tick), clearTimeout(timer))
   })
   // A faixa nunca toma o foco do campo que vai receber o texto.
   const still = (e: MouseEvent) => e.preventDefault()
@@ -173,8 +190,24 @@
   <span>{what}: {name}{#if away}<span class="longo">, {away}</span>{/if}</span>
 {/snippet}
 
+{#snippet spoken()}
+  <span class="so-leitor" role="status">
+    {opening ? 'Abrindo o microfone' : recording ? `${MODE[status.mode]}, gravando` : status.phase === 'processing' ? 'Escrevendo o texto' : status.phase === 'searching' ? 'Pesquisando na web' : ''}
+  </span>
+{/snippet}
+
+{#snippet targets(config: Config)}
+  <div class="alvos" role="radiogroup" aria-label="Traduzir para">
+      <span class="fraco longo" aria-hidden="true">para</span>
+      {#each config.translate_targets as code (code)}
+        <button role="radio" aria-checked={target === code} title={langName(code)} aria-label={langName(code)} class={{ marca: target === code }} onclick={() => pick(code)}>{code.toUpperCase()}</button>
+      {/each}
+    </div>
+{/snippet}
+
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class={['faixa', { baixo: config?.strip_edge === 'bottom' }]} bind:this={strip} onmousedown={still}>
+<div class={['faixa', { baixo: (wide ? config?.strip_edge : (config?.pill_edge ?? 'bottom')) === 'bottom', capsula: !wide }]} bind:this={strip}
+  onmousedown={still} onmousemove={() => (over = true)} onmouseleave={() => (over = false)}>
   {#if error}
     <p class="recado" role="alert"><strong class="erro">{error}.</strong> {after}</p>
     {#if retryId}<button class="botao" disabled={busy} onclick={retry}>{busy ? 'Repetindo…' : 'Repetir'}</button>{/if}
@@ -183,10 +216,25 @@
     <p class="recado" role="status">{notice.text}</p>
     {#if notice.undo?.length}<button class="botao" onclick={undo}>Desfazer</button>{/if}
     <button class="botao" onclick={close}>Fechar</button>
+  {:else if !wide}
+    {@render spoken()}
+    {#if status.mode === 'ask'}<strong>{MODE.ask}</strong>{/if}
+    <Barras {level} pace={!recording ? 'escrevendo' : open ? 'ouvindo' : 'parada'} colors={modeColors(live.colors, status.mode)} />
+    {#if opening}<span aria-hidden="true">Espere para falar</span>{/if}
+    {#if ending}<span class="tempo numeros"><span class="so-leitor">Encerra em</span>{clock(left + 999)}</span>{/if}
+    {#if status.mode === 'translate' && config}
+      {#if over && recording}{@render targets(config)}{:else}<strong title={langName(target)}>{target.toUpperCase()}</strong>{/if}
+    {/if}
+    {#if over && status.phase !== 'idle'}
+      {#if recording}<button class="icone" aria-label="Encerrar" title="Encerrar" onclick={() => run(() => call('toggle', { mode: status.mode }))}>
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 8.5 3.4 3.4L13 4.6" /></svg>
+      </button>{/if}
+      <button class="icone" aria-label="Cancelar" title="Cancelar" onclick={() => run(() => call('cancel'))}>
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8" /></svg>
+      </button>
+    {/if}
   {:else}
-    <span class="so-leitor" role="status">
-      {opening ? 'Abrindo o microfone' : recording ? `${MODE[status.mode]}, gravando` : status.phase === 'processing' ? 'Escrevendo o texto' : status.phase === 'searching' ? 'Pesquisando na web' : ''}
-    </span>
+    {@render spoken()}
     <strong class={{ marca: recording }}>{status.phase === 'idle' ? 'Prosa' : MODE[status.mode]}</strong>
     {#if recording}
       <span class={['tempo numeros', { fim: ending }]}>
@@ -201,14 +249,7 @@
         <span class="fazendo">{status.phase === 'searching' ? 'Pesquisando na web' : status.mode === 'ask' ? 'Pensando na resposta' : status.mode === 'translate' ? 'Traduzindo' : status.text_where ? 'Passando a limpo' : 'Escrevendo'}</span><i></i>
       {/if}
     </div>
-    {#if recording && status.mode === 'translate' && config}
-      <div class="alvos" role="radiogroup" aria-label="Traduzir para">
-        <span class="fraco longo" aria-hidden="true">para</span>
-        {#each config.translate_targets as code (code)}
-          <button role="radio" aria-checked={target === code} title={langName(code)} aria-label={langName(code)} class={{ marca: target === code }} onclick={() => pick(code)}>{code.toUpperCase()}</button>
-        {/each}
-      </div>
-    {/if}
+    {#if recording && status.mode === 'translate' && config}{@render targets(config)}{/if}
     {#if status.phase !== 'idle'}
       <span class={['destino miudo', { longo: !recording }]}>{@render destination('Áudio', whereParts(status.where), status.where === 'local')}</span>
       {#if !recording}
@@ -229,6 +270,20 @@
     display: flex; align-items: center; gap: 0.85rem; height: 100vh; max-height: 3.4rem; padding: 0 0.9rem;
     background: var(--papel); border-bottom: 1px solid var(--borda); user-select: none; white-space: nowrap; container-type: inline-size;
   }
+  :global(html:has(body.faixa:not(.larga))) { background: none; }
+  /* Escura em qualquer tema: ela flutua sobre os apps, e as cores do modo só brilham no escuro. */
+  .capsula {
+    position: relative; --papel: #0e0e14; --folha: #24232d; --pauta: #34333f; --borda: #ffffff33; --tinta: #f4f3f8; --tinta-2: #c9c7d4; --tinta-3: #aaa8b6;
+    --erro: #ff9d8c; --foco: #f4f3f8; --marca: #ffffff2b; --sobre-marca: #fff;
+    width: fit-content; max-width: calc(100vw - 1rem); height: 36px; margin: 4px auto 0; gap: 0.6rem; padding: 0 0.95rem;
+    border: 1px solid var(--borda); border-radius: 999px; color: var(--tinta); font-size: 0.87rem; container-type: normal;
+  }
+  .capsula.baixo { margin-top: calc(100vh - 40px); border: 1px solid var(--borda); }
+  .capsula .tempo { min-width: 0; color: var(--tinta); font-weight: 650; }
+  .capsula .longo { display: none; }
+  .capsula .recado { flex: 0 1 auto; }
+  .capsula .botao { min-height: 1.55rem; border-radius: 999px; }
+  .capsula .icone { width: 1.6rem; height: 1.6rem; margin: 0 -0.25rem; border-radius: 50%; }
   .baixo { border-top: 1px solid var(--borda); border-bottom: 0; }
   .tempo { min-width: 2.6rem; color: var(--tinta-2); }
   .fim { padding: 0.1rem 0.5rem; border-radius: 2px; background: var(--marca); color: var(--sobre-marca); font-weight: 650; }

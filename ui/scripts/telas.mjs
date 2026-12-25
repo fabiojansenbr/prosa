@@ -53,6 +53,7 @@ const shots = [
     [`faixa-${c}-estreita`, `/faixa.html?cena=${c}`, [560, 48], (p) => p.waitForTimeout(1500)],
   ]),
   ['cartao', '/cartao.html', [520, 620]],
+  ...['gravando', 'traduzindo', 'final', 'processando'].map((c) => [`faixa-larga-${c}`, `/faixa.html?indicador=bar&cena=${c}`, [960, 48], (p) => p.waitForTimeout(1500)]),
   ['faixa-embaixo', '/faixa.html?cena=gravando&borda=bottom', [960, 48], (p) => p.waitForTimeout(1500)],
   ['faixa-sem-audio', '/faixa.html?cena=sem-audio', [960, 48], (p) => p.waitForTimeout(300)],
   ['cartao-terminal', '/cartao.html?cartao=terminal', [520, 420]],

@@ -263,7 +263,7 @@ await flow('boas-vindas: na nuvem a prática não espera o motor', '?pagina=boas
   await button(p, 'Prática').click()
   await button(p, 'Gravar sem o atalho').first().waitFor()
 })
-await flow('faixa: prévia só visual e limpa ao encerrar', 'faixa.html?cena=parcial', async (p) => {
+await flow('faixa: prévia só visual e limpa ao encerrar', 'faixa.html?indicador=bar&cena=parcial', async (p) => {
   const preview = p.getByText('Pode ser às nove?')
   assert.equal(await preview.getAttribute('aria-hidden'), 'true')
   await p.setViewportSize({ width: 560, height: 48 })
@@ -327,23 +327,27 @@ await flow('boas-vindas do começo ao fim', '?pagina=boas-vindas', async (p) => 
   await p.getByText('Tempo poupado').waitFor()
 })
 await flow('faixa: encerrar, trocar idioma e cancelar', 'faixa.html?cena=traduzindo', async (p) => {
+  await p.locator('div.faixa').hover()
   await p.getByRole('radio', { name: 'Espanhol' }).click()
   assert.equal(await p.getByRole('radio', { name: 'Espanhol' }).getAttribute('aria-checked'), 'true')
   await button(p, 'Encerrar').click()
-  await p.getByText('Traduzindo', { exact: true }).waitFor()
+  await p.getByText('Escrevendo o texto').waitFor({ state: 'attached' })
+  // Sem um dos botões a cápsula encolhe e pode sair de baixo do mouse.
+  await p.mouse.move(0, 0)
+  await p.locator('div.faixa').hover()
   await button(p, 'Cancelar', false).click()
   await gone(button(p, 'Cancelar', false))
 })
-await flow('faixa: diz para onde vai o áudio e, depois, o texto', 'faixa.html?cena=gravando', async (p) => {
+await flow('faixa: diz para onde vai o áudio e, depois, o texto', 'faixa.html?indicador=bar&cena=gravando', async (p) => {
   await p.getByText('Áudio: Groq, na nuvem').waitFor()
   assert.equal(await p.getByText('Texto:').count(), 0)
   await button(p, 'Encerrar').click()
   await p.getByText('Texto: Claude Code, na nuvem').waitFor()
-  await p.goto(base + 'faixa.html?cena=processando-literal')
+  await p.goto(base + 'faixa.html?indicador=bar&cena=processando-literal')
   await p.getByText('Texto: sem IA').waitFor()
 })
 await flow('faixa: contagem do último minuto desce sozinha', 'faixa.html?cena=final', async (p) => {
-  const read = async () => Number((await p.locator('.fim').innerText()).match(/0:(\d\d)/)[1])
+  const read = async () => Number((await p.locator('.tempo').innerText()).match(/0:(\d\d)/)[1])
   const a = await read()
   await p.waitForTimeout(2200)
   assert.ok(a - (await read()) >= 2)
@@ -371,7 +375,7 @@ async function tauri(p, path) {
       llm: { kind: 'ollama', model: '', base_url: '', web_search: true }, cleanup: 'full', app_rules: [],
       shortcuts: { dictate: ['AltRight'], ask: [], translate: [], cancel: ['Escape'] }, translate_targets: ['en'], microphone: '',
       sounds: true, mute_others: false, whisper_boost: true, max_minutes: 15, tap_ms: 300, retention: 'forever', keep_audio: true,
-      learn_style: true, learn_words: true, send_app_context: true, cjk_latin_space: false, typing_wpm: 45, sites: [], theme: 'system', strip_edge: 'bottom', autostart: false,
+      learn_style: true, learn_words: true, send_app_context: true, cjk_latin_space: false, typing_wpm: 45, sites: [], theme: 'system', strip_edge: 'bottom', indicator: 'bar', pill_edge: 'bottom', autostart: false,
     }
     const reply = {
       get_config: cfg, words_list: [{ id: 1, word: 'Prosa', source: 'manual' }], history_list: [], style_get: [], microphones: [],
@@ -460,7 +464,7 @@ await flow('ponte do Tauri: o cartão copia sem as marcas do Markdown, e um text
 })
 const paint = (p) => p.evaluate(() => [document.documentElement.dataset.tema, getComputedStyle(document.documentElement).backgroundColor])
 const swap = (p) => p.evaluate(() => window.fire('system_theme', { mode: 'light', colors: { background: '#fbf1c7', foreground: '#3c3836', accent: '#458588' } }))
-for (const page of ['?pagina=ajustes', 'faixa.html', 'cartao.html'])
+for (const page of ['?pagina=ajustes', 'cartao.html'])
   await flow(`tema do Omarchy ao vivo em ${page}`, '', async (p) => {
     await tauri(p, page)
     assert.deepEqual(await paint(p), ['dark', 'rgb(26, 27, 38)'])
@@ -497,7 +501,7 @@ for (const [theme, system, paper] of [
       }
       watch()
     }, [theme, system])
-    await tauri(p, 'faixa.html')
+    await tauri(p, 'cartao.html')
     assert.deepEqual(await p.evaluate(() => [...window.seen]), [paper])
   })
 await flow('faixa: gravação que já corria não é trocada pelo ensaio', '', async (p) => {
@@ -630,11 +634,35 @@ await flow('literal: mostra os apps que ainda passam pela IA e deixa mudar', '?p
   await button(p, 'Deixar literais também').click()
   await gone(p.getByText('Com regra própria'))
 })
-await flow('faixa: só chama a pessoa para falar quando o microfone abre', 'faixa.html?cena=abrindo', async (p) => {
+await flow('faixa: só chama a pessoa para falar quando o microfone abre', 'faixa.html?indicador=bar&cena=abrindo', async (p) => {
   await p.getByText('Abrindo o microfone. Espere para falar').waitFor()
-  await p.goto(base + 'faixa.html?cena=gravando')
+  await p.goto(base + 'faixa.html?indicador=bar&cena=gravando')
   await p.waitForTimeout(300)
   assert.equal(await p.getByText('Abrindo o microfone').count(), 0)
+})
+await flow('cápsula: pequena, sobre fundo transparente, e a faixa larga só quando escolhida', 'faixa.html?cena=traduzindo', async (p) => {
+  const box = () => p.locator('div.faixa').evaluate((e) => e.getBoundingClientRect().width)
+  const back = () => p.evaluate(() => getComputedStyle(document.documentElement).backgroundColor)
+  await p.setViewportSize({ width: 960, height: 48 })
+  assert.ok((await box()) < 160, `largura ${await box()}`)
+  assert.equal(await button(p, 'Encerrar').count(), 0)
+  await p.locator('div.faixa').hover()
+  await button(p, 'Encerrar').waitFor()
+  assert.ok((await box()) < 340, `largura ${await box()}`)
+  assert.equal(await back(), 'rgba(0, 0, 0, 0)')
+  assert.equal(await p.getByText('Áudio:').count(), 0)
+  await p.goto(base + 'faixa.html?indicador=bar&cena=traduzindo')
+  await p.getByText('Áudio:').waitFor()
+  assert.equal(await box(), 960)
+  assert.notEqual(await back(), 'rgba(0, 0, 0, 0)')
+})
+await flow('ajustes: o brilho só é oferecido no Linux', '?pagina=ajustes', async (p) => {
+  const glow = () => p.getByRole('radio', { name: 'Brilho nas bordas' }).count()
+  assert.equal(await glow(), 0)
+  await p.addInitScript(() => Object.defineProperty(navigator, 'userAgent', { value: 'Mozilla/5.0 (X11; Linux x86_64)' }))
+  await p.reload()
+  await p.getByRole('radio', { name: 'Brilho nas bordas' }).check({ force: true })
+  await p.getByText('As bordas da tela se acendem').waitFor()
 })
 await flow('ponte do Tauri: o item cancelado deixa de estar em andamento', '', async (p) => {
   const entry = { id: 7, created_at: Date.now(), mode: 'dictate', app: 'slack', title: '', raw: '', text: '', status: 'failed', error: 'Em andamento', audio: '7.wav', duration_ms: 900 }

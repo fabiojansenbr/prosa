@@ -1,7 +1,10 @@
 //! As três janelas: a principal, a faixa de gravação e o cartão. As duas últimas aparecem
 //! sobre tudo, em todas as áreas de trabalho, e nunca tiram o foco do campo do usuário.
 use crate::app::App;
-use prosa_core::config::Edge;
+use prosa_core::{
+    config::{Edge, Indicator},
+    session::Mode,
+};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::{
@@ -21,6 +24,10 @@ const MAIN: &str = "main";
 const STRIP: &str = "faixa";
 const CARD: &str = "cartao";
 const STRIP_SIZE: (i32, i32) = (960, 48);
+#[cfg(not(target_os = "linux"))]
+const PILL_SIZE: (i32, i32) = (360, 48);
+/// Distância entre a cápsula e a borda da tela; a faixa larga encosta nela.
+const PILL_MARGIN: i32 = 14;
 const CARD_SIZE: (i32, i32) = (560, 420);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -100,6 +107,20 @@ fn ground(look: &Value, system: Theme) -> Color {
     own.parse().unwrap_or_default()
 }
 
+/// Só a faixa larga ocupa a janela inteira; a cápsula deixa ver o que está atrás.
+fn see_through(app: &AppHandle) -> bool {
+    app.try_state::<Arc<App>>()
+        .is_none_or(|app| app.config().indicator != Indicator::Bar)
+}
+
+fn backdrop(look: &Value, system: Theme, clear: bool) -> Color {
+    if clear {
+        Color(0, 0, 0, 0)
+    } else {
+        ground(look, system)
+    }
+}
+
 /// Script que põe a página no tema certo antes do primeiro quadro.
 fn first_look(look: &Value) -> String {
     format!("(\n{}\n)({look})", include_str!("tema.js"))
@@ -110,8 +131,9 @@ pub fn retheme(app: &AppHandle) {
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || {
         let look = look(&handle);
-        for window in handle.webview_windows().values() {
-            let color = ground(&look, native::appearance(window));
+        for (label, window) in handle.webview_windows() {
+            let clear = label == STRIP && see_through(&handle);
+            let color = backdrop(&look, native::appearance(&window), clear);
             let _ = window.set_background_color(Some(color));
         }
     });
@@ -120,6 +142,7 @@ pub fn retheme(app: &AppHandle) {
 fn panel(app: &AppHandle, label: &str, title: &str, size: (i32, i32)) -> Result<WebviewWindow> {
     let strip = label == STRIP;
     let look = look(app);
+    let clear = strip && see_through(app);
     let window =
         WebviewWindowBuilder::new(app, label, WebviewUrl::App(format!("{label}.html").into()))
             .title(title)
@@ -133,7 +156,8 @@ fn panel(app: &AppHandle, label: &str, title: &str, size: (i32, i32)) -> Result<
             .visible_on_all_workspaces(true)
             .skip_taskbar(true)
             .accept_first_mouse(true)
-            .background_color(ground(&look, Theme::Light))
+            .transparent(strip)
+            .background_color(backdrop(&look, Theme::Light, clear))
             .initialization_script(first_look(&look))
             .on_page_load(move |window, load| {
                 let finished = load.event() == PageLoadEvent::Finished;
@@ -144,7 +168,7 @@ fn panel(app: &AppHandle, label: &str, title: &str, size: (i32, i32)) -> Result<
             .build()?;
     let prepared = window.clone();
     window.run_on_main_thread(move || {
-        let color = ground(&look, native::appearance(&prepared));
+        let color = backdrop(&look, native::appearance(&prepared), clear);
         let _ = prepared.set_background_color(Some(color));
         native::prepare(&prepared, strip, size);
     })?;
@@ -156,12 +180,58 @@ pub fn create_strip(app: &AppHandle) -> Result<()> {
     panel(app, STRIP, "Prosa: gravação", STRIP_SIZE).map(drop)
 }
 
-pub fn show_strip(app: &AppHandle, kind: Strip) {
-    if let Some(window) = app.get_webview_window(STRIP) {
-        let edge = app
-            .try_state::<Arc<App>>()
-            .map_or(Edge::Top, |app| app.config().strip_edge);
+/// Mostra que o Prosa está ouvindo, do jeito escolhido em Ajustes.
+pub fn show_recording(app: &AppHandle, mode: Mode) {
+    #[cfg(target_os = "linux")]
+    if app
+        .try_state::<Arc<App>>()
+        .is_some_and(|app| app.config().indicator == Indicator::Glow)
+    {
+        let handle = app.clone();
         let _ = app.run_on_main_thread(move || {
+            if crate::glow::show(crate::glow::colors(&look(&handle), mode)) {
+                // Um aviso de antes pode ainda estar na tela.
+                hide_window(&handle);
+            } else {
+                show_strip(&handle, Strip::Recording);
+            }
+        });
+        return;
+    }
+    let _ = mode;
+    show_strip(app, Strip::Recording);
+}
+
+/// O volume da voz e o último minuto, para o brilho.
+pub fn hear(app: &AppHandle, rms: f32, open: bool, ending: bool) {
+    #[cfg(target_os = "linux")]
+    let _ = app.run_on_main_thread(move || crate::glow::hear(rms, open, ending));
+    #[cfg(not(target_os = "linux"))]
+    let _ = (app, rms, open, ending);
+}
+
+/// A gravação acabou e o texto está sendo escrito.
+pub fn working(app: &AppHandle) {
+    #[cfg(target_os = "linux")]
+    let _ = app.run_on_main_thread(crate::glow::work);
+    #[cfg(not(target_os = "linux"))]
+    let _ = app;
+}
+
+fn show_strip(app: &AppHandle, kind: Strip) {
+    if let Some(window) = app.get_webview_window(STRIP) {
+        let edge = app.try_state::<Arc<App>>().map_or(Edge::Bottom, |app| {
+            let config = app.config();
+            match config.indicator {
+                Indicator::Bar => config.strip_edge,
+                Indicator::Glow | Indicator::Pill => config.pill_edge,
+            }
+        });
+        let _ = app.run_on_main_thread(move || {
+            #[cfg(target_os = "linux")]
+            if kind == Strip::Message {
+                crate::glow::hide();
+            }
             if GATE.with_borrow_mut(|gate| gate.show(kind, edge)) {
                 native::show_strip(&window, kind, edge);
             }
@@ -180,12 +250,20 @@ pub fn show_message(app: &AppHandle, event: &'static str, message: impl Serializ
 }
 
 pub fn hide_strip(app: &AppHandle) {
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        #[cfg(target_os = "linux")]
+        crate::glow::hide();
+        hide_window(&handle);
+    });
+}
+
+/// Só na thread principal.
+fn hide_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window(STRIP) {
-        let _ = app.run_on_main_thread(move || {
-            if GATE.with_borrow_mut(Gate::hide) {
-                let _ = window.hide();
-            }
-        });
+        if GATE.with_borrow_mut(Gate::hide) {
+            let _ = window.hide();
+        }
     }
 }
 
@@ -299,6 +377,9 @@ pub fn main_closed(app: &AppHandle, label: &str) -> bool {
 }
 
 #[cfg(target_os = "linux")]
+pub use native::{attach_sides, layered};
+
+#[cfg(target_os = "linux")]
 mod native {
     use super::*;
     use gtk::{cairo, ffi::GtkWindow, glib, glib::translate::ToGlibPtr, prelude::*};
@@ -321,6 +402,8 @@ mod native {
         fn gtk_layer_set_keyboard_mode(window: *mut GtkWindow, mode: c_int);
     }
     const LAYER_OVERLAY: c_int = 3;
+    const EDGE_LEFT: c_int = 0;
+    const EDGE_RIGHT: c_int = 1;
     const EDGE_TOP: c_int = 2;
     const EDGE_BOTTOM: c_int = 3;
     const KEYBOARD_NONE: c_int = 0;
@@ -337,7 +420,7 @@ mod native {
         static SHOWN: Cell<Option<Strip>> = const { Cell::new(None) };
     }
 
-    fn layered() -> bool {
+    pub fn layered() -> bool {
         unsafe { gtk_layer_is_supported() != 0 }
     }
 
@@ -463,6 +546,25 @@ mod native {
         }
     }
 
+    /// Prende uma janela nova às bordas da tela, por cima até das barras. `sides` segue a ordem
+    /// do CSS: cima, direita, baixo e esquerda.
+    pub fn attach_sides(window: &gtk::Window, name: &CStr, sides: [bool; 4]) {
+        let window = window.to_glib_none().0;
+        unsafe {
+            gtk_layer_init_for_window(window);
+            gtk_layer_set_namespace(window, name.as_ptr());
+            gtk_layer_set_layer(window, LAYER_OVERLAY);
+            gtk_layer_set_keyboard_mode(window, KEYBOARD_NONE);
+            for (edge, on) in [EDGE_TOP, EDGE_RIGHT, EDGE_BOTTOM, EDGE_LEFT]
+                .into_iter()
+                .zip(sides)
+            {
+                gtk_layer_set_anchor(window, edge, on.into());
+            }
+            gtk_layer_set_exclusive_zone(window, OVER_BARS);
+        }
+    }
+
     fn set_namespace(window: &gtk::ApplicationWindow, kind: Strip) {
         unsafe { gtk_layer_set_namespace(raw(window), namespace(kind).as_ptr()) };
     }
@@ -480,8 +582,13 @@ mod native {
         });
     }
 
-    pub fn show_strip(window: &WebviewWindow, kind: Strip, edge: Edge) {
-        let Ok(window) = window.gtk_window() else {
+    pub fn show_strip(webview: &WebviewWindow, kind: Strip, edge: Edge) {
+        let margin = if see_through(webview.app_handle()) {
+            PILL_MARGIN
+        } else {
+            0
+        };
+        let Ok(window) = webview.gtk_window() else {
             return;
         };
         if window.is_visible() && SHOWN.get() == Some(kind) {
@@ -491,10 +598,10 @@ mod native {
         // O nome só vale para uma superfície nova.
         window.hide();
         if layered() {
-            attach(&window, edge, 0, BESIDE_BARS);
+            attach(&window, edge, margin, BESIDE_BARS);
             set_namespace(&window, kind);
         } else {
-            center(&window, edge, 0);
+            center(&window, edge, margin);
         }
         window.show_all();
     }
@@ -575,8 +682,16 @@ mod native {
         ));
     }
 
-    pub fn show_strip(window: &WebviewWindow, _: Strip, edge: Edge) {
-        place(window, STRIP_SIZE, edge, 0.0);
+    pub fn show_strip(window: &WebviewWindow, kind: Strip, edge: Edge) {
+        // Aqui a parte transparente da janela ainda recebe cliques: ela fica só do tamanho da
+        // cápsula.
+        let pill = see_through(window.app_handle());
+        let size = match kind {
+            Strip::Recording if pill => PILL_SIZE,
+            _ => STRIP_SIZE,
+        };
+        let margin = if pill { PILL_MARGIN.into() } else { 0.0 };
+        place(window, size, edge, margin);
         present(window);
     }
 

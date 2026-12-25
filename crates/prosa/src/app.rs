@@ -312,7 +312,7 @@ impl App {
         if new.stt != old.stt {
             self.open_local();
         }
-        if new.theme != old.theme {
+        if new.theme != old.theme || new.indicator != old.indicator {
             panels::retheme(&self.handle);
         }
         if new.retention != old.retention {
@@ -517,6 +517,9 @@ impl App {
             }
         }
         keys::set_recording(phase != Phase::Idle);
+        if matches!(phase, Phase::Processing | Phase::Searching) {
+            panels::working(&self.handle);
+        }
         self.emit_state();
     }
 

@@ -59,3 +59,11 @@ export function palette({ mode, colors }: SystemTheme): Record<string, string> |
   }
   return Object.fromEntries(Object.entries(vars).map(([k, v]) => [`--${k}`, hex(v)]))
 }
+
+/** As cores de cada modo no brilho e na cápsula; as mesmas de `glow::colors`, em Rust. */
+export function modeColors(theme: Record<string, string> | null, mode: 'dictate' | 'ask' | 'translate'): [string, string] {
+  const pick = (names: string[], own: string) => names.map((n) => theme?.[n]).find((c) => c && /^#[0-9a-f]{6}$/i.test(c)) ?? own
+  if (mode === 'ask') return [pick(['green', 'color2'], '#46c08a'), pick(['cyan', 'color6'], '#3aa5d8')]
+  if (mode === 'translate') return [pick(['orange', 'yellow', 'color3'], '#ff8f3f'), pick(['red', 'color1'], '#e2557b')]
+  return [pick(['accent', 'blue', 'color4'], '#f4ad27'), pick(['magenta', 'purple', 'color5'], '#ff7a59')]
+}

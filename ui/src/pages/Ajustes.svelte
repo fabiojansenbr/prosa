@@ -15,6 +15,13 @@
   let { config = $bindable() }: { config: Config } = $props()
   let site = $state({ name: '', url: '' })
   let siteError = $state('')
+  const linux = /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent)
+  const edges: ['top' | 'bottom', string][] = [['top', 'No alto da tela'], ['bottom', 'No pé da tela']]
+  const looks = {
+    glow: 'As bordas da tela se acendem e seguem a sua voz, com uma cor para cada modo. No último minuto a luz pulsa. Avisos e erros aparecem numa cápsula.',
+    pill: 'Uma cápsula pequena com a sua voz, numa cor para cada modo. Passe o mouse para encerrar, cancelar ou trocar o idioma.',
+    bar: 'Uma faixa larga, que também mostra o tempo e para onde vão o áudio e o texto.',
+  }
 
   function addSite(e: SubmitEvent) {
     e.preventDefault()
@@ -39,7 +46,7 @@
   {#if config.stt.kind === 'local' && config.stt.languages.length !== 1}<p class="miudo medio">Com um idioma só na lista, a transcrição neste computador fica mais rápida.</p>{/if}
 </Secao>
 
-<Secao title="Traduzir para" hint="O primeiro é o padrão. Na faixa de gravação dá para trocar na hora.">
+<Secao title="Traduzir para" hint="O primeiro é o padrão. Na cápsula e na faixa dá para trocar na hora.">
   <Idiomas bind:value={config.translate_targets} label="Traduzir para" ordered min={1} />
 </Secao>
 
@@ -52,7 +59,7 @@
   <Chave bind:checked={config.sounds} label="Sons ao começar e encerrar" />
   <Chave bind:checked={config.mute_others} label="Silenciar outros apps enquanto gravo" />
   <Numero bind:value={config.max_minutes} min={1} max={60} label="Limite por ditado" unit="minutos" />
-  <p class="miudo fraco">A faixa conta o último minuto. No fim, o texto é entregue normalmente.</p>
+  <p class="miudo fraco">O último minuto é avisado na tela. No fim, o texto é entregue normalmente.</p>
 </Secao>
 
 <Secao title="Sites" hint="Peça “procure tênis de corrida na Amazon” e a busca abre pronta.">
@@ -74,8 +81,14 @@
   <Escolha bind:value={config.theme} label="Tema" options={[['system', omarchy.found ? 'Como o Omarchy' : 'Como o sistema'], ['light', 'Papel claro'], ['dark', 'Papel escuro']]} />
   {#if omarchy.found}<p class="miudo fraco">{config.theme === 'system' ? 'Usa as cores do tema ativo do Omarchy e muda junto com ele.' : 'Usa as cores do próprio Prosa, qualquer que seja o tema do Omarchy.'}</p>{/if}
   <div class="linha">
-    <span>Faixa de gravação</span>
-    <Escolha bind:value={config.strip_edge} label="Faixa de gravação" options={[['top', 'No alto da tela'], ['bottom', 'No pé da tela']]} />
+    <span>Enquanto grava</span>
+    <Escolha bind:value={config.indicator} label="Enquanto grava" options={[...(linux ? [['glow', 'Brilho nas bordas'] as [string, string]] : []), ['pill', 'Cápsula'], ['bar', 'Faixa']]} />
+  </div>
+  <p class="miudo fraco">{looks[config.indicator]}</p>
+  <div class="linha">
+    <span>{config.indicator === 'glow' ? 'Lugar dos avisos' : config.indicator === 'pill' ? 'Lugar da cápsula' : 'Lugar da faixa'}</span>
+    {#if config.indicator === 'bar'}<Escolha bind:value={config.strip_edge} label="Lugar da faixa" options={edges} />
+    {:else}<Escolha bind:value={config.pill_edge} label="Lugar da cápsula" options={edges} />{/if}
   </div>
   <Chave bind:checked={config.autostart} label="Abrir o Prosa ao entrar no sistema" />
   <button class="texto fim" onclick={() => (config.onboarded = false)}>Rever as boas-vindas</button>

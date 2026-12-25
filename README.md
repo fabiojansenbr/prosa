@@ -38,7 +38,7 @@ não está no AUR nem em nenhuma loja: peça o arquivo a quem compilou ou
 1. Na pasta em que o pacote está, instale:
 
    ```bash
-   sudo pacman -U ./prosa-0.1.0-2-x86_64.pkg.tar.zst
+   sudo pacman -U ./prosa-0.1.0-3-x86_64.pkg.tar.zst
    ```
 
 2. Faça dele o ditado do Omarchy, sem `sudo`. Isso liga os atalhos e recarrega o Hyprland:
@@ -120,7 +120,7 @@ A lista completa está em [o que sai do computador](docs/INSTALACAO.md#privacida
   nem todos avisam: o terminal nunca, o Firefox só com a acessibilidade ligada.
 - **Terminal** recebe só textos de uma linha. Os maiores vão para um cartão, com botão de copiar.
 - **GNOME, KDE e outros Wayland** não deixam colar: o texto vai para o cartão.
-- **Logo depois de abrir o app**, a primeira faixa pode demorar a aparecer, até uns segundos num
+- **Logo depois de abrir o app**, a primeira cápsula ou faixa pode demorar a aparecer, até uns segundos num
   computador lento. Em sessões X11, ela pode aparecer vazia por um instante. A gravação já vale desde a tecla.
 - **"Colado"** quer dizer que a tecla de colar foi enviada. Se o texto não apareceu, está no Histórico.
 - **Windows e macOS**: os instaladores não têm assinatura reconhecida, e o sistema vai alertar.

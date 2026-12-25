@@ -141,6 +141,8 @@ def abrir(modo="normal", lento=False, mudo=False):
     elif modo != "ausente":
         arq.symlink_to(modelo)
     cfg = dict(onboarded=True, sounds=False, mute_others=mudo, live_text=True,
+               # A leitura da tela depende dos textos da faixa.
+               indicator="bar",
                stt=dict(kind="local", model=motor, languages=["pt"]),
                cleanup="full" if modo == "ia" else "verbatim",
                llm=dict(kind="custom", base_url="http://127.0.0.1:18765/v1", model="teste"))

@@ -149,7 +149,7 @@
         <option value={0}>Nunca</option>
       </select>
     </label>
-    <Chave bind:checked={config.live_text} label="Mostrar o texto enquanto falo" hint="A prévia na faixa pode mudar até o fim do ditado." />
+    <Chave bind:checked={config.live_text} label="Mostrar o texto enquanto falo" hint="A prévia aparece na Faixa, escolhida em Ajustes, e pode mudar até o fim do ditado." />
     <details>
       <summary>Usar um arquivo meu</summary>
       <label class="pilha">Arquivo do modelo

@@ -196,6 +196,11 @@ impl Engine {
                 open: capture.opened(),
             },
         );
+        if self.recording.is_some() {
+            let left = self.app.status().state.remaining_ms;
+            let (level, open) = (capture.level(), capture.opened());
+            panels::hear(&self.app.handle, level, open, left <= 60_000);
+        }
         if self.recording.is_none() {
             if let Some(e) = refused {
                 self.mic_test = None;
@@ -300,7 +305,7 @@ impl Engine {
         });
         self.beats = 0;
         self.app.recording(&cfg, mode, at, limit);
-        panels::show_strip(&self.app.handle, panels::Strip::Recording);
+        panels::show_recording(&self.app.handle, mode);
     }
 
     /// Não há o que aproveitar: nada foi gravado.

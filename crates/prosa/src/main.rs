@@ -6,6 +6,8 @@ mod cli;
 mod commands;
 mod engine;
 #[cfg(target_os = "linux")]
+mod glow;
+#[cfg(target_os = "linux")]
 mod hyprland;
 mod panels;
 mod paths;

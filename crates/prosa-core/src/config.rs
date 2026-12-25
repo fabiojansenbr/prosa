@@ -131,6 +131,27 @@ pub enum Edge {
     Bottom,
 }
 
+/// O que aparece enquanto o Prosa ouve e escreve.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Indicator {
+    /// Luz nas bordas da tela. Só no Linux com layer-shell; nos outros, vale a cápsula.
+    Glow,
+    Pill,
+    /// A faixa larga, que também diz para onde vão o áudio e o texto.
+    Bar,
+}
+
+impl Default for Indicator {
+    fn default() -> Self {
+        if cfg!(target_os = "linux") {
+            Self::Glow
+        } else {
+            Self::Pill
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Site {
     pub name: String,
@@ -165,6 +186,9 @@ pub struct Config {
     pub sites: Vec<Site>,
     pub theme: String,
     pub strip_edge: Edge,
+    pub indicator: Indicator,
+    /// Onde ficam a cápsula e os avisos; `strip_edge` é só da faixa larga.
+    pub pill_edge: Edge,
     /// Mostra na faixa o texto enquanto a pessoa fala. Só na transcrição local.
     pub live_text: bool,
     pub autostart: bool,
@@ -261,6 +285,8 @@ impl Default for Config {
             ],
             theme: "system".into(),
             strip_edge: Edge::Top,
+            indicator: Indicator::default(),
+            pill_edge: Edge::Bottom,
             live_text: false,
             autostart: false,
         }
@@ -294,7 +320,10 @@ mod tests {
         let c: Config = serde_json::from_str(r#"{"sounds":false,"stt":{"kind":"local"}}"#).unwrap();
         assert!(!c.sounds);
         assert_eq!(c.stt.kind, SttKind::Local);
-        assert_eq!((c.max_minutes, c.strip_edge), (15, Edge::Top));
+        assert_eq!(
+            (c.max_minutes, c.strip_edge, c.pill_edge),
+            (15, Edge::Top, Edge::Bottom)
+        );
         let back: Config = serde_json::from_str(&serde_json::to_string(&c).unwrap()).unwrap();
         assert_eq!(back, c);
     }

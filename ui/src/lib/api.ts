@@ -41,6 +41,10 @@ export interface Config {
   theme: string
   /** Borda da tela em que a faixa aparece. */
   strip_edge: 'top' | 'bottom'
+  /** O que aparece durante a gravação. O brilho só existe no Linux. */
+  /** Borda da cápsula e dos avisos. */
+  pill_edge: 'top' | 'bottom'
+  indicator: 'glow' | 'pill' | 'bar'
   live_text: boolean
   autostart: boolean
 }
