@@ -35,7 +35,10 @@ linux() {
         useradd --create-home montador
         cp -r /fonte /home/montador/prosa
         chown -R montador: /home/montador /cargo
-        su montador -c "cd ~/prosa/packaging/aur && CARGO_HOME=/cargo makepkg --noconfirm"
+        # Num Mac com chip Apple, o Rosetta diz que abriu até programa que não existe, e o teste que
+        # confere isso falha. Num Linux de verdade ele passa.
+        su montador -c "cd ~/prosa/packaging/aur && CARGO_HOME=/cargo \
+            PROSA_SKIP_TEST=linux::tests::missing_programs_are_named makepkg --noconfirm"
         cp /home/montador/prosa/packaging/aur/prosa-[0-9]*-x86_64.pkg.tar.zst /pacote/
         pacman -U --noconfirm /pacote/*.pkg.tar.zst
         prosa --version

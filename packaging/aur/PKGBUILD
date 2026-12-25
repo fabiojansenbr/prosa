@@ -52,7 +52,8 @@ build() {
 
 check() {
   cd "$pkgname-$pkgver"
-  _cargo test --frozen --release --workspace
+  # PROSA_SKIP_TEST deixa um teste de fora; só scripts/pacotes usa, por um defeito do Rosetta.
+  _cargo test --frozen --release --workspace -- ${PROSA_SKIP_TEST:+--skip "$PROSA_SKIP_TEST"}
 }
 
 package() {
