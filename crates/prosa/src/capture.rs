@@ -43,11 +43,21 @@ impl Shared {
     }
 
     fn push(&self, resampler: &mut Resampler, mono: &[f32]) {
-        self.level
-            .store(audio::rms(mono).to_bits(), Ordering::Relaxed);
         let mut heard = self.samples();
+        if heard.closed {
+            return;
+        }
         let before = heard.pcm.len();
         resampler.push(mono, &mut heard.pcm);
+        for sample in &mut heard.pcm[before..] {
+            if !sample.is_finite() {
+                *sample = 0.0;
+            }
+        }
+        self.level.store(
+            audio::rms(&heard.pcm[before..]).to_bits(),
+            Ordering::Relaxed,
+        );
         if let Some(feeder) = &heard.feeder {
             feeder.push(&heard.pcm[before..]);
         }
@@ -249,6 +259,19 @@ mod tests {
     use super::*;
 
     #[test]
+    fn ignora_amostras_invalidas_e_blocos_depois_do_fim() {
+        let shared = Shared::default();
+        let mut rate = Resampler::new(TARGET_RATE);
+        shared.push(
+            &mut rate,
+            &[0.2, f32::NAN, f32::INFINITY, f32::NEG_INFINITY, -0.5],
+        );
+        shared.samples().closed = true;
+        shared.push(&mut rate, &[0.7]);
+        assert_eq!(shared.samples().pcm, [0.2, 0.0, 0.0, 0.0, -0.5]);
+        assert!(f32::from_bits(shared.level.load(Ordering::Relaxed)).is_finite());
+    }
+    #[test]
     fn microphone_failures_hide_the_system_text() {
         const RAW: &str = "ALSA lib pcm.c:2721 (snd_pcm_open_noupdate) Unknown PCM";
         for kind in [
@@ -270,6 +293,7 @@ mod tests {
     fn what_the_microphone_hears_reaches_the_model_even_if_it_opens_late() {
         use prosa_core::{config::SttConfig, local::Live};
         let cfg = SttConfig {
+            local_device: "cpu".into(),
             local_model_path: env::var("PROSA_TEST_MODEL").expect("defina PROSA_TEST_MODEL"),
             languages: vec!["pt-BR".into()],
             ..SttConfig::default()
@@ -286,7 +310,7 @@ mod tests {
                 let cfg = cfg.clone();
                 thread::spawn(move || {
                     thread::sleep(Duration::from_secs_f32(late));
-                    let live = Live::start(&cfg, &[], None).unwrap();
+                    let live = Live::start(&cfg, &[], None, &AtomicBool::new(false)).unwrap();
                     tap.attach(live.feeder());
                     live
                 })

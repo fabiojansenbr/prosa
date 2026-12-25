@@ -92,6 +92,7 @@ fn main() -> ExitCode {
             commands::test_stt,
             commands::test_llm,
             commands::local_status,
+            commands::local_retry_gpu,
             commands::local_download,
             commands::local_download_cancel,
             commands::local_delete,
@@ -179,9 +180,16 @@ fn platform() -> Arc<dyn Platform> {
 }
 
 fn start(handle: &AppHandle, hidden: bool) -> Result<(), Box<dyn Error>> {
-    prosa_core::local::set_dir(paths::data_dir().join("modelos"));
+    #[cfg(unix)]
+    exit_on_signal(handle.clone());
     let (to_engine, inbox) = mpsc::channel();
     let app = Arc::new(App::new(handle.clone(), platform(), to_engine)?);
+    let notify = Arc::downgrade(&app);
+    prosa_core::local::set_dir(paths::data_dir().join("modelos"), move || {
+        if let Some(app) = notify.upgrade() {
+            app.emit("local", ());
+        }
+    });
     handle.manage(Arc::clone(&app));
     Engine::spawn(Arc::clone(&app), inbox)?;
     panels::create_strip(handle)?;
@@ -192,7 +200,7 @@ fn start(handle: &AppHandle, hidden: bool) -> Result<(), Box<dyn Error>> {
         eprintln!("prosa: bandeja: {e}");
     }
     app.housekeeping();
-    app.open_local();
+    app.watch_local();
     #[cfg(target_os = "linux")]
     {
         let theme_app = Arc::clone(&app);
@@ -201,8 +209,6 @@ fn start(handle: &AppHandle, hidden: bool) -> Result<(), Box<dyn Error>> {
             panels::retheme(&theme_app.handle);
         });
     }
-    #[cfg(unix)]
-    exit_on_signal(handle.clone());
     if !hidden {
         panels::show_main(handle);
     }
@@ -242,6 +248,7 @@ fn exit_on_signal(handle: AppHandle) {
         Ok(mut signals) => {
             thread::spawn(move || {
                 if signals.forever().next().is_some() {
+                    prosa_core::local::closing();
                     handle.exit(0);
                 }
             });

@@ -2,6 +2,7 @@
 
 - **Rust** em tudo que roda em segundo plano; **Tauri 2** só para desenhar as janelas.
 - `prosa-core`: áudio, sessão, provedores, prompts, histórico. Sem interface nem SO.
+- `prosa-local`: Whisper dentro do processo. Abre o modelo, acompanha a fala e transcreve o WAV.
 - `prosa` (app): janela principal, faixa de gravação, bandeja, inserção de texto por SO.
 - O mesmo executável é a CLI: `prosa start|stop|toggle|cancel [ditar|perguntar|traduzir]`
   fala com a instância aberta por socket local. Nos pacotes Linux, `/usr/bin/prosa` é um
@@ -38,6 +39,34 @@ Papel, tinta e açafrão.
   interface), nunca comparando texto. Endereço com usuário ou senha é recusado ao salvar e ao usar.
 - Chave para `http://` fora deste computador pede confirmação na interface.
 - Com retenção "nunca", a contagem de uso só é gravada depois da entrega.
+
+## Transcrição neste computador
+
+O microfone abre sem esperar pelo modelo. A captura guarda o áudio em mono a 16 kHz e troca
+amostras inválidas por silêncio. Quando o motor fica pronto, recebe o que já foi gravado,
+mesmo se a pessoa já soltou a tecla. A captura entrega o restante em blocos. O texto parcial
+só aparece na faixa da gravação que o produziu.
+
+O ditado conserva o modelo e os provedores de áudio e texto escolhidos no início. A reserva
+do modelo impede que ele seja apagado durante o uso. A troca em segundo plano espera o fim
+do pedido. Se a leitura ao vivo falhar, o Prosa tenta o WAV inteiro com o mesmo provedor.
+Cancelar ou detectar silêncio encerra a tentativa. Repetir no histórico usa as preferências
+atuais e o WAV guardado, ou o texto já transcrito quando não há áudio.
+
+A abertura e o aquecimento rodam fora da interface. O estado tem uma trava separada.
+O app confere a cada segundo se o motor mudou de aparelho ou soltou a memória por
+inatividade. O próximo uso abre e aquece o modelo de novo.
+
+Só a instância que ganhou a trava do app cuida do arquivo `prosa-placa`, na pasta de dados.
+Ele cobre a consulta ao driver, a abertura na placa e as transcrições nela. A última operação
+o apaga. Ao sair, inclusive por sinal de fim de sessão, o Prosa limpa a marca desta execução
+e espera a abertura em curso. Se encontrar uma marca ao iniciar, usa o processador sem
+consultar o driver até a pessoa pedir outra tentativa. Um encerramento forçado durante o
+uso da placa também pode deixar a marca.
+
+Os modelos ficam em `modelos`, na pasta de dados. Há um download por vez. Antes dele o app
+confere o espaço livre, descontando o que já chegou em `.part`. O arquivo só recebe o nome
+final depois da conferência do SHA-256.
 
 ## Quem segura a gravação
 - Só soltar o atalho que segura a gravação a encerra. Um segundo atalho nos primeiros 500 ms troca o modo e

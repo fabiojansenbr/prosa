@@ -17,10 +17,7 @@ use prosa_core::{
     store::{Entry, HistoryFilter, Import, Stats, Style, Word, WordFilter, WordSource},
     stt, Error, Result,
 };
-use prosa_local::{
-    devices,
-    model::{self, MODELS},
-};
+use prosa_local::model::{self, MODELS};
 use prosa_platform::omarchy_theme::{self, SystemTheme};
 use serde::Serialize;
 use std::{
@@ -230,7 +227,8 @@ pub fn has_key(app: Shared, provider: String) -> Result<bool> {
 
 #[tauri::command(async)]
 pub fn test_stt(app: Shared) -> Result<String> {
-    let cfg = app.config().stt;
+    let (config, _reservation) = app.speech_config();
+    let cfg = config.stt;
     let key = app.stt_key(&cfg)?;
     // A amostra é em português, qualquer que seja o idioma de quem usa.
     let request = stt::Request {
@@ -248,6 +246,12 @@ pub struct LocalStatus {
     devices: Vec<LocalDevice>,
     /// `id` do aparelho em uso; nulo enquanto nenhum modelo está aberto.
     device: Option<String>,
+    ready: bool,
+    opening: bool,
+    free: Option<u64>,
+    lighter: Option<&'static str>,
+    fell_back: bool,
+    error: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -272,9 +276,24 @@ struct LocalDevice {
 
 #[tauri::command(async)]
 pub fn local_status(app: Shared) -> LocalStatus {
-    let found = devices();
-    let best = model::recommended(&found[0]);
-    let chosen = local::chosen(&app.config().stt);
+    let cfg = app.config().stt;
+    local::request_devices(&cfg);
+    local::refresh();
+    let state = local::state();
+    let fell_back = local::fell_back();
+    let found = local::devices();
+    let preferred = if fell_back {
+        "cpu"
+    } else {
+        cfg.local_device.trim()
+    };
+    let best = found
+        .iter()
+        .find(|d| d.id == preferred)
+        .or_else(|| found.first())
+        .map(model::recommended)
+        .unwrap_or(&MODELS[2]);
+    let chosen = local::chosen(&cfg);
     let models = MODELS.iter().map(|m| LocalModel {
         id: m.id,
         name: m.name,
@@ -288,19 +307,100 @@ pub fn local_status(app: Shared) -> LocalStatus {
     });
     LocalStatus {
         models: models.collect(),
-        device: local::current().map(|e| e.device().id),
-        devices: found
-            .into_iter()
-            .map(|d| LocalDevice {
-                id: d.id,
-                name: d.name,
-            })
-            .collect(),
+        ready: state.device.is_some(),
+        opening: state.opening,
+        free: free_space(local::dir()),
+        lighter: state.lighter,
+        fell_back,
+        error: state.error,
+        device: state.device,
+        devices: if found.is_empty() {
+            vec![LocalDevice {
+                id: "cpu".into(),
+                name: "Processador".into(),
+            }]
+        } else {
+            found
+                .iter()
+                .map(|d| LocalDevice {
+                    id: d.id.clone(),
+                    name: d.name.clone(),
+                })
+                .collect()
+        },
     }
+}
+
+#[tauri::command(async)]
+pub fn local_retry_gpu(app: Shared) -> Result<()> {
+    local::retry_gpu()?;
+    app.open_local();
+    Ok(())
+}
+
+fn free_space(dir: &std::path::Path) -> Option<u64> {
+    let dir = if dir.exists() { dir } else { dir.parent()? };
+    #[cfg(unix)]
+    {
+        let stat = rustix::fs::statvfs(dir).ok()?;
+        stat.f_bavail.checked_mul(stat.f_frsize)
+    }
+    #[cfg(windows)]
+    {
+        use std::{os::windows::ffi::OsStrExt, ptr::null_mut};
+        use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
+        let path: Vec<_> = dir.as_os_str().encode_wide().chain([0]).collect();
+        let mut bytes = 0;
+        // O caminho termina em zero e o resultado tem espaço para um inteiro de 64 bits.
+        let ok = unsafe { GetDiskFreeSpaceExW(path.as_ptr(), &mut bytes, null_mut(), null_mut()) };
+        (ok != 0).then_some(bytes)
+    }
+}
+
+fn check_space(model: &model::Model, dir: &std::path::Path, free: Option<u64>) -> Result<()> {
+    if model.installed(dir) {
+        return Ok(());
+    }
+    let part = dir.join(format!("{}.part", model.file));
+    let done = fs::metadata(part)
+        .ok()
+        .map(|m| m.len())
+        .filter(|&n| n <= model.size)
+        .unwrap_or(0);
+    if let Some(bytes) = free {
+        let missing = (model.size - done).saturating_sub(bytes);
+        if missing > 0 {
+            return Err(storage(format!(
+                "falta espaço para baixar o modelo. Libere mais {} MB e tente de novo",
+                missing.div_ceil(1_000_000)
+            )));
+        }
+    }
+    Ok(())
 }
 
 /// O download em andamento; um por vez.
 static DOWNLOAD: Mutex<Option<Arc<AtomicBool>>> = Mutex::new(None);
+
+struct Download(Arc<AtomicBool>);
+
+impl Download {
+    fn start() -> Result<Self> {
+        let mut slot = lock(&DOWNLOAD);
+        if slot.is_some() {
+            return Err(storage("aguarde o download em andamento terminar"));
+        }
+        let cancel = Arc::<AtomicBool>::default();
+        *slot = Some(Arc::clone(&cancel));
+        Ok(Self(cancel))
+    }
+}
+
+impl Drop for Download {
+    fn drop(&mut self) {
+        *lock(&DOWNLOAD) = None;
+    }
+}
 
 /// Volta quando o modelo está pronto para uso. O progresso vai no evento `download`.
 #[tauri::command(async)]
@@ -312,11 +412,10 @@ pub fn local_download(app: Shared, id: String) -> Result<()> {
         total: u64,
     }
     let model = model::by_id(&id).ok_or(Error::Internal)?;
-    let cancel = Arc::<AtomicBool>::default();
-    if let Some(old) = lock(&DOWNLOAD).replace(Arc::clone(&cancel)) {
-        old.store(true, Ordering::Relaxed);
-    }
+    let download = Download::start()?;
+    check_space(model, local::dir(), free_space(local::dir()))?;
     let mut tell = |done, total| {
+        app.emit("local", ());
         app.emit(
             "download",
             Progress {
@@ -326,7 +425,12 @@ pub fn local_download(app: Shared, id: String) -> Result<()> {
             },
         )
     };
-    prosa_local::download(model, local::dir(), &cancel, &mut tell)?;
+    let result = prosa_local::download(model, local::dir(), &download.0, &mut tell);
+    drop(download);
+    if let Err(e) = result {
+        app.emit("local", ());
+        return Err(e.into());
+    }
     app.open_local();
     Ok(())
 }
@@ -334,7 +438,7 @@ pub fn local_download(app: Shared, id: String) -> Result<()> {
 /// O que já chegou fica guardado para continuar depois.
 #[tauri::command]
 pub fn local_download_cancel() {
-    if let Some(cancel) = lock(&DOWNLOAD).take() {
+    if let Some(cancel) = lock(&DOWNLOAD).as_ref() {
         cancel.store(true, Ordering::Relaxed);
     }
 }
@@ -342,11 +446,16 @@ pub fn local_download_cancel() {
 #[tauri::command(async)]
 pub fn local_delete(app: Shared, id: String) -> Result<()> {
     let model = model::by_id(&id).ok_or(Error::Internal)?;
-    // No Windows, um arquivo aberto não pode ser apagado.
-    local::release();
-    fs::remove_file(local::dir().join(model.file)).map_err(storage)?;
+    let slot = lock(&DOWNLOAD);
+    if slot.is_some() {
+        return Err(storage(
+            "aguarde o download terminar antes de apagar o modelo",
+        ));
+    }
+    let result = local::delete(model);
+    drop(slot);
     app.open_local();
-    Ok(())
+    result
 }
 
 #[tauri::command(async)]
@@ -386,4 +495,42 @@ pub fn omarchy_setup() -> Result<String> {
 #[tauri::command(async)]
 pub fn omarchy_setup(app: Shared) -> Result<String> {
     crate::hyprland::setup(&app.config().shortcuts)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn conta_so_o_que_falta_baixar() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        assert!(free_space(&dir.join("modelos")).is_some());
+        let model = model::Model {
+            size: 10,
+            ..MODELS[0]
+        };
+        let part = dir.join(format!("{}.part", model.file));
+        fs::write(&part, b"1234").unwrap();
+        assert!(check_space(&model, dir, Some(6)).is_ok());
+        let err = check_space(&model, dir, Some(5)).unwrap_err();
+        assert!(err.to_string().contains("falta espaço"));
+        assert!(check_space(&model, dir, None).is_ok());
+        fs::write(&part, [0; 11]).unwrap();
+        assert!(check_space(&model, dir, Some(9)).is_err());
+        fs::write(dir.join(model.file), [0; 10]).unwrap();
+        assert!(check_space(&model, dir, Some(0)).is_ok());
+    }
+
+    #[test]
+    fn cancelar_nao_libera_o_arquivo_antes_da_hora() {
+        let first = Download::start().unwrap();
+        assert!(Download::start().is_err());
+        assert!(!first.0.load(Ordering::Relaxed));
+        local_download_cancel();
+        assert!(first.0.load(Ordering::Relaxed));
+        assert!(Download::start().is_err());
+        drop(first);
+        assert!(Download::start().is_ok());
+    }
 }

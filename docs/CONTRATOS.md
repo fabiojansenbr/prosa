@@ -6,8 +6,21 @@ Assinaturas que os módulos precisam expor. Tudo síncrono; quem chama usa threa
 `Request { wav: &[u8], hints: &[String], languages: &[String] }`
 `transcribe(cfg: &SttConfig, key: Option<&str>, req: &Request, cancel: &AtomicBool) -> Result<String>`
 `default_model(SttKind) -> &'static str` · `is_loopback(url) -> bool`: o servidor é esta máquina
-Local: com `base_url` desta máquina usa esse whisper-server; com `local_model_path`, o whisper-cli; sem
-nenhum dos dois, procura um whisper-server na porta 8080.
+
+No modo local, `local_model_path` tem preferência. Sem arquivo próprio, vale o `id` de
+`stt.model` se o modelo estiver instalado, ou o primeiro instalado na ordem do catálogo.
+Sem modelo, o app pede que a pessoa baixe ou escolha um. O endereço de configurações
+locais antigas é ignorado. O áudio fica neste computador.
+
+## prosa_core::local
+`set_dir(pasta, avisar)` uma vez, depois da trava de instância. `prepare(&stt)` abre e aquece
+o modelo ou devolve a memória na nuvem. Devolve `false` para tentar depois se houver reserva.
+`reserve(&mut stt)` fixa o modelo do pedido até a reserva sair de uso.
+`Live::start(&stt, palavras, parcial, cancelar)` recebe a gravação por `feeder()`.
+`stt::finish_live` devolve o texto final. Descartar o fluxo cancela.
+`stt.local_device` vazio escolhe automaticamente, `cpu` usa só o processador.
+`stt.local_idle_minutes` começa em 30 e zero mantém o modelo aberto.
+`live_text` começa desligado.
 
 ## prosa_core::config
 `Config::rule_for(app)` · `Config::cleanup_for(app) -> Cleanup`: o nível da regra do app, senão o geral
@@ -66,3 +79,17 @@ Eventos: `state{phase,mode,elapsed_ms,remaining_ms,where,text_where}` `level{rms
 `where` é o destino do áudio e `text_where` o do texto: `local`, o identificador do provedor ou, no texto
 literal, vazio. `card.markdown` é `true` nas respostas; sem ele, `body` é exibido e copiado como está.
 `set_config` e todo uso de um provedor recusam endereço com usuário ou senha.
+
+### Modelos locais
+
+- `local_status` devolve `models`, `devices`, `device` (id em uso ou nulo), `ready` (aberto e
+  aquecido), `opening`, `free` (bytes disponíveis ou nulo), `fell_back` (placa bloqueada após
+  queda), `error` (mensagem de abertura ou nulo) e `lighter` (id mais leve ou nulo).
+  Só há sugestão se o teste de cinco segundos levar mais de 700 ms e houver alternativa.
+- Cada modelo tem `id, name, note, size, memory, licence, installed, recommended, chosen`.
+  Cada aparelho tem `id, name`. Os tamanhos estão em bytes.
+- `local_download{id}` termina depois da conferência. `local_download_cancel` preserva a parte
+  recebida. `local_delete{id}` recusa apagar durante o uso, a abertura ou um download.
+  `local_retry_gpu` libera a placa e tenta abrir de novo conforme os ajustes.
+- O evento `local` sem dados pede nova consulta. `download{id,done,total}` informa bytes.
+  `partial{text}` traz uma prévia que pode mudar e nunca é inserida no campo.

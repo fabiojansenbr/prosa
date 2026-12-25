@@ -3282,6 +3282,7 @@ dependencies = [
  "prosa-core",
  "prosa-local",
  "prosa-platform",
+ "rustix",
  "serde",
  "serde_json",
  "signal-hook",
@@ -3289,6 +3290,7 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-dialog",
  "tempfile",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

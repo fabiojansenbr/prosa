@@ -42,6 +42,7 @@ tempfile = "3"
 
 [target.'cfg(unix)'.dependencies]
 signal-hook = "0.3"
+rustix = { version = "1", features = ["fs"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 gtk = "0.19"
@@ -53,4 +54,5 @@ objc2 = "0.6"
 objc2-app-kit = "0.3"
 
 [target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem"] }
 keyring = { version = "3", features = ["windows-native"] }

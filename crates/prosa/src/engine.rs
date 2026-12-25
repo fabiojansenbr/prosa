@@ -30,6 +30,7 @@ pub enum Msg {
     Language(String),
     /// O provedor começou ou terminou uma busca na web.
     Searching(u64, bool),
+    Partial(Arc<AtomicBool>, String),
     /// Para onde vai o texto desta gravação, agora que o app em foco é conhecido.
     TextPlace(u64, String),
     Done(u64, After),
@@ -124,6 +125,15 @@ impl Engine {
                     recording.language = Some(lang);
                 }
             }
+            Msg::Partial(id, text) => {
+                if self
+                    .recording
+                    .as_ref()
+                    .is_some_and(|r| Arc::ptr_eq(&r.cancel, &id))
+                {
+                    self.app.emit("partial", serde_json::json!({"text": text}));
+                }
+            }
             Msg::Searching(id, on) => {
                 if self.is_current(id) {
                     self.app.set_phase(match on {
@@ -198,13 +208,16 @@ impl Engine {
     }
 
     fn start(&mut self, mode: Mode, at: Instant) {
-        let cfg = self.app.config();
+        let (cfg, reservation) = self.app.speech_config();
         let limit = Duration::from_secs(60 * u64::from(cfg.max_minutes.max(1)));
         self.session.tap_ms = cfg.tap_ms;
         self.session.max_ms = limit.as_millis() as u64;
         self.mic_test = None;
         // Trocar de modo no meio recomeça a gravação, mas não o silêncio dos outros apps.
-        let hush = self.recording.take().map(|r| r.hush);
+        let hush = self.recording.take().map(|r| {
+            r.cancel.store(true, Ordering::Relaxed);
+            r.hush
+        });
 
         // Antes de tudo que demora: a janela em foco e a seleção são as deste instante.
         let platform = Arc::clone(&self.app.platform);
@@ -225,7 +238,14 @@ impl Engine {
                 return;
             }
         };
-        let live = pipeline::listen(&self.app, &cfg, capture.tap());
+        let cancel = Arc::<AtomicBool>::default();
+        let live = pipeline::listen(
+            &self.app,
+            &cfg,
+            capture.tap(),
+            Arc::clone(&cancel),
+            reservation.clone(),
+        );
         let hush = hush.unwrap_or_else(|| {
             let platform = Arc::clone(&self.app.platform);
             thread::spawn(move || {
@@ -242,6 +262,9 @@ impl Engine {
         panels::hide_card(&self.app.handle);
         self.recording = Some(Recording {
             mode,
+            cfg: cfg.clone(),
+            cancel,
+            reservation,
             capture,
             started: at,
             sensed,
@@ -250,7 +273,7 @@ impl Engine {
             live,
         });
         self.beats = 0;
-        self.app.recording(mode, at, limit);
+        self.app.recording(&cfg, mode, at, limit);
         panels::show_strip(&self.app.handle, panels::Strip::Recording);
     }
 
@@ -260,7 +283,7 @@ impl Engine {
             return;
         };
         self.last_job += 1;
-        let (id, cancel) = (self.last_job, Arc::<AtomicBool>::default());
+        let (id, cancel) = (self.last_job, Arc::clone(&recording.cancel));
         self.job = Some(Job {
             id,
             cancel: Arc::clone(&cancel),
@@ -301,6 +324,7 @@ impl Engine {
             job.cancel.store(true, Ordering::Relaxed);
         }
         if let Some(recording) = self.recording.take() {
+            recording.cancel.store(true, Ordering::Relaxed);
             let app = Arc::clone(&self.app);
             self.work(move || pipeline::discard(&app, recording));
         }

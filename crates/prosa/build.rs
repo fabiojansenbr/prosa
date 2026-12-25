@@ -28,6 +28,7 @@ const COMMANDS: &[&str] = &[
     "test_stt",
     "test_llm",
     "local_status",
+    "local_retry_gpu",
     "local_download",
     "local_download_cancel",
     "local_delete",

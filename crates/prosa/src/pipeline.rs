@@ -7,9 +7,9 @@ use crate::{
 };
 use prosa_core::{
     audio,
-    config::{Cleanup, Config, Retention, SttKind},
+    config::{Cleanup, Config, Retention},
     llm::{self, Prompt},
-    local::Live,
+    local::{self, Live},
     platform::{Delivery, Platform, Target},
     session::Mode,
     store::{Entry, Status, Store, WordFilter},
@@ -39,6 +39,9 @@ const STYLE_EVERY: i64 = 10;
 
 pub struct Recording {
     pub mode: Mode,
+    pub cfg: Config,
+    pub cancel: Arc<AtomicBool>,
+    pub reservation: Option<Arc<local::Reservation>>,
     pub capture: Capture,
     pub started: Instant,
     pub sensed: JoinHandle<Sensed>,
@@ -70,6 +73,8 @@ enum Outcome {
 }
 
 struct Spoken {
+    cfg: Config,
+    reservation: Option<Arc<local::Reservation>>,
     samples: Vec<f32>,
     live: Option<JoinHandle<Option<Live>>>,
     entry: Entry,
@@ -85,24 +90,30 @@ fn words(app: &App) -> Vec<String> {
 
 /// Começa a transcrever junto com a gravação. Tudo numa thread: abrir o modelo pode levar segundos,
 /// e o microfone já está gravando.
-pub fn listen(app: &Arc<App>, cfg: &Config, tap: Tap) -> Option<JoinHandle<Option<Live>>> {
-    #[derive(Clone, serde::Serialize)]
-    struct Partial<'a> {
-        text: &'a str,
-    }
-    if cfg.stt.kind != SttKind::Local {
-        return None;
-    }
+pub fn listen(
+    app: &Arc<App>,
+    cfg: &Config,
+    tap: Tap,
+    cancel: Arc<AtomicBool>,
+    reservation: Option<Arc<local::Reservation>>,
+) -> Option<JoinHandle<Option<Live>>> {
+    let reservation = reservation?;
     let (app, cfg) = (Arc::clone(app), cfg.clone());
     Some(thread::spawn(move || {
+        let _reservation = reservation;
         let screen = Arc::clone(&app);
-        let show = move |text: &str| screen.emit("partial", Partial { text });
+        let id = Arc::clone(&cancel);
+        let show = move |text: &str| screen.send(Msg::Partial(Arc::clone(&id), text.to_owned()));
         let partial = cfg.live_text.then(|| Box::new(show) as _);
-        match Live::start(&cfg.stt, &words(&app), partial) {
-            Ok(live) => {
+        if cancel.load(Ordering::Relaxed) {
+            return None;
+        }
+        match Live::start(&cfg.stt, &words(&app), partial, &cancel) {
+            Ok(live) if !cancel.load(Ordering::Relaxed) => {
                 tap.attach(live.feeder());
                 Some(live)
             }
+            Ok(_) | Err(Error::Cancelled) => None,
             Err(e) => {
                 eprintln!("prosa: transcrição local: {e}");
                 None
@@ -133,6 +144,8 @@ fn stop(app: &App, recording: Recording, tail: Duration) -> Spoken {
         ..Entry::new(recording.mode, created_at, app::local_day(created_at))
     };
     Spoken {
+        cfg: finish_config(recording.cfg, &app.config()),
+        reservation: recording.reservation,
         samples,
         live: recording.live,
         entry,
@@ -182,11 +195,23 @@ fn count(store: &Store, entry: &Entry, retention: Retention) -> Result<()> {
     Ok(())
 }
 
+/// Mantém os destinos anunciados ao começar e respeita novas restrições de privacidade.
+fn finish_config(mut cfg: Config, now: &Config) -> Config {
+    if cfg.retention != Retention::Never {
+        cfg.retention = now.retention;
+    }
+    cfg.learn_style &= now.learn_style;
+    cfg.learn_words &= now.learn_words;
+    cfg.send_app_context &= now.send_app_context;
+    cfg.keep_audio &= now.keep_audio;
+    cfg
+}
+
 pub fn discard(app: &App, recording: Recording) {
     let mut spoken = stop(app, recording, Duration::ZERO);
-    let cfg = app.config();
+    let cfg = spoken.cfg;
     // Sem áudio guardado não há o que repetir, e um item vazio só atrapalha.
-    if !cfg.keep_audio {
+    if cfg.retention == Retention::Never || !cfg.keep_audio {
         return;
     }
     let wav = audio::speech(&spoken.samples, cfg.whisper_boost)
@@ -214,6 +239,8 @@ pub fn run(
     kept: &AtomicI64,
 ) -> After {
     let Spoken {
+        cfg,
+        reservation: _reservation,
         samples,
         live,
         mut entry,
@@ -221,7 +248,6 @@ pub fn run(
         target,
         selection,
     } = stop(app, recording, TAIL);
-    let cfg = app.config();
     let place = app::text_place(&cfg, entry.mode, &target.app);
     app.send(Msg::TextPlace(job, place));
     let speech = audio::speech(&samples, cfg.whisper_boost);
@@ -230,7 +256,9 @@ pub fn run(
     let mut stored = open_entry(app, &cfg, &mut entry, &wav, INTERRUPTED);
     kept.store(repeatable(&entry).unwrap_or(0), Ordering::Relaxed);
 
-    let result = if speech.is_some() {
+    let result = if cancel.load(Ordering::Relaxed) {
+        Err(Error::Cancelled)
+    } else if speech.is_some() {
         compose(
             app,
             &cfg,
@@ -404,6 +432,22 @@ struct Request<'a> {
     job: Option<u64>,
 }
 
+/// Só uma falha do motor justifica reler o áudio inteiro.
+fn transcript(
+    live: Option<Result<String>>,
+    cancel: &AtomicBool,
+    whole: impl FnOnce() -> Result<String>,
+) -> Result<String> {
+    if cancel.load(Ordering::Relaxed) {
+        return Err(Error::Cancelled);
+    }
+    match live {
+        Some(Err(e @ (Error::Cancelled | Error::NoSpeech))) => Err(e),
+        Some(Ok(text)) => Ok(text),
+        _ => whole(),
+    }
+}
+
 /// Preenche `raw` e `text` do item e diz o que fazer com o texto.
 fn compose(app: &Arc<App>, cfg: &Config, entry: &mut Entry, mut r: Request) -> Result<Outcome> {
     let words = words(app);
@@ -415,17 +459,27 @@ fn compose(app: &Arc<App>, cfg: &Config, entry: &mut Entry, mut r: Request) -> R
             languages: &cfg.stt.languages,
         };
         let key = app.stt_key(&cfg.stt)?;
-        let live = r.live.take().and_then(|l| l.join().ok().flatten());
-        let ready = live.map(|l| stt::finish_live(l, &words, r.cancel));
-        entry.raw = match ready {
-            Some(Err(e)) if matches!(e, Error::Cancelled | Error::NoSpeech) => return Err(e),
-            Some(Ok(text)) => text,
-            // Sem ela, ou se falhou no caminho, vale o áudio inteiro.
-            _ => stt::transcribe(&cfg.stt, key.as_deref(), &request, r.cancel)?,
+        let live = if let Some(worker) = r.live.take() {
+            while !worker.is_finished() {
+                if r.cancel.load(Ordering::Relaxed) {
+                    return Err(Error::Cancelled);
+                }
+                thread::sleep(Duration::from_millis(10));
+            }
+            worker.join().ok().flatten()
+        } else {
+            None
         };
+        let ready = live.map(|l| stt::finish_live(l, &words, r.cancel));
+        entry.raw = transcript(ready, r.cancel, || {
+            stt::transcribe(&cfg.stt, key.as_deref(), &request, r.cancel)
+        })?;
         if r.job.is_some() {
             save(&app.store, entry)?;
         }
+    }
+    if r.cancel.load(Ordering::Relaxed) {
+        return Err(Error::Cancelled);
     }
     let style = match cfg.learn_style {
         true => app
@@ -511,7 +565,7 @@ fn asked_about(entry: &Entry) -> Result<Option<&str>> {
 pub fn retry(app: &Arc<App>, id: i64) -> Result<Entry> {
     let gone = || Error::Storage("o item não existe mais".into());
     let old = app.store.get(id)?.ok_or_else(gone)?;
-    let cfg = app.config();
+    let (cfg, _reservation) = app.speech_config();
     let wav = old
         .audio
         .as_ref()
@@ -614,6 +668,46 @@ fn learn_style(app: Arc<App>, cfg: Config, entry: Entry) {
 mod tests {
     use super::*;
 
+    #[test]
+    fn trocar_o_provedor_nao_muda_o_destino_da_gravacao() {
+        use prosa_core::config::SttKind;
+        let mut start = Config::default();
+        start.stt.kind = SttKind::Local;
+        start.stt.model = "small-q8_0".into();
+        let mut now = start.clone();
+        now.stt.kind = SttKind::Groq;
+        now.stt.model.clear();
+        now.retention = Retention::Never;
+        let cfg = finish_config(start.clone(), &now);
+        assert_eq!(cfg.stt, start.stt);
+        assert_eq!(cfg.retention, Retention::Never);
+        let cloud = finish_config(now.clone(), &start);
+        assert_eq!(cloud.stt, now.stt);
+        assert_eq!(cloud.retention, Retention::Never);
+    }
+
+    #[test]
+    fn so_repete_o_audio_quando_precisa() {
+        let cancel = AtomicBool::new(false);
+        let whole = || Ok("inteiro".to_string());
+        assert_eq!(transcript(None, &cancel, whole).unwrap(), "inteiro");
+        assert_eq!(
+            transcript(Some(Err(Error::Internal)), &cancel, whole).unwrap(),
+            "inteiro"
+        );
+        assert_eq!(
+            transcript(Some(Ok("pronto".into())), &cancel, || unreachable!()).unwrap(),
+            "pronto"
+        );
+        for e in [Error::NoSpeech, Error::Cancelled] {
+            assert!(transcript(Some(Err(e)), &cancel, || unreachable!()).is_err());
+        }
+        cancel.store(true, Ordering::Relaxed);
+        assert!(matches!(
+            transcript(Some(Err(Error::Internal)), &cancel, || unreachable!()),
+            Err(Error::Cancelled)
+        ));
+    }
     #[test]
     fn sources_become_links() {
         let source = |title: &str| llm::Source {
