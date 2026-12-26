@@ -117,7 +117,7 @@ if (scenario === 'longo') words.unshift({ id: 900, word: 'Pneumoultramicroscopic
 
 function stats(): Stats {
   const today = new Date()
-  const days = 25 * 7 + today.getDay() + 1
+  const days = 52 * 7 + today.getDay() + 1
   const heatmap = Array.from({ length: days }, (_, i) => {
     const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (days - 1 - i))
     const noise = Math.abs(Math.sin(i * 12.9898) * 43758.5453) % 1

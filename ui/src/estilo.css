@@ -18,6 +18,12 @@
   --acafrao-texto: #855000;
   --erro: #a52a1d;
   --certo: #1c6843;
+  /* Mapa de atividade: de nenhuma palavra ao dia mais cheio. */
+  --mapa-0: #e6e9ea;
+  --mapa-1: #ffe3a0;
+  --mapa-2: #fbbf45;
+  --mapa-3: #d98a00;
+  --mapa-4: #855000;
   /* Bolinha da chave ligada, sobre a tinta. */
   --pino: var(--acafrao);
   --foco: #182036;
@@ -40,6 +46,11 @@
   --acafrao-texto: #f6bd52;
   --erro: #ff9d8c;
   --certo: #82d3a6;
+  --mapa-0: #212a3d;
+  --mapa-1: #553c0c;
+  --mapa-2: #916410;
+  --mapa-3: #cf911d;
+  --mapa-4: #ffc85a;
   --foco: #f4ad27;
 }
 

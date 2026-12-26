@@ -91,7 +91,7 @@
     <div><dt>{t('Dias com uso')}</dt><dd>{num(stats.active_days)}</dd></div>
     <div><dt>{t('Sequência')}</dt><dd>{num(stats.current_streak)} <small>{stats.current_streak === 1 ? t('dia, maior {recorde}', { recorde: num(stats.longest_streak) }) : t('dias, maior {recorde}', { recorde: num(stats.longest_streak) })}</small></dd></div>
   </dl>
-  <Secao title={t('Atividade')} hint={t('Um traço por dia. Quanto mais alto, mais palavras.')}><Mapa days={stats.heatmap} /></Secao>
+  <Secao title={t('Atividade')} hint={t('Um quadrado por dia. Quanto mais forte a cor, mais palavras.')}><Mapa days={stats.heatmap} /></Secao>
   {#if recent.length}
     <Secao title={t('Últimos textos')}>
       <ul>

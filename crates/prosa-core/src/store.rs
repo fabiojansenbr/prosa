@@ -22,7 +22,7 @@ use unicode_normalization::{char::is_combining_mark, UnicodeNormalization};
 /// Linhas aproveitadas por importação; as demais contam como ignoradas.
 pub const MAX_IMPORT: usize = 3000;
 const MAX_WORD_CHARS: usize = 100;
-const HEATMAP_WEEKS: i64 = 26;
+const HEATMAP_WEEKS: i64 = 53;
 const DAY_MS: i64 = 86_400_000;
 
 /// A posição é a versão (`user_version`). Só se acrescenta; nunca se edita uma publicada.
@@ -1420,9 +1420,9 @@ mod tests {
         assert_eq!(s.stats(TODAY, 0).unwrap().saved_minutes, 0.0);
         assert_eq!(s.stats(TODAY, 300).unwrap().saved_minutes, 0.0);
 
-        // 24/12/2026 é quinta: 25 semanas inteiras mais de domingo a quinta.
-        assert_eq!(st.heatmap.len(), 25 * 7 + 5);
-        assert_eq!(st.heatmap[0].date, "2026-06-28");
+        // 24/12/2026 é quinta: 52 semanas inteiras mais de domingo a quinta.
+        assert_eq!(st.heatmap.len(), 52 * 7 + 5);
+        assert_eq!(st.heatmap[0].date, "2025-12-21");
         let last = st.heatmap.last().unwrap();
         assert_eq!(
             (last.date.as_str(), last.words, last.sessions),

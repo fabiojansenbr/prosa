@@ -40,6 +40,7 @@ export function palette({ mode, colors }: SystemTheme): Record<string, string> |
   const grounds = [paper, sheet]
   const text = readable(ink, grounds, 7)
   const mark = mix(paper, accent, 0.32)
+  const strong = readable(accent, grounds, 3)
   const vars: Record<string, Rgb> = {
     papel: paper,
     folha: sheet,
@@ -50,12 +51,17 @@ export function palette({ mode, colors }: SystemTheme): Record<string, string> |
     borda: readable(mix(paper, text, 0.4), grounds, 3),
     marca: mark,
     'sobre-marca': readable(text, [mark], 4.5),
-    acafrao: readable(accent, grounds, 3),
+    acafrao: strong,
     'acafrao-texto': readable(accent, grounds, 4.5),
     erro: readable(get('red') ?? [200, 50, 40], grounds, 4.5),
     certo: readable(get('green') ?? [40, 130, 80], grounds, 4.5),
     pino: readable(accent, [text], 3),
-    foco: readable(accent, grounds, 3),
+    foco: strong,
+    'mapa-0': mix(paper, text, 0.09),
+    'mapa-1': mix(paper, strong, 0.34),
+    'mapa-2': mix(paper, strong, 0.65),
+    'mapa-3': strong,
+    'mapa-4': mix(strong, text, 0.45),
   }
   return Object.fromEntries(Object.entries(vars).map(([k, v]) => [`--${k}`, hex(v)]))
 }

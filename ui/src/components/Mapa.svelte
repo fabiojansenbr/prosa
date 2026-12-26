@@ -4,12 +4,14 @@
   import { isoDate, num, shortDate } from '../lib/format'
 
   let { days: all }: { days: Stats['heatmap'] } = $props()
-  const [CW, RH, LEFT, TOP] = [22, 25, 34, 18]
+  const [YEAR, LEFT, TOP] = [53, 30, 17]
 
   let width = $state(0)
   let at = $state(-1)
   // Em janela estreita saem as semanas mais antigas, em vez de tudo encolher até ficar ilegível.
-  const fit = $derived(width ? Math.max(8, Math.floor((width - LEFT) / CW)) : 26)
+  const fit = $derived(width ? Math.min(YEAR, Math.max(8, Math.floor((width - LEFT) / 9))) : YEAR)
+  /** Lado do quadrado com o vão. */
+  const side = $derived(Math.min(13, ((width || 640) - LEFT) / fit))
   const days = $derived(all.slice(Math.max(0, Math.ceil(all.length / 7) - fit) * 7))
   const max = $derived(Math.max(1, ...days.map((d) => d.words)))
   const best = $derived(days.find((d) => d.words === max))
@@ -21,7 +23,12 @@
   const months = $derived(
     Array.from({ length: weeks }, (_, w) => ({ w, name: month(w * 7) })).filter(({ w, name }) => w === 0 ? month(Math.min(days.length - 1, 14)) === name : month((w - 1) * 7) !== name),
   )
-  const tall = (words: number) => (words ? 3 + 18 * Math.sqrt(words / max) : 0)
+  // Quatro faixas com o mesmo tanto de dias, para um dia fora do comum não apagar os outros.
+  const steps = $derived.by(() => {
+    const used = days.map((d) => d.words).filter(Boolean).sort((a, b) => a - b)
+    return [0.25, 0.5, 0.75].map((q) => used[Math.floor(q * (used.length - 1))])
+  })
+  const level = (words: number) => (!words ? 0 : words === max ? 4 : 1 + steps.filter((s) => words > s).length)
   const readout = (d: Stats['heatmap'][number]) =>
     d.words ? t('{data}: {palavras} em {ditados}', {
       data: shortDate(d.date), palavras: n(d.words, '{n} palavra', '{n} palavras'), ditados: n(d.sessions, '{n} ditado', '{n} ditados'),
@@ -47,9 +54,8 @@
   }
   function point(e: PointerEvent & { currentTarget: SVGSVGElement }) {
     const box = e.currentTarget.getBoundingClientRect()
-    const scale = (LEFT + weeks * CW) / box.width
-    const w = Math.floor(((e.clientX - box.left) * scale - LEFT) / CW)
-    const d = Math.floor(((e.clientY - box.top) * scale - TOP) / RH)
+    const w = Math.floor((e.clientX - box.left - LEFT) / side)
+    const d = Math.floor((e.clientY - box.top - TOP) / side)
     const i = w * 7 + d
     at = w >= 0 && d >= 0 && d < 7 && i < days.length ? i : -1
   }
@@ -57,27 +63,23 @@
 
 {#if day}
   <figure bind:clientWidth={width}>
-    <svg viewBox="0 0 {LEFT + weeks * CW} {TOP + 7 * RH + 2}" role="slider" tabindex="0"
+    <svg width={LEFT + weeks * side} height={TOP + 7 * side} role="slider" tabindex="0"
       aria-label={t('Atividade por dia, últimas {semanas} semanas. Use as setas.', { semanas: weeks })} aria-valuemin="0" aria-valuemax={days.length - 1}
       aria-valuenow={at < 0 ? days.length - 1 : at} aria-valuetext={readout(day)}
       onkeydown={key} onpointermove={point} onpointerleave={() => (at = -1)}>
-      {#each months as m (m.w)}<text x={LEFT + m.w * CW} y="10">{m.name}</text>{/each}
+      {#each months as m (m.w)}<text x={LEFT + m.w * side} y="10">{m.name}</text>{/each}
       {#each weekdays as name, d (name)}
-        <line x1={LEFT} x2={LEFT + weeks * CW} y1={TOP + (d + 1) * RH - 1} y2={TOP + (d + 1) * RH - 1} />
-        {#if d % 2}<text x="0" y={TOP + (d + 1) * RH - 3}>{name}</text>{/if}
+        {#if d % 2}<text x="0" y={TOP + (d + 0.5) * side + 3}>{name}</text>{/if}
       {/each}
       {#each days as d, i (d.date)}
-        {const x = $derived(LEFT + Math.floor(i / 7) * CW)}
-        {const base = $derived(TOP + ((i % 7) + 1) * RH - 1)}
-        {#if at === i}<rect class="aqui" {x} y={base - RH + 1} width={CW} height={RH} />{/if}
-        {#if d.words}
-          <rect class="dia" x={x + 7} y={base - tall(d.words)} width={CW - 14} height={tall(d.words)} rx="1.5" />
-        {/if}
+        <rect class={{ aqui: at === i }} data-nivel={level(d.words)} x={LEFT + Math.floor(i / 7) * side} y={TOP + (i % 7) * side}
+          width={side - 2} height={side - 2} rx="2" />
       {/each}
     </svg>
     <figcaption class="miudo">
       <span class={['numeros', { fraco: at < 0 }]}>{readout(day)}</span>
-      {#if best?.words}<span class="fraco">{t('Traço mais alto: {total} palavras, {data}', { total: num(max), data: shortDate(best.date) })}</span>{/if}
+      <span class="legenda fraco" aria-hidden="true">{t('Menos')} {#each [0, 1, 2, 3, 4] as l (l)}<svg width="10" height="10"><rect data-nivel={l} width="10" height="10" rx="2" /></svg>{/each} {t('Mais')}</span>
+      {#if best?.words}<span class="melhor fraco">{t('Melhor dia: {total} palavras, {data}', { total: num(max), data: shortDate(best.date) })}</span>{/if}
     </figcaption>
   </figure>
     <details class="miudo">
@@ -94,13 +96,16 @@
 {/if}
 
 <style>
-  svg { display: block; width: 100%; max-width: 44rem; height: auto; touch-action: pan-y; }
+  svg { display: block; max-width: 100%; touch-action: pan-y; }
   text { font-size: 11px; fill: var(--tinta-3); }
-  line { stroke: var(--pauta); }
-  .dia { fill: var(--tinta); }
-  .aqui { fill: var(--marca); }
-  :global([data-tema='dark']) .dia { fill: var(--tinta-2); }
-  svg .aqui + .dia { fill: var(--sobre-marca); }
+  rect { fill: var(--mapa-0); }
+  [data-nivel='1'] { fill: var(--mapa-1); }
+  [data-nivel='2'] { fill: var(--mapa-2); }
+  [data-nivel='3'] { fill: var(--mapa-3); }
+  [data-nivel='4'] { fill: var(--mapa-4); }
+  .aqui { stroke: var(--tinta); stroke-width: 1.5; }
+  .legenda { display: inline-flex; align-items: center; gap: 0.25rem; }
+  .melhor { flex-basis: 100%; }
   figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.2rem 1.5rem; margin-top: 0.6rem; }
   details { margin-top: 0.4rem; }
   summary { width: fit-content; cursor: pointer; color: var(--tinta-2); }

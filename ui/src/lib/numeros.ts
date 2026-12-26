@@ -38,7 +38,7 @@ export async function drawCard(canvas: HTMLCanvasElement, s: Stats, dark: boolea
 
   // Últimas semanas como uma linha de escrita: um traço por dia sobre a pauta.
   const base = 486
-  const days = s.heatmap
+  const days = s.heatmap.slice(-26 * 7)
   const step = (W - 2 * X) / Math.max(1, days.length)
   const max = Math.max(1, ...days.map((d) => d.words))
   g.fillStyle = c.rule
