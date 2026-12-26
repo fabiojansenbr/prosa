@@ -175,6 +175,7 @@ export interface Commands {
   /** Os ouvintes estão registrados. Devolve se é para ensaiar o desenho, com a faixa fora da vista. */
   strip_ready(): boolean
   strip_painted(): void
+  strip_reload(): void
   history_list(a: { filter: HistoryFilter; query: string; offset: number }): Entry[]
   history_delete(a: { ids: number[] }): void
   history_clear(): void

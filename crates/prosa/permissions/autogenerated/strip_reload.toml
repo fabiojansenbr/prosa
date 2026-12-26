@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-strip-reload"
+description = "Enables the strip_reload command without any pre-configured scope."
+commands.allow = ["strip_reload"]
+
+[[permission]]
+identifier = "deny-strip-reload"
+description = "Denies the strip_reload command without any pre-configured scope."
+commands.deny = ["strip_reload"]

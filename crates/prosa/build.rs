@@ -44,6 +44,7 @@ const COMMANDS: &[&str] = &[
     "save_file",
     "strip_controls",
     "strip_ready",
+    "strip_reload",
     "strip_painted",
     "system_theme",
 ];

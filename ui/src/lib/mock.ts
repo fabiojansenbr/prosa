@@ -318,6 +318,7 @@ export function create() {
     strip_controls: () => {},
     strip_ready: () => true,
     strip_painted: () => {},
+    strip_reload: () => location.reload(),
     system_theme: () => JSON.parse(url.get('omarchy') ?? 'null') as SystemTheme | null,
     history_list: ({ filter, query, offset }) => {
       const terms = fold(query).split(/\s+/).filter(Boolean)

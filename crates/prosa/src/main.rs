@@ -78,6 +78,7 @@ fn main() -> ExitCode {
             commands::set_translate_target,
             commands::strip_controls,
             commands::strip_ready,
+            commands::strip_reload,
             commands::strip_painted,
             commands::system_theme,
             commands::history_list,

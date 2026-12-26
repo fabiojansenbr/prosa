@@ -1,6 +1,6 @@
 //! As três janelas: a principal, a faixa de gravação e o cartão. As duas últimas aparecem
 //! sobre tudo, em todas as áreas de trabalho, e nunca tiram o foco do campo do usuário.
-use crate::app::App;
+use crate::{app::App, engine::Msg};
 use prosa_core::{
     config::{Edge, Indicator},
     session::Mode,
@@ -12,7 +12,7 @@ use std::{
     cell::RefCell,
     sync::{
         atomic::{AtomicBool, Ordering},
-        Arc,
+        mpsc, Arc,
     },
     thread,
 };
@@ -52,6 +52,8 @@ struct Gate {
     wanted: Option<(Strip, Edge)>,
     /// Aviso ou erro que a página talvez ainda não estivesse escutando.
     message: Option<(&'static str, Value)>,
+    /// O WebKit já desenhou a faixa uma vez.
+    warm: bool,
 }
 
 impl Gate {
@@ -72,6 +74,7 @@ impl Gate {
     fn open(&mut self) -> Option<Self> {
         let ready = Self {
             open: true,
+            warm: true,
             ..Self::default()
         };
         (!self.open).then(|| std::mem::replace(self, ready))
@@ -336,11 +339,25 @@ pub fn set_strip_controls(app: &AppHandle, controls: Vec<[f64; 4]>) {
 /// A página da faixa já recebe eventos. Devolve se ela deve ensaiar o desenho: só quando ninguém
 /// vê, porque o ensaio mostra uma gravação que não existe.
 pub fn strip_ready(window: &WebviewWindow) -> bool {
-    let rehearse = native::warms_up();
+    // Escondida, uma página recarregada não teria quadros para ensaiar.
+    let rehearse = native::warms_up() && !GATE.with_borrow(|gate| gate.warm);
     if !rehearse {
         open_gate(window);
     }
     rehearse
+}
+
+/// Recomeça a página da faixa, que está em outro idioma. Com a janela na tela não: o que ela mostra
+/// se perderia. O que chegar enquanto a página carrega fica esperando por ela.
+pub fn strip_reload(window: &WebviewWindow) {
+    let busy = GATE.with_borrow_mut(|gate| {
+        let busy = gate.open && window.is_visible().unwrap_or(true);
+        gate.open &= busy;
+        busy
+    });
+    if !busy {
+        let _ = window.reload();
+    }
 }
 
 /// A página da faixa desenhou o primeiro quadro.
@@ -363,6 +380,7 @@ pub fn show_main(app: &AppHandle) {
         let _ = app.set_activation_policy(tauri::ActivationPolicy::Regular);
         // Só aparece com a página pronta, sem piscar em branco.
         let look = look(&app);
+        let shown = AtomicBool::new(false);
         let built = WebviewWindowBuilder::new(&app, MAIN, WebviewUrl::App("index.html".into()))
             .initialization_script(first_look(&look))
             .background_color(ground(&look, Theme::Light))
@@ -370,8 +388,13 @@ pub fn show_main(app: &AppHandle) {
             .inner_size(1080.0, 720.0)
             .min_inner_size(420.0, 420.0)
             .visible(false)
-            .on_page_load(|window, load| {
-                if load.event() == PageLoadEvent::Finished {
+            .on_page_load(move |window, load| {
+                // A página anterior pode ter deixado o microfone em teste.
+                if let Some(app) = window.try_state::<Arc<App>>() {
+                    app.send(Msg::MicTest(false, mpsc::channel().0));
+                }
+                // Recarregada, ela não pode tomar o foco de quem está ditando em outro app.
+                if load.event() == PageLoadEvent::Finished && !shown.swap(true, Ordering::Relaxed) {
                     let _ = window.show();
                     let _ = window.set_focus();
                 }
@@ -809,6 +832,16 @@ mod tests {
         assert!(!gate.hide());
         assert_eq!(gate.open().unwrap().wanted, None);
         assert!(gate.show(RECORDING.0, RECORDING.1));
+    }
+
+    #[test]
+    fn a_page_that_starts_over_keeps_what_arrives_meanwhile() {
+        let mut gate = Gate::default();
+        assert!(!gate.warm);
+        gate.open();
+        gate.open = false;
+        assert!(gate.warm && !gate.show(RECORDING.0, RECORDING.1));
+        assert_eq!(gate.open().unwrap().wanted, Some(RECORDING));
     }
 
     #[test]

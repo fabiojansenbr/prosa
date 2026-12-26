@@ -198,45 +198,44 @@ Text: ¿Sabes quién escribió Hamlet?",
 /// Ajustes. Dito com todas as letras no pedido, ele evita que um ditado em espanhol volte em
 /// português, o que nem o Sonnet evitava só com a regra geral.
 fn spoken_in(raw: &str, cfg: &Config) -> Option<Lang> {
+    // Nada que exista em outro dos três: "por" e "está" são também espanhol, "do" é também inglês.
     const ONLY: [(Lang, &str); 3] = [
         (
             Lang::Pt,
-            " não é são está tá uma do da dos das na nas em ao pra pro com ele ela eu você vocês \
-             isso isto esse essa meu minha seu sua mais mas foi vai tem então também já muito quem \
-             qual quando ",
+            " não é são tá uma da das na nas em ao à às pra pro pelo pela com ele ela eu você vocês \
+             isso isto essa meu minha seu sua mais mas foi vai tem então também já muito quem \
+             qual quando até hoje amanhã ontem obrigado obrigada ",
         ),
         (
             Lang::En,
             " the to and of is are was be it its that this these for you your we our i i'm i'll my \
-             she they with on at in have has had do does did not don't can can't will would \
-             should could let's please what when where who how there here if but or so see from by ",
+             she they with on at in have had does did not don't can't will would \
+             should could let's please what when where who how there here if but or see from by an \
+             just because which about than then them ",
         ),
         (
             Lang::Es,
-            " el los las una un es y en del al con por pero yo mi tú su sus lo le les qué cómo \
-             cuándo dónde quién cuál está están esto eso hay muy más también ya \
-             fue va tiene hola ",
+            " el la los las una y en del al con pero yo mi tú su lo le les qué cómo \
+             cuándo dónde quién cuál están esto eso hay muy más también ya \
+             fue va tiene hola gracias un es sin hoy mañana ayer hasta bien ese ni quiero tengo \
+             puede puedes ",
         ),
     ];
-    // Palavras de dois idiomas não ajudam a separar.
-    let shared = |word: &str| {
-        let word = format!(" {word} ");
-        ONLY.iter().filter(|(_, list)| list.contains(&word)).count() > 1
-    };
     let raw = raw.to_lowercase().replace('’', "'");
     let mut hits = ONLY.map(|(lang, list)| {
-        let words = raw.split(|c: char| !c.is_alphanumeric() && c != '\'');
-        let found =
-            words.filter(|w| !w.is_empty() && list.contains(&format!(" {w} ")) && !shared(w));
+        // Com o hífen dentro da palavra, "avisá-la" não vira um "la" espanhol.
+        let words = raw.split(|c: char| !c.is_alphanumeric() && c != '\'' && c != '-');
+        let found = words.filter(|w| !w.is_empty() && list.contains(&format!(" {w} ")));
         (found.count(), lang)
     });
     hits.sort_by_key(|(count, _)| std::cmp::Reverse(*count));
-    if hits[0].0 >= 2 * hits[1].0.max(1) {
-        return Some(hits[0].1);
-    }
-    match &cfg.stt.languages[..] {
-        [only] => Lang::parse(only),
-        _ => None,
+    let heard = (hits[0].0 >= 2 * hits[1].0.max(1)).then_some(hits[0].1);
+    let chosen: Vec<_> = cfg.stt.languages.iter().map(|l| Lang::parse(l)).collect();
+    match (heard, &chosen[..]) {
+        (None, [only]) => *only,
+        // Fora dos idiomas escolhidos, é mais provável um engano daqui.
+        (Some(_), [_, ..]) if !chosen.contains(&heard) => None,
+        _ => heard,
     }
 }
 
@@ -396,12 +395,19 @@ pub fn ready_as_spoken(raw: &str, ctx: &Context) -> bool {
     });
     let line = format!(" {} ", folded.join(" "));
     // Hesitação em inglês, artigo em português.
-    let spoken = &ctx.cfg.stt.languages;
-    let portuguese = match spoken.is_empty() {
+    let chosen = &ctx.cfg.stt.languages;
+    let portuguese = match chosen.is_empty() {
         true => ctx.cfg.lang() == Lang::Pt,
-        false => spoken.iter().any(|l| Lang::parse(l) == Some(Lang::Pt)),
+        false => chosen.iter().any(|l| Lang::parse(l) == Some(Lang::Pt)),
     };
-    let um = line.contains(" um ") && (!portuguese || spoken_in(raw, ctx.cfg) == Some(Lang::En));
+    let paused =
+        || (folded.iter().zip(&spoken)).any(|(word, said)| word == "um" && said.ends_with(','));
+    let um = line.contains(" um ")
+        && (!portuguese
+            || match spoken_in(raw, ctx.cfg) {
+                Some(lang) => lang == Lang::En,
+                None => paused(),
+            });
     let cue = um || CUES.split('|').any(|cue| line.contains(cue));
     !(stutter || took_back || cue || misspells(&words, ctx.words))
 }
@@ -1595,6 +1601,7 @@ mod tests {
         assert!(ready("Quero um café.", "en", &["pt-BR", "en"]));
         assert!(!ready("Um, see you tomorrow.", "en", &[]));
         assert!(!ready("Um, are you there?", "pt", &["pt-BR", "en"]));
+        assert!(!ready("Um, thanks.", "pt", &["pt-BR", "en"]));
     }
 
     #[test]
@@ -1618,6 +1625,7 @@ mod tests {
                 "so um the meeting is on monday no wait on friday",
                 Some(Lang::En),
             ),
+            ("Por favor, envie o relatório por e-mail amanhã.", None),
             ("Hyprland", None),
             ("明日の会議は三時です", None),
             ("manda o link do pull request the first one", None),
@@ -1626,10 +1634,39 @@ mod tests {
         }
         cfg.stt.languages = vec!["es-MX".into()];
         assert_eq!(spoken_in("Claro.", &cfg), Some(Lang::Es));
+        assert_eq!(spoken_in("the report is on your desk", &cfg), None);
+        cfg.stt.languages.push("en".into());
         assert_eq!(
             spoken_in("the report is on your desk", &cfg),
             Some(Lang::En)
         );
+    }
+
+    /// Os próprios textos do app servem de amostra: na dúvida pode calar, trocar de idioma não.
+    #[test]
+    fn no_text_of_the_app_is_taken_for_another_language() {
+        let cfg = Config::default();
+        for (lang, catalog) in [
+            (Lang::En, include_str!("../../prosa-i18n/textos/en.json")),
+            (Lang::En, include_str!("../../../ui/src/textos/en.json")),
+            (Lang::Es, include_str!("../../prosa-i18n/textos/es.json")),
+            (Lang::Es, include_str!("../../../ui/src/textos/es.json")),
+        ] {
+            let texts: std::collections::HashMap<String, String> =
+                serde_json::from_str(catalog).unwrap();
+            let (mut told, mut total) = (0, 0);
+            for (portuguese, translated) in &texts {
+                for (text, own) in [(portuguese, Lang::Pt), (translated, lang)] {
+                    let heard = spoken_in(text, &cfg);
+                    assert!(heard.is_none_or(|l| l == own), "{heard:?}: {text}");
+                    if own == lang && text.split_whitespace().count() > 7 {
+                        total += 1;
+                        told += usize::from(heard.is_some());
+                    }
+                }
+            }
+            assert!(told * 4 > total * 3, "{lang:?}: {told} de {total}");
+        }
     }
 
     #[test]

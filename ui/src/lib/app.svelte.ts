@@ -150,6 +150,9 @@ class App {
     if (this.#leaving) return
     this.#leaving = true
     if (motor.progress) this.say(t('Esta janela muda de idioma quando o download terminar.'))
+    // O Rust também trocou os sites e os idiomas de destino que ainda eram os de fábrica.
+    await this.flush()
+    await this.refresh()
     await motor.idle()
     // Sem esperar a mudança ser confirmada, sair da página a mandaria de novo.
     await this.flush()

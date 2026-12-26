@@ -46,6 +46,8 @@
     const started = s.phase === 'recording' && status.phase !== 'recording'
     // Durante a gravação o estado chega a cada segundo; a prévia só cai com outra gravação.
     if (started || s.phase !== 'recording' || s.mode !== status.mode) partial = ''
+    // Trocar de modo logo no começo é outra gravação, com as preferências de agora.
+    const fresh = started || s.mode !== status.mode
     // A cápsula nova nasce sem botões, mesmo que a anterior tenha sumido debaixo do mouse.
     if (started) (open = true), (over = false)
     got = now = performance.now()
@@ -55,7 +57,7 @@
     clearTimeout(timer)
     error = ''
     notice = null
-    if (started || !config) void prefs()
+    if (fresh || !config) void prefs()
   }
   async function prefs() {
     try {
@@ -78,7 +80,7 @@
   /** O idioma mudou. Recomeçar no meio de uma gravação trocaria os idiomas à mostra, e com um aviso
       na tela deixaria a janela aberta sem os botões. */
   function renew() {
-    if (stale && status.phase === 'idle' && !error && !notice && !busy) location.reload()
+    if (stale && status.phase === 'idle' && !error && !notice && !busy) void call('strip_reload').catch(() => {})
   }
   /** Sem gravação antes dele, o aviso ainda não sabe a forma escolhida. */
   function told() {

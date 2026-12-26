@@ -152,6 +152,11 @@ pub fn strip_ready(window: tauri::WebviewWindow) -> bool {
 }
 
 #[tauri::command]
+pub fn strip_reload(window: tauri::WebviewWindow) {
+    panels::strip_reload(&window);
+}
+
+#[tauri::command]
 pub fn strip_painted(handle: AppHandle) {
     panels::strip_painted(&handle);
 }

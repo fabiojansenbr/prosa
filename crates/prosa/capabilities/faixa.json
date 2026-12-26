@@ -19,6 +19,7 @@
     "allow-copy",
     "allow-strip-controls",
     "allow-strip-ready",
+    "allow-strip-reload",
     "allow-strip-painted"
   ]
 }

@@ -369,6 +369,26 @@ def idioma():
         exigir(f"Target language: {nome} ({codigo})" in Servidor.corpo, f"não pediu {nome}")
 
 
+def trocar_interface():
+    """Trocar o idioma do Prosa recomeça a página da faixa, que volta a aparecer já traduzida."""
+    executar(comandos, "show")
+    pausa(1)
+    executar("swaymsg", "fullscreen enable")
+    clicar("troca-inicio", "Ajustes")
+    clicar("troca-ajustes", "English")
+    preferencias = perfil / "config.json"
+    esperar(lambda: json.loads(preferencias.read_text())["interface"] == "en")
+    pausa(2)
+    texto = executar("tesseract", str(foto("troca-depois")), "stdout", "-l", "por", "--psm", "11")
+    exigir("Settings" in texto, "a janela não mudou de idioma")
+    executar("swaymsg", "fullscreen disable")
+    colado = falar("troca", ["ditar"], "foot")
+    exigir(colado and colado == item()["text"], "não colou depois da troca")
+    faixa = [r["text"] or "" for r in ler_tela(saida / "troca-gravando.png") if int(r["top"]) < 48]
+    registrar(faixa=faixa)
+    exigir("Finish" in " ".join(faixa), "a faixa não apareceu em inglês")
+
+
 def ler_tela(caminho):
     dados = executar("tesseract", str(caminho), "stdout", "-l", "por", "--psm", "11", "tsv")
     return csv.DictReader(dados.splitlines(), delimiter="\t", quoting=csv.QUOTE_NONE)
@@ -594,6 +614,8 @@ def recentes():
         abrir("ia", terminal_lines=True)
         caso("linhas-coladas", linhas, True)
         servidor.shutdown()
+    abrir()
+    caso("trocar-interface", trocar_interface)
     fechar()
     caso("reiniciar", reiniciar)
     caso("som-reiniciado", som_reiniciado)

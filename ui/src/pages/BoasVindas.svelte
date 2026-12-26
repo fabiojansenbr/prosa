@@ -83,7 +83,8 @@
       done[mode] = true
       // Os atalhos são parecidos: quem ditou no campo de traduzir acharia que a tradução falhou.
       const here = TASKS.find((task) => document.activeElement?.id === `treino-${task.mode}`)?.mode
-      mixed = here && here !== mode ? { here, used: mode } : undefined
+      // Sem campo próprio, Perguntar termina com o foco no de outro exercício.
+      mixed = here && here !== mode && !(blind && mode === 'ask') ? { here, used: mode } : undefined
     })
     return () => (off(), window.removeEventListener('focus', checkPerms))
   })
