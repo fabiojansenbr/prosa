@@ -5,7 +5,7 @@ pacman -S --needed --disable-sandbox --noconfirm \
     vulkan-icd-loader tesseract tesseract-data-por
 mv /usr/bin/glslc /usr/bin/glslc-real
 cp /src/scripts/e2e-linux/glslc /usr/bin/glslc
-cp -r /src/{Cargo.*,LICENSE,crates,ui,packaging} .
+cp -r /src/{Cargo.*,LICENSE,LICENCAS-DE-TERCEIROS.txt,crates,ui,packaging} .
 chown -R dev /work /target
 if getcap /usr/bin/sway | grep -q cap_; then setcap -r /usr/bin/sway; fi
 runuser -u dev -- bash -ec '

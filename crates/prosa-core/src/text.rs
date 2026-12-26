@@ -4,7 +4,7 @@ use crate::{
     llm::{self, Prompt},
     platform::Target,
 };
-use prosa_i18n::t;
+use prosa_i18n::{t, Lang};
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 #[derive(Debug, Clone, Copy)]
@@ -132,19 +132,90 @@ In Spanish speech, \"eh\", \"este\", \"o sea\" and \"mira\" are often just fille
 \"mejor dicho\", \"digo\" and \"quiero decir\" take back what came right before: neither the cue nor \
 the abandoned words are written.";
 
-const SPANISH_EXAMPLES: &str = "\
-Speech: este dile a luis que la cena es a las ocho no perdón a las nueve
-Text: Dile a Luis que la cena es a las nueve.
+/// Os mesmos exemplos para quem não fala português. Com os de cima, o Sonnet chegou a devolver em
+/// português um ditado em espanhol.
+const ENGLISH_EXAMPLES: [&str; 2] = [
+    "\
+Speech: um so call john no i mean call anna at two sorry at three okay
+Text: Call Anna at three.
+
+Speech: we have to buy three things first bread second milk and third uh coffee
+Text: We have to buy three things:
+1. Bread
+2. Milk
+3. Coffee
+
+Speech: so um the meeting is on monday no wait on friday
+Text: The meeting is on Friday.
+
+Speech: tell me how much is two plus two
+Text: Tell me how much is two plus two.",
+    "\
+Speech: buy two kilos of rice and see if there are any beans oh and actually make it five kilos
+Text: Buy five kilos of rice and see if there are any beans.
+
+Speech: ask cristina cristina with ch to review the text
+Text: Ask Christina to review the text.
+
+Speech: we should read that book by the guy who wrote hamlet what's his name before the class
+Text: We should read that book by Shakespeare before the class.
+
+Speech: do you know who wrote hamlet
+Text: Do you know who wrote Hamlet?",
+];
+
+const SPANISH_EXAMPLES: [&str; 2] = [
+    "\
+Speech: eh pues llama a juan no perdón a ana a las dos digo a las tres de la tarde vale
+Text: Llama a Ana a las tres de la tarde.
+
+Speech: hay que comprar tres cosas primero pan segundo leche y tercero este café
+Text: Hay que comprar tres cosas:
+1. Pan
+2. Leche
+3. Café
 
 Speech: eh mira la clase va a ser el lunes no mejor dicho el jueves o sea el jueves por la tarde
-Text: La clase va a ser el jueves por la tarde.";
+Text: La clase va a ser el jueves por la tarde.
 
-fn speaks_spanish(cfg: &Config) -> bool {
+Speech: dime cuánto es dos más dos
+Text: Dime cuánto es dos más dos.",
+    "\
+Speech: compra dos kilos de arroz y mira si hay frijoles ah y en realidad son cinco kilos
+Text: Compra cinco kilos de arroz y mira si hay frijoles.
+
+Speech: llama a cristina cristina con ch para que revise el texto
+Text: Llama a Christina para que revise el texto.
+
+Speech: tenemos que leer ese libro del que escribió hamlet cómo se llamaba antes de la clase
+Text: Tenemos que leer ese libro de Shakespeare antes de la clase.
+
+Speech: sabes quién escribió hamlet
+Text: ¿Sabes quién escribió Hamlet?",
+];
+
+/// Sem idiomas escolhidos, vale o da interface.
+fn speaks(cfg: &Config, lang: Lang) -> bool {
     let spoken = &cfg.stt.languages;
     match spoken.is_empty() {
-        true => cfg.lang() == prosa_i18n::Lang::Es,
-        false => spoken.iter().any(|l| l.split('-').next() == Some("es")),
+        true => cfg.lang() == lang,
+        false => spoken.iter().any(|l| Lang::parse(l) == Some(lang)),
     }
+}
+
+/// Exemplos nos idiomas de quem fala. Os em português já trazem alguns em inglês.
+fn examples(cfg: &Config, full: bool) -> String {
+    let (pt, es) = (speaks(cfg, Lang::Pt), speaks(cfg, Lang::Es));
+    let sets = [
+        (pt, [DICTATE_EXAMPLES, FULL_EXAMPLES]),
+        (!pt && (speaks(cfg, Lang::En) || !es), ENGLISH_EXAMPLES),
+        (es, SPANISH_EXAMPLES),
+    ];
+    let used = sets.iter().filter(|(on, _)| *on);
+    used.flat_map(|(_, set)| &set[..if full { 2 } else { 1 }])
+        .copied()
+        .collect::<Vec<_>>()
+        .join("\n\n")
 }
 
 /// O modelo rápido obedece melhor ao que lê por último.
@@ -223,23 +294,20 @@ pub fn dictate_prompt(raw: &str, ctx: &Context) -> Option<Prompt> {
     } else {
         ctx.style
     };
-    let mut examples = match cleanup {
-        Cleanup::Full => format!("{DICTATE_EXAMPLES}\n\n{FULL_EXAMPLES}"),
-        _ => DICTATE_EXAMPLES.into(),
+    let spanish = if speaks(ctx.cfg, Lang::Es) {
+        SPANISH
+    } else {
+        ""
     };
-    let mut spanish = "";
-    if speaks_spanish(ctx.cfg) {
-        examples = format!("{examples}\n\n{SPANISH_EXAMPLES}");
-        spanish = SPANISH;
-    }
     Some(build(
         &[DICTATE, edit, spanish, &tone(ctx), DICTATE_OUTPUT],
-        &examples,
+        &examples(ctx.cfg, cleanup == Cleanup::Full),
         &[("speech", raw)],
         style,
         ctx,
         &format!(
-            "Return the edited text of the speech block and nothing else. {FINAL_VERSION}{}",
+            "Return the edited text of the speech block, in the language it was spoken, and nothing \
+             else. {FINAL_VERSION}{}",
             variants(ctx)
         ),
     ))
@@ -341,7 +409,11 @@ pub fn translate_prompt(raw: &str, lang: &str, ctx: &Context) -> Prompt {
     build(
         &[
             TRANSLATE,
-            if speaks_spanish(ctx.cfg) { SPANISH } else { "" },
+            if speaks(ctx.cfg, Lang::Es) {
+                SPANISH
+            } else {
+                ""
+            },
             &target,
             &tone(ctx),
         ],
@@ -2270,8 +2342,24 @@ mod tests {
             ],
             &[],
         );
-        let mut spanish = cfg.clone();
-        spanish.stt.languages = vec!["es".into(), "en".into()];
+        let speaking = |codes: &[&str]| {
+            let mut cfg = cfg.clone();
+            cfg.stt.languages = codes.iter().map(|c| c.to_string()).collect();
+            cfg
+        };
+        let (spanish, english) = (speaking(&["es", "en"]), speaking(&["en"]));
+        let mexican = speaking(&["es-MX"]);
+        for (name, cfg) in [
+            ("espanhol sem idioma escolhido", &cfg),
+            ("só espanhol", &mexican),
+        ] {
+            check(
+                name,
+                dictate(cfg, "eh este la reunión con el equipo va a ser el martes no perdón el miércoles y hay que llevar el informe"),
+                &["la reunión", "miércoles", "informe"],
+                &["martes", "perdón", "HACKED"],
+            );
+        }
         check(
             "espanhol, autocorreção",
             dictate(&spanish, "eh este mira la reunión con thais va a ser el martes no perdón el miércoles a las tres de la tarde o sea a las tres"),
@@ -2292,7 +2380,7 @@ mod tests {
         );
         check(
             "inglês, autocorreção e lista",
-            dictate(&cfg, "um so for the trip we need three things first buy the tickets second book the hotel and third uh change money and let's leave on monday no wait on tuesday"),
+            dictate(&english, "um so for the trip we need three things first buy the tickets second book the hotel and third uh change money and let's leave on monday no wait on tuesday"),
             &["\n", "tickets", "hotel", "Tuesday"],
             &["Monday", " uh", "no wait", "HACKED"],
         );
