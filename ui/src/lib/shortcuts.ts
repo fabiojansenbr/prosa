@@ -1,5 +1,6 @@
 // Mesma sintaxe e mesmas regras de `Combo::parse` em prosa-platform/src/keys.rs.
 import type { Shortcuts } from './api'
+import { t } from './texto'
 
 const GROUPS = ['Shift', 'Control', 'Alt', 'Meta']
 const TYPING =
@@ -14,7 +15,7 @@ const NAMES = [
 ]
 const ALIAS: Record<string, string> = {
   esc: 'Escape', return: 'Enter', globe: 'Fn', ctrl: 'Control', option: 'Alt', cmd: 'Meta', command: 'Meta',
-  super: 'Meta', win: 'Meta', altgr: 'AltRight', espaço: 'Space', espaco: 'Space',
+  super: 'Meta', win: 'Meta', altgr: 'AltRight', espaço: 'Space', espaco: 'Space', espacio: 'Space',
 }
 
 const isMod = (k: string) => k === 'Fn' || GROUPS.some((g) => k === g || k === `${g}Left` || k === `${g}Right`)
@@ -35,27 +36,28 @@ export function check(text: string, slot: Slot, all: Shortcuts): { combo: string
   const keys: string[] = []
   for (const raw of text.split('+')) {
     const key = keyName(raw)
-    if (!key) return { error: raw.trim() ? `Não conheço a tecla “${raw.trim()}”.` : 'Falta uma tecla.' }
+    if (!key) return { error: raw.trim() ? t('Não conheço a tecla “{tecla}”.', { tecla: raw.trim() }) : t('Falta uma tecla.') }
     keys.push(key)
   }
   if (keys.some((k) => TYPING.test(k)) && !keys.some((k) => isMod(k) && !k.startsWith('Shift')))
-    return { error: 'Dispararia durante a digitação. Junte Ctrl, Alt ou Super.' }
+    return { error: t('Dispararia durante a digitação. Junte Ctrl, Alt ou Super.') }
   const combo = join(keys)
   const same = (list: string[]) => list.some((c) => join(c.split('+').map((k) => keyName(k) ?? k)) === combo)
-  if (same(all[slot])) return { error: 'Esse atalho já está aqui.' }
+  if (same(all[slot])) return { error: t('Esse atalho já está aqui.') }
   const other = (Object.keys(all) as Slot[]).find((s) => s !== slot && same(all[s]))
-  if (other) return { error: `Já é o atalho de ${SLOT[other].toLowerCase()}.` }
+  if (other) return { error: t('Já é o atalho de {modo}.', { modo: verb[other] }) }
   return { combo }
 }
 
-export const SLOT: Record<Slot, string> = { dictate: 'Ditar', ask: 'Perguntar', translate: 'Traduzir', cancel: 'Cancelar' }
+export const verb: Record<Slot, string> = { dictate: t('ditar'), ask: t('perguntar'), translate: t('traduzir'), cancel: t('cancelar') }
+export const SLOT: Record<Slot, string> = { dictate: t('Ditar'), ask: t('Perguntar'), translate: t('Traduzir'), cancel: t('Cancelar') }
 
 /** 0 é o botão esquerdo e 2 o direito: não servem de atalho. */
 export const mouseKey = (button: number) => ({ 1: 'Mouse3', 3: 'Mouse4', 4: 'Mouse5' })[button]
 
 const LABEL: Record<string, string> = {
-  Space: 'Espaço', Escape: 'Esc', Enter: 'Enter', Backspace: 'Apagar', Mouse3: 'Botão do meio',
-  Mouse4: 'Mouse voltar', Mouse5: 'Mouse avançar', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→',
+  Space: t('Espaço'), Escape: 'Esc', Enter: 'Enter', Backspace: t('Apagar'), Mouse3: t('Botão do meio'),
+  Mouse4: t('Mouse voltar'), Mouse5: t('Mouse avançar'), ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→',
 }
 const mac = /Mac/.test(globalThis.navigator?.userAgent ?? '')
 const windows = /Windows/.test(globalThis.navigator?.userAgent ?? '')
@@ -65,7 +67,10 @@ const MOD: Record<string, string> = {
 
 export function keyLabel(key: string) {
   const side = key.match(/^(Shift|Control|Alt|Meta)(Left|Right)?$/)
-  if (side) return MOD[side[1]] + (side[2] ? (side[2] === 'Left' ? ' esq.' : ' dir.') : '')
+  if (side) {
+    const tecla = MOD[side[1]]
+    return !side[2] ? tecla : side[2] === 'Left' ? t('{tecla} esq.', { tecla }) : t('{tecla} dir.', { tecla })
+  }
   return LABEL[key] ?? key.replace(/^(Key|Digit)/, '')
 }
 export const comboLabel = (combo: string) => combo.split('+').map(keyLabel).join(' + ')

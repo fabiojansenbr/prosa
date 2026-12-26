@@ -1,6 +1,7 @@
 <script lang="ts">
+  import { locale, n, t } from '../lib/texto'
   import type { Stats } from '../lib/api'
-  import { count, isoDate, num, shortDate } from '../lib/format'
+  import { isoDate, num, shortDate } from '../lib/format'
 
   let { days: all }: { days: Stats['heatmap'] } = $props()
   const [CW, RH, LEFT, TOP] = [22, 25, 34, 18]
@@ -14,13 +15,17 @@
   const best = $derived(days.find((d) => d.words === max))
   const day = $derived(days[at] ?? days.at(-1))
   const weeks = $derived(Math.ceil(days.length / 7))
-  const month = (i: number) => new Intl.DateTimeFormat('pt-BR', { month: 'short' }).format(isoDate(days[i].date)).replace('.', '')
+  const weekday = new Intl.DateTimeFormat(locale(), { weekday: 'short' })
+  const weekdays = Array.from({ length: 7 }, (_, i) => weekday.format(new Date(2023, 0, i + 1)).replace('.', ''))
+  const month = (i: number) => new Intl.DateTimeFormat(locale(), { month: 'short' }).format(isoDate(days[i].date)).replace('.', '')
   const months = $derived(
     Array.from({ length: weeks }, (_, w) => ({ w, name: month(w * 7) })).filter(({ w, name }) => w === 0 ? month(Math.min(days.length - 1, 14)) === name : month((w - 1) * 7) !== name),
   )
   const tall = (words: number) => (words ? 3 + 18 * Math.sqrt(words / max) : 0)
   const readout = (d: Stats['heatmap'][number]) =>
-    `${shortDate(d.date)}: ` + (d.words ? `${count(d.words, 'palavra', 'palavras')} em ${count(d.sessions, 'ditado', 'ditados')}` : 'nada escrito')
+    d.words ? t('{data}: {palavras} em {ditados}', {
+      data: shortDate(d.date), palavras: n(d.words, '{n} palavra', '{n} palavras'), ditados: n(d.sessions, '{n} ditado', '{n} ditados'),
+    }) : t('{data}: nada escrito', { data: shortDate(d.date) })
 
   const byWeek = $derived(
     Array.from({ length: weeks }, (_, w) => days.slice(w * 7, w * 7 + 7)).map((week) => ({
@@ -53,11 +58,11 @@
 {#if day}
   <figure bind:clientWidth={width}>
     <svg viewBox="0 0 {LEFT + weeks * CW} {TOP + 7 * RH + 2}" role="slider" tabindex="0"
-      aria-label="Atividade por dia, últimas {weeks} semanas. Use as setas." aria-valuemin="0" aria-valuemax={days.length - 1}
+      aria-label={t('Atividade por dia, últimas {semanas} semanas. Use as setas.', { semanas: weeks })} aria-valuemin="0" aria-valuemax={days.length - 1}
       aria-valuenow={at < 0 ? days.length - 1 : at} aria-valuetext={readout(day)}
       onkeydown={key} onpointermove={point} onpointerleave={() => (at = -1)}>
       {#each months as m (m.w)}<text x={LEFT + m.w * CW} y="10">{m.name}</text>{/each}
-      {#each ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'] as name, d (name)}
+      {#each weekdays as name, d (name)}
         <line x1={LEFT} x2={LEFT + weeks * CW} y1={TOP + (d + 1) * RH - 1} y2={TOP + (d + 1) * RH - 1} />
         {#if d % 2}<text x="0" y={TOP + (d + 1) * RH - 3}>{name}</text>{/if}
       {/each}
@@ -72,14 +77,14 @@
     </svg>
     <figcaption class="miudo">
       <span class={['numeros', { fraco: at < 0 }]}>{readout(day)}</span>
-      {#if best?.words}<span class="fraco">Traço mais alto: {num(max)} palavras, {shortDate(best.date)}</span>{/if}
+      {#if best?.words}<span class="fraco">{t('Traço mais alto: {total} palavras, {data}', { total: num(max), data: shortDate(best.date) })}</span>{/if}
     </figcaption>
   </figure>
     <details class="miudo">
-      <summary>Ver em tabela</summary>
+      <summary>{t('Ver em tabela')}</summary>
       <div class="tabela">
         <table class="numeros">
-          <thead><tr><th scope="col">Semana de</th><th scope="col">Palavras</th><th scope="col">Dias com uso</th></tr></thead>
+          <thead><tr><th scope="col">{t('Semana de')}</th><th scope="col">{t('Palavras')}</th><th scope="col">{t('Dias com uso')}</th></tr></thead>
           <tbody>
             {#each byWeek as w (w.from)}<tr><td>{w.from}</td><td>{num(w.words)}</td><td>{w.active}</td></tr>{/each}
           </tbody>

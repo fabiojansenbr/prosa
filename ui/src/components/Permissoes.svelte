@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { locale, t } from '../lib/texto'
   import { onMount } from 'svelte'
   import { call, type Commands } from '../lib/api'
   import { app } from '../lib/app.svelte'
@@ -6,7 +7,8 @@
 
   let { warning = false } = $props()
   let perms = $state.raw<ReturnType<Commands['permissions']>>()
-  const fields = [['microphone', 'Microfone'], ['accessibility', 'Acessibilidade']] as const
+  const fields = [['microphone', t('Microfone')], ['accessibility', t('Acessibilidade')]] as const
+  const list = new Intl.ListFormat(locale())
   const visible = $derived(fields.filter(([key]) => perms?.[key] != null))
   const missing = $derived(visible.filter(([key]) => !perms?.[key]).map(([, name]) => name))
 
@@ -27,18 +29,20 @@
 <svelte:window onfocus={refresh} />
 
 {#snippet button()}
-  <button class="botao" onclick={authorize}>Autorizar</button>
+  <button class="botao" onclick={authorize}>{t('Autorizar')}</button>
 {/snippet}
 
 {#if warning && missing.length}
   <div class="linha aviso" role="alert">
-    <p class="cresce">Autorize {missing.join(' e ')} para {perms?.accessibility === false ? 'usar o atalho e colar o texto' : 'gravar sua voz'}.</p>
+    <p class="cresce">{perms?.accessibility === false
+      ? t('Autorize {permissoes} para usar o atalho e colar o texto.', { permissoes: list.format(missing) })
+      : t('Autorize {permissoes} para gravar sua voz.', { permissoes: list.format(missing) })}</p>
     {@render button()}
   </div>
 {:else if !warning && visible.length}
-  <Secao title="Permissões">
+  <Secao title={t('Permissões')}>
     {#each visible as [key, name] (key)}
-      <p>{name} — {perms?.[key] ? 'acesso permitido' : 'sem acesso'}</p>
+      <p>{perms?.[key] ? t('{nome} — acesso permitido', { nome: name }) : t('{nome} — sem acesso', { nome: name })}</p>
     {/each}
     {#if missing.length}<div>{@render button()}</div>{/if}
   </Secao>

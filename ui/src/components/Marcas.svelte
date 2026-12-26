@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../lib/texto'
   import { diff } from '../lib/diff'
 
   let { before, after }: { before: string; after: string } = $props()
@@ -6,8 +7,8 @@
 </script>
 
 {#each pieces as p, i (i)}
-  {#if p.kind === 'out'}<del><span class="so-leitor">cortado: </span>{p.text}</del>
-  {:else if p.kind === 'in'}<ins><span class="so-leitor">inserido: </span>{p.text}</ins>
+  {#if p.kind === 'out'}<del><span class="so-leitor">{t('cortado:')} </span>{p.text}</del>
+  {:else if p.kind === 'in'}<ins><span class="so-leitor">{t('inserido:')} </span>{p.text}</ins>
   {:else if p.kind === 'touch'}<span class="tocada">{p.text}</span>
   {:else}{p.text}{/if}{' '}
 {/each}

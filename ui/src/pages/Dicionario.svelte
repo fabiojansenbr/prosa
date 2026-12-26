@@ -1,10 +1,11 @@
 <script lang="ts">
+  import { n, t } from '../lib/texto'
   import Chave from '../components/Chave.svelte'
   import Escolha from '../components/Escolha.svelte'
   import Estado from '../components/Estado.svelte'
   import { call, saveFile, type Config, type Word, type WordFilter } from '../lib/api'
   import { app, wordBin } from '../lib/app.svelte'
-  import { count, errorText, wordsGoTo } from '../lib/format'
+  import { errorText, wordsGoTo } from '../lib/format'
 
   let { config = $bindable() }: { config: Config } = $props()
   let filter = $state<WordFilter>('all')
@@ -49,7 +50,7 @@
     addError = ''
     try {
       const id = await call('word_add', { word })
-      if (id === null) return void (addError = `“${word}” já está no dicionário.`)
+      if (id === null) return void (addError = t('“{palavra}” já está no dicionário.', { palavra: word }))
       fresh = ''
       await load()
     } catch (err) {
@@ -73,7 +74,8 @@
     if (!chosen) return
     try {
       const { added, skipped } = await call('words_import', { csv: await chosen.text() })
-      app.say(`${count(added, 'palavra nova', 'palavras novas')}.${skipped ? ` ${count(skipped, 'linha ignorada', 'linhas ignoradas')}: repetidas, vazias ou longas demais.` : ''}`)
+      const message = n(added, '{n} palavra nova.', '{n} palavras novas.')
+      app.say(skipped ? message + ' ' + n(skipped, '{n} linha ignorada: repetidas, vazias ou longas demais.', '{n} linhas ignoradas: repetidas, vazias ou longas demais.') : message)
       await load()
     } catch (err) {
       app.fail(err)
@@ -84,46 +86,46 @@
       const all = await call('words_list', { filter: 'all', query: '' })
       const cell = (s: string) => (/[",;\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s)
       const path = await saveFile('prosa-dicionario.csv', new Blob([['palavra', ...all.map((w) => cell(w.word))].join('\n')], { type: 'text/csv' }))
-      if (path) app.say(`Dicionário salvo em ${path}.`)
+      if (path) app.say(t('Dicionário salvo em {caminho}.', { caminho: path }))
     } catch (e) {
       app.fail(e)
     }
   }
   function drop() {
     const ids = shown.filter((w) => picked.includes(w.id)).map((w) => w.id)
-    wordBin.drop(ids, count(ids.length, 'palavra apagada.', 'palavras apagadas.'))
+    wordBin.drop(ids, n(ids.length, '{n} palavra apagada.', '{n} palavras apagadas.'))
     picked = []
   }
   const focus = (node: HTMLInputElement) => node.select()
 </script>
 
 <header>
-  <h1>Dicionário</h1>
-  <p class="medio">Nomes e termos que a transcrição precisa acertar.</p>
-  <p class="miudo medio destino">{wordsGoTo(config)} <button class="texto miudo" onclick={() => (app.page = 'modelos')}>Mudar</button></p>
+  <h1>{t('Dicionário')}</h1>
+  <p class="medio">{t('Nomes e termos que a transcrição precisa acertar.')}</p>
+  <p class="miudo medio destino">{wordsGoTo(config)} <button class="texto miudo" onclick={() => (app.page = 'modelos')}>{t('Mudar')}</button></p>
 </header>
 
 <form class="linha" onsubmit={add}>
-  <input class="cresce" aria-label="Palavra nova" maxlength="100" placeholder="Nome, sigla ou termo" bind:value={fresh}
+  <input class="cresce" aria-label={t('Palavra nova')} maxlength="100" placeholder={t('Nome, sigla ou termo')} bind:value={fresh}
     aria-invalid={!!addError} aria-describedby="erro-palavra" oninput={() => (addError = '')} />
-  <button class="botao cheio" disabled={!fresh.trim()}>Adicionar</button>
-  <button type="button" class="botao" onclick={() => file.click()}>Importar CSV</button>
-  <button type="button" class="botao" disabled={!words?.length} onclick={exportCsv}>Exportar</button>
+  <button class="botao cheio" disabled={!fresh.trim()}>{t('Adicionar')}</button>
+  <button type="button" class="botao" onclick={() => file.click()}>{t('Importar CSV')}</button>
+  <button type="button" class="botao" disabled={!words?.length} onclick={exportCsv}>{t('Exportar')}</button>
   <input type="file" accept=".csv,.tsv,.txt,text/csv" hidden bind:this={file} onchange={importCsv} />
 </form>
 <p id="erro-palavra" class="erro miudo" role="alert">{addError}</p>
-<Chave bind:checked={config.learn_words} label="Aprender com as minhas correções" hint="Depois de colar, o Prosa tenta ler o campo por até dois minutos para aprender nomes corrigidos. Você pode desfazer pelo aviso. No Linux, terminais e muitos apps Electron ou Chromium sem acessibilidade ficam de fora. Também dá para adicionar pelo Histórico." />
+<Chave bind:checked={config.learn_words} label={t('Aprender com as minhas correções')} hint={t('Depois de colar, o Prosa tenta ler o campo por até dois minutos para aprender nomes corrigidos. Você pode desfazer pelo aviso. No Linux, terminais e muitos apps Electron ou Chromium sem acessibilidade ficam de fora. Também dá para adicionar pelo Histórico.')} />
 
 <div class="barra">
-  <input type="search" class="cresce" aria-label="Buscar no dicionário" placeholder="Buscar" bind:value={query} oninput={search} />
-  <Escolha bind:value={filter} label="Filtrar" options={[['all', 'Todas'], ['manual', 'Escritas por mim'], ['auto', 'Aprendidas']]} />
+  <input type="search" class="cresce" aria-label={t('Buscar no dicionário')} placeholder={t('Buscar')} bind:value={query} oninput={search} />
+  <Escolha bind:value={filter} label={t('Filtrar')} options={[['all', t('Todas')], ['manual', t('Escritas por mim')], ['auto', t('Aprendidas')]]} />
 </div>
 
 {#if !words || error}
   <Estado loading={!error} {error} retry={load} />
 {:else if !shown.length}
   <p class="vazio medio">
-    {query.trim() ? `Nenhuma palavra com “${query.trim()}”.` : filter === 'auto' ? 'Nenhuma palavra aprendida ainda.' : 'Comece pelos nomes de pessoas e projetos que você mais fala.'}
+    {query.trim() ? t('Nenhuma palavra com “{busca}”.', { busca: query.trim() }) : filter === 'auto' ? t('Nenhuma palavra aprendida ainda.') : t('Comece pelos nomes de pessoas e projetos que você mais fala.')}
   </p>
 {:else}
   <div class="linha selecao">
@@ -131,23 +133,23 @@
       <input type="checkbox" checked={picked.length > 0 && shown.every((w) => picked.includes(w.id))}
         indeterminate={picked.length > 0 && !shown.every((w) => picked.includes(w.id))}
         onchange={(e) => (picked = e.currentTarget.checked ? shown.map((w) => w.id) : [])} />
-      <span class="numeros">{picked.length ? count(picked.length, 'escolhida', 'escolhidas') : count(shown.length, 'palavra', 'palavras')}</span>
+      <span class="numeros">{picked.length ? n(picked.length, '{n} escolhida', '{n} escolhidas') : n(shown.length, '{n} palavra', '{n} palavras')}</span>
     </label>
-    {#if picked.length}<button class="texto perigo" onclick={drop}>Apagar</button>{/if}
+    {#if picked.length}<button class="texto perigo" onclick={drop}>{t('Apagar')}</button>{/if}
   </div>
   <ul>
     {#each shown as w (w.id)}
       <li class={{ picked: picked.includes(w.id) }}>
-        <input type="checkbox" aria-label="Escolher {w.word}" value={w.id} bind:group={picked} />
+        <input type="checkbox" aria-label={t('Escolher {nome}', { nome: w.word })} value={w.id} bind:group={picked} />
         {#if editing === w.id}
           <form onsubmit={(e) => { e.preventDefault(); void save(w) }}>
-            <input class="escrita" aria-label="Corrigir {w.word}" maxlength="100" bind:value={draft} {@attach focus} aria-invalid={!!editError}
+            <input class="escrita" aria-label={t('Corrigir {nome}', { nome: w.word })} maxlength="100" bind:value={draft} {@attach focus} aria-invalid={!!editError}
               onkeydown={(e) => e.key === 'Escape' && (editing = undefined)} onblur={() => !editError && save(w)} />
             {#if editError}<small class="erro" role="alert">{editError}</small>{/if}
           </form>
         {:else}
-          <button class="escrita palavra" title="Corrigir" onclick={() => { editing = w.id; draft = w.word; editError = '' }}>{w.word}</button>
-          {#if w.source === 'auto'}<small class="fraco">aprendida</small>{/if}
+          <button class="escrita palavra" title={t('Corrigir')} onclick={() => { editing = w.id; draft = w.word; editError = '' }}>{w.word}</button>
+          {#if w.source === 'auto'}<small class="fraco">{t('aprendida')}</small>{/if}
         {/if}
       </li>
     {/each}

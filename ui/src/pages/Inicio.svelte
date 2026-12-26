@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { n, t } from '../lib/texto'
+  import Frase from '../components/Frase.svelte'
   import { onMount } from 'svelte'
   import Compartilhar from '../components/Compartilhar.svelte'
   import Estado from '../components/Estado.svelte'
@@ -7,7 +9,7 @@
   import Secao from '../components/Secao.svelte'
   import { call, on, type Config, type Entry, type Stats } from '../lib/api'
   import { app } from '../lib/app.svelte'
-  import { count, DONE, errorText, hour, num, span } from '../lib/format'
+  import { DONE, errorText, hour, num, span } from '../lib/format'
   import { plain, withoutBold } from '../lib/markdown'
   import { needsKey, providerName } from '../lib/providers'
   import { comboLabel, SLOT } from '../lib/shortcuts'
@@ -32,7 +34,7 @@
   async function checkSetup() {
     const { stt } = config
     if (needsKey(stt.kind) && !(await call('has_key', { provider: stt.kind })))
-      missing = { text: `Falta a chave de ${providerName(stt.kind)} para transcrever.` }
+      missing = { text: t('Falta a chave de {provedor} para transcrever.', { provedor: providerName(stt.kind) }) }
   }
   onMount(() => {
     void load()
@@ -53,66 +55,68 @@
   const slots = ['dictate', 'ask', 'translate'] as const
 </script>
 
-<h1 class="so-leitor">Início</h1>
+<h1 class="so-leitor">{t('Início')}</h1>
 
 <Permissoes warning />
 {#if missing}
-  <p class="falta"><span>{missing.text}</span> <button class="botao" onclick={() => (app.page = 'modelos')}>Configurar</button></p>
+  <p class="falta"><span>{missing.text}</span> <button class="botao" onclick={() => (app.page = 'modelos')}>{t('Configurar')}</button></p>
 {/if}
 
 {#if !stats}
   <Estado loading={!error} {error} retry={load} />
 {:else if !stats.words}
   <div class="vazio">
-    <p class="escrita grande">A página está em branco.</p>
-    <p class="medio">Clique em qualquer campo de texto, aperte <kbd>{comboLabel(config.shortcuts.dictate[0] ?? '') || 'o atalho de ditar'}</kbd> e fale.</p>
-    <button class="botao" onclick={() => (config.onboarded = false)}>Praticar antes</button>
+    <p class="escrita grande">{t('A página está em branco.')}</p>
+    <p class="medio">
+      {#snippet atalho()}<kbd>{comboLabel(config.shortcuts.dictate[0] ?? '') || t('o atalho de ditar')}</kbd>{/snippet}
+      <Frase texto={'Clique em qualquer campo de texto, aperte {atalho} e fale.'} partes={{ atalho }} />
+    </p>
+    <button class="botao" onclick={() => (config.onboarded = false)}>{t('Praticar antes')}</button>
   </div>
 {:else}
   <div class="topo">
     <div>
-      <p class="medio">Tempo poupado</p>
+      <p class="medio">{t('Tempo poupado')}</p>
       <p class="escrita grande">{span(stats.saved_minutes)}</p>
     </div>
-    <button class="botao" onclick={() => share?.show()}>Fazer cartão</button>
+    <button class="botao" onclick={() => share?.show()}>{t('Fazer cartão')}</button>
   </div>
   <p class="conta">
-    {count(stats.words, 'palavra', 'palavras')} ÷
-    <label><span class="so-leitor">Sua velocidade de digitação</span><input type="number" min="10" max="200" value={config.typing_wpm} onchange={speed} /></label>
-    por minuto digitando − {span(stats.minutes)} falando
+    {#snippet velocidade()}<label><span class="so-leitor">{t('Sua velocidade de digitação')}</span><input type="number" min="10" max="200" value={config.typing_wpm} onchange={speed} /></label>{/snippet}
+    <Frase texto={'{palavras} ÷ {velocidade} por minuto digitando − {tempo} falando'} partes={{ velocidade }} valores={{ palavras: n(stats.words, '{n} palavra', '{n} palavras'), tempo: span(stats.minutes) }} />
   </p>
   <dl>
-    <div><dt>Falando</dt><dd>{num(stats.avg_wpm)} <small>palavras/min</small></dd></div>
-    <div><dt>Ditados</dt><dd>{num(stats.sessions)}</dd></div>
-    <div><dt>Dias com uso</dt><dd>{num(stats.active_days)}</dd></div>
-    <div><dt>Sequência</dt><dd>{num(stats.current_streak)} <small>{stats.current_streak === 1 ? 'dia' : 'dias'}, maior {num(stats.longest_streak)}</small></dd></div>
+    <div><dt>{t('Falando')}</dt><dd>{num(stats.avg_wpm)} <small>{t('palavras/min')}</small></dd></div>
+    <div><dt>{t('Ditados')}</dt><dd>{num(stats.sessions)}</dd></div>
+    <div><dt>{t('Dias com uso')}</dt><dd>{num(stats.active_days)}</dd></div>
+    <div><dt>{t('Sequência')}</dt><dd>{num(stats.current_streak)} <small>{stats.current_streak === 1 ? t('dia, maior {recorde}', { recorde: num(stats.longest_streak) }) : t('dias, maior {recorde}', { recorde: num(stats.longest_streak) })}</small></dd></div>
   </dl>
-  <Secao title="Atividade" hint="Um traço por dia. Quanto mais alto, mais palavras."><Mapa days={stats.heatmap} /></Secao>
+  <Secao title={t('Atividade')} hint={t('Um traço por dia. Quanto mais alto, mais palavras.')}><Mapa days={stats.heatmap} /></Secao>
   {#if recent.length}
-    <Secao title="Últimos textos">
+    <Secao title={t('Últimos textos')}>
       <ul>
         {#each recent as e (e.id)}
           <li>
             <span class="miudo fraco numeros">{hour(e.created_at)}<br />{DONE[e.mode]}</span>
             <p class="escrita">{e.mode === 'ask' ? plain(e.text) : e.text}</p>
-            <button class="texto miudo" aria-label="Copiar texto das {hour(e.created_at)}" onclick={() => app.copy(e.mode === 'ask' ? withoutBold(e.text) : e.text)}>Copiar</button>
+            <button class="texto miudo" aria-label={t('Copiar texto das {hora}', { hora: hour(e.created_at) })} onclick={() => app.copy(e.mode === 'ask' ? withoutBold(e.text) : e.text)}>{t('Copiar')}</button>
           </li>
         {/each}
       </ul>
-      <button class="texto fim" onclick={() => (app.page = 'historico')}>Ver o histórico</button>
+      <button class="texto fim" onclick={() => (app.page = 'historico')}>{t('Ver o histórico')}</button>
     </Secao>
   {/if}
   <Compartilhar bind:this={share} {stats} />
 {/if}
 
-<Secao title="Atalhos">
+<Secao title={t('Atalhos')}>
   <div class="atalhos">
     {#each slots as s (s)}
       <span class="medio">{SLOT[s]}</span>
-      <span>{#each config.shortcuts[s] as c (c)}<kbd>{comboLabel(c)}</kbd>{:else}<span class="fraco">Sem atalho</span>{/each}</span>
+      <span>{#each config.shortcuts[s] as c (c)}<kbd>{comboLabel(c)}</kbd>{:else}<span class="fraco">{t('Sem atalho')}</span>{/each}</span>
     {/each}
   </div>
-  <button class="texto fim" onclick={() => (app.page = 'ajustes')}>Mudar atalhos</button>
+  <button class="texto fim" onclick={() => (app.page = 'ajustes')}>{t('Mudar atalhos')}</button>
 </Secao>
 
 <style>

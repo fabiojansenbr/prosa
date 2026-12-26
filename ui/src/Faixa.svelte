@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from './lib/texto'
   import { onMount } from 'svelte'
   import Barras from './components/Barras.svelte'
   import Traco from './components/Traco.svelte'
@@ -81,7 +82,7 @@
     notice = null
     retryId = entry ?? undefined
     // O histórico pode falhar depois de o texto já ter sido colado.
-    after = retryId ? 'O áudio está no histórico.' : (e as AppError | null)?.kind === 'storage' ? '' : 'Nada foi inserido.'
+    after = retryId ? t('O áudio está no histórico.') : (e as AppError | null)?.kind === 'storage' ? '' : t('Nada foi inserido.')
     leaveIn(15_000)
   }
   async function run(action: () => Promise<unknown>) {
@@ -104,7 +105,7 @@
       const entry = await call('history_retry', { id: retryId })
       await call('copy', { text: entry.mode === 'ask' ? withoutBold(entry.text) : entry.text })
       error = ''
-      notice = { text: 'Pronto. O texto foi copiado.', undo: null }
+      notice = { text: t('Pronto. O texto foi copiado.'), undo: null }
       leaveIn(6_000)
     } catch (e) {
       fail(e, retryId)
@@ -192,13 +193,13 @@
 
 {#snippet spoken()}
   <span class="so-leitor" role="status">
-    {opening ? 'Abrindo o microfone' : recording ? `${MODE[status.mode]}, gravando` : status.phase === 'processing' ? 'Escrevendo o texto' : status.phase === 'searching' ? 'Pesquisando na web' : ''}
+    {opening ? t('Abrindo o microfone') : recording ? t('{modo}, gravando', { modo: MODE[status.mode] }) : status.phase === 'processing' ? t('Escrevendo o texto') : status.phase === 'searching' ? t('Pesquisando na web') : ''}
   </span>
 {/snippet}
 
 {#snippet targets(config: Config)}
-  <div class="alvos" role="radiogroup" aria-label="Traduzir para">
-      <span class="fraco longo" aria-hidden="true">para</span>
+  <div class="alvos" role="radiogroup" aria-label={t('Traduzir para')}>
+      <span class="fraco longo" aria-hidden="true">{t('para')}</span>
       {#each config.translate_targets as code (code)}
         <button role="radio" aria-checked={target === code} title={langName(code)} aria-label={langName(code)} class={{ marca: target === code }} onclick={() => pick(code)}>{code.toUpperCase()}</button>
       {/each}
@@ -210,28 +211,28 @@
   onmousedown={still} onmousemove={() => (over = true)} onmouseleave={() => (over = false)}>
   {#if error}
     <p class="recado" role="alert"><strong class="erro">{error}.</strong> {after}</p>
-    {#if retryId}<button class="botao" disabled={busy} onclick={retry}>{busy ? 'Repetindo…' : 'Repetir'}</button>{/if}
-    <button class="botao" onclick={close}>Fechar</button>
+    {#if retryId}<button class="botao" disabled={busy} onclick={retry}>{busy ? t('Repetindo…') : t('Repetir')}</button>{/if}
+    <button class="botao" onclick={close}>{t('Fechar')}</button>
   {:else if notice && status.phase === 'idle'}
     <p class="recado" role="status">{notice.text}</p>
-    {#if notice.undo?.length}<button class="botao" onclick={undo}>Desfazer</button>{/if}
-    <button class="botao" onclick={close}>Fechar</button>
+    {#if notice.undo?.length}<button class="botao" onclick={undo}>{t('Desfazer')}</button>{/if}
+    <button class="botao" onclick={close}>{t('Fechar')}</button>
   {:else if !wide && status.phase !== 'idle'}
     {@render spoken()}
     {#if status.mode === 'ask'}<strong>{MODE.ask}</strong>{/if}
     <Barras {level} pace={!recording ? 'escrevendo' : open ? 'ouvindo' : 'parada'} colors={modeColors(live.colors, status.mode)} />
-    {#if opening}<span aria-hidden="true">Espere para falar</span>{/if}
-    {#if status.phase === 'searching'}<span aria-hidden="true">Pesquisando na web</span>{/if}
-    {#if ending}<span class="tempo numeros"><span class="so-leitor">Encerra em</span>{clock(left + 999)}</span>{/if}
+    {#if opening}<span aria-hidden="true">{t('Espere para falar')}</span>{/if}
+    {#if status.phase === 'searching'}<span aria-hidden="true">{t('Pesquisando na web')}</span>{/if}
+    {#if ending}<span class="tempo numeros"><span class="so-leitor">{t('Encerra em')}</span>{clock(left + 999)}</span>{/if}
     {#if status.mode === 'translate' && config}
       {#if buttons && recording}{@render targets(config)}{:else}<strong title={langName(target)}>{target.toUpperCase()}</strong>{/if}
     {/if}
     {#if buttons}
       <!-- O lugar dele fica: senão, no segundo clique de um clique duplo, o Cancelar estaria ali. -->
-      <button class={['icone', { vago: !recording }]} disabled={!recording} aria-label="Encerrar" title="Encerrar" onclick={() => run(() => call('toggle', { mode: status.mode }))}>
+      <button class={['icone', { vago: !recording }]} disabled={!recording} aria-label={t('Encerrar')} title={t('Encerrar')} onclick={() => run(() => call('toggle', { mode: status.mode }))}>
         <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 8.5 3.4 3.4L13 4.6" /></svg>
       </button>
-      <button class="icone" aria-label="Cancelar" title="Cancelar" onclick={() => run(() => call('cancel'))}>
+      <button class="icone" aria-label={t('Cancelar')} title={t('Cancelar')} onclick={() => run(() => call('cancel'))}>
         <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8" /></svg>
       </button>
     {/if}
@@ -240,28 +241,28 @@
     <strong class={{ marca: recording }}>{status.phase === 'idle' ? 'Prosa' : MODE[status.mode]}</strong>
     {#if recording}
       <span class={['tempo numeros', { fim: ending }]}>
-        {#if ending}<span class="so-leitor">Encerra em</span><span aria-hidden="true" class="longo">encerra em&nbsp;</span>{clock(left + 999)}{:else}{clock(status.elapsed_ms + drift)}{/if}
+        {#if ending}<span class="so-leitor">{t('Encerra em')}</span><span aria-hidden="true" class="longo">{t('encerra em')}&nbsp;</span>{clock(left + 999)}{:else}{clock(status.elapsed_ms + drift)}{/if}
       </span>
     {/if}
     <div class="onda">
-      {#if opening}<span class="fazendo">Abrindo o microfone. Espere para falar</span><i></i>
+      {#if opening}<span class="fazendo">{t('Abrindo o microfone. Espere para falar')}</span><i></i>
       {:else if recording && partial}<span class="parcial" aria-hidden="true">{partial}</span>
       {:else if recording}<Traco {level} />
       {:else if status.phase !== 'idle'}
-        <span class="fazendo">{status.phase === 'searching' ? 'Pesquisando na web' : status.mode === 'ask' ? 'Pensando na resposta' : status.mode === 'translate' ? 'Traduzindo' : status.text_where ? 'Passando a limpo' : 'Escrevendo'}</span><i></i>
+        <span class="fazendo">{status.phase === 'searching' ? t('Pesquisando na web') : status.mode === 'ask' ? t('Pensando na resposta') : status.mode === 'translate' ? t('Traduzindo') : status.text_where ? t('Passando a limpo') : t('Escrevendo')}</span><i></i>
       {/if}
     </div>
     {#if recording && status.mode === 'translate' && config}{@render targets(config)}{/if}
     {#if status.phase !== 'idle'}
-      <span class={['destino miudo', { longo: !recording }]}>{@render destination('Áudio', whereParts(status.where), status.where === 'local')}</span>
+      <span class={['destino miudo', { longo: !recording }]}>{@render destination(t('Áudio'), whereParts(status.where), status.where === 'local')}</span>
       {#if !recording}
         <span class="destino miudo">
-          {#if status.text_where}{@render destination('Texto', whereParts(status.text_where), status.text_where === 'local')}
-          {:else}{@render destination('Texto', ['sem IA'], true)}{/if}
+          {#if status.text_where}{@render destination(t('Texto'), whereParts(status.text_where), status.text_where === 'local')}
+          {:else}{@render destination(t('Texto'), [t('sem IA')], true)}{/if}
         </span>
       {/if}
-      <button class="botao" onclick={() => run(() => call('cancel'))}>Cancelar {#if config?.shortcuts.cancel[0]}<small class="fraco longo">{comboLabel(config.shortcuts.cancel[0])}</small>{/if}</button>
-      {#if recording}<button class="botao cheio" onclick={() => run(() => call('toggle', { mode: status.mode }))}>Encerrar</button>{/if}
+      <button class="botao" onclick={() => run(() => call('cancel'))}>{t('Cancelar')} {#if config?.shortcuts.cancel[0]}<small class="fraco longo">{comboLabel(config.shortcuts.cancel[0])}</small>{/if}</button>
+      {#if recording}<button class="botao cheio" onclick={() => run(() => call('toggle', { mode: status.mode }))}>{t('Encerrar')}</button>{/if}
     {/if}
   {/if}
 </div>

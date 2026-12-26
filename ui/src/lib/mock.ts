@@ -3,6 +3,7 @@
 //                   &omarchy=<JSON de SystemTheme>  &borda=bottom (faixa)
 import type { AppError, Card, Commands, Config, Entry, Events, Mode, State, Stats, Word } from './api'
 import { llmWhere, sttWhere } from './format'
+import { mockLanguage, t } from './texto'
 import { fold } from './langs'
 import type { SystemTheme } from './paleta'
 
@@ -16,7 +17,7 @@ const LONG =
 const local = url.get('local')
 const config: Config = {
   onboarded: url.get('pagina') !== 'boas-vindas',
-  interface: (sessionStorage.getItem('lingua') ?? url.get('lingua') ?? '') as Config['interface'],
+  interface: mockLanguage(),
   live_text: url.get('cena') === 'parcial',
   stt: { local_device: '', local_idle_minutes: 30, kind: local || url.get('pagina') === 'boas-vindas' ? 'local' : 'groq', model: '', base_url: '', languages: ['pt-BR', 'en'], local_model_path: '' },
   llm: { kind: 'claude_cli', model: '', base_url: '', web_search: true },
@@ -150,7 +151,7 @@ const answer: Card = {
 }
 if (url.get('cartao') === 'terminal')
   Object.assign(answer, {
-    title: 'O texto não foi colado. Ele tem mais de uma linha, e o terminal poderia executar cada uma sozinha.',
+    title: t('O texto não foi colado. Ele tem mais de uma linha, e o terminal poderia executar cada uma sozinha.'),
     source: '', body: 'ls *.rs *.toml\ncargo test --workspace', markdown: false,
   })
 if (scenario === 'longo') {
@@ -198,7 +199,7 @@ export function create() {
     await wait(1200)
     if (id !== run) return
     set({ phase: 'idle' })
-    if (url.get('ditado') === 'falha') return fail({ kind: 'not_configured', detail: 'a chave de Anthropic', entry: null })
+    if (url.get('ditado') === 'falha') return fail({ kind: 'not_configured', detail: t('a chave de Anthropic'), entry: null })
     emit('finished', { mode: state.mode })
     if (state.mode === 'ask') emit('card', answer)
   }
@@ -229,16 +230,16 @@ export function create() {
         history = [{ ...history[3], id: 2000, created_at: Date.now() }, ...history]
         fail({ kind: 'network', detail: 'Groq', entry: 2000 })
       }
-      if (scene === 'sem-audio') fail({ kind: 'microphone', detail: 'nenhum está conectado', entry: null })
-      if (scene === 'aviso') emit('notice', { text: '“Hyprland” entrou no dicionário', undo: [1] })
+      if (scene === 'sem-audio') fail({ kind: 'microphone', detail: t('nenhum está conectado'), entry: null })
+      if (scene === 'aviso') emit('notice', { text: t('“Hyprland” entrou no dicionário'), undo: [1] })
     })
 
   const catalog = [
-    ['large-v3-turbo-q8_0', 'Preciso', 'O melhor texto. Pede placa de vídeo.', 874_188_075, 1210],
-    ['large-v3-turbo-q5_0', 'Preciso compacto', 'O mesmo texto, um pouco mais lento e com menos memória.', 574_041_195, 840],
-    ['small-q8_0', 'Equilibrado', 'Para computador sem placa de vídeo.', 264_464_607, 840],
-    ['small-q5_1', 'Equilibrado compacto', 'Como o Equilibrado, com menos memória.', 190_085_487, 730],
-    ['base-q8_0', 'Leve', 'Para computador antigo. Erra bem mais.', 81_768_585, 420],
+    ['large-v3-turbo-q8_0', t('Preciso'), t('O melhor texto. Pede placa de vídeo.'), 874_188_075, 1210],
+    ['large-v3-turbo-q5_0', t('Preciso compacto'), t('O mesmo texto, um pouco mais lento e com menos memória.'), 574_041_195, 840],
+    ['small-q8_0', t('Equilibrado'), t('Para computador sem placa de vídeo.'), 264_464_607, 840],
+    ['small-q5_1', t('Equilibrado compacto'), t('Como o Equilibrado, com menos memória.'), 190_085_487, 730],
+    ['base-q8_0', t('Leve'), t('Para computador antigo. Erra bem mais.'), 81_768_585, 420],
   ] as const
   const models = catalog.map(([id, name, note, size, memory], i) => ({
     id, name, note, size, memory: memory * 1e6, licence: 'MIT', recommended: i === 0,
@@ -273,11 +274,11 @@ export function create() {
     },
     local_status: () => {
       const chosen = models.find(m => m.installed && m.id === config.stt.model) ?? models.find(m => m.installed)
-      const error = local === 'erro' ? 'O arquivo do modelo está danificado.' : null
+      const error = local === 'erro' ? t('O arquivo do modelo está danificado.') : null
       const ready = config.stt.kind === 'local' && !!(chosen || config.stt.local_model_path) && !opening && !error && loaded
       return {
         models: models.map(m => ({ ...m, chosen: chosen === m, partial: saved.get(m.id) ?? 0 })),
-        devices: [{ id: 'gpu', name: 'Apple M2' }, { id: 'cpu', name: 'Processador' }],
+        devices: [{ id: 'gpu', name: 'Apple M2' }, { id: 'cpu', name: t('Processador') }],
         device: ready ? (fallback ? 'cpu' : config.stt.local_device || 'gpu') : null,
         ready, opening, pending: false, error, fell_back: fallback,
         lighter: local === 'lento' && chosen === models[0] ? models[2].id : null,
@@ -293,7 +294,7 @@ export function create() {
     local_download_cancel: () => { cancelled = true },
     local_download: async ({ id }) => {
       cancelled = false
-      if (local === 'rede') throw { kind: 'network', detail: 'o servidor dos modelos' }
+      if (local === 'rede') throw { kind: 'network', detail: t('o servidor dos modelos') }
       const model = models.find(m => m.id === id)!
       const total = model.size
       while ((saved.get(id) ?? 0) < total) {
@@ -330,7 +331,7 @@ export function create() {
     history_retry: async ({ id }) => {
       await wait(900)
       const e = history.find((h) => h.id === id)
-      if (!e) throw { kind: 'storage', detail: 'o item não existe mais' }
+      if (!e) throw { kind: 'storage', detail: t('o item não existe mais') }
       return Object.assign(e, { status: 'ok', error: null, raw: 'agora foi', text: 'Agora foi.', words: 2 })
     },
     history_export_audio: ({ id }) => `Downloads/prosa-${id}.wav`,
@@ -366,7 +367,7 @@ export function create() {
           ],
     }),
     style_reset: () => { forgotten = true },
-    microphones: () => (scenario === 'vazio' ? [] : [{ id: 'usb', name: 'Fifine USB' }, { id: 'int', name: 'Áudio interno, microfone digital' }]),
+    microphones: () => (scenario === 'vazio' ? [] : [{ id: 'usb', name: 'Fifine USB' }, { id: 'int', name: t('Áudio interno, microfone digital') }]),
     mic_test: ({ on }) => {
       const id = ++run
       if (on) void levels(() => run === id)
@@ -396,8 +397,8 @@ export function create() {
         codex_cli: { installed: true, logged_in: false, path: '/usr/bin/codex' },
       })[kind as string] ?? { installed: false, logged_in: null, path: null },
     copy: ({ text }) => navigator.clipboard?.writeText(text).catch(() => {}),
-    omarchy_setup: () => 'Atalhos gravados em ~/.config/prosa/shortcuts.lua e carregados no Hyprland.',
-    omarchy_sync: () => 'Atalhos gravados e carregados.',
+    omarchy_setup: () => t('Atalhos gravados em ~/.config/prosa/shortcuts.lua e carregados no Hyprland.'),
+    omarchy_sync: () => t('Atalhos gravados e carregados.'),
     open_url: ({ url: u }) => void window.open(u, '_blank', 'noopener'),
     save_file: ({ name }) => name,
   }
@@ -410,7 +411,7 @@ export function create() {
       await wait(20)
       if (!essential.includes(cmd)) {
         if (scenario === 'carregando') await new Promise(() => {})
-        if (scenario === 'erro') throw { kind: 'storage', detail: 'o disco está cheio' } satisfies AppError
+        if (scenario === 'erro') throw { kind: 'storage', detail: t('o disco está cheio') } satisfies AppError
       }
       // Cópia, como no IPC de verdade: a tela nunca divide objetos com o backend.
       return structuredClone(await commands[cmd](...args))

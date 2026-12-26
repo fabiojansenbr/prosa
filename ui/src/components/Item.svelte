@@ -1,7 +1,8 @@
 <script lang="ts">
+  import { n, t } from '../lib/texto'
   import { call, UNDER_WAY, type Entry } from '../lib/api'
   import { app, historyBin } from '../lib/app.svelte'
-  import { clock, count, DONE, errorText, hour } from '../lib/format'
+  import { clock, DONE, errorText, hour } from '../lib/format'
   import { langName } from '../lib/langs'
   import { plain, withoutBold } from '../lib/markdown'
   import { providerName } from '../lib/providers'
@@ -20,7 +21,7 @@
   let busy = $state(false)
   const waiting = $derived(entry.error === UNDER_WAY)
   const failed = $derived(entry.status === 'failed' && !waiting)
-  const dropped = $derived(failed && entry.error === 'Cancelado')
+  const dropped = $derived(failed && (entry.error === 'Cancelado' || entry.error === 'Cancelled'))
   const ask = $derived(entry.mode === 'ask')
   const both = $derived(!!entry.raw && !!entry.text && entry.raw !== entry.text)
   const text = $derived(ask ? withoutBold(entry.text) : entry.text)
@@ -45,7 +46,7 @@
     if (!value) return
     try {
       const added = await call('word_add', { word: value })
-      app.say(added === null ? `“${value}” já está no dicionário.` : `“${value}” entrou no dicionário.`)
+      app.say(added === null ? t('“{palavra}” já está no dicionário.', { palavra: value }) : t('“{palavra}” entrou no dicionário.', { palavra: value }))
       if (word.trim() === value) word = ''
     } catch (e) {
       app.fail(e)
@@ -64,7 +65,7 @@
   async function exportAudio() {
     try {
       const path = await call('history_export_audio', { id: entry.id })
-      if (path) app.say(`Áudio salvo em ${path}.`)
+      if (path) app.say(t('Áudio salvo em {caminho}.', { caminho: path }))
     } catch (e) {
       app.say(errorText(e), { bad: true })
     }
@@ -77,44 +78,44 @@
     <span class="corpo">
       {#if !open}
         <span class={['resumo', { escrita: !!shown }]}>
-          {#if shown}{ask && entry.text ? plain(shown) : shown}{:else}<span class={dropped || waiting ? 'fraco' : 'erro'}>{dropped ? 'Descartado antes de virar texto' : (entry.error ?? 'Não virou texto')}</span>{/if}
+          {#if shown}{ask && entry.text ? plain(shown) : shown}{:else}<span class={dropped || waiting ? 'fraco' : 'erro'}>{dropped ? t('Descartado antes de virar texto') : waiting ? t('Em andamento') : (entry.error ?? t('Não virou texto'))}</span>{/if}
         </span>
       {/if}
-      <span class="origem miudo fraco">{DONE[entry.mode]}{entry.app ? ` em ${entry.app}` : ''}{open && entry.title ? `, ${entry.title}` : ''}{#if failed}&ensp;<span class={['selo', { ruim: !dropped }]}>{dropped ? 'Descartado' : 'Falhou'}</span>{/if}</span>
+      <span class="origem miudo fraco">{entry.app ? t('{modo} em {app}', { modo: DONE[entry.mode], app: entry.app }) : DONE[entry.mode]}{open && entry.title ? `, ${entry.title}` : ''}{#if failed}&ensp;<span class={['selo', { ruim: !dropped }]}>{dropped ? t('Descartado') : t('Falhou')}</span>{/if}</span>
     </span>
   </button>
   {#if open}
     <div {id} class="aberto">
-      {#if entry.error}<p class={failed && !dropped ? 'erro' : 'medio'}>{dropped ? 'Você cancelou. Dá para repetir enquanto o áudio existir.' : entry.error}</p>{/if}
+      {#if entry.error}<p class={failed && !dropped ? 'erro' : 'medio'}>{dropped ? t('Você cancelou. Dá para repetir enquanto o áudio existir.') : waiting ? t('Em andamento') : entry.error}</p>{/if}
       {#if both}
-        <Escolha bind:value={view} label="Versão do texto" options={ask ? [['final', 'Resposta'], ['raw', 'Pergunta']] : [['final', 'Revisado'], ['raw', 'Bruto'], ['marks', 'O que mudou']]} />
+        <Escolha bind:value={view} label={t('Versão do texto')} options={ask ? [['final', t('Resposta')], ['raw', t('Pergunta')]] : [['final', t('Revisado')], ['raw', t('Bruto')], ['marks', t('O que mudou')]]} />
       {/if}
       {#if shown}
         <!-- svelte-ignore a11y_no_noninteractive_tabindex (rola, então precisa do teclado) -->
-        <div class="escrita integra" {@attach pickWord} tabindex="0" role="region" aria-label="Texto completo">{#if view === 'marks' && both}<Marcas before={entry.raw} after={entry.text} />{:else}{shown}{/if}</div>
+        <div class="escrita integra" {@attach pickWord} tabindex="0" role="region" aria-label={t('Texto completo')}>{#if view === 'marks' && both}<Marcas before={entry.raw} after={entry.text} />{:else}{shown}{/if}</div>
         <form class="linha" onsubmit={addWord}>
-          <input class="cresce" aria-label="Palavra para o dicionário" placeholder="Selecione no texto ou digite um nome" maxlength="100" bind:value={word} />
-          <button class="botao" disabled={!word.trim()}>Adicionar ao dicionário</button>
+          <input class="cresce" aria-label={t('Palavra para o dicionário')} placeholder={t('Selecione no texto ou digite um nome')} maxlength="100" bind:value={word} />
+          <button class="botao" disabled={!word.trim()}>{t('Adicionar ao dicionário')}</button>
         </form>
       {/if}
       {#if entry.selection}
         <details class="miudo">
-          <summary>Trecho que estava selecionado</summary>
+          <summary>{t('Trecho que estava selecionado')}</summary>
           <!-- svelte-ignore a11y_no_noninteractive_tabindex (rola, então precisa do teclado) -->
-          <div class="escrita trecho" tabindex="0" role="region" aria-label="Trecho selecionado">{entry.selection.trim()}</div>
+          <div class="escrita trecho" tabindex="0" role="region" aria-label={t('Trecho selecionado')}>{entry.selection.trim()}</div>
         </details>
       {/if}
       <p class="miudo fraco numeros">
-        {clock(entry.duration_ms)} de fala{entry.words ? `, ${count(entry.words, 'palavra', 'palavras')}` : ''}{entry.language ? `, ${langName(entry.language).toLowerCase()}` : ''}{entry.provider ? `, por ${providerName(entry.provider)}` : ''}
+        {t('{tempo} de fala', { tempo: clock(entry.duration_ms) })}{entry.words ? `, ${n(entry.words, '{n} palavra', '{n} palavras')}` : ''}{entry.language ? `, ${langName(entry.language, true)}` : ''}{entry.provider ? `, ${t('por {nome}', { nome: providerName(entry.provider) })}` : ''}
       </p>
       <div class="linha">
-        {#if shown}<button class="botao" onclick={() => app.copy(shown)}>{view === 'raw' && both && !ask ? 'Copiar bruto' : 'Copiar'}</button>{/if}
+        {#if shown}<button class="botao" onclick={() => app.copy(shown)}>{view === 'raw' && both && !ask ? t('Copiar bruto') : t('Copiar')}</button>{/if}
         {#if entry.audio}
-          <button class="botao" disabled={busy || waiting} onclick={retry}>{busy ? 'Repetindo…' : 'Repetir'}</button>
-          <button class="botao" onclick={exportAudio}>Salvar áudio</button>
-        {:else}<span class="miudo fraco">Sem áudio guardado</span>{/if}
-        <button class="texto miudo fraco" onclick={() => app.report(failed ? entry.error : undefined)}>Relatar um problema</button>
-        <button class="texto perigo" onclick={() => historyBin.drop([entry.id], 'Item apagado.')}>Apagar</button>
+          <button class="botao" disabled={busy || waiting} onclick={retry}>{busy ? t('Repetindo…') : t('Repetir')}</button>
+          <button class="botao" onclick={exportAudio}>{t('Salvar áudio')}</button>
+        {:else}<span class="miudo fraco">{t('Sem áudio guardado')}</span>{/if}
+        <button class="texto miudo fraco" onclick={() => app.report(failed ? entry.error : undefined)}>{t('Relatar um problema')}</button>
+        <button class="texto perigo" onclick={() => historyBin.drop([entry.id], t('Item apagado.'))}>{t('Apagar')}</button>
       </div>
     </div>
   {/if}

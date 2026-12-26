@@ -1,10 +1,11 @@
 <script lang="ts">
+  import { t } from '../lib/texto'
   import { app, type Toast } from '../lib/app.svelte'
 
-  const life = (t: Toast) => (node: HTMLElement) => {
-    const ms = t.bad ? 12_000 : t.undo ? 7_000 : 3_500
+  const life = (toast: Toast) => (node: HTMLElement) => {
+    const ms = toast.bad ? 12_000 : toast.undo ? 7_000 : 3_500
     let timer = 0
-    const start = () => (timer = window.setTimeout(() => app.dismiss(t.id), ms))
+    const start = () => (timer = window.setTimeout(() => app.dismiss(toast.id), ms))
     const stop = () => clearTimeout(timer)
     start()
     // Quem está com o cursor ou o foco no aviso ainda está decidindo.
@@ -15,11 +16,11 @@
 </script>
 
 <div class="avisos" aria-live="polite">
-  {#each app.toasts as t (t.id)}
-    <div class="aviso" {@attach life(t)} role={t.bad ? 'alert' : undefined}>
-      <p>{t.text}</p>
-      {#if t.undo}<button onclick={() => app.dismiss(t.id, true)}>Desfazer</button>{/if}
-      <button onclick={() => app.dismiss(t.id)} aria-label="Fechar aviso">Fechar</button>
+  {#each app.toasts as toast (toast.id)}
+    <div class="aviso" {@attach life(toast)} role={toast.bad ? 'alert' : undefined}>
+      <p>{toast.text}</p>
+      {#if toast.undo}<button onclick={() => app.dismiss(toast.id, true)}>{t('Desfazer')}</button>{/if}
+      <button onclick={() => app.dismiss(toast.id)} aria-label={t('Fechar aviso')}>{t('Fechar')}</button>
     </div>
   {/each}
 </div>
