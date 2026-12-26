@@ -52,8 +52,8 @@ struct Gate {
     wanted: Option<(Strip, Edge)>,
     /// Aviso ou erro que a página talvez ainda não estivesse escutando.
     message: Option<(&'static str, Value)>,
-    /// O WebKit já desenhou a faixa uma vez.
-    warm: bool,
+    /// Conta os preparos: o prazo de um não pode abrir a faixa no meio do seguinte.
+    round: u32,
 }
 
 impl Gate {
@@ -74,7 +74,7 @@ impl Gate {
     fn open(&mut self) -> Option<Self> {
         let ready = Self {
             open: true,
-            warm: true,
+            round: self.round,
             ..Self::default()
         };
         (!self.open).then(|| std::mem::replace(self, ready))
@@ -339,8 +339,7 @@ pub fn set_strip_controls(app: &AppHandle, controls: Vec<[f64; 4]>) {
 /// A página da faixa já recebe eventos. Devolve se ela deve ensaiar o desenho: só quando ninguém
 /// vê, porque o ensaio mostra uma gravação que não existe.
 pub fn strip_ready(window: &WebviewWindow) -> bool {
-    // Escondida, uma página recarregada não teria quadros para ensaiar.
-    let rehearse = native::warms_up() && !GATE.with_borrow(|gate| gate.warm);
+    let rehearse = native::warms_up();
     if !rehearse {
         open_gate(window);
     }
@@ -352,10 +351,15 @@ pub fn strip_ready(window: &WebviewWindow) -> bool {
 pub fn strip_reload(window: &WebviewWindow) {
     let busy = GATE.with_borrow_mut(|gate| {
         let busy = gate.open && window.is_visible().unwrap_or(true);
-        gate.open &= busy;
+        if !busy {
+            gate.open = false;
+            gate.round += 1;
+        }
         busy
     });
     if !busy {
+        // Sem outro preparo, a primeira faixa no idioma novo apareceria pela metade.
+        native::warm_up(window);
         let _ = window.reload();
     }
 }
@@ -538,8 +542,11 @@ mod native {
     /// a primeira faixa em branco. Ela fica com um só pixel dentro da tela até a página avisar
     /// que desenhou, o que no início da sessão pode levar vários segundos. Começa antes mesmo de
     /// a página carregar, para as duas coisas andarem juntas.
-    fn warm_up(webview: &WebviewWindow) {
+    pub fn warm_up(webview: &WebviewWindow) {
         const LIMIT: Duration = Duration::from_secs(20);
+        if !layered() {
+            return;
+        }
         let Ok(window) = webview.gtk_window() else {
             return;
         };
@@ -547,10 +554,11 @@ mod native {
         attach(&window, Edge::Top, 1 - STRIP_SIZE.1, OVER_BARS);
         set_namespace(&window, Strip::Message);
         window.show_all();
+        SHOWN.set(None);
         let webview = webview.clone();
+        let round = GATE.with_borrow(|gate| gate.round);
         glib::timeout_add_local_once(LIMIT, move || {
-            // Depois do primeiro desenho, quem abre é a página, que pode estar recomeçando.
-            if !GATE.with_borrow(|gate| gate.warm) {
+            if GATE.with_borrow(|gate| gate.round) == round {
                 open_gate(&webview);
             }
         });
@@ -761,6 +769,8 @@ mod native {
         false
     }
 
+    pub fn warm_up(_: &WebviewWindow) {}
+
     pub fn appearance(window: &WebviewWindow) -> Theme {
         window.theme().unwrap_or(Theme::Light)
     }
@@ -842,11 +852,11 @@ mod tests {
     #[test]
     fn a_page_that_starts_over_keeps_what_arrives_meanwhile() {
         let mut gate = Gate::default();
-        assert!(!gate.warm);
         gate.open();
-        gate.open = false;
-        assert!(gate.warm && !gate.show(RECORDING.0, RECORDING.1));
+        (gate.open, gate.round) = (false, 1);
+        assert!(!gate.show(RECORDING.0, RECORDING.1));
         assert_eq!(gate.open().unwrap().wanted, Some(RECORDING));
+        assert_eq!(gate.round, 1);
     }
 
     #[test]
