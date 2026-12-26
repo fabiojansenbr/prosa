@@ -148,6 +148,8 @@ def abrir(modo="normal", lento=False, mudo=False, **extra):
                short_words=0 if modo == "ia" else 5,
                llm=dict(kind="custom", base_url="http://127.0.0.1:18765/v1", model="teste"))
     cfg.update(extra)
+    # Os cliques procuram os textos em português, seja qual for o idioma do contêiner.
+    cfg["interface"] = "pt"
     (perfil / "config.json").write_text(json.dumps(cfg))
     env = os.environ.copy()
     if lento:
