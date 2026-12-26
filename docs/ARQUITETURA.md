@@ -9,8 +9,8 @@ Na interface, `ui/src/lib/texto.ts` fornece `t('...')` e consulta os catálogos 
 - `prosa-core`: áudio, sessão, provedores, prompts, histórico. Sem interface nem SO.
 - `prosa-local`: Whisper dentro do processo. Abre o modelo, acompanha a fala e transcreve o WAV.
 - `prosa` (app): janela principal, faixa de gravação, bandeja, inserção de texto por SO.
-- O mesmo executável é a CLI: `prosa start|stop|toggle|cancel [ditar|perguntar|traduzir]`
-  fala com a instância aberta por socket local. Nos pacotes Linux, `/usr/bin/prosa` é um
+- O mesmo executável é a CLI. `prosa start|stop|toggle [ditar|perguntar|traduzir]` e `prosa cancel`
+  falam com a instância aberta por socket local. Nos pacotes Linux, `/usr/bin/prosa` é um
   binário só da CLI, que responde sem carregar o GTK e passa a vez a `/usr/lib/prosa/prosa`.
 
 ## Omarchy / Hyprland
@@ -24,9 +24,9 @@ Na interface, `ui/src/lib/texto.ts` fornece `t('...')` e consulta os catálogos 
 - O endereço da janela de origem é guardado no início e conferido antes de colar. Se mudou ou
   sumiu, o texto vai para um cartão copiável, nunca se perde.
 - Num terminal, texto com mais de uma linha vai para o cartão, salvo com `terminal_lines` ligado, e trocar a seleção não é
-  oferecido: cada linha colada poderia ser executada sem Enter. De todo texto inserido saem os
-  caracteres de controle.
-- Microfone aberto só durante a gravação.
+  oferecido: cada linha colada poderia ser executada sem Enter. O Prosa preserva tabulações e quebras de linha
+  e remove os demais caracteres de controle.
+- O microfone só fica aberto durante a gravação ou o teste de microfone.
 - Mudo dos outros apps: o que foi silenciado é anotado antes, em `prosa-mudos.json`. Se o `pactl` não
   responder na hora de devolver, há novas tentativas; se nenhuma der certo, a gravação ou a abertura
   seguinte devolve. O que o usuário já tinha silenciado não é tocado. Na abertura isso segue em outra

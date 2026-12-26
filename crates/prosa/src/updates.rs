@@ -72,6 +72,8 @@ struct Inner {
     done: u64,
     total: u64,
     command: Option<String>,
+    /// O instalador do Windows já mandou o Prosa parar.
+    stopped: bool,
 }
 
 impl Default for Inner {
@@ -83,6 +85,7 @@ impl Default for Inner {
             done: 0,
             total: 0,
             command: None,
+            stopped: false,
         }
     }
 }
@@ -138,6 +141,9 @@ fn way() -> Way {
 
 #[cfg(target_os = "linux")]
 const INSTALLED: &str = "/usr/lib/prosa/prosa";
+/// Roda como root: `packaging/aur/instalar-pacote`.
+#[cfg(target_os = "linux")]
+const INSTALLER: &str = "/usr/lib/prosa/instalar-pacote";
 
 #[cfg(target_os = "linux")]
 fn find_way() -> Way {
@@ -200,6 +206,7 @@ fn updater(handle: &AppHandle) -> std::result::Result<Updater, Failure> {
         // No Windows quem encerra este processo é a própria instalação.
         .on_before_exit(move || {
             if let Some(app) = exiting.try_state::<Arc<App>>() {
+                lock(&app.updates.0).stopped = true;
                 app.shutdown();
             }
         });
@@ -274,7 +281,13 @@ pub async fn install(app: &Arc<App>) -> Result<()> {
         while app.status().state.phase != Engine::Idle {
             thread::sleep(Duration::from_millis(300));
         }
-        replace(&app, &update, &bytes)?;
+        let replaced = replace(&app, &update, &bytes);
+        // Parado e sem versão nova, o Prosa não ditaria mais: a versão atual volta.
+        if replaced.is_err() && lock(&app.updates.0).stopped {
+            let _ = fs::write(refused(), &update.version);
+            restart(&app.handle)?;
+        }
+        replaced?;
         restart(&app.handle)
     })
     .await
@@ -290,12 +303,18 @@ fn replace(_: &App, update: &Update, bytes: &[u8]) -> Result<()> {
     update.install(bytes).map_err(failure)
 }
 
+/// A versão cujo instalador não abriu; ela não é tentada de novo sem a pessoa pedir.
+fn refused() -> PathBuf {
+    paths::data_dir().join("versao-recusada")
+}
+
 fn downloads() -> PathBuf {
     paths::data_dir().join("atualizacao")
 }
 
 #[cfg(target_os = "linux")]
 fn replace(app: &App, update: &Update, bytes: &[u8]) -> Result<()> {
+    use sha2::{Digest, Sha256};
     use std::io::Write;
     let dir = downloads();
     fs::create_dir_all(&dir).map_err(blocked)?;
@@ -303,9 +322,12 @@ fn replace(app: &App, update: &Update, bytes: &[u8]) -> Result<()> {
     file.write_all(bytes).map_err(blocked)?;
     let path = dir.join(format!("prosa-{}.pkg.tar.zst", update.version));
     file.persist(&path).map_err(blocked)?;
+    // O arquivo ainda pode mudar até a pessoa digitar a senha; a soma do que foi conferido, não.
+    let sum = format!("{:x}", Sha256::digest(bytes));
     let ran = Command::new("pkexec")
-        .args(["/usr/bin/pacman", "-U", "--noconfirm"])
+        .arg(INSTALLER)
         .arg(&path)
+        .arg(&sum)
         .env("LC_ALL", "C.UTF-8")
         .output();
     let result = match ran {
@@ -320,7 +342,7 @@ fn replace(app: &App, update: &Update, bytes: &[u8]) -> Result<()> {
             "o sistema não pôde pedir a senha de administrador"
         ))),
     };
-    lock(&app.updates.0).command = Some(format!("sudo pacman -U {}", quoted(&path)));
+    lock(&app.updates.0).command = Some(format!("sudo {INSTALLER} {} {sum}", quoted(&path)));
     result
 }
 
@@ -373,6 +395,12 @@ fn restart(handle: &AppHandle) -> Result<()> {
         }
         open
     };
+    // O `open` só volta depois de o macOS aceitar abrir o app.
+    #[cfg(target_os = "macos")]
+    if !command.status().map_err(blocked)?.success() {
+        return Err(blocked(t!("o macOS não abriu a versão nova")));
+    }
+    #[cfg(not(target_os = "macos"))]
     command.spawn().map_err(blocked)?;
     handle.exit(0);
     Ok(())
@@ -421,7 +449,8 @@ pub fn watch(app: &Arc<App>) {
             }
             let Status { version, auto, .. } = status(&app);
             let Some(version) = version else { continue };
-            if !(auto && mode == UpdateMode::Auto) {
+            let failed = fs::read_to_string(refused()).is_ok_and(|v| v == version);
+            if !auto || failed || mode != UpdateMode::Auto {
                 announce(&app, &version);
             } else if now_ms() >= next_install && app.unattended() {
                 if let Err(e) = async_runtime::block_on(install(&app)) {

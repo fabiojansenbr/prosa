@@ -25,7 +25,7 @@
 
 ## Instalar en Omarchy
 
-Comprueba con `omarchy version` que tienes la versión 4.5 o posterior. Prosa aún no está en AUR. Descarga `prosa-0.2.0-1-x86_64.pkg.tar.zst` solo desde la [página de versiones de Prosa](https://github.com/fabiojansenbr/prosa/releases/latest) o [compílalo](#compilar-desde-el-código). Si incluye `SHA256SUMS`, ejecuta `sha256sum -c SHA256SUMS` en la carpeta de descarga y verifica el resultado del paquete antes de instalarlo.
+Comprueba con `omarchy version` que tienes la versión 4.5 o posterior. Prosa aún no está en AUR. Descarga `prosa-0.2.0-1-x86_64.pkg.tar.zst` solo desde la [página de versiones de Prosa](https://github.com/fabiojansenbr/prosa/releases/latest) o [compílalo](#compilar-desde-el-código). Descarga también `SHA256SUMS`. Incluye los paquetes de todos los sistemas. En la carpeta de descarga, ejecuta `sha256sum --ignore-missing -c SHA256SUMS`. Antes de instalar, comprueba que aparece `OK` junto al paquete que descargaste.
 
 En la carpeta del paquete x86_64, ejecuta estos comandos. Solo el primero necesita `sudo`.
 
@@ -41,21 +41,21 @@ El segundo comando crea `~/.config/prosa/shortcuts.lua` si aún no existe, selec
 
 Prosa sigue el idioma del sistema. Elige español, portugués o inglés en **Ajustes > Apariencia e inicio > Idioma de Prosa**.
 
-El idioma de la interfaz es independiente de los idiomas que hablas y del idioma de destino. Configura ambos en **Ajustes**.
+Cambiar el idioma de la interfaz no altera los idiomas que hablas. Los idiomas de destino de la traducción siguen el idioma de la interfaz mientras mantengas la lista predeterminada en **Ajustes**.
 
 ## Windows y macOS
 
-Descarga los archivos solo desde la [página de versiones de Prosa](https://github.com/fabiojansenbr/prosa/releases/latest).
+Descarga el instalador y `SHA256SUMS` solo desde la [página de versiones de Prosa](https://github.com/fabiojansenbr/prosa/releases/latest). Antes de abrir el instalador, compara la suma que devuelve el comando de abajo con la del mismo archivo en la lista. Ignora las diferencias entre mayúsculas y minúsculas.
 
 ### Windows (x64)
 
-1. Descarga y abre `Prosa_0.2.0_x64-setup.exe`.
+1. Descarga `Prosa_0.2.0_x64-setup.exe`. En PowerShell, entra en la carpeta de descarga y ejecuta `(Get-FileHash .\Prosa_0.2.0_x64-setup.exe -Algorithm SHA256).Hash`. Si la suma coincide, abre el instalador.
 2. El instalador no tiene firma digital. Si SmartScreen muestra «Windows protegió su PC», comprueba el origen del archivo y selecciona **Más información > Ejecutar de todas formas**.
 3. Instala [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) si falta. Termina la instalación y permite que las aplicaciones de escritorio usen el micrófono. Prueba en un editor sin privilegios de administrador.
 
 ### macOS 13 o posterior
 
-1. Descarga `Prosa_0.2.0_aarch64.dmg` para Apple Silicon o `Prosa_0.2.0_x64.dmg` para Intel.
+1. Descarga `Prosa_0.2.0_aarch64.dmg` para Apple Silicon o `Prosa_0.2.0_x64.dmg` para Intel. En Terminal, entra en la carpeta de descarga y ejecuta `shasum -a 256 Prosa_0.2.0_aarch64.dmg`. En Intel, cambia `aarch64` por `x64`.
 2. Abre el DMG, arrastra Prosa a **Aplicaciones** e intenta abrirlo una vez.
 3. Prosa no tiene un certificado de desarrollador de pago ni está notarizado por Apple. Si macOS no puede verificar al desarrollador, comprueba el origen del archivo. En **Ajustes del Sistema > Privacidad y seguridad**, pulsa **Abrir igualmente** y confirma.
 4. Concede los permisos de **Micrófono** para grabar y **Accesibilidad** para usar los atajos y pegar el texto.
@@ -74,7 +74,7 @@ En Arch con Hyprland 0.57+ **sin Omarchy**, instala el paquete y añade esta lí
 dofile("/usr/share/prosa/omarchy/hyprland.lua")
 ```
 
-En Sway o X11, asigna teclas a los [comandos](#atajos-y-uso-diario), incluido el de cancelar. Para pegar necesitas `wtype` en Sway o `xclip` y `xdotool` en X11. X11 no indica de qué ventana viene la selección, así que allí **Preguntar** ignora el texto seleccionado y siempre responde en una tarjeta. En GNOME y KDE con Wayland, copia el texto de la tarjeta.
+En Sway o X11, asigna teclas a los [comandos](#atajos-y-uso-diario), incluido el de cancelar. Para pegar necesitas `wtype` en Sway o `xclip` y `xdotool` en X11. En X11, **Preguntar** ignora la selección y muestra las respuestas en una tarjeta. Los comandos para abrir sitios web siguen funcionando. En GNOME y KDE con Wayland, copia el texto de la tarjeta.
 
 ## Dictado local
 
@@ -105,7 +105,7 @@ Elige cada etapa por separado en **Modelos**. Por ejemplo, puedes transcribir en
 - **Revisión**
   (Anthropic, OpenAI, Gemini, Groq, OpenRouter).
 
-Crea una clave con el proveedor, pégala en Prosa, guárdala y haz la prueba. La prueba de transcripción usa una grabación incluida en la aplicación. El proveedor puede cobrar por las llamadas a la API, incluso en las pruebas. [ChatGPT y la API se cobran por separado](https://help.openai.com/en/articles/8156019).
+Para guardar claves en Linux, instala y desbloquea un gestor compatible con Secret Service, como GNOME Keyring. Crea una clave con el proveedor, pégala en Prosa, guárdala y haz la prueba. La prueba de transcripción usa una grabación incluida en la aplicación. El proveedor puede cobrar por las llamadas a la API, incluso en las pruebas. [ChatGPT y la API se cobran por separado](https://help.openai.com/en/articles/8156019).
 
 **Servidor propio** acepta una dirección compatible con la API de OpenAI. Usa HTTPS para servidores remotos. Con HTTP, el audio, el texto y las claves viajan sin cifrar.
 
@@ -177,7 +177,7 @@ En Linux, ejecuta `prosa quit`, luego `prosa 2>&1 | tee ~/prosa.log` y reproduce
 
 De forma predeterminada, Prosa **te avisa** cuando sale una versión nueva. Mientras está abierto, consulta GitHub una vez al día sin enviar nada sobre ti. Cámbialo en **Ajustes > Actualizaciones**, donde también puedes elegir **No buscar**.
 
-- **Arch y Omarchy**: haz clic en **Actualizar**. Prosa descarga el paquete, comprueba la firma del proyecto, pide la contraseña del sistema y se vuelve a abrir en la versión nueva.
+- **Arch y Omarchy**: haz clic en **Actualizar**. Prosa descarga el paquete, comprueba la firma del proyecto y usa polkit para pedir la contraseña del sistema. Prosa se vuelve a abrir tras la instalación. Si no aparece la ventana de contraseña, ejecuta en el terminal el comando que muestra Prosa y vuelve a abrir la aplicación.
 - **Windows**: haz clic en **Actualizar** o elige **Instalar automáticamente**.
 - **macOS**: haz clic en **Actualizar**. Después, macOS puede volver a pedir los permisos de Micrófono y Accesibilidad.
 

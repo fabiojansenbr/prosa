@@ -83,7 +83,7 @@ jobs:
           chown -R montador: .
 
       - name: Conferir os scripts
-        run: shellcheck --severity=warning scripts/pacotes packaging/omarchy/omarchy-*
+        run: shellcheck --severity=warning scripts/pacotes packaging/aur/instalar-pacote packaging/omarchy/omarchy-*
 
       - name: Conferir e testar
         run: |

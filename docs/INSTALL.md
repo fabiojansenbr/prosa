@@ -25,7 +25,7 @@
 
 ## Install on Omarchy
 
-Check `omarchy version` for 4.5 or later. Prosa is not in the AUR. Download `prosa-0.2.0-1-x86_64.pkg.tar.zst` only from [Prosa releases](https://github.com/fabiojansenbr/prosa/releases/latest) or [build one](#build-from-source). If it comes with `SHA256SUMS`, run `sha256sum -c SHA256SUMS` in the download folder and check that the package passes before installing.
+Check `omarchy version` for 4.5 or later. Prosa is not in the AUR. Download `prosa-0.2.0-1-x86_64.pkg.tar.zst` only from [Prosa releases](https://github.com/fabiojansenbr/prosa/releases/latest) or [build one](#build-from-source). Download `SHA256SUMS` too. It lists packages for all systems. In the download folder, run `sha256sum --ignore-missing -c SHA256SUMS`. Look for `OK` next to the package you downloaded before installing it.
 
 From the folder containing the x86_64 package, run these commands. Only the first needs `sudo`.
 
@@ -41,21 +41,21 @@ The second command creates `~/.config/prosa/shortcuts.lua` if missing, selects P
 
 Prosa follows your system language. Choose English, Portuguese or Spanish in **Settings > Appearance and startup > Prosa language**.
 
-The interface language is independent of the languages you speak and the translation target. Set both in **Settings**.
+Changing the interface language leaves your spoken languages unchanged. Translation targets follow the interface language as long as you keep the default list in **Settings**.
 
 ## Windows and macOS
 
-Download only from [Prosa releases](https://github.com/fabiojansenbr/prosa/releases/latest).
+Download the installer and `SHA256SUMS` only from [Prosa releases](https://github.com/fabiojansenbr/prosa/releases/latest). Before opening the installer, compare the checksum from the command below with the one for that filename in the list. Ignore differences in letter case.
 
 ### Windows (x64)
 
-1. Download and open `Prosa_0.2.0_x64-setup.exe`.
+1. Download `Prosa_0.2.0_x64-setup.exe`. In PowerShell, go to the download folder and run `(Get-FileHash .\Prosa_0.2.0_x64-setup.exe -Algorithm SHA256).Hash`. If the checksum matches, open the installer.
 2. The installer is unsigned. If SmartScreen says “Windows protected your PC”, check the download source, then choose **More info > Run anyway**.
 3. Install [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) if missing. Finish setup and allow desktop apps to use the microphone. Test in an editor running without administrator privileges.
 
 ### macOS 13 or later
 
-1. Download `Prosa_0.2.0_aarch64.dmg` for Apple Silicon or `Prosa_0.2.0_x64.dmg` for Intel.
+1. Download `Prosa_0.2.0_aarch64.dmg` for Apple Silicon or `Prosa_0.2.0_x64.dmg` for Intel. In Terminal, go to the download folder and run `shasum -a 256 Prosa_0.2.0_aarch64.dmg`. On Intel, replace `aarch64` with `x64`.
 2. Open the disk image, drag Prosa to **Applications** and try to open it once.
 3. Prosa has no paid developer certificate or Apple notarization. If macOS can’t verify the developer, check the download source, then go to **System Settings > Privacy & Security > Open Anyway** and confirm.
 4. Allow **Microphone** for recording and **Accessibility** for shortcuts and pasting.
@@ -74,7 +74,7 @@ On Arch with Hyprland 0.57+ **without Omarchy**, install the package and add thi
 dofile("/usr/share/prosa/omarchy/hyprland.lua")
 ```
 
-On Sway or X11, bind the [commands](#shortcuts-and-daily-use) yourself, including cancel. Pasting needs `wtype` on Sway or `xclip` and `xdotool` on X11. X11 does not say which window a selection came from, so **Ask** ignores selected text there and always answers on a card. On GNOME and KDE under Wayland, copy the text from the card.
+On Sway or X11, bind the [commands](#shortcuts-and-daily-use) yourself, including cancel. Pasting needs `wtype` on Sway or `xclip` and `xdotool` on X11. On X11, **Ask** ignores selected text and shows answers on a card. Commands to open websites still work. On GNOME and KDE under Wayland, copy the text from the card.
 
 ## Local dictation
 
@@ -105,7 +105,7 @@ Choose each stage separately in **Models**. For example, you can transcribe loca
 - **Cleanup**
   (Anthropic, OpenAI, Gemini, Groq, OpenRouter).
 
-Create a key with the provider, paste it into Prosa, save it and run the test. Transcription tests use a bundled audio sample. Providers may charge for API calls, including tests. [ChatGPT and API billing are separate](https://help.openai.com/en/articles/8156019).
+On Linux, saving keys requires an installed and unlocked Secret Service provider such as GNOME Keyring. Create a key with the provider, paste it into Prosa, save it and run the test. Transcription tests use a bundled audio sample. Providers may charge for API calls, including tests. [ChatGPT and API billing are separate](https://help.openai.com/en/articles/8156019).
 
 **Your own server** accepts an OpenAI-compatible endpoint. Use HTTPS for remote servers. Plain HTTP exposes audio, text and keys in transit.
 
@@ -177,7 +177,7 @@ On Linux, run `prosa quit`, then `prosa 2>&1 | tee ~/prosa.log` and reproduce th
 
 By default, Prosa **notifies you** when a new version is out. While it is open, it checks GitHub once a day and sends nothing about you. Change this in **Settings > Updates**, where you can also choose **Don't check**.
 
-- **Arch and Omarchy**: click **Update**. Prosa downloads the package, checks the project's signature, asks for your system password and reopens in the new version.
+- **Arch and Omarchy**: click **Update**. Prosa downloads the package, checks the project's signature and uses polkit to ask for your system password. Prosa reopens after installation. If no password prompt appears, open a terminal, run the command shown by Prosa and reopen the app.
 - **Windows**: click **Update** or choose **Install automatically**.
 - **macOS**: click **Update**. Afterwards, macOS may ask again for the Microphone and Accessibility permissions.
 

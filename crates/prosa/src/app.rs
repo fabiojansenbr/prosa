@@ -319,6 +319,12 @@ impl App {
             new = new.relocalized(before, lang);
         }
         save_config(&new)?;
+        // Um ditado revisado por um provedor não vai para outro só para ensinar o estilo.
+        if (new.llm.kind, &new.llm.base_url) != (old.llm.kind, &old.llm.base_url) {
+            if let Err(e) = self.store.style_mark() {
+                eprintln!("prosa: {e}");
+            }
+        }
         *self.config.write().unwrap_or_else(PoisonError::into_inner) = new.clone();
         {
             let mut live = lock(&self.live);

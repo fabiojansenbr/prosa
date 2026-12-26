@@ -49,6 +49,7 @@ rustix = { version = "1", features = ["fs"] }
 [target.'cfg(target_os = "linux")'.dependencies]
 gtk = "0.19"
 keyring = { version = "3", features = ["crypto-rust", "sync-secret-service"] }
+sha2 = "0.10"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 keyring = { version = "3", features = ["apple-native"] }

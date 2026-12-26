@@ -62,7 +62,7 @@ package() {
   cd "$pkgname-$pkgver"
   # O comando é um binário leve que passa a vez ao app; os dois se chamam prosa.
   install -Dm755 target/release/prosa-cli "$pkgdir/usr/bin/prosa"
-  install -Dm755 target/release/prosa -t "$pkgdir/usr/lib/prosa"
+  install -Dm755 target/release/prosa "$startdir/instalar-pacote" -t "$pkgdir/usr/lib/prosa"
   install -Dm755 packaging/omarchy/omarchy-{dictation,install-dictation}-prosa -t "$pkgdir/usr/bin"
   install -Dm644 packaging/omarchy/{shortcuts.lua,hyprland.lua,menu.jsonc} -t "$pkgdir/usr/share/prosa/omarchy"
   install -Dm644 "$startdir/prosa.desktop" -t "$pkgdir/usr/share/applications"

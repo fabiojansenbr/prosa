@@ -1,0 +1,29 @@
+#!/bin/bash -p
+# Installs a Prosa package as root: pkexec /usr/lib/prosa/instalar-pacote FILE SHA256
+#
+# Prosa has already checked the project's signature, but the file sits in a folder the user can
+# write to. So it is copied to a folder only root can write to, checked again and installed from there.
+set -euo pipefail
+export PATH=/usr/bin
+umask 077
+
+fail() {
+  echo "error: $*" >&2
+  exit 1
+}
+
+[[ $# == 2 && $2 =~ ^[0-9a-f]{64}$ ]] || fail "usage: instalar-pacote FILE SHA256"
+folder=$(mktemp -d /var/cache/prosa.XXXXXXXX)
+trap 'rm -rf -- "$folder"' EXIT
+package=$folder/prosa.pkg.tar.zst
+cp -- "$1" "$package"
+sha256sum --check --status <<<"$2  $package" || fail "the package changed after it was checked"
+
+read -r name version < <(pacman -Qp -- "$package")
+[[ $name == prosa ]] || fail "this is not a Prosa package"
+# pacman -U would also go back to an older version.
+if installed=$(pacman -Q prosa 2>/dev/null); then
+  installed=${installed#prosa }
+  (($(vercmp "$version" "$installed") > 0)) || fail "Prosa $installed is already installed"
+fi
+pacman -U --noconfirm -- "$package"

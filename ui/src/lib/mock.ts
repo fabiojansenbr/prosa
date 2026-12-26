@@ -422,7 +422,7 @@ export function create() {
       }
       tell({ phase: 'installing' })
       await wait(900)
-      tell({ phase: 'idle', command: 'sudo pacman -U /home/ana/.local/share/prosa/atualizacao/prosa-0.3.0.pkg.tar.zst' })
+      tell({ phase: 'idle', command: 'sudo /usr/lib/prosa/instalar-pacote /home/ana/.local/share/prosa/atualizacao/prosa-0.3.0.pkg.tar.zst ' + '3f9a'.repeat(16) + '' })
       throw { kind: 'cancelled' } satisfies AppError
     },
   }

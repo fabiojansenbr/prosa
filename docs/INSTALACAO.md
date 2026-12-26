@@ -25,7 +25,7 @@
 
 ## Instalar no Omarchy
 
-Confira com `omarchy version` se a versão é 4.5 ou mais recente. O Prosa ainda não está no AUR. Baixe `prosa-0.2.0-1-x86_64.pkg.tar.zst` somente da [página de versões do Prosa](https://github.com/fabiojansenbr/prosa/releases/latest) ou [compile um](#compilar-a-partir-do-código). Se vier com `SHA256SUMS`, rode `sha256sum -c SHA256SUMS` na pasta do download e confirme que o pacote passou antes de instalar.
+Confira com `omarchy version` se a versão é 4.5 ou mais recente. O Prosa ainda não está no AUR. Baixe `prosa-0.2.0-1-x86_64.pkg.tar.zst` somente da [página de versões do Prosa](https://github.com/fabiojansenbr/prosa/releases/latest) ou [compile um](#compilar-a-partir-do-código). Baixe também `SHA256SUMS`. Ele lista os pacotes de todos os sistemas. Na pasta do download, rode `sha256sum --ignore-missing -c SHA256SUMS`. Antes de instalar, confira se aparece `OK` ao lado do pacote que você baixou.
 
 Na pasta do pacote x86_64, rode os comandos abaixo. Só o primeiro usa `sudo`.
 
@@ -41,21 +41,21 @@ O segundo comando cria `~/.config/prosa/shortcuts.lua` se o arquivo não existir
 
 O Prosa segue o idioma do sistema. Escolha português, inglês ou espanhol em **Ajustes > Aparência e início > Idioma do Prosa**.
 
-O idioma da interface é independente dos idiomas que você fala e do destino da tradução. Configure os dois em **Ajustes**.
+Mudar o idioma da interface não altera os idiomas que você fala. Os destinos de tradução acompanham a interface enquanto a lista em **Ajustes** for a de fábrica.
 
 ## Windows e macOS
 
-Baixe os arquivos somente da [página de versões do Prosa](https://github.com/fabiojansenbr/prosa/releases/latest).
+Baixe o instalador e `SHA256SUMS` somente da [página de versões do Prosa](https://github.com/fabiojansenbr/prosa/releases/latest). Antes de abrir o instalador, compare a soma calculada abaixo com a do mesmo arquivo na lista. Ignore diferenças entre maiúsculas e minúsculas.
 
 ### Windows (x64)
 
-1. Baixe e abra `Prosa_0.2.0_x64-setup.exe`.
+1. Baixe `Prosa_0.2.0_x64-setup.exe`. Na pasta do download, rode `(Get-FileHash .\Prosa_0.2.0_x64-setup.exe -Algorithm SHA256).Hash` no PowerShell. Se a soma conferir, abra o instalador.
 2. O instalador não tem assinatura digital. Se o SmartScreen mostrar “O Windows protegeu o computador”, confira a origem do arquivo e clique em **Mais informações > Executar assim mesmo**.
 3. Instale o [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) se faltar. Conclua a instalação e permita que os aplicativos da área de trabalho usem o microfone. Teste num editor aberto sem privilégios de administrador.
 
 ### macOS 13 ou posterior
 
-1. Baixe `Prosa_0.2.0_aarch64.dmg` para Apple Silicon ou `Prosa_0.2.0_x64.dmg` para Intel.
+1. Baixe `Prosa_0.2.0_aarch64.dmg` para Apple Silicon ou `Prosa_0.2.0_x64.dmg` para Intel. No Terminal, entre na pasta do download e rode `shasum -a 256 Prosa_0.2.0_aarch64.dmg`. No Intel, troque `aarch64` por `x64`.
 2. Abra o DMG, arraste o Prosa para **Aplicativos** e tente abri-lo uma vez.
 3. O Prosa não tem certificado pago de desenvolvedor nem notarização da Apple. Se o macOS não conseguir verificar o desenvolvedor, confira a origem do arquivo. Em **Ajustes do Sistema > Privacidade e Segurança**, clique em **Abrir Mesmo Assim** e confirme.
 4. Autorize **Microfone** para gravar e **Acessibilidade** para usar os atalhos e colar o texto.
@@ -74,7 +74,7 @@ No Arch com Hyprland 0.57+ **sem Omarchy**, instale o pacote e acrescente esta l
 dofile("/usr/share/prosa/omarchy/hyprland.lua")
 ```
 
-No Sway ou X11, associe teclas aos [comandos](#atalhos-e-uso-diário), inclusive para cancelar. A colagem requer `wtype` no Sway ou `xclip` e `xdotool` no X11. O X11 não diz de que janela veio a seleção, então ali **Perguntar** ignora o texto selecionado e sempre responde num cartão. No GNOME e no KDE com Wayland, copie o texto do cartão.
+No Sway ou X11, associe teclas aos [comandos](#atalhos-e-uso-diário), inclusive para cancelar. A colagem requer `wtype` no Sway ou `xclip` e `xdotool` no X11. No X11, **Perguntar** ignora a seleção e mostra as respostas num cartão. Os comandos para abrir sites continuam funcionando. No GNOME e no KDE com Wayland, copie o texto do cartão.
 
 ## Ditado local
 
@@ -105,7 +105,7 @@ Escolha cada etapa separadamente em **Modelos**. Por exemplo, você pode transcr
 - **Revisão**
   (Anthropic, OpenAI, Gemini, Groq, OpenRouter).
 
-Crie uma chave no provedor, cole no Prosa, guarde e teste. O teste de transcrição usa uma gravação que vem com o app. O provedor pode cobrar pelas chamadas à API, inclusive nos testes. [O ChatGPT e a API são cobrados separadamente](https://help.openai.com/en/articles/8156019).
+Para guardar chaves no Linux, instale e desbloqueie um cofre compatível com Secret Service, como o GNOME Keyring. Crie uma chave no provedor, cole no Prosa, guarde e teste. O teste de transcrição usa uma gravação que vem com o app. O provedor pode cobrar pelas chamadas à API, inclusive nos testes. [O ChatGPT e a API são cobrados separadamente](https://help.openai.com/en/articles/8156019).
 
 **Servidor próprio** aceita um endereço compatível com a API da OpenAI. Use HTTPS em servidores remotos. Com HTTP, áudio, texto e chaves trafegam sem criptografia.
 
@@ -177,7 +177,7 @@ No Linux, rode `prosa quit`, depois `prosa 2>&1 | tee ~/prosa.log` e reproduza o
 
 Por padrão, o Prosa **avisa** quando sai uma versão nova. Enquanto está aberto, ele consulta o GitHub uma vez por dia, sem enviar nada sobre você. Mude em **Ajustes > Atualizações**, inclusive para **Não procurar**.
 
-- **Arch e Omarchy**: clique em **Atualizar**. O Prosa baixa o pacote, confere a assinatura do projeto, pede a senha do sistema e reabre na versão nova.
+- **Arch e Omarchy**: clique em **Atualizar**. O Prosa baixa o pacote, confere a assinatura do projeto e usa o polkit para pedir a senha do sistema. Depois da instalação, o Prosa reabre. Se a janela de senha não aparecer, rode no terminal o comando que o Prosa mostra e abra o app de novo.
 - **Windows**: clique em **Atualizar** ou escolha **Instalar sozinho**.
 - **macOS**: clique em **Atualizar**. Depois, o macOS pode pedir de novo as permissões de Microfone e Acessibilidade.
 

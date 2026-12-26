@@ -58,16 +58,16 @@ Legenda: ✔ mesma função · ★ o Prosa vai além · — fora do escopo (serv
 4. Espaço indevido entre japonês e latim.
 
 ## Correções da revisão de lacunas (valem sobre a tabela acima)
-- **Cancelar**: Esc, ou o botão da cápsula ou da faixa. Nada é inserido, mas o áudio e um item "descartado" ficam
-  no histórico com Repetir, exceto com retenção "nunca" ou com a guarda de áudio desligada.
+- **Cancelar**: Esc ou o botão da cápsula ou da faixa. Nada é inserido. Se cancelar a gravação sem falar, não fica nenhum item.
+  Se houve fala e o Prosa guardou o áudio, o item aparece como “Descartado” no histórico, com **Repetir**.
   Esc só é escutado durante a gravação ou o processamento.
 - **Encerrar**: o atalho principal (ditar) encerra qualquer modo.
 - **Ação em site**: a busca leva só o assunto, nunca a frase falada inteira
   ("abre o YouTube e procura vídeos de café" busca "vídeos de café").
-- **Busca na web**: a tela diz "Pesquisando na web" enquanto pesquisa.
+- **Busca na web**: a tela mostra “Pesquisando na web” quando o provedor avisa que está pesquisando.
 - **Limite de tempo**: contagem no último minuto; no fim, o texto vai para o histórico e é entregue.
-- **Erros** (sem fala, rede, tempo esgotado, provedor, microfone): mensagem clara, nada é
-  inserido e o áudio fica disponível para Repetir.
+- **Erros** (sem fala, rede, tempo esgotado, provedor, microfone): mensagem clara, nada é inserido.
+  **Repetir** só aparece se houve gravação e o Prosa guardou o áudio.
 - **Campo de senha**: nunca inserir nem ler; mostrar o cartão. Parcial: depende de o programa informar
   o tipo do campo. No Linux, a tabela do que é percebido está em ARQUITETURA.md, "Inserção no Linux".
-- **Sem detecção de campo**: o tom usa só o nome do app.
+- **Sem detecção de campo**: com o envio de contexto ligado, o tom automático pode usar o nome do app e o título da janela.

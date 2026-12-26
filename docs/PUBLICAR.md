@@ -30,10 +30,10 @@ gh release create vX.Y.Z --notes-file docs/novidades/X.Y.Z.md PASTA_NOVA/*
 
 | | Instalação | Depois |
 | --- | --- | --- |
-| Arch e Omarchy | baixa, confere a assinatura e chama `pkexec pacman -U` | reabre pelo caminho do pacote |
+| Arch e Omarchy | O Prosa baixa o pacote, confere a assinatura e chama `pkexec /usr/lib/prosa/instalar-pacote`. O instalador copia o pacote para uma pasta do root e compara a soma SHA-256 da cópia com a do pacote já verificado. Recusa versões iguais ou anteriores à instalada. Se a versão for mais nova, roda `pacman -U`. | reabre pelo caminho do pacote |
 | Windows | instalador NSIS em modo passivo; pode ser automática | o instalador reabre o app |
 | macOS | troca o `.app` | reabre; como a assinatura não é da Apple, o sistema pode pedir de novo Microfone e Acessibilidade |
 
-Compilado à mão ou copiado para outro lugar, o Prosa só avisa e abre a página de versões.
+No Arch e no Omarchy, a atualização pelo app exige que o Prosa rode de `/usr/lib/prosa/prosa`. O `pacman` precisa reconhecer esse arquivo como parte do pacote `prosa`. No Windows, ela funciona na instalação pelo NSIS. No macOS, funciona no `.app` fora de `AppTranslocation`. Nos demais casos, **Baixar** abre a página de versões.
 
 Para ensaiar uma atualização, compile sem `--release` e abra com `PROSA_ENSAIO_LISTA` (endereço de um `latest.json`) e `PROSA_ENSAIO_CHAVE` (chave pública de teste). As versões publicadas ignoram essas variáveis.

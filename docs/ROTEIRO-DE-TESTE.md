@@ -21,12 +21,12 @@ Use o atalho do modo indicado em cada teste. No Omarchy, pressione a combinaçã
 
 | Nº | Faça | Deve acontecer |
 |---|---|---|
-| N1 | Em **Ajustes > Aparência e início > Idioma do Prosa**, alterne os três idiomas e volte à opção do sistema | Confira os menus, a bandeja, o indicador de gravação e as mensagens. A língua da interface acompanha a escolha sem alterar o idioma de destino da tradução |
-| N2 | Com busca disponível, selecione “O Linux 6.1 saiu em ____” e use **Perguntar** para pedir “pesquisa na internet o ano e completa a frase” | Avisa que está pesquisando e troca o trecho pela frase com 2022 |
+| N1 | Em **Ajustes > Aparência e início > Idioma do Prosa**, alterne os três idiomas e volte à opção do sistema. Teste com a lista de fábrica em **Traduzir para** e depois com uma lista personalizada | Os menus, a bandeja, o indicador de gravação e as mensagens acompanham o idioma. Os destinos de fábrica também mudam. Os personalizados ficam como estão |
+| N2 | Com busca disponível, selecione “O Linux 6.1 saiu em ____” num editor em que o Prosa lê a seleção. Use **Perguntar** e diga “Pesquise na internet em que ano saiu o Linux 6.1 e complete a frase” | O Prosa troca o trecho pela frase com 2022. A busca recebe só o pedido falado |
 | N3 | Use **Perguntar** e diga “procura padaria no Google Maps” | O Maps abre com a busca |
 | N4 | No Hyprland, com **Brilho nas bordas** e dois idiomas em **Traduzir para**, comece a traduzir e passe o mouse na cápsula | A cápsula aparece junto do brilho e deixa trocar o idioma |
 | N5 | Em **Ajustes > Limite por ditado**, ponha 1 minuto e comece a ditar. Depois volte ao valor de antes | A cápsula mostra o tempo que falta |
-| N6 | Dite um nome que sai errado num editor ou no navegador, corrija-o à mão e espere uns segundos em outra janela | Um aviso diz que o nome entrou no dicionário. Em muitos programas isso ainda não funciona: anote em quais |
+| N6 | Dite um nome que sai errado num editor ou no navegador. Corrija o nome à mão, espere alguns segundos no mesmo campo e só então mude de janela | Um aviso diz que o nome entrou no dicionário. Anote em quais programas isso não funciona |
 | N7 | Em **Histórico**, abra um item, selecione uma palavra e clique em **Adicionar ao dicionário** | A palavra aparece em **Dicionário** |
 | N8 | Abra o menu da bandeja | Confira a versão instalada, **Ajustes** e a seleção em **Microfone** |
 | N9 | Em **Ajustes > Sobre**, clique em **Relatar um problema** | Abre o GitHub com versão e sistema preenchidos, sem nenhum texto seu |
@@ -46,7 +46,7 @@ Use o atalho do modo indicado em cada teste. No Omarchy, pressione a combinaçã
 | 8 | Fale por 1 minuto, sem parar para respirar muito | Nada falta no meio nem no fim, e nenhuma frase se repete |
 | 9 | Dite duas frases curtas separadas, “E aí?” e “Sim, pode ser.” | As duas aparecem sem cortes |
 | 10 | Comece a ditar, fique calado e encerre | Aviso de que não houve fala; nada é colado |
-| 11 | Comece a ditar e aperte `Esc` | Nada é colado; em Histórico fica um item descartado, com **Repetir** |
+| 11 | Comece a ditar, fale uma frase e aperte `Esc` | Nada é colado. Em **Histórico** fica um item descartado, com **Repetir**. Se cancelar a gravação sem falar, não fica nenhum item |
 | 12 | Use **Traduzir** e fale em português | O texto sai no primeiro idioma de destino configurado |
 | 13 | Sem seleção e fora de um campo, use **Perguntar** e diga “qual é a capital da Austrália?” | Um cartão responde Canberra |
 | 14 | Selecione um parágrafo num editor e use **Perguntar** para pedir “deixa mais formal” | O trecho é trocado pela nova versão |
@@ -70,7 +70,7 @@ Use o atalho do modo indicado em cada teste. No Omarchy, pressione a combinaçã
 | 22 | Selecione um texto e pergunte "o que isso quer dizer?" | A resposta sai num cartão, e o texto não muda |
 | 23 | Com o cursor num campo: "escreve um e-mail pedindo o orçamento" | O rascunho entra no campo |
 | 24 | "Procura no YouTube vídeos de café" | O YouTube abre com a busca "vídeos de café" |
-| 25 | Pergunte algo de hoje, como a cotação do dólar | Avisa que está pesquisando na web e responde. Precisa de **Buscar na web** ligado em **Modelos** |
+| 25 | Em **Modelos**, ligue **Buscar na web quando a pergunta pedir**. Com um provedor que oferece busca, pergunte algo de hoje, como a cotação do dólar | O Prosa responde. O aviso “Pesquisando na web” só aparece se o provedor informar que está pesquisando |
 | 26 | Em **Ajustes > Traduzir para**, veja a lista. Com **Cápsula**, comece a traduzir, passe o mouse e troque o idioma | A tradução sai no idioma escolhido |
 
 ## Parte 4. Aparência
@@ -91,7 +91,7 @@ Use o atalho do modo indicado em cada teste. No Omarchy, pressione a combinaçã
 | 33 | Em **Estilo > Revisão**, dite a mesma frase em **Literal**, **Leve** e **Completa** | Literal vem como você falou; as outras limpam cada vez mais |
 | 34 | Em **Estilo > Por aplicativo**, crie uma regra para um app e dite nele | A regra vale só ali |
 | 35 | Em **Histórico**, busque uma palavra que você ditou hoje | O ditado aparece |
-| 36 | Abra um item: alterne **Revisado** e **Bruto**, use **Repetir** e **Salvar áudio** | Mostra as duas versões, refaz o texto e salva o áudio |
+| 36 | Abra um ditado com áudio guardado. Se o texto mudou na revisão, alterne **Revisado** e **Bruto**. Use **Repetir** e **Salvar áudio** | **Revisado** e **Bruto** só aparecem quando os textos diferem. O Prosa refaz o texto e salva o áudio |
 | 37 | Apague um item só | Some esse, e os outros ficam |
 | 38 | Em **Início**, veja os números e clique em **Fazer cartão > Salvar PNG** | As contagens fazem sentido e a imagem é salva sem nenhum texto seu |
 

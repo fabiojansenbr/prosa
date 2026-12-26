@@ -8,8 +8,13 @@ class Atualiza {
   readonly busy = $derived(!!this.status && this.status.phase !== 'idle')
 
   listen() {
-    const off = on('update', (s) => (this.status = s))
-    void call('update_status').then((s) => (this.status ??= s)).catch(() => {})
+    // O que mudou enquanto nenhuma tela ouvia só aparece perguntando.
+    let heard = false
+    const off = on('update', (s) => {
+      heard = true
+      this.status = s
+    })
+    void call('update_status').then((s) => { if (!heard) this.status = s }).catch(() => {})
     return off
   }
 

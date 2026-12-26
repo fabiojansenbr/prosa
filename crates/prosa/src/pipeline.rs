@@ -792,7 +792,10 @@ fn learn_style(app: &Arc<App>, cfg: Config, entry: &Entry) {
         static LEARNING: std::sync::Mutex<()> = std::sync::Mutex::new(());
         let _guard = app::lock(&LEARNING);
         let now = app.config();
-        if !now.learn_style {
+        // Quem trocou de provedor enquanto a análise esperava não quer mais o anterior.
+        if !now.learn_style
+            || (now.llm.kind, &now.llm.base_url) != (cfg.llm.kind, &cfg.llm.base_url)
+        {
             return;
         }
         let cfg = Config {

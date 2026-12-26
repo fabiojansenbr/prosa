@@ -39,18 +39,18 @@ fontes. `on_search` só é chamado quando o provedor avisa que começou ou termi
 `Context { target: &Target, words: &[String], style: &str, cfg: &Config }`
 `dictate_prompt(raw, &Context) -> Option<Prompt>` (`None` = literal)
 `translate_prompt(raw, lang, &Context) -> Prompt`
-`ask_prompt(raw, selection: Option<&str>, &Context) -> Prompt`
-`parse_ask(reply, selection: Option<&str>, &Context) -> AskOutcome { Replace(String), Insert(String), Answer(String), Open(String) }`
+`ask_prompt(raw, selection: Option<&str>, found: Option<&str>, &Context) -> Prompt`
+`parse_ask(reply, selection: Option<&str>, &Context) -> AskOutcome { Replace(String), Insert(String), Answer(String), Open(String), Search }`
 `category(&Target) -> &str` · `style_prompt(samples, current, &Config) -> Prompt`
-`clean(text) -> String`: sem caracteres de controle; todo texto a inserir passa por aqui ou por `tidy`
-`needs_card(text, &Target) -> bool`: mais de uma linha num terminal
+`clean(text) -> String` preserva tabulações e quebras de linha e remove os demais caracteres de controle. Todo texto a inserir passa por aqui ou por `tidy`.
+`needs_card(text, &Target, &Config) -> bool` devolve `true` se o destino é um terminal, o texto tem quebra de linha e `!cfg.terminal_lines`.
 `tidy(text, &Config) -> String` · `learned_words(inserted, edited) -> Vec<(String, String)>`
 
 ## prosa_core::store (SQLite)
 `Store::open(path)`; histórico (inserir, listar com filtro e busca, atualizar, apagar, apagar tudo,
 expurgo por retenção), dicionário (CRUD, CSV, lote), estilo e estatísticas.
 `Entry.cleanup: Option<Cleanup>`: nível que valeu no ditado, ou `verbatim` se ele era curto e saiu sem a IA; `None` nos outros modos e em itens antigos.
-`style_samples(after, limit, accept) -> Vec<Entry>` devolve ditados revisados pela IA com ID maior
+`style_samples(after, limit, accept) -> Result<Vec<Entry>>` devolve ditados revisados pela IA com ID maior
 que `after`. O filtro de categoria e de apps hoje literais vem antes do limite.
 
 ## prosa_core::platform::Platform (acréscimos com implementação padrão)
@@ -78,7 +78,9 @@ tecla de colar, e devolve `Err(Error::Cancelled)` se foi cancelado. `Target.id` 
 `set_key{provider,key}` `has_key{provider}` (servidor próprio: `custom_stt` e `custom_llm`, cada chave presa ao endereço) `test_stt` `test_llm` `cli_status{kind}` `copy{text}` `omarchy_setup`
 `open_url{url}` `save_file{name,base64}` (pergunta onde salvar; o WebView não baixa arquivos sozinho)
 Tipos de cada argumento e resposta: `ui/src/lib/api.ts`. `get_status` devolve também o último `card`.
-Eventos: `state{phase,mode,elapsed_ms,remaining_ms,where,text_where}` `level{rms}` `card{title,source,body,markdown}` `notice{text,undo}` `error{kind,detail,entry}`
+Eventos: `state{phase,mode,language,elapsed_ms,remaining_ms,where,text_where}` `level{rms,open}` `card{title,source,body,markdown}` `notice{text,undo}` `error{kind,detail,entry}`
+`state.language` é o idioma de destino escolhido para a gravação ou `null`. `level.open` indica se o microfone já abriu.
+O evento `card` envia `null` ao fechar o cartão.
 `where` é o destino do áudio e `text_where` o do texto: `local`, o identificador do provedor ou, no texto
 literal, vazio. `card.markdown` é `true` nas respostas; sem ele, `body` é exibido e copiado como está.
 `set_config` e todo uso de um provedor recusam endereço com usuário ou senha.
@@ -86,10 +88,12 @@ literal, vazio. `card.markdown` é `true` nas respostas; sem ele, `body` é exib
 ### Modelos locais
 
 - `local_status` devolve `models`, `devices`, `device` (id em uso ou nulo), `ready` (aberto e
-  aquecido), `opening`, `free` (bytes disponíveis ou nulo), `fell_back` (placa bloqueada após
+  aquecido), `opening`, `pending` (a troca de modelo ou aparelho aguarda o fim do ditado),
+  `free` (bytes disponíveis ou nulo), `fell_back` (placa bloqueada após
   queda), `error` (mensagem de abertura ou nulo) e `lighter` (id mais leve ou nulo).
   Só há sugestão se o teste de cinco segundos levar mais de 700 ms e houver alternativa.
-- Cada modelo tem `id, name, note, size, memory, licence, installed, recommended, chosen`.
+- Cada modelo tem `id, name, note, size, memory, licence, installed, partial, recommended, chosen`.
+  `partial` indica quantos bytes de um download interrompido já estão no disco.
   Cada aparelho tem `id, name`. Os tamanhos estão em bytes.
 - `local_download{id}` termina depois da conferência. `local_download_cancel` preserva a parte
   recebida. `local_delete{id}` recusa apagar durante o uso, a abertura ou um download.

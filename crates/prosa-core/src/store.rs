@@ -553,7 +553,9 @@ impl Store {
     /// Perfil de escrita aprendido, um texto legível por categoria de app.
     pub fn styles(&self) -> Result<Vec<Style>> {
         let db = self.lock();
-        let mut stmt = db.prepare_cached("SELECT category, text FROM style ORDER BY category")?;
+        let mut stmt = db.prepare_cached(
+            "SELECT category, text FROM style WHERE category <> '' ORDER BY category",
+        )?;
         let rows = stmt.query_map([], |r| {
             Ok(Style {
                 category: r.get(0)?,
@@ -568,17 +570,14 @@ impl Store {
         Ok(self.style_state(category)?.0)
     }
 
-    /// Perfil e último ditado considerado na mesma análise.
+    /// Perfil e último ditado que não conta mais: já analisado ou anterior a [`Self::style_mark`].
     pub fn style_state(&self, category: &str) -> Result<(String, i64)> {
-        Ok(self
-            .lock()
-            .query_row(
-                "SELECT text, last_id FROM style WHERE category = ?1",
-                [category],
-                |r| Ok((r.get(0)?, r.get(1)?)),
-            )
-            .optional()?
-            .unwrap_or_default())
+        Ok(self.lock().query_row(
+            "SELECT COALESCE((SELECT text FROM style WHERE category = ?1), ''),
+                    COALESCE((SELECT MAX(last_id) FROM style WHERE category IN (?1, '')), 0)",
+            [category],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?)
     }
 
     /// Texto em branco remove a categoria.
@@ -596,11 +595,20 @@ impl Store {
         Ok(())
     }
 
+    /// Apaga os perfis. Os ditados de antes não ensinam de novo.
     pub fn style_reset(&self) -> Result<()> {
-        let db = self.lock();
-        db.execute("DELETE FROM style", [])?;
+        let mut db = self.lock();
+        let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        tx.execute("DELETE FROM style", [])?;
+        style_mark(&tx)?;
+        tx.commit()?;
         forget(&db);
         Ok(())
+    }
+
+    /// Daqui em diante, só os próximos ditados ensinam. Os perfis ficam.
+    pub fn style_mark(&self) -> Result<()> {
+        style_mark(&self.lock())
     }
 
     pub fn stats(&self, today: i64, typing_wpm: u32) -> Result<Stats> {
@@ -848,6 +856,16 @@ fn invalid_word() -> Error {
         "a palavra precisa ter de 1 a {max} caracteres",
         max = MAX_WORD_CHARS
     ))
+}
+
+/// O marco vale para todas as categorias e fica na linha sem nome.
+fn style_mark(db: &Connection) -> Result<()> {
+    db.execute(
+        "INSERT OR REPLACE INTO style (category, text, last_id)
+         VALUES ('', '', COALESCE((SELECT MAX(id) FROM history), 0))",
+        [],
+    )?;
+    Ok(())
 }
 
 fn insert_word(db: &Connection, word: &str, source: WordSource) -> Result<bool> {
@@ -1417,6 +1435,28 @@ mod tests {
         assert_eq!(s.styles().unwrap().len(), 1);
         s.style_reset().unwrap();
         assert!(s.styles().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_mark_keeps_profiles_and_retires_older_dictations() {
+        let (_d, s) = store();
+        s.style_set("chat", "Informal.", 0).unwrap();
+        let add = || {
+            s.insert(&entry(Mode::Dictate, "oi"), Retention::Forever)
+                .unwrap()
+                .unwrap()
+        };
+        let old = add();
+        s.style_mark().unwrap();
+        assert_eq!(s.style_state("chat").unwrap(), ("Informal.".into(), old));
+        assert_eq!(s.styles().unwrap().len(), 1);
+        let new = add();
+        s.style_reset().unwrap();
+        assert_eq!(s.style_state("chat").unwrap(), (String::new(), new));
+        assert_eq!(s.style_state("email").unwrap(), (String::new(), new));
+        // O perfil novo não faz os ditados de antes contarem outra vez.
+        s.style_set("chat", "Breve.", new + 1).unwrap();
+        assert_eq!(s.style_state("chat").unwrap().1, new + 1);
     }
 
     #[test]
