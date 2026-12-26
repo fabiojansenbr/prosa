@@ -28,6 +28,13 @@
       "capabilities": ["principal", "faixa", "cartao"]
     }
   },
+  "plugins": {
+    "updater": {
+      "endpoints": ["https://github.com/fabiojansenbr/prosa/releases/latest/download/latest.json"],
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDIzNDI4OTFFNTBFNzQ3RkUKUldUK1IrZFFIb2xDSXhJa0VmNUxvQi9oUlJpdGtlRDF4Tk1UcERhOXVoMzM4MkFJVzdjMjVjVmUK",
+      "requireSignedVersion": true
+    }
+  },
   "bundle": {
     "active": true,
     "targets": "all",

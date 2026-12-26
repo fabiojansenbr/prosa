@@ -60,6 +60,7 @@ const ERRORS: Record<string, (d: string) => string> = {
   network: (d) => t('Sem conexão com {detalhe}', { detalhe: d }),
   insert: (d) => t('Não foi possível inserir o texto: {detalhe}', { detalhe: d }),
   storage: (d) => t('Falha ao gravar dados: {detalhe}', { detalhe: d }),
+  update: (d) => t('Não consegui atualizar: {detalhe}', { detalhe: d }),
   internal: () => t('O Prosa teve um erro interno'),
   cancelled: () => t('Cancelado'),
 }

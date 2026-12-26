@@ -15,6 +15,7 @@ mod paths;
 mod pipeline;
 mod sounds;
 mod tray;
+mod updates;
 mod vault;
 
 use app::App;
@@ -45,7 +46,7 @@ fn main() -> ExitCode {
     let hidden = env::var_os(HIDDEN).is_some() || args.iter().any(|a| a == cli::HIDDEN);
     let lock = paths::prepare().and_then(|()| File::create(paths::lock_file()));
     // A trava dura até o processo acabar, mesmo que ele caia.
-    let _lock = match lock.map(|f| (f.try_lock(), f)) {
+    let _lock = match lock.map(|f| (take(&f), f)) {
         Ok((Ok(()), file)) => file,
         Ok((Err(TryLockError::WouldBlock), _)) => {
             return if hidden || show_running() {
@@ -66,6 +67,7 @@ fn main() -> ExitCode {
 
     let built = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             commands::about,
             commands::take_settings,
@@ -115,6 +117,9 @@ fn main() -> ExitCode {
             commands::omarchy_sync,
             commands::open_url,
             commands::save_file,
+            commands::update_status,
+            commands::update_check,
+            commands::update_install,
         ])
         .setup(move |tauri| {
             let handle = tauri.handle();
@@ -172,6 +177,24 @@ fn main() -> ExitCode {
     ExitCode::SUCCESS
 }
 
+/// Depois de uma atualização, a versão antiga ainda pode estar guardando o que tinha em mãos.
+fn take(file: &File) -> Result<(), TryLockError> {
+    let patience = if env::var_os(updates::SUCCESSOR).is_some() {
+        Duration::from_secs(20)
+    } else {
+        Duration::ZERO
+    };
+    let deadline = Instant::now() + patience;
+    loop {
+        match file.try_lock() {
+            Err(TryLockError::WouldBlock) if Instant::now() < deadline => {
+                thread::sleep(Duration::from_millis(100));
+            }
+            result => return result,
+        }
+    }
+}
+
 /// Pede à instância aberta que mostre a janela; ela pode ainda estar abrindo.
 fn show_running() -> bool {
     let deadline = Instant::now() + Duration::from_secs(5);
@@ -215,6 +238,7 @@ fn start(handle: &AppHandle, hidden: bool) -> Result<(), Box<dyn Error>> {
     }
     app.housekeeping();
     app.watch_local();
+    updates::watch(&app);
     #[cfg(target_os = "linux")]
     {
         let theme_app = Arc::clone(&app);

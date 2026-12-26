@@ -2,6 +2,7 @@
   import { language, t } from '../lib/texto'
   import Frase from '../components/Frase.svelte'
   import Atalhos from '../components/Atalhos.svelte'
+  import Atualizacao from '../components/Atualizacao.svelte'
   import Chave from '../components/Chave.svelte'
   import Escolha from '../components/Escolha.svelte'
   import Idiomas from '../components/Idiomas.svelte'
@@ -20,6 +21,8 @@
   let { config = $bindable() }: { config: Config } = $props()
   const guide = { pt: 'INSTALACAO.md', en: 'INSTALL.md', es: 'INSTALACION.md' }
   const about = call('about').catch(() => null)
+  let os = $state('')
+  void about.then((info) => (os = info?.os ?? ''))
   let site = $state({ name: '', url: '' })
   let siteError = $state('')
   const shown = $derived(config.indicator === 'glow' && !glows ? 'pill' : config.indicator)
@@ -123,6 +126,8 @@
     <Frase texto={'O histórico não sai deste computador, salvo as transcrições usadas para {aprender}. As chaves ficam no cofre do sistema. {escolher}'} partes={{ aprender, escolher }} />
   </p>
 </Secao>
+
+<Atualizacao bind:mode={config.updates} os={os} />
 
 <Secao title={t('Sobre')}>
   <p>Prosa {#await about then info}{info?.version ?? ''}{/await} {t('· Licença MIT')}</p>

@@ -418,6 +418,10 @@ pub fn show_main(app: &AppHandle) {
     });
 }
 
+pub fn main_open(app: &AppHandle) -> bool {
+    app.get_webview_window(MAIN).is_some()
+}
+
 /// A janela principal fechou: o app segue só na bandeja.
 pub fn main_closed(app: &AppHandle, label: &str) -> bool {
     let closed = label == MAIN;

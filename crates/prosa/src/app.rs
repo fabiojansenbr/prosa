@@ -2,6 +2,7 @@
 use crate::{
     engine::Msg,
     panels, paths, tray,
+    updates::Updates,
     vault::{self, Vault},
 };
 use prosa_core::{
@@ -123,6 +124,7 @@ pub struct App {
     listener: Mutex<Option<Box<dyn Send>>>,
     /// Muda a cada texto inserido: só o último é observado em busca de correções.
     corrections: AtomicU64,
+    pub updates: Updates,
 }
 
 /// Enquanto existir, ninguém mais escreve no item.
@@ -248,6 +250,7 @@ impl App {
             to_engine,
             listener: Mutex::default(),
             corrections: AtomicU64::default(),
+            updates: Updates::default(),
         };
         Ok(app)
     }
@@ -519,6 +522,16 @@ impl App {
             },
             card: live.card.clone(),
         }
+    }
+
+    /// Ninguém perceberia o Prosa fechar e abrir: sem janela nem cartão, e há tempo sem ditar.
+    pub fn unattended(&self) -> bool {
+        let live = lock(&self.live);
+        live.phase == Phase::Idle
+            && live.card.is_none()
+            && live.since.elapsed() > Duration::from_secs(600)
+            && lock(&self.busy).is_empty()
+            && !panels::main_open(&self.handle)
     }
 
     pub fn recording(

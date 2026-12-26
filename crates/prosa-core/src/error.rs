@@ -22,6 +22,8 @@ pub enum Error {
     Insert(String),
     #[error("{}", t!("Falha ao gravar dados: {detalhe}", detalhe = .0))]
     Storage(String),
+    #[error("{}", t!("Não consegui atualizar: {detalhe}", detalhe = .0))]
+    Update(String),
     #[error("{}", t!("O Prosa teve um erro interno"))]
     Internal,
     #[error("{}", t!("Cancelado"))]

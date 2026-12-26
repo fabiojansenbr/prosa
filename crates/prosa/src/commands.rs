@@ -5,7 +5,7 @@ use crate::{
     app::{lock, App, Status},
     capture::{self, Microphone},
     engine::Msg,
-    panels, pipeline,
+    panels, pipeline, updates,
 };
 use base64::{prelude::BASE64_STANDARD, Engine as _};
 use prosa_core::{
@@ -611,6 +611,24 @@ pub fn omarchy_sync(app: Shared) -> Result<Option<String>> {
         let _ = app;
         Ok(None)
     }
+}
+
+#[tauri::command(async)]
+pub fn update_status(app: Shared) -> updates::Status {
+    updates::status(&app)
+}
+
+#[tauri::command]
+pub async fn update_check(app: Shared<'_>) -> Result<()> {
+    let app = Arc::clone(&app);
+    updates::check(&app).await
+}
+
+/// Dá certo e o Prosa fecha: quem chamou só recebe resposta se algo falhar.
+#[tauri::command]
+pub async fn update_install(app: Shared<'_>) -> Result<()> {
+    let app = Arc::clone(&app);
+    updates::install(&app).await
 }
 
 #[cfg(test)]

@@ -47,6 +47,9 @@ const COMMANDS: &[&str] = &[
     "strip_reload",
     "strip_painted",
     "system_theme",
+    "update_status",
+    "update_check",
+    "update_install",
 ];
 
 fn main() {

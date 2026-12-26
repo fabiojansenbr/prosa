@@ -19,7 +19,7 @@
 </div>
 
 <style>
-  .escolha { display: flex; flex-wrap: wrap; gap: 0.1rem 0.35rem; }
+  .escolha { display: flex; flex-wrap: wrap; align-content: start; gap: 0.1rem 0.35rem; }
   label { position: relative; padding: 0.25rem 0.5rem; border-radius: 3px; color: var(--tinta-2); cursor: pointer; }
   label:hover { color: var(--tinta); background: var(--pauta); }
   .atual, .atual:hover { background: var(--marca); color: var(--sobre-marca); font-weight: 600; }

@@ -11,6 +11,7 @@ makedepends=(cargo clang cmake nodejs npm shaderc spirv-headers vulkan-headers)
 optdepends=(
   'fcitx5: recognize password fields in Chromium and Electron apps'
   'libpulse: mute other apps while recording'
+  'polkit: install updates from inside the app'
   'org.freedesktop.secrets: store provider keys (gnome-keyring, KWallet, KeePassXC)'
   'vulkan-icd-loader: local transcription on the graphics card'
   'vulkan-radeon: Vulkan driver for AMD'

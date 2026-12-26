@@ -132,6 +132,18 @@ pub enum Edge {
     Bottom,
 }
 
+/// O que fazer com uma versão nova.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UpdateMode {
+    /// Instala quando ninguém está usando. Onde o sistema pede a senha, vale o mesmo que avisar.
+    Auto,
+    #[default]
+    Notify,
+    /// Nem procura.
+    Never,
+}
+
 /// O que aparece enquanto o Prosa ouve e escreve.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -200,6 +212,7 @@ pub struct Config {
     /// Mostra na faixa o texto enquanto a pessoa fala. Só na transcrição local.
     pub live_text: bool,
     pub autostart: bool,
+    pub updates: UpdateMode,
     /// Que ajustes de versões novas este arquivo já recebeu; um arquivo antigo não tem o campo.
     #[serde(default)]
     pub revision: u32,
@@ -291,6 +304,7 @@ impl Default for Config {
             pill_edge: Edge::Bottom,
             live_text: false,
             autostart: false,
+            updates: UpdateMode::default(),
             revision: REVISION,
         }
     }

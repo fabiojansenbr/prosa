@@ -1,7 +1,7 @@
 // Backend de mentira para abrir a interface no navegador. Não entra em uso dentro do Tauri.
 // Cenários por URL: ?estado=vazio|erro|carregando|longo  &tema=light|dark  &cena=... (faixa)
 //                   &omarchy=<JSON de SystemTheme>  &borda=bottom (faixa)
-import type { AppError, Card, Commands, Config, Entry, Events, Mode, State, Stats, Word } from './api'
+import type { AppError, Card, Commands, Config, Entry, Events, Mode, State, Stats, UpdateStatus, Word } from './api'
 import { llmWhere, sttWhere } from './format'
 import { mockLanguage, t } from './texto'
 import { fold } from './langs'
@@ -53,6 +53,7 @@ const config: Config = {
   pill_edge: url.get('borda') === 'top' ? 'top' : 'bottom',
   indicator: (url.get('indicador') ?? 'pill') as Config['indicator'],
   autostart: false,
+  updates: 'notify',
 }
 
 type Seed = Partial<Entry> & Pick<Entry, 'raw' | 'text' | 'app'> & { ago: number }
@@ -165,8 +166,13 @@ type Listeners = { [K in keyof Events]: Set<(p: Events[K]) => void> }
 export function create() {
   let forgotten = false
   let authorized = false
-  const listeners: Listeners = { settings: new Set(), language: new Set(), devices: new Set(), microphone: new Set(), local: new Set(), history: new Set(), download: new Set(), partial: new Set(), state: new Set(), finished: new Set(), level: new Set(), card: new Set(), notice: new Set(), error: new Set(), system_theme: new Set() }
+  const listeners: Listeners = { update: new Set(), settings: new Set(), language: new Set(), devices: new Set(), microphone: new Set(), local: new Set(), history: new Set(), download: new Set(), partial: new Set(), state: new Set(), finished: new Set(), level: new Set(), card: new Set(), notice: new Set(), error: new Set(), system_theme: new Set() }
   const emit = <K extends keyof Events>(event: K, payload: Events[K]) => listeners[event].forEach((f) => f(payload))
+  let update: UpdateStatus = {
+    way: (url.get('via') ?? 'package') as UpdateStatus['way'], auto: url.get('via') === 'app', phase: 'idle',
+    version: url.get('nova'), checked_at: null, done: 0, total: 0, command: null,
+  }
+  const tell = (change: Partial<UpdateStatus>) => emit('update', (update = { ...update, ...change }))
   let history = scenario === 'vazio' ? [] : entries()
   let dictionary = scenario === 'vazio' ? [] : [...words]
   let state: State = { phase: 'idle', mode: 'dictate', elapsed_ms: 0, remaining_ms: 900_000, where: 'groq', text_where: 'claude_cli' }
@@ -403,10 +409,26 @@ export function create() {
     omarchy_sync: () => t('Atalhos gravados e carregados.'),
     open_url: ({ url: u }) => void window.open(u, '_blank', 'noopener'),
     save_file: ({ name }) => name,
+    update_status: () => update,
+    update_check: async () => {
+      tell({ phase: 'checking' })
+      await wait(600)
+      tell({ phase: 'idle', checked_at: Date.now(), version: url.get('nova') })
+    },
+    update_install: async () => {
+      for (let done = 0; done <= 100; done += 10) {
+        tell({ phase: 'downloading', done, total: 100 })
+        await wait(120)
+      }
+      tell({ phase: 'installing' })
+      await wait(900)
+      tell({ phase: 'idle', command: 'sudo pacman -U /home/ana/.local/share/prosa/atualizacao/prosa-0.3.0.pkg.tar.zst' })
+      throw { kind: 'cancelled' } satisfies AppError
+    },
   }
 
   // Estas respondem sempre, para que o cenário de erro mostre a página e não uma tela em branco.
-  const essential = ['about', 'language', 'take_settings', 'get_config', 'get_status', 'set_config', 'microphones', 'has_key', 'cli_status', 'permissions', 'system_theme']
+  const essential = ['about', 'language', 'take_settings', 'get_config', 'get_status', 'set_config', 'microphones', 'has_key', 'cli_status', 'permissions', 'system_theme', 'update_status']
 
   return {
     async call<K extends keyof Commands>(cmd: K, ...args: Parameters<Commands[K]>): Promise<ReturnType<Commands[K]>> {

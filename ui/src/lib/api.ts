@@ -54,6 +54,7 @@ export interface Config {
   indicator: 'glow' | 'pill' | 'bar'
   live_text: boolean
   autostart: boolean
+  updates: 'auto' | 'notify' | 'never'
 }
 
 export type Phase = 'idle' | 'recording' | 'processing' | 'searching'
@@ -150,7 +151,26 @@ export interface LocalStatus {
   error: string | null
 }
 
+export interface UpdateStatus {
+  /** `package`: pelo pacman, com senha. `app`: o Prosa se troca. `manual`: só pela página de versões. */
+  way: 'package' | 'app' | 'manual'
+  /** Se dá para instalar sem ninguém por perto. */
+  auto: boolean
+  phase: 'idle' | 'checking' | 'downloading' | 'installing'
+  /** A versão nova, se há uma. */
+  version: string | null
+  checked_at: number | null
+  done: number
+  total: number
+  /** O que rodar no terminal quando a instalação não foi autorizada. */
+  command: string | null
+}
+
 export interface Commands {
+  update_status(): UpdateStatus
+  update_check(): void
+  /** Dá certo e o Prosa fecha: só responde se algo falhar. */
+  update_install(): void
   about(): import('./sobre').About
   take_settings(): boolean
   local_status(): LocalStatus
@@ -217,6 +237,7 @@ export interface Commands {
 }
 
 export interface Events {
+  update: UpdateStatus
   settings: void
   /** A interface mudou de idioma: cada janela recarrega. */
   language: void

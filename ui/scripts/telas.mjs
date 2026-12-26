@@ -31,6 +31,22 @@ const shots = [
     await p.getByRole('button', { name: t('Apagar'), exact: true }).click()
   }],
   ['ajustes-sobre', '/?pagina=ajustes&estado=mac', narrow, (p) => p.getByText(t('Sobre'), { exact: true }).scrollIntoViewIfNeeded()],
+  ['inicio-versao-nova', '/?pagina=inicio&nova=0.3.0', wide],
+  ['inicio-versao-nova-estreita', '/?pagina=inicio&nova=0.3.0', narrow],
+  ['ajustes-versao-nova', '/?pagina=ajustes&nova=0.3.0&via=app&estado=mac', wide, (p) => p.getByText(t('Sobre'), { exact: true }).scrollIntoViewIfNeeded()],
+  ['ajustes-versao-em-dia', '/?pagina=ajustes', wide, async (p) => {
+    await p.getByRole('button', { name: t('Procurar agora') }).click()
+    await p.getByText(t('Sobre'), { exact: true }).scrollIntoViewIfNeeded()
+    await p.waitForTimeout(900)
+  }],
+  ['inicio-atualizando', '/?pagina=inicio&nova=0.3.0', wide, async (p) => {
+    await p.getByRole('button', { name: t('Atualizar'), exact: true }).click()
+    await p.waitForTimeout(700)
+  }],
+  ['inicio-senha-recusada', '/?pagina=inicio&nova=0.3.0', wide, async (p) => {
+    await p.getByRole('button', { name: t('Atualizar'), exact: true }).click()
+    await p.getByText('sudo pacman').waitFor()
+  }],
   ['estilo-perfil', '/?pagina=estilo', narrow, (p) => p.getByText(t('Faltam {n} ditados revisados.', { n: 3 })).scrollIntoViewIfNeeded()],
   ['ajustes-captura', '/?pagina=ajustes', wide, async (p) => {
     await p.getByRole('button', { name: t('Adicionar atalho para {nome}', { nome: t('Ditar') }) }).click()

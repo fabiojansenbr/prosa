@@ -2,6 +2,7 @@
   import { n, t } from '../lib/texto'
   import Frase from '../components/Frase.svelte'
   import { onMount } from 'svelte'
+  import Atualizacao from '../components/Atualizacao.svelte'
   import Compartilhar from '../components/Compartilhar.svelte'
   import Estado from '../components/Estado.svelte'
   import Mapa from '../components/Mapa.svelte'
@@ -58,6 +59,7 @@
 <h1 class="so-leitor">{t('Início')}</h1>
 
 <Permissoes warning />
+<Atualizacao bind:mode={config.updates} banner />
 {#if missing}
   <p class="falta"><span>{missing.text}</span> <button class="botao" onclick={() => (app.page = 'modelos')}>{t('Configurar')}</button></p>
 {/if}

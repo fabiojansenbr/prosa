@@ -591,5 +591,22 @@
   "Atalhos gravados em ~/.config/prosa/shortcuts.lua e carregados no Hyprland.": "Shortcuts saved to ~/.config/prosa/shortcuts.lua and loaded in Hyprland.",
   "Atalhos gravados e carregados.": "Shortcuts saved and loaded.",
   "Aperte o atalho e pergunte: “qual é a capital da Austrália?”. A resposta aparece num cartão.": "Press the shortcut and ask: “what is the capital of Australia?”. The answer appears on a card.",
-  "Esta janela muda de idioma quando o download terminar.": "This window will change language when the download finishes."
+  "Esta janela muda de idioma quando o download terminar.": "This window will change language when the download finishes.",
+  "Baixando a versão {versao}: {n}%": "Downloading version {versao}: {n}%",
+  "Instalando. Digite a senha na janela do sistema; o Prosa fecha e abre de novo.": "Installing. Type your password in the system window; Prosa will close and open again.",
+  "Instalando. O Prosa fecha e abre de novo.": "Installing. Prosa will close and open again.",
+  "O Prosa {versao} já saiu.": "Prosa {versao} is out.",
+  "Atualizar": "Update",
+  "Se preferir, atualize pelo terminal e abra o Prosa de novo:": "If you prefer, update from the terminal and open Prosa again:",
+  "Atualizações": "Updates",
+  "Uma vez por dia, o Prosa pergunta ao GitHub se há versão nova. Nada seu vai no pedido.": "Once a day, Prosa asks GitHub whether there is a new version. Nothing of yours is sent.",
+  "Instalar sozinho": "Install automatically",
+  "Avisar": "Notify me",
+  "Não procurar": "Don't check",
+  "Instala quando a janela está fechada e você não dita há dez minutos.": "Installs when the window is closed and you haven't dictated for ten minutes.",
+  "Depois de atualizar, o macOS pode pedir de novo as permissões de Microfone e Acessibilidade.": "After updating, macOS may ask again for the Microphone and Accessibility permissions.",
+  "Procurando…": "Checking…",
+  "Procurar agora": "Check now",
+  "Você já usa a versão mais nova. Conferido às {hora}.": "You have the latest version. Checked at {hora}.",
+  "Não consegui atualizar: {detalhe}": "Couldn't update: {detalhe}"
 }

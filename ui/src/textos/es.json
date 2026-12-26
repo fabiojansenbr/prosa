@@ -591,5 +591,22 @@
   "Atalhos gravados em ~/.config/prosa/shortcuts.lua e carregados no Hyprland.": "Atajos guardados en ~/.config/prosa/shortcuts.lua y cargados en Hyprland.",
   "Atalhos gravados e carregados.": "Atajos guardados y cargados.",
   "Aperte o atalho e pergunte: “qual é a capital da Austrália?”. A resposta aparece num cartão.": "Pulsa el atajo y pregunta: “¿cuál es la capital de Australia?”. La respuesta aparece en una tarjeta.",
-  "Esta janela muda de idioma quando o download terminar.": "Esta ventana cambiará de idioma cuando termine la descarga."
+  "Esta janela muda de idioma quando o download terminar.": "Esta ventana cambiará de idioma cuando termine la descarga.",
+  "Baixando a versão {versao}: {n}%": "Descargando la versión {versao}: {n} %",
+  "Instalando. Digite a senha na janela do sistema; o Prosa fecha e abre de novo.": "Instalando. Escribe la contraseña en la ventana del sistema; Prosa se cierra y se abre de nuevo.",
+  "Instalando. O Prosa fecha e abre de novo.": "Instalando. Prosa se cierra y se abre de nuevo.",
+  "O Prosa {versao} já saiu.": "Ya salió Prosa {versao}.",
+  "Atualizar": "Actualizar",
+  "Se preferir, atualize pelo terminal e abra o Prosa de novo:": "Si prefieres, actualiza desde la terminal y abre Prosa de nuevo:",
+  "Atualizações": "Actualizaciones",
+  "Uma vez por dia, o Prosa pergunta ao GitHub se há versão nova. Nada seu vai no pedido.": "Una vez al día, Prosa pregunta a GitHub si hay una versión nueva. No se envía nada tuyo.",
+  "Instalar sozinho": "Instalar automáticamente",
+  "Avisar": "Avisarme",
+  "Não procurar": "No buscar",
+  "Instala quando a janela está fechada e você não dita há dez minutos.": "Se instala cuando la ventana está cerrada y llevas diez minutos sin dictar.",
+  "Depois de atualizar, o macOS pode pedir de novo as permissões de Microfone e Acessibilidade.": "Después de actualizar, macOS puede volver a pedir los permisos de Micrófono y Accesibilidad.",
+  "Procurando…": "Buscando…",
+  "Procurar agora": "Buscar ahora",
+  "Você já usa a versão mais nova. Conferido às {hora}.": "Ya tienes la versión más reciente. Comprobado a las {hora}.",
+  "Não consegui atualizar: {detalhe}": "No pude actualizar: {detalhe}"
 }
