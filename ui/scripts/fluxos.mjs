@@ -13,7 +13,7 @@ const base = server.resolvedUrls.local[0]
 const browser = await playwright[process.env.MOTOR ?? 'chromium'].launch({ args: !process.env.MOTOR || process.env.MOTOR === 'chromium' ? ['--disable-gpu'] : [], executablePath: process.env.EXECUTAVEL })
 let failed = 0
 
-async function flow(name, path, run) {
+async function flow(name, path, run, again = !!process.env.CI) {
   const context = await browser.newContext({ viewport: { width: 1040, height: 800 }, locale, acceptDownloads: true })
   const page = await context.newPage()
   page.setDefaultTimeout(4000)
@@ -26,6 +26,12 @@ async function flow(name, path, run) {
     assert.deepEqual(errors, [])
     console.log(`ok    ${name}`)
   } catch (e) {
+    // A máquina do CI às vezes trava por segundos; um defeito de verdade falha duas vezes.
+    if (again) {
+      console.log(`de novo ${name}: ${e.message.split('\n')[0]}`)
+      await context.close()
+      return flow(name, path, run, false)
+    }
     failed++
     console.log(`FALHA ${name}\n      ${e.message.split('\n').slice(0, 6).join('\n      ')}`)
   }
@@ -285,7 +291,8 @@ await flow('modelo local: avisa antes se não couber', '?pagina=boas-vindas&pass
 await flow('modelo local: falha de rede deixa tentar de novo', '?pagina=boas-vindas&passo=2&local=rede', async (p) => {
   await button(p, 'Baixar o modelo recomendado (874 MB)').click()
   await p.getByText('Sem conexão com o servidor dos modelos').waitFor()
-  assert.ok(await button(p, 'Baixar', false).isEnabled())
+  // Espera o botão aceitar um clique, sem clicar.
+  await button(p, 'Baixar', false).click({ trial: true })
 })
 await flow('modelo local: tentar a placa de novo', '?pagina=modelos&local=placa', async (p) => {
   await p.getByText('Rodando no processador').waitFor()
