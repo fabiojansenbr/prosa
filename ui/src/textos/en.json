@@ -365,7 +365,7 @@
   "Rever as boas-vindas": "Show welcome steps again",
   "Privacidade": "Privacy",
   "Mudar": "Change",
-  "Agora o áudio é transcrito {audio}, e o texto é revisado {texto}. {mudar}": "Audio is transcribed {audio} and text is cleaned up {texto}. {mudar}",
+  "Agora o áudio é transcrito {audio}, e o texto é revisado {texto}. {mudar}": "Audio is transcribed {audio}, and text is cleaned up {texto}. {mudar}",
   "Informar o app em foco à IA": "Tell AI which app is active",
   "Envia o nome do app e o título da janela, para ajustar o tom.": "Sends the app name and window title to adjust the tone.",
   "O perfil de estilo também fica aqui e vai com o texto para quem revisa.": "Your style profile is also stored here and goes with your text for cleanup.",

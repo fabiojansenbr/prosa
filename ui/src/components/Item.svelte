@@ -122,17 +122,19 @@
 </article>
 
 <style>
-  article { border-bottom: 1px solid var(--pauta); }
-  .cabeca { display: grid; grid-template-columns: 3rem minmax(0, 1fr); gap: 0.75rem; width: 100%; padding: 0.65rem 0; border: 0; background: none; text-align: left; }
+  article { --hora: 3rem; border-bottom: 1px solid var(--pauta); }
+  /* 12:50 AM */
+  article:lang(en) { --hora: 4.6rem; }
+  .cabeca { display: grid; grid-template-columns: var(--hora) minmax(0, 1fr); gap: 0.75rem; width: 100%; padding: 0.65rem 0; border: 0; background: none; text-align: left; }
   .cabeca:hover .hora { text-decoration: underline; text-decoration-color: var(--acafrao); text-decoration-thickness: 2px; text-underline-offset: 0.3em; }
-  .hora { color: var(--tinta-2); }
+  .hora { color: var(--tinta-2); white-space: nowrap; }
   .corpo { display: grid; gap: 0.15rem; min-width: 0; }
   .resumo { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
   .origem { overflow-wrap: anywhere; }
   .open .hora { font-weight: 650; color: var(--tinta); }
   .selo { padding: 0 0.35rem; border: 1px solid var(--borda); border-radius: 3px; color: var(--tinta-2); }
   .ruim { border-color: var(--erro); color: var(--erro); }
-  .aberto { display: grid; gap: 0.7rem; padding: 0 0 1rem 3.75rem; }
+  .aberto { display: grid; gap: 0.7rem; padding: 0 0 1rem calc(var(--hora) + 0.75rem); }
   .integra { white-space: pre-wrap; font-size: 1.08rem; line-height: 1.6; max-width: 40rem; max-height: 60vh; overflow: auto; }
   summary { width: fit-content; cursor: pointer; color: var(--tinta-2); }
   .trecho { margin-top: 0.4rem; padding-left: 0.8rem; border-left: 2px solid var(--borda); white-space: pre-wrap; max-width: 40rem; max-height: 12rem; overflow: auto; }
