@@ -1276,4 +1276,38 @@ mod tests {
         }
         assert!(!is_loopback(""));
     }
+
+    /// Só confirma endereço, TLS, formato do envio e o erro de chave; nenhuma chave real é usada.
+    #[test]
+    #[ignore = "usa a rede"]
+    fn live_apis_refuse_a_fake_key() {
+        let tone: Vec<f32> = (0..16_000).map(|i| (i as f32 * 0.1).sin() * 0.3).collect();
+        let wav = crate::audio::encode_wav(&tone);
+        let mut wrong = vec![];
+        for kind in [
+            SttKind::OpenAi,
+            SttKind::Groq,
+            SttKind::Mistral,
+            SttKind::OpenRouter,
+            SttKind::Deepgram,
+            SttKind::ElevenLabs,
+            SttKind::Gemini,
+        ] {
+            let cfg = SttConfig {
+                kind,
+                ..Default::default()
+            };
+            let request = Request {
+                wav: &wav,
+                hints: &[],
+                languages: &["pt".into()],
+            };
+            let r = transcribe(&cfg, Some("chave-falsa"), &request, &AtomicBool::new(false));
+            println!("{kind:?}: {r:?}");
+            if !matches!(r, Err(Error::Auth(_))) {
+                wrong.push(kind);
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:?}");
+    }
 }
