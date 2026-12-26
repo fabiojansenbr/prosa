@@ -147,7 +147,7 @@ const INSTALLER: &str = "/usr/lib/prosa/instalar-pacote";
 
 #[cfg(target_os = "linux")]
 fn find_way() -> Way {
-    let ours = env::current_exe().is_ok_and(|exe| exe == PathBuf::from(INSTALLED));
+    let ours = env::current_exe().is_ok_and(|exe| exe.as_os_str() == INSTALLED);
     let owner = || Command::new("pacman").args(["-Qqo", INSTALLED]).output();
     if ours && owner().is_ok_and(|o| o.status.success() && o.stdout.trim_ascii() == b"prosa") {
         Way::Package
