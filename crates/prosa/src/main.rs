@@ -1,5 +1,6 @@
 //! Prosa: ditado por voz. Sem argumentos abre o app; com argumentos, fala com o que está aberto.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+use prosa_i18n::t;
 mod app;
 mod capture;
 mod cli;
@@ -50,12 +51,15 @@ fn main() -> ExitCode {
             return if hidden || show_running() {
                 ExitCode::SUCCESS
             } else {
-                eprintln!("prosa: já está aberto, mas não respondeu");
+                eprintln!("prosa: {}", t!("já está aberto, mas não respondeu"));
                 ExitCode::FAILURE
             };
         }
         Ok((Err(TryLockError::Error(e)), _)) | Err(e) => {
-            eprintln!("prosa: não consegui usar a pasta de dados: {e}");
+            eprintln!(
+                "prosa: {}",
+                t!("não consegui usar a pasta de dados: {motivo}", motivo = e)
+            );
             return ExitCode::FAILURE;
         }
     };
@@ -122,7 +126,7 @@ fn main() -> ExitCode {
                 handle
                     .dialog()
                     .message(e.to_string())
-                    .title("O Prosa não conseguiu abrir")
+                    .title(t!("O Prosa não conseguiu abrir"))
                     .kind(MessageDialogKind::Error)
                     .show(move |_| exit.exit(1));
             }
@@ -230,7 +234,7 @@ fn answer(app: &App, request: Request) -> Result<String, &'static str> {
                 Some(lang)
             }
             Request::Translate { .. } => {
-                return Err("Escolha um idioma de Traduzir para nos Ajustes.")
+                return Err(t!("Escolha um idioma de Traduzir para nos Ajustes."))
             }
             _ => None,
         };
@@ -243,10 +247,10 @@ fn answer(app: &App, request: Request) -> Result<String, &'static str> {
         Request::Status { json: true } => return Ok(app.bar_json()),
         Request::Status { json: false } => {
             return Ok(match app.status().state.phase {
-                app::Phase::Idle => "parado",
-                app::Phase::Recording => "gravando",
-                app::Phase::Processing => "escrevendo",
-                app::Phase::Searching => "pesquisando",
+                app::Phase::Idle => t!("parado"),
+                app::Phase::Recording => t!("gravando"),
+                app::Phase::Processing => t!("escrevendo"),
+                app::Phase::Searching => t!("pesquisando"),
             }
             .into())
         }

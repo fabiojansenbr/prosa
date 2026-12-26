@@ -6,6 +6,7 @@ use prosa_core::{
     platform::{Delivery, HotkeyEvent, Permissions, Platform, Target},
     Error, Result,
 };
+use prosa_i18n::{nt, t};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
@@ -36,13 +37,13 @@ const MODIFIERS_TIMEOUT: Duration = Duration::from_secs(3);
 /// Seleção mais antiga que isso provavelmente já foi esquecida pelo usuário.
 const SELECTION_MAX_AGE: Duration = Duration::from_secs(5 * 60);
 
-const FOCUS_LOST: &str = "A janela de origem não está mais em foco";
-const LOCKED: &str = "A tela está bloqueada";
-const KEY_HELD: &str = "Uma tecla modificadora continuou pressionada";
-const NO_WINDOW: &str = "Não havia uma janela identificável em foco";
-const PASSWORD: &str = "O cursor está num campo de senha";
-const NOT_TEXT: &str = "O cursor não está num campo que aceite texto";
-const CLIPBOARD_BUSY: &str = "Não consegui guardar o que estava na área de transferência";
+const FOCUS_LOST: &str = nt!("A janela de origem não está mais em foco");
+const LOCKED: &str = nt!("A tela está bloqueada");
+const KEY_HELD: &str = nt!("Uma tecla modificadora continuou pressionada");
+const NO_WINDOW: &str = nt!("Não havia uma janela identificável em foco");
+const PASSWORD: &str = nt!("O cursor está num campo de senha");
+const NOT_TEXT: &str = nt!("O cursor não está num campo que aceite texto");
+const CLIPBOARD_BUSY: &str = nt!("Não consegui guardar o que estava na área de transferência");
 
 const TERMINALS: &[&str] = &[
     "alacritty",
@@ -114,7 +115,10 @@ fn run_limited(
         .map_err(|e| match e.kind() {
             ErrorKind::NotFound => io::Error::new(
                 e.kind(),
-                format!("{} não está instalado", cmd.get_program().to_string_lossy()),
+                t!(
+                    "{programa} não está instalado",
+                    programa = cmd.get_program().to_string_lossy()
+                ),
             ),
             _ => e,
         })?;
@@ -243,10 +247,10 @@ impl Desktop {
             }
         }
         if self.active().map_err(insert_error)?.id != target.id {
-            return Ok(Delivery::NotDelivered(FOCUS_LOST.into()));
+            return Ok(Delivery::NotDelivered(prosa_i18n::text(FOCUS_LOST).into()));
         }
         if let Some(why) = refusal()? {
-            return Ok(Delivery::NotDelivered(why.into()));
+            return Ok(Delivery::NotDelivered(prosa_i18n::text(why).into()));
         }
         let sent = match (self, target.terminal) {
             (Self::X11, terminal) => {
@@ -264,7 +268,7 @@ impl Desktop {
         Ok(if sent.map_err(insert_error)?.ok {
             Delivery::Pasted
         } else {
-            Delivery::NotDelivered("O sistema recusou a tecla de colar".into())
+            Delivery::NotDelivered(t!("O sistema recusou a tecla de colar").into())
         })
     }
 }
@@ -367,15 +371,20 @@ fn hyprland_paste(
         .strip_prefix("0x")
         .is_some_and(|hex| !hex.is_empty() && hex.bytes().all(|b| b.is_ascii_hexdigit()));
     if !is_address {
-        return Ok(Some(Delivery::NotDelivered(NO_WINDOW.into())));
+        return Ok(Some(Delivery::NotDelivered(
+            prosa_i18n::text(NO_WINDOW).into(),
+        )));
     }
     // Com a tela bloqueada a janela ativa continua a mesma, mas não recebe o teclado.
     if ask(&["-j", "locked"])?.contains("true") {
-        return Ok(Some(Delivery::NotDelivered(LOCKED.into())));
+        return Ok(Some(Delivery::NotDelivered(
+            prosa_i18n::text(LOCKED).into(),
+        )));
     }
     let script = paste_script(&target.id, target.terminal);
     let deadline = Instant::now() + MODIFIERS_TIMEOUT;
-    let refused = |why: &str| Ok(Some(Delivery::NotDelivered(why.into())));
+    let refused =
+        |why: &'static str| Ok(Some(Delivery::NotDelivered(prosa_i18n::text(why).into())));
     loop {
         if let Some(why) = refusal()? {
             return refused(why);
@@ -469,18 +478,18 @@ impl Clipboard {
         };
         match run(&mut cmd, Some(bytes), false)?.ok {
             true => Ok(()),
-            false => Err(io::Error::other(
-                "a área de transferência recusou o conteúdo",
-            )),
+            false => Err(io::Error::other(t!(
+                "a área de transferência recusou o conteúdo"
+            ))),
         }
     }
 
     fn read_format(self, mime: &str) -> io::Result<Format> {
         let out = self.read(mime)?;
         if !out.ok {
-            return Err(io::Error::other(
-                "a área de transferência não pôde ser lida",
-            ));
+            return Err(io::Error::other(t!(
+                "a área de transferência não pôde ser lida"
+            )));
         }
         Ok(Format {
             mime: if is_plain(mime) { PLAIN } else { mime }.into(),
@@ -803,12 +812,12 @@ impl Platform for Linux {
     }
 
     fn insert(&self, target: &Target, text: &str, cancel: &AtomicBool) -> Result<Delivery> {
-        let refused = |why: &str| Ok(Delivery::NotDelivered(why.into()));
+        let refused = |why: &'static str| Ok(Delivery::NotDelivered(prosa_i18n::text(why).into()));
         if text.is_empty() {
-            return refused("Não há texto para inserir");
+            return refused(nt!("Não há texto para inserir"));
         }
         if self.desktop == Desktop::Other {
-            return refused("Este ambiente não permite colar automaticamente");
+            return refused(nt!("Este ambiente não permite colar automaticamente"));
         }
         if target.id.is_empty() {
             return refused(NO_WINDOW);
@@ -923,7 +932,7 @@ impl Platform for Linux {
         };
         let lower = url.to_ascii_lowercase();
         if !lower.starts_with("https://") && !lower.starts_with("http://") {
-            return Err(fail("endereço não permitido".into()));
+            return Err(fail(t!("endereço não permitido").into()));
         }
         let mut child = Command::new("xdg-open")
             .arg(url)
@@ -939,7 +948,7 @@ impl Platform for Linux {
         while Instant::now() < deadline {
             match child.try_wait() {
                 Ok(Some(status)) if status.success() => return Ok(()),
-                Ok(Some(_)) => return Err(fail("nenhum navegador atendeu".into())),
+                Ok(Some(_)) => return Err(fail(t!("nenhum navegador atendeu").into())),
                 _ => thread::sleep(Duration::from_millis(20)),
             }
         }
@@ -953,7 +962,7 @@ impl Platform for Linux {
             .map(PathBuf::from)
             .filter(|p| p.is_absolute())
             .or_else(|| env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))
-            .ok_or_else(|| Error::Storage("HOME não está definido".into()))?
+            .ok_or_else(|| Error::Storage(t!("HOME não está definido").into()))?
             .join("autostart");
         let file = dir.join("prosa.desktop");
         if !on {
@@ -1019,7 +1028,7 @@ fn streams() -> io::Result<Vec<Stream>> {
         true,
     )?;
     if !out.ok {
-        return Err(io::Error::other("sem servidor de áudio"));
+        return Err(io::Error::other(t!("sem servidor de áudio")));
     }
     parse_streams(&out.bytes)
 }

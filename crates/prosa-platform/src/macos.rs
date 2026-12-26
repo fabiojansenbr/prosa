@@ -45,6 +45,7 @@ use prosa_core::{
     platform::{Delivery, HotkeyEvent, Permissions, Platform, Target},
     Error, Result,
 };
+use prosa_i18n::{nt, t};
 use serde::{Deserialize, Serialize};
 use std::{
     cell::RefCell,
@@ -64,8 +65,8 @@ use std::{
 /// Tempo para o app de destino ler a área de transferência antes de ela ser devolvida.
 const READ_TIME: Duration = Duration::from_millis(500);
 const AX_TIMEOUT_SECS: f32 = 0.5;
-const LOST_FOCUS: &str = "o app de origem perdeu o foco";
-const ACCESSIBILITY: &str = "permissão de Acessibilidade para o Prosa";
+const LOST_FOCUS: &str = nt!("o app de origem perdeu o foco");
+const ACCESSIBILITY: &str = nt!("permissão de Acessibilidade para o Prosa");
 
 const TERMINALS: &[&str] = &[
     "com.apple.terminal",
@@ -146,7 +147,7 @@ impl Platform for MacOs {
 
     fn selected_text(&self, target: &Target) -> Result<Option<String>> {
         if !trusted() {
-            return Err(Error::NotConfigured(ACCESSIBILITY.into()));
+            return Err(Error::NotConfigured(prosa_i18n::text(ACCESSIBILITY).into()));
         }
         let Some((pid, _)) = origin(target) else {
             return Ok(None);
@@ -176,7 +177,7 @@ impl Platform for MacOs {
     fn insert(&self, target: &Target, text: &str, cancel: &AtomicBool) -> Result<Delivery> {
         if !trusted() {
             return Ok(Delivery::NotDelivered(
-                "falta a permissão de Acessibilidade".into(),
+                t!("falta a permissão de Acessibilidade").into(),
             ));
         }
         let _turn = CLIPBOARD.lock().unwrap_or_else(PoisonError::into_inner);
@@ -187,7 +188,7 @@ impl Platform for MacOs {
             let front = frontmost().map(|(pid, _)| pid);
             let lost = front != origin(target).map(|(pid, _)| pid);
             thread::sleep(READ_TIME);
-            Ok(lost.then_some(LOST_FOCUS))
+            Ok(lost.then(|| prosa_i18n::text(LOST_FOCUS)))
         };
         autoreleasepool(|_| {
             let board = NSPasteboard::generalPasteboard();
@@ -221,7 +222,7 @@ impl Platform for MacOs {
         let feed = Feed::new(shortcuts, on)?;
         // Criar o tap sem permissão abriria um diálogo do sistema fora de hora.
         if !trusted() && !CGPreflightListenEventAccess() {
-            return Err(Error::NotConfigured(ACCESSIBILITY.into()));
+            return Err(Error::NotConfigured(prosa_i18n::text(ACCESSIBILITY).into()));
         }
         let stop = Arc::new(AtomicBool::new(false));
         let (ready, started) = mpsc::channel();
@@ -229,10 +230,10 @@ impl Platform for MacOs {
         thread::Builder::new()
             .name("prosa-teclado".into())
             .spawn(move || run_tap(feed, &stop, &ready))
-            .map_err(|e| Error::NotConfigured(format!("escuta de atalhos ({e})")))?;
+            .map_err(|e| Error::NotConfigured(t!("escuta de atalhos ({motivo})", motivo = e)))?;
         match started.recv() {
             Ok(true) => Ok(Box::new(guard)),
-            _ => Err(Error::NotConfigured(ACCESSIBILITY.into())),
+            _ => Err(Error::NotConfigured(prosa_i18n::text(ACCESSIBILITY).into())),
         }
     }
 
@@ -262,7 +263,7 @@ impl Platform for MacOs {
     }
 
     fn open_url(&self, url: &str) -> Result<()> {
-        let bad = || Error::NotConfigured(format!("endereço inválido ({url})"));
+        let bad = || Error::NotConfigured(t!("endereço inválido ({url})", url = url));
         let lower = url.to_ascii_lowercase();
         if !lower.starts_with("https://") && !lower.starts_with("http://") {
             return Err(bad());
@@ -271,13 +272,14 @@ impl Platform for MacOs {
     }
 
     fn set_autostart(&self, on: bool) -> Result<()> {
-        let fail = |why: String| Error::NotConfigured(format!("início automático ({why})"));
+        let fail =
+            |why: String| Error::NotConfigured(t!("início automático ({motivo})", motivo = why));
         // SMAppService existe a partir do macOS 13 e só registra um app empacotado.
         if AnyClass::get(c"SMAppService").is_none() {
-            return Err(fail("requer macOS 13 ou mais novo".into()));
+            return Err(fail(t!("requer macOS 13 ou mais novo").into()));
         }
         if NSBundle::mainBundle().bundleIdentifier().is_none() {
-            return Err(fail("abra o Prosa pela pasta Aplicativos".into()));
+            return Err(fail(t!("abra o Prosa pela pasta Aplicativos").into()));
         }
         unsafe {
             let service = SMAppService::mainAppService();
@@ -322,13 +324,13 @@ fn obstacle(target: &Target) -> Option<&'static str> {
     autoreleasepool(|_| {
         let front = frontmost().map(|(pid, _)| pid);
         let Some((pid, window)) = origin(target).filter(|(pid, _)| Some(*pid) == front) else {
-            return Some(LOST_FOCUS);
+            return Some(prosa_i18n::text(LOST_FOCUS));
         };
         let element = application(pid);
         if let Some(window) = window {
             let now = attribute::<AXUIElement>(&element, "AXFocusedWindow");
             if now.is_none_or(|w| format!("{:x}", CFHash(Some(&w))) != window) {
-                return Some("a janela de origem perdeu o foco");
+                return Some(t!("a janela de origem perdeu o foco"));
             }
         }
         refusal(&*attribute::<AXUIElement>(&element, "AXFocusedUIElement")?)
@@ -337,9 +339,9 @@ fn obstacle(target: &Target) -> Option<&'static str> {
 
 fn refusal(element: &AXUIElement) -> Option<&'static str> {
     if is_password(element) {
-        return Some("o cursor está num campo de senha");
+        return Some(t!("o cursor está num campo de senha"));
     }
-    (editable(element) == Some(false)).then_some("o cursor não está num campo que aceite texto")
+    (editable(element) == Some(false)).then_some(t!("o cursor não está num campo que aceite texto"))
 }
 
 fn is_terminal(app: &str) -> bool {
@@ -438,7 +440,7 @@ fn string_type() -> &'static NSString {
 }
 
 fn clipboard_error() -> Error {
-    Error::Insert("a área de transferência não aceitou o texto".into())
+    Error::Insert(t!("a área de transferência não aceitou o texto").into())
 }
 
 type Saved = Vec<Vec<(Retained<NSString>, Retained<NSData>)>>;
@@ -541,7 +543,7 @@ fn write(board: &NSPasteboard, items: Vec<Retained<NSPasteboardItem>>) -> bool {
 }
 
 fn press_paste(code: u16) -> Result<()> {
-    let fail = || Error::Insert("o sistema não criou a tecla de colar".into());
+    let fail = || Error::Insert(t!("o sistema não criou a tecla de colar").into());
     // Fonte própria: as teclas que o usuário ainda segura não se misturam ao Cmd+V.
     let source = CGEventSource::new(CGEventSourceStateID::Private).ok_or_else(fail)?;
     CGEventSource::set_local_events_suppression_interval(Some(&source), 0.0);
@@ -943,7 +945,7 @@ fn default_output() -> Result<AudioObjectID> {
     );
     audio_get::<AudioObjectID>(kAudioObjectSystemObject as AudioObjectID, at)
         .filter(|&id| id != 0)
-        .ok_or_else(|| Error::NotConfigured("saída de som".into()))
+        .ok_or_else(|| Error::NotConfigured(t!("saída de som").into()))
 }
 
 /// Onde fica anotado o que o Prosa silenciou, enquanto estiver em silêncio. `PROSA_HOME` como

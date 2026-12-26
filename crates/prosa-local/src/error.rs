@@ -1,23 +1,25 @@
+use prosa_i18n::t;
+
 /// O texto é mostrado ao usuário.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
-    #[error("Não ouvi nenhuma fala")]
+    #[error("{}", t!("Não ouvi nenhuma fala"))]
     NoSpeech,
-    #[error("Cancelado")]
+    #[error("{}", t!("Cancelado"))]
     Cancelled,
-    #[error("O arquivo do modelo não foi encontrado")]
+    #[error("{}", t!("O arquivo do modelo não foi encontrado"))]
     MissingModel,
-    #[error("Não consegui abrir o modelo; baixe-o de novo")]
+    #[error("{}", t!("Não consegui abrir o modelo; baixe-o de novo"))]
     BadModel,
-    #[error("Este processador não tem as instruções que a transcrição local usa (AVX2)")]
+    #[error("{}", t!("Este processador não tem as instruções que a transcrição local usa (AVX2)"))]
     OldProcessor,
-    #[error("A transcrição local falhou")]
+    #[error("{}", t!("A transcrição local falhou"))]
     Internal,
-    #[error("Sem conexão para baixar o modelo: {0}")]
+    #[error("{}", t!("Sem conexão para baixar o modelo: {detalhe}", detalhe = .0))]
     Network(String),
-    #[error("O arquivo baixado não confere com o original; tente de novo")]
+    #[error("{}", t!("O arquivo baixado não confere com o original; tente de novo"))]
     Checksum,
-    #[error("Falta espaço em disco ou permissão para guardar o modelo: {0}")]
+    #[error("{}", t!("Falta espaço em disco ou permissão para guardar o modelo: {detalhe}", detalhe = .0))]
     Storage(String),
 }
 

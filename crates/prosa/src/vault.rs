@@ -1,5 +1,6 @@
 //! Chaves de API no cofre do sistema: Keychain, Credential Manager ou Secret Service.
 use prosa_core::{Error, Result};
+use prosa_i18n::t;
 use std::{
     collections::HashMap,
     sync::{Mutex, PoisonError},
@@ -21,10 +22,10 @@ fn entry(provider: &str) -> Result<keyring::Entry> {
 /// O texto do erro nunca traz a chave.
 fn unavailable(e: keyring::Error) -> Error {
     let why = match e {
-        keyring::Error::NoStorageAccess(_) => "está bloqueado ou não respondeu",
-        _ => "não está disponível",
+        keyring::Error::NoStorageAccess(_) => t!("está bloqueado ou não respondeu"),
+        _ => t!("não está disponível"),
     };
-    Error::NotConfigured(format!("o cofre de senhas do sistema {why}"))
+    Error::NotConfigured(t!("o cofre de senhas do sistema {motivo}", motivo = why))
 }
 
 impl Vault {
@@ -90,7 +91,7 @@ pub fn refuse_credentials(url: &str) -> Result<()> {
     match tauri::Url::parse(url.trim()) {
         Ok(url) if !url.username().is_empty() || url.password().is_some() => {
             Err(Error::NotConfigured(
-                "o endereço do servidor, sem usuário nem senha dentro dele".into(),
+                t!("o endereço do servidor, sem usuário nem senha dentro dele").into(),
             ))
         }
         _ => Ok(()),

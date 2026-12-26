@@ -1,28 +1,30 @@
+use prosa_i18n::t;
+
 /// Erros que a interface sabe explicar. O texto é mostrado ao usuário.
 #[derive(Debug, Clone, thiserror::Error, serde::Serialize)]
 #[serde(tag = "kind", content = "detail", rename_all = "snake_case")]
 pub enum Error {
-    #[error("Microfone indisponível: {0}")]
+    #[error("{}", t!("Microfone indisponível: {detalhe}", detalhe = .0))]
     Microphone(String),
-    #[error("Não ouvi nenhuma fala")]
+    #[error("{}", t!("Não ouvi nenhuma fala"))]
     NoSpeech,
-    #[error("Falta configurar: {0}")]
+    #[error("{}", t!("Falta configurar: {detalhe}", detalhe = .0))]
     NotConfigured(String),
-    #[error("Chave ou login recusado por {0}")]
+    #[error("{}", t!("Chave ou login recusado por {detalhe}", detalhe = .0))]
     Auth(String),
-    #[error("Limite de uso atingido em {0}")]
+    #[error("{}", t!("Limite de uso atingido em {detalhe}", detalhe = .0))]
     RateLimited(String),
-    #[error("Sem conexão com {0}")]
+    #[error("{}", t!("Sem conexão com {detalhe}", detalhe = .0))]
     Network(String),
-    #[error("{provider} respondeu com erro: {message}")]
+    #[error("{}", t!("{quem} respondeu com erro: {motivo}", quem = .provider, motivo = .message))]
     Provider { provider: String, message: String },
-    #[error("Não foi possível inserir o texto: {0}")]
+    #[error("{}", t!("Não foi possível inserir o texto: {detalhe}", detalhe = .0))]
     Insert(String),
-    #[error("Falha ao gravar dados: {0}")]
+    #[error("{}", t!("Falha ao gravar dados: {detalhe}", detalhe = .0))]
     Storage(String),
-    #[error("O Prosa teve um erro interno")]
+    #[error("{}", t!("O Prosa teve um erro interno"))]
     Internal,
-    #[error("Cancelado")]
+    #[error("{}", t!("Cancelado"))]
     Cancelled,
 }
 

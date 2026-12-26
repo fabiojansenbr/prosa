@@ -13,6 +13,7 @@ use prosa_core::{
     stt::is_loopback,
     Error, Result,
 };
+use prosa_i18n::t;
 use prosa_platform::keys::{self, Matcher};
 use serde::Serialize;
 use std::{
@@ -418,7 +419,7 @@ impl App {
         match self.server_url(name) {
             Some(url) if !key.trim().is_empty() => {
                 let origin = vault::origin(&url).ok_or_else(|| {
-                    Error::NotConfigured("o endereço do servidor, antes da chave".into())
+                    Error::NotConfigured(t!("o endereço do servidor, antes da chave").into())
                 })?;
                 self.vault.set(name, &vault::bind(&origin, key))
             }
@@ -447,7 +448,7 @@ impl App {
     /// Reserva o item para repetir. Falha se ele ainda está sendo escrito.
     pub fn claim(&self, id: i64) -> Result<Claim> {
         claim(&self.busy, id)
-            .ok_or_else(|| Error::Storage("este item ainda está em andamento".into()))
+            .ok_or_else(|| Error::Storage(t!("este item ainda está em andamento").into()))
     }
 
     /// Cria um item já reservado: a lista fica fechada para ninguém o pegar entre uma coisa e outra.
@@ -593,9 +594,9 @@ impl App {
     pub fn bar_json(&self) -> String {
         let state = self.status().state;
         let mode = match state.mode {
-            Mode::Dictate => "Ditar",
-            Mode::Ask => "Perguntar",
-            Mode::Translate => "Traduzir",
+            Mode::Dictate => t!("Ditar"),
+            Mode::Ask => t!("Perguntar"),
+            Mode::Translate => t!("Traduzir"),
         };
         let seconds = state.elapsed_ms / 1000;
         let (class, text, tooltip) = match state.phase {
@@ -603,10 +604,18 @@ impl App {
             Phase::Recording => (
                 "recording",
                 format!("{}:{:02}", seconds / 60, seconds % 60),
-                format!("{mode}: gravando"),
+                t!("{modo}: gravando", modo = mode),
             ),
-            Phase::Processing => ("processing", "…".into(), format!("{mode}: escrevendo")),
-            Phase::Searching => ("searching", "…".into(), format!("{mode}: pesquisando")),
+            Phase::Processing => (
+                "processing",
+                "…".into(),
+                t!("{modo}: escrevendo", modo = mode),
+            ),
+            Phase::Searching => (
+                "searching",
+                "…".into(),
+                t!("{modo}: pesquisando", modo = mode),
+            ),
         };
         let mut json = serde_json::to_value(&state).unwrap_or_default();
         json["class"] = class.into();
@@ -673,9 +682,13 @@ impl App {
             return;
         }
         let (ids, names): (Vec<_>, Vec<_>) = added.into_iter().unzip();
-        let verb = if ids.len() == 1 { "entrou" } else { "entraram" };
+        let names = names.join(", ");
         self.send(Msg::Notice(Notice {
-            text: format!("{} {verb} no dicionário", names.join(", ")),
+            text: if ids.len() == 1 {
+                t!("{palavra} entrou no dicionário", palavra = names)
+            } else {
+                t!("{palavras} entraram no dicionário", palavras = names)
+            },
             undo: Some(ids),
         }));
     }

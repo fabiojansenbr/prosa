@@ -7,6 +7,7 @@ use crate::{
     session::Mode,
     Error, Result,
 };
+use prosa_i18n::t;
 use rusqlite::{
     named_params, params, Connection, OptionalExtension, Row, ToSql, TransactionBehavior,
 };
@@ -481,7 +482,10 @@ impl Store {
             |r| r.get(0),
         )?;
         if taken {
-            return Err(Error::Storage(format!("“{word}” já está no dicionário")));
+            return Err(Error::Storage(t!(
+                "“{palavra}” já está no dicionário",
+                palavra = word
+            )));
         }
         let changed = db.execute(
             "UPDATE words SET word = ?2, key = ?3, search = ?4, auto = 0 WHERE id = ?1",
@@ -514,7 +518,8 @@ impl Store {
         let mut result = Import::default();
         let mut first = true;
         for record in reader.records() {
-            let record = record.map_err(|e| Error::Storage(format!("CSV inválido: {e}")))?;
+            let record =
+                record.map_err(|e| Error::Storage(t!("CSV inválido: {motivo}", motivo = e)))?;
             let cell = record.get(0).unwrap_or_default();
             if std::mem::take(&mut first) && is_header(cell) {
                 continue;
@@ -722,7 +727,7 @@ fn migrate(db: &mut Connection, migrations: &[&str]) -> Result<()> {
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let version: usize = tx.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))? as usize;
     let pending = migrations.get(version..).ok_or_else(|| {
-        Error::Storage("os dados foram criados por uma versão mais nova do Prosa".into())
+        Error::Storage(t!("os dados foram criados por uma versão mais nova do Prosa").into())
     })?;
     for sql in pending {
         tx.execute_batch(sql)?;
@@ -823,8 +828,9 @@ fn clean_word(word: &str) -> Option<String> {
 }
 
 fn invalid_word() -> Error {
-    Error::Storage(format!(
-        "a palavra precisa ter de 1 a {MAX_WORD_CHARS} caracteres"
+    Error::Storage(t!(
+        "a palavra precisa ter de 1 a {max} caracteres",
+        max = MAX_WORD_CHARS
     ))
 }
 
@@ -860,7 +866,16 @@ fn delimiter(csv: &str) -> u8 {
 fn is_header(cell: &str) -> bool {
     matches!(
         fold(cell.trim()).as_str(),
-        "palavra" | "palavras" | "termo" | "termos" | "word" | "words" | "term" | "terms"
+        "palavra"
+            | "palavras"
+            | "palabra"
+            | "palabras"
+            | "termo"
+            | "termos"
+            | "word"
+            | "words"
+            | "term"
+            | "terms"
     )
 }
 

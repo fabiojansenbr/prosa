@@ -1,5 +1,6 @@
 //! Baixa um modelo: retoma de onde parou, confere a soma e só então dá o nome final ao arquivo.
 use crate::{model::Model, Error, Result};
+use prosa_i18n::t;
 use sha2::{Digest, Sha256};
 use std::{
     fs::{self, File, OpenOptions},
@@ -80,7 +81,9 @@ fn download_from(
     let asked = Instant::now();
     while file.try_lock().is_err() {
         if asked.elapsed() > Duration::from_secs(1) {
-            return Err(Error::Storage("este modelo já está sendo baixado".into()));
+            return Err(Error::Storage(
+                t!("este modelo já está sendo baixado").into(),
+            ));
         }
         thread::sleep(Duration::from_millis(5));
     }
@@ -101,7 +104,7 @@ fn download_from(
                 Ok(block) => block.map_err(|e| Error::Network(e.to_string()))?,
                 Err(RecvTimeoutError::Timeout) if heard.elapsed() < STALLED => continue,
                 Err(RecvTimeoutError::Timeout) => {
-                    return Err(Error::Network("o servidor parou de responder".into()))
+                    return Err(Error::Network(t!("o servidor parou de responder").into()))
                 }
                 Err(RecvTimeoutError::Disconnected) => break,
             };
@@ -119,7 +122,7 @@ fn download_from(
         }
     }
     if done < model.size {
-        return Err(Error::Network("a conexão caiu no meio".into()));
+        return Err(Error::Network(t!("a conexão caiu no meio").into()));
     }
     file.sync_all().map_err(storage)?;
     let sum = hex(hash);
@@ -197,7 +200,8 @@ fn request(
     let reply = call.call().map_err(|e| Error::Network(e.to_string()))?;
     // Uma rede que pede login responde 200 com uma página no lugar do arquivo.
     let expected = |bytes: u64| reply.body().content_length() == Some(bytes);
-    let stranger = || Error::Network("a resposta não é o modelo; veja se a rede pede login".into());
+    let stranger =
+        || Error::Network(t!("a resposta não é o modelo; veja se a rede pede login").into());
     match reply.status().as_u16() {
         206 if *done > 0 => {
             if !expected(model.size - *done) {
@@ -214,7 +218,12 @@ fn request(
             hash.reset();
             *done = 0;
         }
-        status => return Err(Error::Network(format!("o servidor respondeu {status}"))),
+        status => {
+            return Err(Error::Network(t!(
+                "o servidor respondeu {codigo}",
+                codigo = status
+            )))
+        }
     }
     Ok(reply.into_body().into_reader())
 }

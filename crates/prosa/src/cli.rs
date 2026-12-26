@@ -3,6 +3,7 @@
 use crate::paths;
 use interprocess::local_socket::{prelude::*, Listener, ListenerOptions, Name, Stream};
 use prosa_core::session::{Event, Mode};
+use prosa_i18n::{nt, text};
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::{
@@ -12,7 +13,7 @@ use std::{
     time::Duration,
 };
 
-const USAGE: &str = "\
+const USAGE: &str = nt!("\
 Uso: prosa [comando]
 
   start|toggle [ditar|perguntar|traduzir]        grava; sem o modo, dita
@@ -23,11 +24,11 @@ Uso: prosa [comando]
   show                                           abre a janela
   quit                                           encerra o Prosa
 
-Sem comando, abre o Prosa.";
+Sem comando, abre o Prosa.");
 
 /// Abre só na bandeja. É como o sistema chama o Prosa ao entrar na sessão.
 pub const HIDDEN: &str = "--hidden";
-const CLOSED: &str = "O Prosa não está aberto.";
+const CLOSED: &str = nt!("O Prosa não está aberto.");
 const TIMEOUT: Duration = Duration::from_secs(2);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -71,9 +72,9 @@ impl Command {
 
 fn mode(name: &str) -> Option<Mode> {
     Some(match name {
-        "ditar" | "dictate" => Mode::Dictate,
-        "perguntar" | "ask" => Mode::Ask,
-        "traduzir" | "translate" => Mode::Translate,
+        "ditar" | "dictate" | "dictar" => Mode::Dictate,
+        "perguntar" | "ask" | "preguntar" => Mode::Ask,
+        "traduzir" | "translate" | "traducir" => Mode::Translate,
         _ => return None,
     })
 }
@@ -93,8 +94,9 @@ impl Request {
             ["start", m] => Self::Start(mode(m)?),
             ["toggle"] => Self::Toggle(Mode::Dictate),
             ["toggle", m] => Self::Toggle(mode(m)?),
-            [verb @ ("start" | "toggle"), "traduzir" | "translate", lang]
-                if !lang.is_empty()
+            [verb @ ("start" | "toggle"), what, lang]
+                if mode(what) == Some(Mode::Translate)
+                    && !lang.is_empty()
                     && lang.len() <= 64
                     && lang.split('-').all(|part| {
                         !part.is_empty() && part.bytes().all(|b| b.is_ascii_alphanumeric())
@@ -158,7 +160,7 @@ pub fn run(args: &[String]) -> Option<ExitCode> {
     prosa_platform::windows::attach_console();
     Some(match command {
         Some(Command::Help) => {
-            println!("{USAGE}");
+            println!("{}", text(USAGE));
             ExitCode::SUCCESS
         }
         Some(Command::Version) => {
@@ -174,7 +176,10 @@ pub fn run(args: &[String]) -> Option<ExitCode> {
             }
             // Barras consultam o tempo todo; app fechado é um estado, não uma falha.
             Err(_) if request == (Request::Status { json: true }) => {
-                println!(r#"{{"phase":"closed","text":"","class":"closed","tooltip":"{CLOSED}"}}"#);
+                println!(
+                    r#"{{"phase":"closed","text":"","class":"closed","tooltip":"{}"}}"#,
+                    text(CLOSED)
+                );
                 ExitCode::SUCCESS
             }
             Err(e) if e.kind() == io::ErrorKind::InvalidInput => {
@@ -182,12 +187,12 @@ pub fn run(args: &[String]) -> Option<ExitCode> {
                 ExitCode::from(2)
             }
             Err(_) => {
-                eprintln!("{CLOSED}");
+                eprintln!("{}", text(CLOSED));
                 ExitCode::FAILURE
             }
         },
         _ => {
-            eprintln!("{USAGE}");
+            eprintln!("{}", text(USAGE));
             ExitCode::from(2)
         }
     })
@@ -333,6 +338,9 @@ mod tests {
             ("start", "pt-BR", Event::Press(Mode::Translate)),
         ] {
             let request = Request::parse(&[verb, "traduzir", code]).unwrap();
+            for name in ["translate", "traducir"] {
+                assert_eq!(Request::parse(&[verb, name, code]).as_ref(), Some(&request));
+            }
             assert_eq!(request.event(), Some(event));
             assert_eq!(request.line(), format!("{verb} traduzir {code}"));
         }

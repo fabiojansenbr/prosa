@@ -5,6 +5,7 @@ use crate::{
     stt::is_loopback,
     Error, Result,
 };
+use prosa_i18n::t;
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::{
@@ -76,7 +77,7 @@ fn label(kind: LlmKind) -> &'static str {
         LlmKind::Groq => "Groq",
         LlmKind::OpenRouter => "OpenRouter",
         LlmKind::Ollama => "Ollama",
-        LlmKind::Custom => "servidor próprio",
+        LlmKind::Custom => t!("servidor próprio"),
         LlmKind::ClaudeCli => "Claude Code",
         LlmKind::CodexCli => "Codex",
         LlmKind::AntigravityCli => "Antigravity",
@@ -121,7 +122,9 @@ pub fn answer(
         m => m,
     };
     if model.is_empty() {
-        return Err(Error::NotConfigured("modelo do servidor próprio".into()));
+        return Err(Error::NotConfigured(
+            t!("modelo do servidor próprio").into(),
+        ));
     }
     let limit = Duration::from_secs(match (cfg.kind, search) {
         // Modelo local pode levar minutos só para carregar.
@@ -131,15 +134,18 @@ pub fn answer(
     });
     if cfg.kind.is_subscription() {
         let bin = find_cli(cfg.kind).ok_or_else(|| {
-            Error::NotConfigured(format!("{} não está instalado", label(cfg.kind)))
+            Error::NotConfigured(t!(
+                "{programa} não está instalado",
+                programa = label(cfg.kind)
+            ))
         })?;
         return run_cli(cfg.kind, &bin, model, p, search, limit, cancel, on_search);
     }
     let key = key.map(str::trim).filter(|k| !k.is_empty());
     if key.is_none() && !matches!(cfg.kind, LlmKind::Ollama | LlmKind::Custom) {
-        return Err(Error::NotConfigured(format!(
-            "chave de {}",
-            label(cfg.kind)
+        return Err(Error::NotConfigured(t!(
+            "chave de {quem}",
+            quem = label(cfg.kind)
         )));
     }
     let api = Api {
@@ -179,7 +185,7 @@ impl Reply {
     fn finish(&mut self, provider: &str) -> Result<()> {
         self.text = self.text.trim().into();
         if self.text.is_empty() {
-            return Err(failed(provider, "a resposta veio vazia"));
+            return Err(failed(provider, t!("a resposta veio vazia")));
         }
         Ok(())
     }
@@ -222,7 +228,9 @@ fn api_base(cfg: &LlmConfig) -> Result<String> {
 fn valid_url(url: String) -> Result<String> {
     match url::Url::parse(&url) {
         Ok(u) if matches!(u.scheme(), "http" | "https") && u.has_host() => Ok(url),
-        _ => Err(Error::NotConfigured("endereço do servidor de IA".into())),
+        _ => Err(Error::NotConfigured(
+            t!("endereço do servidor de IA").into(),
+        )),
     }
 }
 
@@ -243,11 +251,14 @@ impl Api<'_> {
     }
 
     fn truncated(&self) -> Error {
-        failed(self.name(), "a resposta foi cortada pelo limite do modelo")
+        failed(
+            self.name(),
+            t!("a resposta foi cortada pelo limite do modelo"),
+        )
     }
 
     fn refused(&self) -> Error {
-        failed(self.name(), "o modelo recusou este pedido")
+        failed(self.name(), t!("o modelo recusou este pedido"))
     }
 
     fn anthropic(&self, p: &Prompt) -> Result<Reply> {
@@ -292,7 +303,7 @@ impl Api<'_> {
                 _ => return Ok(reply),
             }
         }
-        Err(failed(self.name(), "a busca na web não terminou"))
+        Err(failed(self.name(), t!("a busca na web não terminou")))
     }
 
     fn openai(&self, p: &Prompt) -> Result<Reply> {
@@ -469,7 +480,7 @@ impl Api<'_> {
                 Err(_) if body["stream"] == true => {
                     whole(self.kind, &text).map_err(|m| failed(self.name(), clip(&self.hide(m))))
                 }
-                Err(_) => Err(failed(self.name(), "a resposta não é JSON")),
+                Err(_) => Err(failed(self.name(), t!("a resposta não é JSON"))),
             };
         }
         let message = self.hide(error_message(&text));
@@ -524,10 +535,11 @@ impl Api<'_> {
             ureq::Error::Timeout(ureq::Timeout::Connect | ureq::Timeout::Resolve) => {
                 Error::Network(self.name().into())
             }
-            ureq::Error::Timeout(_) => failed(self.name(), "demorou demais para responder"),
-            ureq::Error::Http(_) | ureq::Error::BadUri(_) => {
-                Error::NotConfigured(format!("endereço, modelo ou chave de {}", self.name()))
-            }
+            ureq::Error::Timeout(_) => failed(self.name(), t!("demorou demais para responder")),
+            ureq::Error::Http(_) | ureq::Error::BadUri(_) => Error::NotConfigured(t!(
+                "endereço, modelo ou chave de {quem}",
+                quem = self.name()
+            )),
             _ => Error::Network(self.name().into()),
         })
     }
@@ -606,7 +618,7 @@ fn whole(kind: LlmKind, stream: &str) -> std::result::Result<Value, String> {
         let what = e["type"].as_str().unwrap_or_default().to_owned();
         if what == "error" {
             let why = text_of(&e["error"]["message"]).or_else(|| text_of(&e["message"]));
-            return Err(why.unwrap_or_else(|| "a resposta foi interrompida".into()));
+            return Err(why.unwrap_or_else(|| t!("a resposta foi interrompida").into()));
         }
         if kind != LlmKind::Anthropic {
             if e["response"]["status"] != "in_progress" && e["response"].is_object() {
@@ -642,7 +654,7 @@ fn whole(kind: LlmKind, stream: &str) -> std::result::Result<Value, String> {
         }
     }
     if done.is_null() {
-        return Err("a resposta foi interrompida".into());
+        return Err(t!("a resposta foi interrompida").into());
     }
     if kind == LlmKind::Anthropic {
         done["content"] = blocks.into();
@@ -674,7 +686,7 @@ fn cancelable<T: Send + 'static>(
         match rx.recv_timeout(POLL) {
             Ok(v) => return Ok(v),
             Err(RecvTimeoutError::Disconnected) => {
-                return Err(failed("Prosa", "o pedido foi interrompido"))
+                return Err(failed("Prosa", t!("o pedido foi interrompido")))
             }
             Err(RecvTimeoutError::Timeout) if cancel.load(Ordering::Relaxed) => {
                 return Err(Error::Cancelled)
@@ -1088,7 +1100,7 @@ fn agy_answer(stdout: &str) -> CliAnswer {
 fn cli_error(provider: &str, message: Option<&str>, stderr: &str) -> Error {
     let message = message
         .or_else(|| stderr.lines().rfind(|l| !l.trim().is_empty()))
-        .unwrap_or("o programa terminou sem responder");
+        .unwrap_or(t!("o programa terminou sem responder"));
     let low = message.to_lowercase();
     let has = |words: &[&str]| words.iter().any(|w| low.contains(w));
     if has(&[
@@ -1176,7 +1188,7 @@ fn run(
     let start = Instant::now();
     let mut tree = Tree(
         cmd.spawn()
-            .map_err(|e| failed(provider, format!("não abriu: {e}")))?,
+            .map_err(|e| failed(provider, t!("não abriu: {motivo}", motivo = e)))?,
     );
     let (input, text) = (tree.0.stdin.take(), stdin.to_owned());
     thread::spawn(move || input.map(|mut i| i.write_all(text.as_bytes())));
@@ -1192,7 +1204,7 @@ fn run(
             Ok(Some(status)) => break status,
             Ok(None) if cancel.load(Ordering::Relaxed) => return Err(Error::Cancelled),
             Ok(None) if start.elapsed() > limit => {
-                return Err(failed(provider, "demorou demais para responder"))
+                return Err(failed(provider, t!("demorou demais para responder")))
             }
             Ok(None) => thread::sleep(POLL),
             Err(e) => return Err(failed(provider, e.to_string())),

@@ -17,6 +17,7 @@ use prosa_core::{
     store::{Entry, HistoryFilter, Import, Stats, Style, Word, WordFilter, WordSource},
     stt, Error, Result,
 };
+use prosa_i18n::t;
 use prosa_local::model::{self, MODELS};
 use prosa_platform::omarchy_theme::{self, SystemTheme};
 use serde::Serialize;
@@ -196,7 +197,7 @@ fn ask_where(handle: &AppHandle, name: &str) -> Option<PathBuf> {
 #[tauri::command(async)]
 pub fn history_export_audio(handle: AppHandle, app: Shared, id: i64) -> Result<Option<String>> {
     let audio = app.store.get(id)?.and_then(|e| e.audio);
-    let audio = audio.ok_or_else(|| storage("o áudio deste item não foi guardado"))?;
+    let audio = audio.ok_or_else(|| storage(t!("o áudio deste item não foi guardado")))?;
     let Some(path) = ask_where(&handle, &format!("prosa-{audio}")) else {
         return Ok(None);
     };
@@ -228,7 +229,7 @@ pub fn word_add(app: Shared, word: String) -> Result<Option<i64>> {
 pub fn word_update(app: Shared, id: i64, word: String) -> Result<()> {
     match app.store.word_update(id, &word)? {
         true => Ok(()),
-        false => Err(storage("a palavra não existe mais")),
+        false => Err(storage(t!("a palavra não existe mais"))),
     }
 }
 
@@ -374,8 +375,8 @@ pub fn local_status(app: Shared) -> LocalStatus {
     let chosen = local::chosen(&cfg);
     let models = MODELS.iter().map(|m| LocalModel {
         id: m.id,
-        name: m.name,
-        note: m.note,
+        name: prosa_i18n::text(m.name),
+        note: prosa_i18n::text(m.note),
         size: m.size,
         memory: m.memory,
         licence: m.licence,
@@ -399,7 +400,7 @@ pub fn local_status(app: Shared) -> LocalStatus {
         devices: if found.is_empty() {
             vec![LocalDevice {
                 id: "cpu".into(),
-                name: "Processador".into(),
+                name: t!("Processador").into(),
             }]
         } else {
             found
@@ -464,9 +465,9 @@ fn check_space(model: &model::Model, dir: &std::path::Path, free: Option<u64>) -
     if let Some(bytes) = free {
         let missing = (model.size - done).saturating_sub(bytes);
         if missing > 0 {
-            return Err(storage(format!(
-                "falta espaço para baixar o modelo. Libere mais {} MB e tente de novo",
-                missing.div_ceil(1_000_000)
+            return Err(storage(t!(
+                "falta espaço para baixar o modelo. Libere mais {mb} MB e tente de novo",
+                mb = missing.div_ceil(1_000_000)
             )));
         }
     }
@@ -482,7 +483,7 @@ impl Download {
     fn start() -> Result<Self> {
         let mut slot = lock(&DOWNLOAD);
         if slot.is_some() {
-            return Err(storage("aguarde o download em andamento terminar"));
+            return Err(storage(t!("aguarde o download em andamento terminar")));
         }
         let cancel = Arc::<AtomicBool>::default();
         *slot = Some(Arc::clone(&cancel));
@@ -541,9 +542,9 @@ pub fn local_delete(app: Shared, id: String) -> Result<()> {
     let model = model::by_id(&id).ok_or(Error::Internal)?;
     let slot = lock(&DOWNLOAD);
     if slot.is_some() {
-        return Err(storage(
-            "aguarde o download terminar antes de apagar o modelo",
-        ));
+        return Err(storage(t!(
+            "aguarde o download terminar antes de apagar o modelo"
+        )));
     }
     let result = local::delete(model);
     drop(slot);
@@ -556,8 +557,8 @@ pub fn test_llm(app: Shared) -> Result<String> {
     let cfg = app.config().llm;
     let key = app.llm_key(&cfg)?;
     let prompt = Prompt {
-        system: "Você confirma que uma conexão funciona. Responda com uma frase curta.".into(),
-        user: "Diga que está tudo funcionando.".into(),
+        system: t!("Você confirma que uma conexão funciona. Responda com uma frase curta.").into(),
+        user: t!("Diga que está tudo funcionando.").into(),
         web_search: false,
     };
     llm::complete(&cfg, key.as_deref(), &prompt, &AtomicBool::new(false))
@@ -581,7 +582,7 @@ pub fn open_url(app: Shared, url: String) -> Result<()> {
 #[cfg(not(target_os = "linux"))]
 #[tauri::command(async)]
 pub fn omarchy_setup() -> Result<String> {
-    Err(Error::NotConfigured("isto só existe no Linux".into()))
+    Err(Error::NotConfigured(t!("isto só existe no Linux").into()))
 }
 
 #[cfg(target_os = "linux")]

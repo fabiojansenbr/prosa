@@ -7,6 +7,7 @@ use crate::{
     Error, Result,
 };
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
+use prosa_i18n::t;
 use serde_json::{json, Value};
 use std::{
     borrow::Cow,
@@ -86,7 +87,10 @@ fn transcribe_at(
     let key = key.map(str::trim).filter(|k| !k.is_empty());
     match key {
         None if cfg.kind != SttKind::Custom => {
-            return Err(Error::NotConfigured(format!("chave de API ({name})")))
+            return Err(Error::NotConfigured(t!(
+                "chave de API ({quem})",
+                quem = name
+            )))
         }
         Some(k) if !k.bytes().all(|b| b.is_ascii_graphic()) => {
             return Err(Error::Auth(name.into()))
@@ -155,8 +159,8 @@ fn provider_name(kind: SttKind) -> &'static str {
         SttKind::Deepgram => "Deepgram",
         SttKind::ElevenLabs => "ElevenLabs",
         SttKind::Gemini => "Gemini",
-        SttKind::Custom => "seu servidor",
-        SttKind::Local => "este computador",
+        SttKind::Custom => t!("seu servidor"),
+        SttKind::Local => t!("este computador"),
     }
 }
 
@@ -181,7 +185,7 @@ fn custom_base(raw: &str) -> Result<String> {
             .unwrap_or(raw)
             .to_owned()),
         _ => Err(Error::NotConfigured(
-            "URL do servidor de transcrição".into(),
+            t!("URL do servidor de transcrição").into(),
         )),
     }
 }
@@ -594,9 +598,9 @@ fn send(call: Call, timeout: Duration) -> std::result::Result<(u16, String), ure
 
 fn network_error(name: &str, e: &ureq::Error) -> Error {
     match e {
-        ureq::Error::Timeout(_) => Error::Network(format!("{name} (tempo esgotado)")),
+        ureq::Error::Timeout(_) => Error::Network(t!("{quem} (tempo esgotado)", quem = name)),
         ureq::Error::BadUri(_) | ureq::Error::Http(_) => {
-            Error::NotConfigured(format!("endereço válido para {name}"))
+            Error::NotConfigured(t!("endereço válido para {quem}", quem = name))
         }
         _ => Error::Network(name.into()),
     }
@@ -616,8 +620,8 @@ fn status_error(name: &str, status: u16, body: &str, key: Option<&str>) -> Error
             Error::Auth(name.into())
         }
         402 | 429 => Error::RateLimited(name.into()),
-        408 | 504 => Error::Network(format!("{name} (tempo esgotado)")),
-        413 => provider("o áudio é grande demais".into()),
+        408 | 504 => Error::Network(t!("{quem} (tempo esgotado)", quem = name)),
+        413 => provider(t!("o áudio é grande demais").into()),
         _ => {
             let json = serde_json::from_str(body).unwrap_or(Value::Null);
             let mut text = error_message(&json).unwrap_or_else(|| format!("HTTP {status}"));
@@ -660,7 +664,8 @@ fn extract(kind: SttKind, name: &str, body: &str) -> Result<String> {
     };
     text.ok_or_else(|| Error::Provider {
         provider: name.into(),
-        message: error_message(&json).unwrap_or_else(|| "resposta em formato inesperado".into()),
+        message: error_message(&json)
+            .unwrap_or_else(|| t!("resposta em formato inesperado").into()),
     })
 }
 
@@ -753,7 +758,7 @@ fn is_silence_artifact(text: &str) -> bool {
     if text.chars().all(|c| c.is_whitespace() || ".…♪".contains(c)) {
         return true;
     }
-    const LABELS: [&str; 16] = [
+    const LABELS: [&str; 19] = [
         "blank_audio",
         "silence",
         "silêncio",
@@ -763,11 +768,14 @@ fn is_silence_artifact(text: &str) -> bool {
         "musica",
         "music playing",
         "música de fundo",
+        "música de fondo",
         "no speech",
         "inaudible",
         "inaudível",
         "noise",
         "ruído",
+        "ruido",
+        "sin voz",
         "applause",
         "aplausos",
     ];

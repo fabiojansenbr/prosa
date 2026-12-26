@@ -5,6 +5,7 @@ use prosa_core::{
     config::{Edge, Indicator},
     session::Mode,
 };
+use prosa_i18n::t;
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::{
@@ -187,7 +188,7 @@ fn panel(app: &AppHandle, label: &str, title: &str, size: (i32, i32)) -> Result<
 pub fn create_strip(app: &AppHandle) -> Result<()> {
     #[cfg(target_os = "linux")]
     GLOWS.store(layered(), Ordering::Relaxed);
-    panel(app, STRIP, "Prosa: gravação", STRIP_SIZE).map(drop)
+    panel(app, STRIP, t!("Prosa: gravação"), STRIP_SIZE).map(drop)
 }
 
 fn glow_needs_pill(mode: Mode, targets: usize, ending: bool) -> bool {
@@ -312,7 +313,7 @@ pub fn show_card(app: &AppHandle) {
     CARD_WANTED.store(true, Ordering::Relaxed);
     if let Some(window) = app.get_webview_window(CARD) {
         let _ = app.run_on_main_thread(move || native::show_card(&window));
-    } else if let Err(e) = panel(app, CARD, "Prosa: resposta", CARD_SIZE) {
+    } else if let Err(e) = panel(app, CARD, t!("Prosa: resposta"), CARD_SIZE) {
         // Criado, ele aparece sozinho quando a página termina de carregar.
         eprintln!("prosa: cartão: {e}");
     }

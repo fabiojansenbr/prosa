@@ -1,5 +1,6 @@
 //! O arquivo só pertence à instância que ganhou a trava do app.
 use crate::{Error, Result};
+use prosa_i18n::t;
 use std::{
     fs, io,
     path::PathBuf,
@@ -16,8 +17,9 @@ struct Guard {
 }
 
 fn storage(e: io::Error) -> Error {
-    Error::Storage(format!(
-        "não consegui registrar o uso da placa de vídeo ({e})"
+    Error::Storage(t!(
+        "não consegui registrar o uso da placa de vídeo ({motivo})",
+        motivo = e
     ))
 }
 

@@ -1,5 +1,6 @@
 //! Leva os atalhos escolhidos no app para o Hyprland, que é quem escuta o teclado.
 use prosa_core::{config::Shortcuts, Error, Result};
+use prosa_i18n::t;
 use prosa_platform::keys::Combo;
 use serde_json::Value;
 use std::{env, fs, path::PathBuf, process::Command};
@@ -62,8 +63,9 @@ fn write_keys(file: &str, shortcuts: &Shortcuts) -> Result<(String, Vec<String>)
             .lines()
             .find(|l| l.starts_with(&start))
             .ok_or_else(|| {
-                Error::NotConfigured(format!(
-                    "a linha “local {name}” sumiu de shortcuts.lua; apague o arquivo e grave de novo"
+                Error::NotConfigured(t!(
+                    "a linha “local {nome}” sumiu de shortcuts.lua; apague o arquivo e grave de novo",
+                    nome = name
                 ))
             })?
             .to_owned();
@@ -83,8 +85,8 @@ fn installed(program: &str) -> bool {
 
 fn label(combo: &str) -> String {
     let part = |key: &str| match key {
-        "Space" => "Espaço".to_owned(),
-        "AltRight" => "Alt direito".into(),
+        "Space" => t!("Espaço").to_owned(),
+        "AltRight" => t!("Alt direito").into(),
         _ => key
             .replace("Left", "")
             .replace("Right", "")
@@ -112,10 +114,14 @@ fn clashes(binds: &Value, shortcuts: &Shortcuts) -> Vec<String> {
                 && !b["description"].as_str().unwrap_or_default().starts_with("Prosa: ")
         })?;
         let what = match bind["description"].as_str().unwrap_or_default() {
-            "" => "outro atalho".to_owned(),
+            "" => t!("outro atalho").to_owned(),
             description => format!("“{description}”"),
         };
-        Some(format!("{} também aciona {what}", label(text)))
+        Some(t!(
+            "{atalho} também aciona {funcao}",
+            atalho = label(text),
+            funcao = what
+        ))
     };
     // Os de fábrica para ditar são do próprio Omarchy.
     let dictate = shortcuts.dictate.iter().filter(|text| {
@@ -131,7 +137,7 @@ fn clashes(binds: &Value, shortcuts: &Shortcuts) -> Vec<String> {
 fn file() -> Result<PathBuf> {
     dirs::config_dir()
         .map(|dir| dir.join("prosa/shortcuts.lua"))
-        .ok_or_else(|| Error::Storage("a pasta de configuração não existe".into()))
+        .ok_or_else(|| Error::Storage(t!("a pasta de configuração não existe").into()))
 }
 
 /// Mudou um atalho em Ajustes: vale na hora, para quem já ligou o Prosa ao Hyprland. `None` para
@@ -161,28 +167,28 @@ fn apply(shortcuts: &Shortcuts, first: bool) -> Result<String> {
     let reload = || Command::new("hyprctl").arg("reload").output();
     let mut said = if !first {
         reload().map_err(storage)?;
-        "Atalhos gravados e carregados.".to_owned()
+        t!("Atalhos gravados e carregados.").to_owned()
     } else if installed(INSTALLER) && installed("omarchy-dictation-use") {
         let out = Command::new(INSTALLER).output().map_err(storage)?;
         if !out.status.success() {
             let why = String::from_utf8_lossy(&out.stderr).trim().to_owned();
             return Err(Error::NotConfigured(why));
         }
-        "Atalhos gravados e carregados.".to_owned()
+        t!("Atalhos gravados e carregados.").to_owned()
     } else {
         let main = dir.join("hyprland.lua");
         fs::write(&main, WITHOUT_OMARCHY).map_err(storage)?;
         let _ = reload();
-        format!(
-            "Atalhos gravados. Na primeira vez, acrescente ao seu hyprland.lua: dofile(\"{}\")",
-            main.display()
+        t!(
+            "Atalhos gravados. Na primeira vez, acrescente ao seu hyprland.lua: dofile(\"{arquivo}\")",
+            arquivo = main.display()
         )
     };
     if !refused.is_empty() {
         let refused: Vec<_> = refused.iter().map(|text| label(text)).collect();
-        said += &format!(
-            " O Hyprland não aceita {} aqui: junte outra tecla ou escolha outro.",
-            refused.join(", ")
+        said += &t!(
+            " O Hyprland não aceita {atalhos} aqui: junte outra tecla ou escolha outro.",
+            atalhos = refused.join(", ")
         );
     }
     let listed = Command::new("hyprctl").args(["binds", "-j"]).output();
@@ -191,7 +197,7 @@ fn apply(shortcuts: &Shortcuts, first: bool) -> Result<String> {
         .and_then(|out| serde_json::from_slice(&out.stdout).ok())
     {
         for clash in clashes(&binds, shortcuts) {
-            said += &format!(" Atenção: {clash}.");
+            said += &t!(" Atenção: {conflito}.", conflito = clash);
         }
     }
     Ok(said)

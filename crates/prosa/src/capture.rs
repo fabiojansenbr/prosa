@@ -8,6 +8,7 @@ use prosa_core::{
     audio::{self, Resampler, TARGET_RATE},
     Error, Result,
 };
+use prosa_i18n::t;
 use prosa_local::Feeder;
 use serde::Serialize;
 use std::{
@@ -462,7 +463,7 @@ impl Capture {
             }
             if heard.pcm.is_empty() {
                 mute = Some(Error::Microphone(
-                    "ele demorou a abrir; espere o aviso sonoro para falar".into(),
+                    t!("ele demorou a abrir; espere o aviso sonoro para falar").into(),
                 ));
             }
         }
@@ -477,7 +478,7 @@ impl Capture {
 }
 
 fn no_answer() -> Error {
-    Error::Microphone("ele não respondeu; reconecte-o ou escolha outro em Ajustes".into())
+    Error::Microphone(t!("ele não respondeu; reconecte-o ou escolha outro em Ajustes").into())
 }
 
 /// Abre o microfone noutra thread e espera por ela até `patience`.
@@ -516,14 +517,14 @@ fn explain(e: cpal::Error) -> Error {
 
 fn reason(kind: ErrorKind) -> &'static str {
     match kind {
-        ErrorKind::DeviceNotAvailable => "nenhum está conectado",
-        ErrorKind::DeviceBusy => "outro programa está usando",
-        ErrorKind::PermissionDenied => "falta a permissão do sistema",
-        ErrorKind::HostUnavailable => "o serviço de áudio não está rodando",
+        ErrorKind::DeviceNotAvailable => t!("nenhum está conectado"),
+        ErrorKind::DeviceBusy => t!("outro programa está usando"),
+        ErrorKind::PermissionDenied => t!("falta a permissão do sistema"),
+        ErrorKind::HostUnavailable => t!("o serviço de áudio não está rodando"),
         ErrorKind::UnsupportedConfig => {
-            "o Prosa não entende o formato de som dele; escolha outro em Ajustes"
+            t!("o Prosa não entende o formato de som dele; escolha outro em Ajustes")
         }
-        _ => "o sistema não conseguiu abrir; reconecte-o ou escolha outro em Ajustes",
+        _ => t!("o sistema não conseguiu abrir; reconecte-o ou escolha outro em Ajustes"),
     }
 }
 

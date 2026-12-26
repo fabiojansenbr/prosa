@@ -17,6 +17,7 @@ use prosa_core::{
     text::{self, AskOutcome, Context},
     Error, Result,
 };
+use prosa_i18n::{nt, t, text as text_in_use, Lang};
 use std::{
     fs::{self, OpenOptions},
     io::Write,
@@ -30,12 +31,12 @@ use std::{
 
 /// A tecla costuma ser solta junto com a última sílaba, que ainda está nos buffers do sistema.
 pub const TAIL: Duration = Duration::from_millis(150);
-const INTERRUPTED: &str = "O Prosa fechou antes de terminar";
-const CANCELLED: &str = "Cancelado";
+const INTERRUPTED: &str = nt!("O Prosa fechou antes de terminar");
+const CANCELLED: &str = nt!("Cancelado");
 /// A interface reconhece este texto e o anterior.
 pub const UNDER_WAY: &str = "Em andamento";
 const MANY_LINES: &str =
-    "ele tem mais de uma linha, e o terminal poderia executar cada uma sozinho";
+    nt!("ele tem mais de uma linha, e o terminal poderia executar cada uma sozinho");
 /// A cada tantos ditados, o perfil de estilo do tipo de app é revisto.
 const STYLE_EVERY: i64 = 10;
 
@@ -236,7 +237,7 @@ pub fn discard(app: &App, recording: Recording) {
     if wav.is_empty() {
         return;
     }
-    if let Err(e) = open_entry(app, &cfg, &mut spoken.entry, &wav, CANCELLED) {
+    if let Err(e) = open_entry(app, &cfg, &mut spoken.entry, &wav, text_in_use(CANCELLED)) {
         eprintln!("prosa: {e}");
     }
 }
@@ -283,7 +284,7 @@ pub fn run(
     entry.provider = app::kind_name(cfg.stt.kind);
     // Repetir este item agora disputaria com o ditado que ainda vai escrever nele.
     let (mut stored, _busy) = app.open_item(|| {
-        let stored = open_entry(app, &cfg, &mut entry, &wav, INTERRUPTED);
+        let stored = open_entry(app, &cfg, &mut entry, &wav, text_in_use(INTERRUPTED));
         (stored, entry.id)
     });
     kept.store(repeatable(&entry).unwrap_or(0), Ordering::Relaxed);
@@ -310,7 +311,7 @@ pub fn run(
         )
     } else if !samples.is_empty() && samples.iter().all(|s| *s == 0.0) {
         Err(Error::Microphone(
-            "não chegou nenhum som; veja se ele está mudo ou sem permissão".into(),
+            t!("não chegou nenhum som; veja se ele está mudo ou sem permissão").into(),
         ))
     } else {
         Err(Error::NoSpeech)
@@ -350,8 +351,14 @@ pub fn run(
 /// Um estalo não importa; meia palavra, sim.
 fn incomplete(lost: Duration) -> Option<String> {
     (lost > Duration::from_millis(150)).then(|| {
-        let seconds = format!("{:.1}", lost.as_secs_f32()).replace('.', ",");
-        format!("O microfone falhou por {seconds} s. Confira se falta alguma palavra")
+        let mut seconds = format!("{:.1}", lost.as_secs_f32());
+        if prosa_i18n::current() != Lang::En {
+            seconds = seconds.replace('.', ",");
+        }
+        t!(
+            "O microfone falhou por {segundos} s. Confira se falta alguma palavra",
+            segundos = seconds
+        )
     })
 }
 
@@ -406,12 +413,15 @@ fn deliver(
                 }
                 return After::Nothing;
             };
-            entry.error = Some(format!("Não colado. {}", capitalized(&why)));
+            entry.error = Some(t!("Não colado. {motivo}", motivo = capitalized(&why)));
             if let Err(e) = save(&app.store, entry) {
                 eprintln!("prosa: {e}");
             }
             After::Card(Card {
-                title: format!("O texto não foi colado. {}.", capitalized(&why)),
+                title: t!(
+                    "O texto não foi colado. {motivo}.",
+                    motivo = capitalized(&why)
+                ),
                 source: String::new(),
                 body: text,
                 markdown: false,
@@ -426,7 +436,7 @@ fn deliver(
         Outcome::Visit(url) => match app.platform.open_url(&url) {
             Ok(()) => After::Nothing,
             Err(_) => After::Card(Card {
-                title: "Não consegui abrir o navegador".into(),
+                title: t!("Não consegui abrir o navegador").into(),
                 source: String::new(),
                 body: format!("[{url}]({url})"),
                 markdown: true,
@@ -445,11 +455,11 @@ fn paste(
 ) -> Result<Option<String>> {
     if target.editable == Some(false) {
         return Ok(Some(
-            "O cursor não estava num campo que aceite texto".into(),
+            t!("O cursor não estava num campo que aceite texto").into(),
         ));
     }
     if text::needs_card(text, target, cfg) {
-        return Ok(Some(MANY_LINES.into()));
+        return Ok(Some(text_in_use(MANY_LINES).into()));
     }
     match platform.insert(target, text, cancel) {
         Ok(Delivery::Pasted) => Ok(None),
@@ -594,8 +604,8 @@ fn compose(app: &Arc<App>, cfg: &Config, entry: &mut Entry, mut r: Request) -> R
                 AskOutcome::Open(url) => Outcome::Visit(url),
                 AskOutcome::Search => {
                     return Err(Error::Provider {
-                        provider: "A IA".into(),
-                        message: "a busca não trouxe o que faltava".into(),
+                        provider: t!("A IA").into(),
+                        message: t!("a busca não trouxe o que faltava").into(),
                     })
                 }
             }
@@ -604,8 +614,8 @@ fn compose(app: &Arc<App>, cfg: &Config, entry: &mut Entry, mut r: Request) -> R
     let (Outcome::Write(text) | Outcome::Show(text) | Outcome::Visit(text)) = &outcome;
     if text.trim().is_empty() {
         return Err(Error::Provider {
-            provider: "A IA".into(),
-            message: "a resposta veio vazia".into(),
+            provider: t!("A IA").into(),
+            message: t!("a resposta veio vazia").into(),
         });
     }
     entry.text.clone_from(text);
@@ -614,7 +624,7 @@ fn compose(app: &Arc<App>, cfg: &Config, entry: &mut Entry, mut r: Request) -> R
 
 fn with_sources(mut body: String, sources: &[llm::Source]) -> String {
     if !sources.is_empty() {
-        body += "\n\n### Fontes\n";
+        body += &format!("\n\n### {}\n", t!("Fontes"));
         for s in sources {
             let title = s.title.replace(['[', ']', '\n'], " ");
             let title = Some(title.trim())
@@ -640,7 +650,8 @@ fn think(app: &Arc<App>, cfg: &Config, prompt: &Prompt, r: &Request) -> Result<l
 fn asked_about(entry: &Entry) -> Result<Option<&str>> {
     match (entry.mode, entry.selection.as_deref()) {
         (Mode::Ask, None) => Err(Error::Storage(
-            "este item é de antes de o Prosa guardar o trecho selecionado; pergunte de novo".into(),
+            t!("este item é de antes de o Prosa guardar o trecho selecionado; pergunte de novo")
+                .into(),
         )),
         (_, selection) => Ok(selection.filter(|s| !s.is_empty())),
     }
@@ -648,7 +659,7 @@ fn asked_about(entry: &Entry) -> Result<Option<&str>> {
 
 /// Refaz um item do histórico com o mesmo áudio e as preferências de agora. Não insere nada.
 pub fn retry(app: &Arc<App>, id: i64) -> Result<Entry> {
-    let gone = || Error::Storage("o item não existe mais".into());
+    let gone = || Error::Storage(t!("o item não existe mais").into());
     let _busy = app.claim(id)?;
     let old = app.store.get(id)?.ok_or_else(gone)?;
     let (cfg, _reservation) = app.speech_config();
@@ -657,7 +668,9 @@ pub fn retry(app: &Arc<App>, id: i64) -> Result<Entry> {
         .as_ref()
         .and_then(|name| fs::read(app.store.audio_dir().join(name)).ok());
     if wav.is_none() && old.raw.is_empty() {
-        return Err(Error::Storage("o áudio deste item não foi guardado".into()));
+        return Err(Error::Storage(
+            t!("o áudio deste item não foi guardado").into(),
+        ));
     }
     let selection = asked_about(&old)?;
     let target = Target {

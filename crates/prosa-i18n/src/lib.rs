@@ -109,6 +109,14 @@ macro_rules! t {
     };
 }
 
+/// Marca um texto traduzível onde só cabe uma constante; quem o mostra chama `text`.
+#[macro_export]
+macro_rules! nt {
+    ($pt:literal) => {
+        $pt
+    };
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

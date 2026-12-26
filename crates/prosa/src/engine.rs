@@ -10,6 +10,7 @@ use prosa_core::{
     session::{Action, Event, Mode, Session, State},
     Error, Result,
 };
+use prosa_i18n::t;
 use std::{
     panic::{self, AssertUnwindSafe},
     sync::{
@@ -422,7 +423,9 @@ impl Engine {
             return Ok(());
         }
         if self.recording.is_some() {
-            return Err(Error::Microphone("já há uma gravação em andamento".into()));
+            return Err(Error::Microphone(
+                t!("já há uma gravação em andamento").into(),
+            ));
         }
         self.mic_test = Some(Capture::start(&self.app.config().microphone)?);
         Ok(())

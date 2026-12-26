@@ -11,6 +11,7 @@ use prosa_core::{
     session::Mode,
     Error, Result,
 };
+use prosa_i18n::t;
 use std::{
     fmt,
     sync::{
@@ -286,10 +287,16 @@ pub struct Combo(Vec<Part>);
 
 impl Combo {
     pub fn parse(text: &str) -> Result<Self> {
-        let bad = |why: &str| Error::NotConfigured(format!("atalho \"{text}\" {why}"));
+        let bad = |why: &str| {
+            Error::NotConfigured(t!(
+                "atalho \"{atalho}\" {motivo}",
+                atalho = text,
+                motivo = why
+            ))
+        };
         let mut parts: Vec<Part> = vec![];
         for raw in text.split('+').map(str::trim) {
-            let part = Part::parse(raw).ok_or_else(|| bad("tem uma tecla desconhecida"))?;
+            let part = Part::parse(raw).ok_or_else(|| bad(t!("tem uma tecla desconhecida")))?;
             if !parts.contains(&part) {
                 parts.push(part);
             }
@@ -301,9 +308,9 @@ impl Combo {
             .iter()
             .any(|p| p.is_modifier() && !p.to_string().starts_with("Shift"));
         if typing && !guarded {
-            return Err(bad(
-                "dispararia durante a digitação; junte Ctrl, Alt ou outra tecla",
-            ));
+            return Err(bad(t!(
+                "dispararia durante a digitação; junte Ctrl, Alt ou outra tecla"
+            )));
         }
         // Ordem fixa, para que "Space+Fn" e "Fn+Space" sejam o mesmo atalho.
         parts.sort_by_key(|p| (!p.is_modifier(), p.to_string()));
@@ -489,7 +496,10 @@ impl Matcher {
             for combo in parse(list)? {
                 let taken = modes.iter().any(|(m, c)| *m != mode && *c == combo);
                 if taken || cancel.contains(&combo) {
-                    let why = format!("atalho \"{combo}\" está em mais de uma função");
+                    let why = t!(
+                        "atalho \"{atalho}\" está em mais de uma função",
+                        atalho = combo
+                    );
                     return Err(Error::NotConfigured(why));
                 }
                 modes.push((mode, combo));
@@ -643,7 +653,7 @@ impl Feed {
         thread::Builder::new()
             .name("prosa-atalhos".into())
             .spawn(move || rx.iter().for_each(on))
-            .map_err(|e| Error::NotConfigured(format!("escuta de atalhos ({e})")))?;
+            .map_err(|e| Error::NotConfigured(t!("escuta de atalhos ({motivo})", motivo = e)))?;
         Ok(Self {
             matcher,
             events,

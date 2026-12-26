@@ -6,6 +6,7 @@ use prosa_core::{
     platform::{Delivery, HotkeyEvent, Permissions, Platform, Target},
     Error, Result,
 };
+use prosa_i18n::{nt, t};
 use std::{
     cell::RefCell,
     env, fs,
@@ -81,7 +82,7 @@ use windows::{
 
 /// Tempo para o app de destino ler a área de transferência antes de ela ser devolvida.
 const READ_TIME: Duration = Duration::from_millis(500);
-const LOST_FOCUS: &str = "a janela de origem perdeu o foco";
+const LOST_FOCUS: &str = nt!("a janela de origem perdeu o foco");
 const CF_UNICODETEXT: u32 = 13;
 const RUN_KEY: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
 const RUN_NAME: PCWSTR = w!("Prosa");
@@ -179,16 +180,16 @@ impl Platform for Windows {
             || Some(unsafe { GetForegroundWindow() }).filter(|w| window_id(*w) == target.id);
         let _turn = CLIPBOARD.lock().unwrap_or_else(PoisonError::into_inner);
         let Some(origin) = window() else {
-            return refuse(LOST_FOCUS);
+            return refuse(prosa_i18n::text(LOST_FOCUS));
         };
         // O Windows descarta em silêncio as teclas enviadas a um programa mais privilegiado.
         if elevated(process_of(origin)) && !elevated(unsafe { GetCurrentProcessId() }) {
-            return refuse("o app foi aberto como administrador");
+            return refuse(t!("o app foi aberto como administrador"));
         }
         let obstacle = || {
             let why = on_com_thread(|| focused_element().and_then(|(_, e)| refusal(&e)));
             // Por último: ler o campo pode demorar, e a janela pode mudar enquanto isso.
-            window().map_or(Some(LOST_FOCUS), |_| why)
+            window().map_or(Some(prosa_i18n::text(LOST_FOCUS)), |_| why)
         };
         let chord = paste_chord(target.terminal, &target.app, &window_class(origin));
         deliver(text, cancel, obstacle, release_modifiers, || {
@@ -196,7 +197,7 @@ impl Platform for Windows {
             thread::sleep(Duration::from_millis(60));
             let lost = window().is_none();
             thread::sleep(READ_TIME);
-            Ok(lost.then_some(LOST_FOCUS))
+            Ok(lost.then(|| prosa_i18n::text(LOST_FOCUS)))
         })
     }
 
@@ -223,17 +224,20 @@ impl Platform for Windows {
                 });
                 forget_muted(&state_file(), &restored.collect::<Vec<_>>());
             })
-            .map_err(|e| Error::NotConfigured(format!("silenciar outros apps ({e})")))?;
+            .map_err(|e| {
+                Error::NotConfigured(t!("silenciar outros apps ({motivo})", motivo = e))
+            })?;
         let guard = Worker {
             stop: Some(Box::new(move || drop(release))),
             thread: Some(worker),
         };
         match started.recv() {
             Ok(Ok(())) => Ok(Box::new(guard)),
-            Ok(Err(why)) => Err(Error::NotConfigured(format!(
-                "silenciar outros apps ({why})"
+            Ok(Err(why)) => Err(Error::NotConfigured(t!(
+                "silenciar outros apps ({motivo})",
+                motivo = why
             ))),
-            Err(_) => Err(Error::NotConfigured("silenciar outros apps".into())),
+            Err(_) => Err(Error::NotConfigured(t!("silenciar outros apps").into())),
         }
     }
 
@@ -266,10 +270,11 @@ impl Platform for Windows {
     ) -> Result<Box<dyn Send>> {
         let feed = Feed::new(shortcuts, on)?;
         if feed.matcher().uses_key("Fn") {
-            let why = "a tecla Fn não chega aos programas no Windows; escolha outro atalho";
+            let why = t!("a tecla Fn não chega aos programas no Windows; escolha outro atalho");
             return Err(Error::NotConfigured(why.into()));
         }
-        let fail = |why: String| Error::NotConfigured(format!("escuta de atalhos ({why})"));
+        let fail =
+            |why: String| Error::NotConfigured(t!("escuta de atalhos ({motivo})", motivo = why));
         let (ready, started) = mpsc::channel();
         let worker = thread::Builder::new()
             .name("prosa-teclado".into())
@@ -283,7 +288,7 @@ impl Platform for Windows {
                 thread: Some(worker),
             })),
             Ok(Err(e)) => Err(fail(e.message())),
-            Err(_) => Err(fail("a thread encerrou".into())),
+            Err(_) => Err(fail(t!("a thread encerrou").into())),
         }
     }
 
@@ -310,11 +315,12 @@ impl Platform for Windows {
         let web = lower.starts_with("https://") || lower.starts_with("http://");
         (web && shell_open(url))
             .then_some(())
-            .ok_or_else(|| Error::NotConfigured(format!("endereço inválido ({url})")))
+            .ok_or_else(|| Error::NotConfigured(t!("endereço inválido ({url})", url = url)))
     }
 
     fn set_autostart(&self, on: bool) -> Result<()> {
-        let fail = |why: String| Error::NotConfigured(format!("início automático ({why})"));
+        let fail =
+            |why: String| Error::NotConfigured(t!("início automático ({motivo})", motivo = why));
         let status = if on {
             let exe = std::env::current_exe().map_err(|e| fail(e.to_string()))?;
             let command = utf16_bytes(&autostart_command(&exe));
@@ -537,9 +543,9 @@ fn is_password(element: &IUIAutomationElement) -> bool {
 
 fn refusal(element: &IUIAutomationElement) -> Option<&'static str> {
     if is_password(element) {
-        return Some("o cursor está num campo de senha");
+        return Some(t!("o cursor está num campo de senha"));
     }
-    (editable(element) == Some(false)).then_some("o cursor não está num campo que aceite texto")
+    (editable(element) == Some(false)).then_some(t!("o cursor não está num campo que aceite texto"))
 }
 
 fn editable(element: &IUIAutomationElement) -> Option<bool> {
@@ -615,7 +621,7 @@ fn selection(automation: &IUIAutomation2, element: IUIAutomationElement) -> Opti
 // Área de transferência
 
 fn clipboard_error(e: windows::core::Error) -> Error {
-    Error::Insert(format!("área de transferência ({})", e.message()))
+    Error::Insert(t!("área de transferência ({motivo})", motivo = e.message()))
 }
 
 struct Clipboard;
@@ -701,7 +707,9 @@ fn put(format: u32, data: &[u8]) -> Result<()> {
             }
         }
         let _ = GlobalFree(Some(memory));
-        Err(Error::Insert("área de transferência (sem memória)".into()))
+        Err(Error::Insert(
+            t!("área de transferência (sem memória)").into(),
+        ))
     }
 }
 
@@ -812,7 +820,7 @@ fn send(inputs: &[INPUT]) -> Result<()> {
     let sent = unsafe { SendInput(inputs, size_of::<INPUT>() as i32) };
     (sent as usize == inputs.len())
         .then_some(())
-        .ok_or_else(|| Error::Insert("o Windows bloqueou a tecla de colar".into()))
+        .ok_or_else(|| Error::Insert(t!("o Windows bloqueou a tecla de colar").into()))
 }
 
 fn press(chord: &[VIRTUAL_KEY]) -> Result<()> {

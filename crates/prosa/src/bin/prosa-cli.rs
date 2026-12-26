@@ -8,6 +8,7 @@ mod cli;
 #[path = "../paths.rs"]
 mod paths;
 
+use prosa_i18n::t;
 use std::{env, process::ExitCode};
 
 /// O processo continua se chamando `prosa`, que é por onde os scripts do Omarchy o procuram.
@@ -48,7 +49,10 @@ fn open() -> ExitCode {
         }
         Err(e) => e,
     };
-    eprintln!("prosa: não encontrei o app instalado: {e}");
+    eprintln!(
+        "prosa: {}",
+        t!("não encontrei o app instalado: {motivo}", motivo = e)
+    );
     ExitCode::FAILURE
 }
 
@@ -68,14 +72,20 @@ fn detach(app: &mut std::process::Command) -> std::io::Result<ExitCode> {
         match child.try_wait()? {
             Some(status) if status.success() => return Ok(ExitCode::SUCCESS),
             Some(status) => {
-                eprintln!("prosa: o app fechou ao abrir ({status}). Para ver o motivo:");
+                eprintln!(
+                    "prosa: {}",
+                    t!(
+                        "o app fechou ao abrir ({codigo}). Para ver o motivo:",
+                        codigo = status
+                    )
+                );
                 eprintln!("  prosa 2>&1 | tee ~/prosa.log");
                 return Ok(ExitCode::FAILURE);
             }
             None => {}
         }
     }
-    println!("Prosa aberto. Pode fechar este terminal.");
+    println!("{}", t!("Prosa aberto. Pode fechar este terminal."));
     Ok(ExitCode::SUCCESS)
 }
 

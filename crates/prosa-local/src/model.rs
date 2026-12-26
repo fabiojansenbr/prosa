@@ -1,5 +1,6 @@
 //! Modelos do Whisper que o Prosa oferece, todos do repositório oficial do whisper.cpp.
 use crate::device::{Backend, Device};
+use prosa_i18n::nt;
 use std::{
     fs::File,
     io::{BufReader, Read},
@@ -40,8 +41,8 @@ macro_rules! url {
 pub const MODELS: [Model; 5] = [
     Model {
         id: "large-v3-turbo-q8_0",
-        name: "Preciso",
-        note: "O melhor texto. Pede placa de vídeo.",
+        name: nt!("Preciso"),
+        note: nt!("O melhor texto. Pede placa de vídeo."),
         file: "ggml-large-v3-turbo-q8_0.bin",
         size: 874_188_075,
         memory: 1_210_000_000,
@@ -51,8 +52,8 @@ pub const MODELS: [Model; 5] = [
     },
     Model {
         id: "large-v3-turbo-q5_0",
-        name: "Preciso compacto",
-        note: "O mesmo texto, um pouco mais lento e com menos memória.",
+        name: nt!("Preciso compacto"),
+        note: nt!("O mesmo texto, um pouco mais lento e com menos memória."),
         file: "ggml-large-v3-turbo-q5_0.bin",
         size: 574_041_195,
         memory: 840_000_000,
@@ -62,8 +63,8 @@ pub const MODELS: [Model; 5] = [
     },
     Model {
         id: "small-q8_0",
-        name: "Equilibrado",
-        note: "Para computador sem placa de vídeo.",
+        name: nt!("Equilibrado"),
+        note: nt!("Para computador sem placa de vídeo."),
         file: "ggml-small-q8_0.bin",
         size: 264_464_607,
         memory: 840_000_000,
@@ -73,8 +74,8 @@ pub const MODELS: [Model; 5] = [
     },
     Model {
         id: "small-q5_1",
-        name: "Equilibrado compacto",
-        note: "Como o Equilibrado, com menos memória.",
+        name: nt!("Equilibrado compacto"),
+        note: nt!("Como o Equilibrado, com menos memória."),
         file: "ggml-small-q5_1.bin",
         size: 190_085_487,
         memory: 730_000_000,
@@ -84,8 +85,8 @@ pub const MODELS: [Model; 5] = [
     },
     Model {
         id: "base-q8_0",
-        name: "Leve",
-        note: "Para computador antigo. Erra bem mais.",
+        name: nt!("Leve"),
+        note: nt!("Para computador antigo. Erra bem mais."),
         file: "ggml-base-q8_0.bin",
         size: 81_768_585,
         memory: 420_000_000,

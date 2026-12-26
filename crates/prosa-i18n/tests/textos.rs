@@ -18,7 +18,23 @@ fn sources(dir: &Path, out: &mut Vec<String>) {
     }
 }
 
-/// Os literais logo depois de `t!(`. Cada um é lido como JSON, que tem os mesmos escapes usados aqui.
+/// O literal que abre `code`, já sem os escapes.
+fn literal(code: &str) -> Option<String> {
+    let mut chars = code.trim_start().strip_prefix('"')?.chars().peekable();
+    let mut out = String::new();
+    loop {
+        match chars.next()? {
+            '"' => return Some(out),
+            '\\' => match chars.next()? {
+                'n' => out.push('\n'),
+                '\n' => while chars.next_if(|c| c.is_whitespace()).is_some() {},
+                c => out.push(c),
+            },
+            c => out.push(c),
+        }
+    }
+}
+
 fn used() -> BTreeSet<String> {
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
     let mut files = vec![];
@@ -28,18 +44,15 @@ fn used() -> BTreeSet<String> {
     let mut keys = BTreeSet::new();
     for file in &files {
         for (at, _) in file.match_indices("t!(") {
-            // `assert!(` e `format!(` também terminam assim.
-            if file[..at].ends_with(|c: char| c.is_alphanumeric() || c == '_') {
+            // `nt!(` conta; `assert!(` e `format!(` também terminam assim, e não.
+            let before = file[..at].strip_suffix('n').unwrap_or(&file[..at]);
+            if before.ends_with(|c: char| c.is_alphanumeric() || c == '_') {
                 continue;
             }
-            let rest = file[at + 3..].trim_start();
-            let literal = serde_json::Deserializer::from_str(rest)
-                .into_iter::<String>()
-                .next()
-                .and_then(Result::ok);
-            keys.insert(
-                literal.unwrap_or_else(|| panic!("t! precisa de um literal simples: {:.60}", rest)),
-            );
+            let rest = &file[at + 3..];
+            keys.insert(literal(rest).unwrap_or_else(|| {
+                panic!("t! precisa de um literal: {rest:.60}");
+            }));
         }
     }
     keys

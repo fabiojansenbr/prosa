@@ -1,4 +1,5 @@
 //! O Whisper dentro do Prosa: um motor só, que fica aberto entre um ditado e outro.
+use prosa_i18n::t;
 mod guard;
 use crate::{
     config::{SttConfig, SttKind},
@@ -54,12 +55,12 @@ impl From<prosa_local::Error> for Error {
             E::NoSpeech => Self::NoSpeech,
             E::Cancelled => Self::Cancelled,
             E::MissingModel => Self::NotConfigured(
-                "baixe um modelo em Modelos ou escolha um arquivo deste computador".into(),
+                t!("baixe um modelo em Modelos ou escolha um arquivo deste computador").into(),
             ),
-            E::Network(_) => Self::Network("o servidor dos modelos".into()),
+            E::Network(_) => Self::Network(t!("o servidor dos modelos").into()),
             E::Storage(why) => Self::Storage(why),
             e => Self::Provider {
-                provider: "O Whisper deste computador".into(),
+                provider: t!("O Whisper deste computador").into(),
                 message: e.to_string(),
             },
         }
@@ -222,7 +223,8 @@ impl Drop for Reservation {
 }
 
 pub fn delete(model: &Model) -> Result<()> {
-    let busy = || Error::Storage("aguarde o fim da transcrição ou da abertura do modelo".into());
+    let busy =
+        || Error::Storage(t!("aguarde o fim da transcrição ou da abertura do modelo").into());
     let mut open = OPEN.try_lock().map_err(|_| busy())?;
     let users = lock(&USERS);
     if *users != 0 {
@@ -329,7 +331,7 @@ fn ensure(open: &mut Option<Open>, cfg: &SttConfig) -> Result<Arc<Engine>> {
     let load = || -> Result<_> {
         if !path.is_file() {
             return Err(Error::NotConfigured(
-                "não encontrei o arquivo do modelo. Escolha outro em Modelos".into(),
+                t!("não encontrei o arquivo do modelo. Escolha outro em Modelos").into(),
             ));
         }
         let gpu = device != DeviceChoice::Cpu;

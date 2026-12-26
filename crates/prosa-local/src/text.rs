@@ -225,14 +225,22 @@ pub fn is_artifact(text: &str) -> bool {
 
 /// Frases curtas que o Whisper inventa quando só há ruído ou música.
 pub fn is_stock(text: &str) -> bool {
-    const STOCK: [&str; 18] = [
+    const STOCK: [&str; 29] = [
         "a cidade no brasil",
+        "adiós",
         "ah",
         "amen",
+        "amén",
         "amém",
         "aplausos",
         "boa noite",
+        "buenas noches",
+        "bye",
         "e aí",
+        "gracias",
+        "gracias por ver el video",
+        "gracias por ver el vídeo",
+        "good night",
         "mãe",
         "música",
         "o que é isso",
@@ -241,6 +249,9 @@ pub fn is_stock(text: &str) -> bool {
         "risos",
         "tchau",
         "thank you",
+        "thank you for watching",
+        "thanks",
+        "thanks for watching",
         "vielen dank",
         "yeah",
         "you",
@@ -252,7 +263,21 @@ pub fn is_stock(text: &str) -> bool {
 
 /// Despedidas e agradecimentos, que terminam muito ditado.
 pub fn is_farewell(text: &str) -> bool {
-    ["amém", "boa noite", "obrigada", "obrigado", "tchau"].contains(&once(text).as_str())
+    // "Thank you" fica de fora: é o que o Whisper mais ouve no ruído do fim em inglês.
+    const FAREWELLS: [&str; 11] = [
+        "adiós",
+        "amén",
+        "amém",
+        "boa noite",
+        "buenas noches",
+        "bye",
+        "good night",
+        "gracias",
+        "obrigada",
+        "obrigado",
+        "tchau",
+    ];
+    FAREWELLS.contains(&once(text).as_str())
 }
 
 /// "Tchau, tchau, tchau!" vale como uma vez só.

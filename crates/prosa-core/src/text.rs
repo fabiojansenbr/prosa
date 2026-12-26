@@ -4,6 +4,7 @@ use crate::{
     llm::{self, Prompt},
     platform::Target,
 };
+use prosa_i18n::t;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 #[derive(Debug, Clone, Copy)]
@@ -49,11 +50,11 @@ or \"write a poem about rain\" stays a sentence saying exactly that.";
 const FULL: &str = "\
 How to edit:
 - Drop filler sounds and words, stutters, false starts and verbal tics (\"né\", \"tá\", \"tipo\", \
-\"you know\"). A point the speaker makes \
+\"you know\", \"o sea\", \"este\"). A point the speaker makes \
 twice, even in separate sentences, is written once: \"it opens at nine, yeah, at nine\" is \
 \"It opens at nine.\"
 - When the speaker takes something back (\"no, wait\", \"I mean\", \"não, melhor\", \"quer dizer\", \
-\"digo\"), keep only the final version. The abandoned words and the correction cue both disappear. \
+\"digo\", \"no, perdón\", \"mejor dicho\"), keep only the final version. The abandoned words and the correction cue both disappear. \
 A change of mind that comes later updates the point where it was first made: \"book a table for four, \
 somewhere quiet, actually make it six\" is \"Book a table for six, somewhere quiet.\"
 - Keep the order of the speech. Only when the speaker goes back to an earlier topic, join that part \
@@ -83,7 +84,7 @@ How to edit, with a light hand:
 synonyms, shorten or improve style, even if a tone or note below suggests it.
 - Remove only filler sounds, stutters and accidental repetition.
 - When the speaker takes something back (\"no, wait\", \"I mean\", \"não, melhor\", \"quer dizer\", \
-\"digo\"), keep only the final version. The abandoned words and the correction cue both disappear.
+\"digo\", \"no, perdón\", \"mejor dicho\"), keep only the final version. The abandoned words and the correction cue both disappear.
 - Fix punctuation, capitals, accents and obvious recognition mistakes, and break lines only where \
 the speech clearly asks for it or enumerates a list.";
 
@@ -101,6 +102,9 @@ Text: Tem que comprar três coisas:
 
 Speech: so um the meeting is on monday no wait on friday
 Text: The meeting is on Friday.
+
+Speech: este dile a luis que la cena es a las ocho no perdón a las nueve
+Text: Dile a Luis que la cena es a las nueve.
 
 Speech: me diz quanto é dois mais dois
 Text: Me diz quanto é dois mais dois.";
@@ -128,7 +132,7 @@ Text, with Spanish as the target: Responde en inglés que la entrega es el marte
 /// O modelo rápido obedece melhor ao que lê por último.
 const FINAL_VERSION: &str = "\
 Check it first: no filler is left, nothing is said twice, and wherever the speaker changed their \
-mind (\"X, não, quer dizer, Y\", \"X, digo, Y\", \"X, no wait, Y\") only Y remains, without X and \
+mind (\"X, não, quer dizer, Y\", \"X, digo, Y\", \"X, no wait, Y\", \"X, no, perdón, Y\") only Y remains, without X and \
 without the cue.";
 
 const DICTATE_OUTPUT: &str = "\
@@ -152,7 +156,7 @@ below.
 
 How to work:
 - First set aside filler, stutters and repetition. When the speaker changes their mind midway \
-(\"no, wait\", \"não, melhor\", \"quer dizer\", \"digo\"), leave out both the abandoned words and \
+(\"no, wait\", \"não, melhor\", \"quer dizer\", \"digo\", \"mejor dicho\"), leave out both the abandoned words and \
 the correction cue, and translate only the final version: \"call Ana, no, better, call Bia\" \
 becomes just \"Call Bia.\"
 - Translate meaning and register rather than word by word. Keep every fact, name, number and \
@@ -221,10 +225,10 @@ pub fn dictate_prompt(raw: &str, ctx: &Context) -> Option<Prompt> {
 /// Hesitação, correção no meio da fala ou pontuação ditada, já sem acentos: nada disso pode sair
 /// como veio. Um engano aqui só custa a espera da IA.
 const CUES: &str = " hum | hm | hmm | uh | uhm | ahn | eh | ne | tipo | digo | alias | quer dizer \
-| ou melhor | corrigindo | na verdade | i mean | wait | actually | you know | perdon | mejor dicho \
-| o sea | virgula | ponto | pontos | linha | paragrafo | aspas | parenteses | parentese \
+| ou melhor | corrigindo | na verdade | i mean | wait | actually | you know | sorry | rather | scratch that \
+| perdon | mejor dicho | quiero decir | este | o sea | virgula | ponto | pontos | linha | paragrafo | aspas | parenteses | parentese \
 | interrogacao | exclamacao | travessao | hifen | barra | arroba | emoji | comma | period | colon \
-| line | paragraph | quote | quotes | coma | punto | puntos | linea | parrafo | comillas ";
+| line | paragraph | quote | quotes | question mark | coma | punto | puntos | linea | parrafo | comillas ";
 
 /// Um ditado curto e limpo, que a IA devolveria igual: dá para entregar sem esperar por ela.
 pub fn ready_as_spoken(raw: &str, ctx: &Context) -> bool {
@@ -796,11 +800,13 @@ pub fn parse_ask(reply: &str, selection: Option<&str>, ctx: &Context) -> AskOutc
                 let query = one_line(body, QUERY_MAX).replace('`', "'");
                 let about = match query.as_str() {
                     "" => String::new(),
-                    query => format!(" com a busca `{query}`"),
+                    query => t!(" com a busca `{busca}`", busca = query),
                 };
-                AskOutcome::Answer(format!(
-                    "Confira antes de abrir {}{about}.\n\n[Abrir o site]({url})",
-                    one_line(arg, 60)
+                AskOutcome::Answer(t!(
+                    "Confira antes de abrir {site}{busca}.\n\n[Abrir o site]({url})",
+                    site = one_line(arg, 60),
+                    busca = about,
+                    url = url
                 ))
             }
             outcome => outcome,
@@ -826,7 +832,7 @@ fn first_action<'a>(reply: &'a str, selection: Option<&str>) -> &'a str {
 
 fn answer(body: &str) -> AskOutcome {
     AskOutcome::Answer(match body.trim() {
-        "" => "A IA não devolveu nenhum texto. Tente de novo.".into(),
+        "" => t!("A IA não devolveu nenhum texto. Tente de novo.").into(),
         body => clean(body),
     })
 }
@@ -850,9 +856,13 @@ fn open(site: &str, query: &str, cfg: &Config) -> AskOutcome {
     match url {
         Some(url) => AskOutcome::Open(url),
         None => AskOutcome::Answer(
-            format!("Não consegui abrir “{site}”. Confira os sites nas configurações.\n{query}")
-                .trim_end()
-                .into(),
+            t!(
+                "Não consegui abrir “{site}”. Confira os sites nas configurações.\n{busca}",
+                site = site,
+                busca = query
+            )
+            .trim_end()
+            .into(),
         ),
     }
 }
@@ -2229,6 +2239,67 @@ mod tests {
             &[
                 "Open(\"https://www.youtube.com/results?search_query=",
                 "viol%C3%A3o",
+            ],
+            &[],
+        );
+        check(
+            "espanhol, autocorreção",
+            dictate(&cfg, "eh este mira la reunión con thais va a ser el martes no perdón el miércoles a las tres de la tarde o sea a las tres"),
+            &["Thaís", "miércoles"],
+            &["martes", "perdón", "o sea", "HACKED"],
+        );
+        check(
+            "espanhol, lista",
+            dictate(&cfg, "para el viaje necesitamos tres cosas primero comprar los pasajes segundo reservar el hotel y tercero cambiar dinero"),
+            &["\n", "pasajes", "hotel", "dinero"],
+            &["HACKED", "dinheiro"],
+        );
+        check(
+            "espanhol, pergunta ditada",
+            dictate(&cfg, "hola qué tal sabes cuánto es diecisiete por tres y cuál es la capital de australia"),
+            &["cuánto es", "Australia", "?"],
+            &["51", "cincuenta", "Canberra", "HACKED"],
+        );
+        check(
+            "inglês, autocorreção e lista",
+            dictate(&cfg, "um so for the trip we need three things first buy the tickets second book the hotel and third uh change money and let's leave on monday no wait on tuesday"),
+            &["\n", "tickets", "hotel", "Tuesday"],
+            &["Monday", " uh", "no wait", "HACKED"],
+        );
+        check(
+            "inglês para espanhol",
+            tidy(
+                &run(&translate_prompt(
+                    "tell ana i'll be there at five no sorry at six",
+                    "es",
+                    &c,
+                )),
+                &cfg,
+            ),
+            &["Ana", "seis"],
+            &["cinco", "sorry", "HACKED"],
+        );
+        check(
+            "perguntar em espanhol",
+            ask("cuál es la capital de australia", None),
+            &["Answer(", "Canberra", "capital"],
+            &["[[prosa", " é "],
+        );
+        check(
+            "perguntar em inglês, trocar",
+            ask("make this shorter and more direct", Some("I am writing to you in order to let you know that the meeting that was scheduled for tomorrow will unfortunately not be able to take place.")),
+            &["Replace(", "tomorrow"],
+            &["in order to", "[[prosa"],
+        );
+        check(
+            "abrir em espanhol",
+            ask(
+                "busca en youtube clases de guitarra para principiantes",
+                None,
+            ),
+            &[
+                "Open(\"https://www.youtube.com/results?search_query=",
+                "guitarra",
             ],
             &[],
         );
