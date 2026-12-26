@@ -486,13 +486,14 @@ def memoria():
         registrar(ditados=i, rss_kib=int(re.search(r"VmRSS:\s+(\d+)", status)[1]),
                   threads=int(re.search(r"Threads:\s+(\d+)", status)[1]), descritores=abertos,
                   clientes=executar("pactl", "list", "clients").count("cpal-pulseaudio"))
-        if i == 1:
+        # Os primeiros ditados ainda abrem o que fica guardado.
+        if i == 5:
             base = abertos
     # A bandeja relê os microfones a cada 30 s.
     pausa(95)
     abertos = len(os.listdir(f"/proc/{app.pid}/fd"))
     registrar(parado_s=95, descritores=abertos)
-    exigir(abertos <= base + 6, f"descritores: {base} no começo, {abertos} no fim")
+    exigir(abertos <= base + 3, f"descritores: {base} no quinto ditado, {abertos} no fim")
 
 
 def cauda():
