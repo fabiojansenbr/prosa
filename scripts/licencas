@@ -1,0 +1,69 @@
+#!/usr/bin/env python3
+"""Junta as licenças de tudo que vai dentro do Prosa em LICENCAS-DE-TERCEIROS.txt.
+
+Rode depois de mudar dependências. Com --conferir, só diz se o arquivo está em dia.
+"""
+import collections
+import json
+import pathlib
+import subprocess
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+OUT = ROOT / "LICENCAS-DE-TERCEIROS.txt"
+NAMES = ("license", "licence", "copying", "notice", "unlicense", "copyright")
+RULE = "=" * 80
+
+
+def crates():
+    meta = json.loads(subprocess.check_output(
+        ["cargo", "metadata", "--format-version", "1", "--locked", "--features", "prosa/cli"], cwd=ROOT))
+    package = {p["id"]: p for p in meta["packages"]}
+    # Só o que entra no programa: ficam de fora as dependências de teste e de compilação.
+    links = {n["id"]: [d["pkg"] for d in n["deps"] if any(k["kind"] is None for k in d["dep_kinds"])]
+             for n in meta["resolve"]["nodes"]}
+    seen, todo = set(), [i for i, p in package.items() if p["name"] == "prosa"]
+    while todo:
+        i = todo.pop()
+        if i not in seen:
+            seen.add(i)
+            todo += links[i]
+    for p in (package[i] for i in seen):
+        if p["source"]:
+            home = p["repository"] or p["homepage"] or ""
+            yield f'{p["name"]} {p["version"]}', p["license"] or "?", home, p["authors"], pathlib.Path(p["manifest_path"]).parent
+
+
+def web():
+    modules = ROOT / "ui/node_modules"
+    for name in ("@fontsource-variable/atkinson-hyperlegible-next", "@fontsource-variable/literata", "@tauri-apps/api", "svelte"):
+        p = json.loads((modules / name / "package.json").read_text())
+        home = p.get("repository", "")
+        yield f'{name} {p["version"]}', p["license"], home.get("url", "") if isinstance(home, dict) else home, [], modules / name
+
+
+items = sorted([*crates(), *web(), ("whisper.cpp", "MIT", "https://github.com/ggml-org/whisper.cpp", [],
+                                    ROOT / "crates/prosa-local/vendor/whisper.cpp")], key=lambda i: i[0].lower())
+texts, listing = collections.defaultdict(list), []
+for name, spdx, home, authors, folder in items:
+    listing.append(f"{name} · {spdx} · {home}".rstrip(" ·"))
+    files = [f for f in sorted(folder.iterdir()) if f.is_file() and f.name.lower().startswith(NAMES)]
+    if not files and authors:
+        listing.append(f"    Copyright (c) {', '.join(authors)}")
+    for f in files:
+        text = "\n".join(line.rstrip() for line in f.read_text(errors="replace").strip().splitlines())
+        if name not in texts[text]:
+            texts[text].append(name)
+
+full = "\n".join([
+    "Third-party software included in Prosa",
+    "Software de terceiros incluído no Prosa",
+    "Software de terceros incluido en Prosa",
+    "", *listing, "",
+    *(f"{RULE}\n{', '.join(names)}\n{RULE}\n\n{text}\n" for text, names in texts.items())])
+if "--conferir" in sys.argv:
+    if not OUT.exists() or OUT.read_text() != full:
+        sys.exit("As licenças mudaram: rode scripts/licencas")
+else:
+    OUT.write_text(full)
+    print(f"{len(items)} componentes, {len(texts)} textos, {len(full) // 1024} KB")

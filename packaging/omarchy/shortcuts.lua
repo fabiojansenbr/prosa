@@ -1,14 +1,14 @@
--- Atalhos do Prosa. O Omarchy carrega ~/.config/prosa/shortcuts.lua quando o Prosa é o
--- backend escolhido; ditar com Alt direito e Alt+Espaço já é ligado por ele.
--- Este arquivo é seu. O Prosa só reescreve as quatro linhas abaixo, quando você muda um atalho
--- em Ajustes ou clica em Gravar atalhos no Hyprland.
+-- Prosa shortcuts. Omarchy loads ~/.config/prosa/shortcuts.lua when Prosa is the selected
+-- backend; it already binds Right Alt and Alt+Space to dictation.
+-- This file is yours. Prosa only rewrites the four lines below, when you change a shortcut in
+-- Settings or click the button that saves the shortcuts to Hyprland.
 local dictate = {}
 local ask = { "ALT + SHIFT + SPACE" }
 local translate = { "ALT + CTRL + SPACE" }
 local cancel = { "Escape" }
 
--- O Ctrl+Espaço também é o prefixo do tmux e do Herdr: com um terminal em foco, ele fica com o
--- terminal. Para usá-lo no Prosa também ali, troque o corpo por "return false".
+-- Ctrl+Space is also the prefix of tmux and Herdr: with a terminal in focus, it stays with the
+-- terminal. To use it for Prosa there too, replace the body with "return false".
 local function in_terminal()
   local window = hl.get_active_window()
   if not window then return false end
@@ -27,9 +27,9 @@ local function bind(keys, command, description)
   for _, key in ipairs(keys) do
     local action, options = hl.dsp.exec_cmd(command), { description = description }
     if key:match("_[LR]$") then
-      -- Só modificadores, como Ctrl+Shift: vale ao soltar, e só se nenhuma outra tecla entrou
-      -- no meio. Assim Ctrl+Shift+V continua sendo do programa. Sem ignore_mods, soltar primeiro
-      -- a tecla que foi apertada primeiro não contaria.
+      -- Modifiers only, such as Ctrl+Shift: fires on release, and only if no other key came in
+      -- between, so Ctrl+Shift+V still belongs to the program. Without ignore_mods, releasing
+      -- first the key that was pressed first would not count.
       options.release, options.non_consuming, options.ignore_mods = true, true, true
     elseif key == "CTRL + SPACE" then
       action = function()
@@ -41,13 +41,19 @@ local function bind(keys, command, description)
   end
   return binds
 end
-bind(dictate, "prosa toggle ditar", "Prosa: ditar")
-bind(ask, "prosa toggle perguntar", "Prosa: perguntar")
-bind(translate, "prosa toggle traduzir", "Prosa: traduzir")
+-- The names shown in the list of shortcuts follow the system language.
+local tag = os.getenv("LC_ALL") or os.getenv("LC_MESSAGES") or os.getenv("LANG") or ""
+local names = ({
+  pt = { "ditar", "perguntar", "traduzir", "cancelar" },
+  es = { "dictar", "preguntar", "traducir", "cancelar" },
+})[tag:sub(1, 2)] or { "dictate", "ask", "translate", "cancel" }
+bind(dictate, "prosa toggle dictate", "Prosa: " .. names[1])
+bind(ask, "prosa toggle ask", "Prosa: " .. names[2])
+bind(translate, "prosa toggle translate", "Prosa: " .. names[3])
 
--- Cancelar só é do Prosa enquanto a faixa de gravação está na tela; fora disso a tecla
--- segue para os apps.
-local cancels = bind(cancel, "prosa cancel", "Prosa: cancelar")
+-- Cancel belongs to Prosa only while its recording strip is on screen; otherwise the key goes
+-- to the apps.
+local cancels = bind(cancel, "prosa cancel", "Prosa: " .. names[4])
 local visible = 0
 local function update()
   for _, bound in ipairs(cancels) do bound:set_enabled(visible > 0) end

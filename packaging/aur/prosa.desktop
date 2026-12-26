@@ -1,11 +1,15 @@
 [Desktop Entry]
 Type=Application
 Name=Prosa
-GenericName=Ditado por voz
-Comment=Fale e receba o texto pronto no campo em foco
+GenericName=Voice dictation
+GenericName[pt]=Ditado por voz
+GenericName[es]=Dictado por voz
+Comment=Speak and get finished text in the focused field
+Comment[pt]=Fale e receba o texto pronto no campo em foco
+Comment[es]=Habla y recibe el texto listo en el campo activo
 Exec=prosa
 Icon=prosa
 Terminal=false
 Categories=Utility;Accessibility;
-Keywords=ditado;voz;transcrição;tradução;dictation;
+Keywords=dictation;voice;transcription;translation;ditado;voz;transcrição;dictado;transcripción;
 StartupNotify=true

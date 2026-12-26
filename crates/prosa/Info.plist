@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
   <key>NSMicrophoneUsageDescription</key>
-  <string>O Prosa ouve o microfone só enquanto você grava, para transformar a fala em texto.</string>
+  <string>Prosa listens to the microphone only while you record, to turn speech into text.</string>
   <key>LSUIElement</key>
   <true/>
 </dict>

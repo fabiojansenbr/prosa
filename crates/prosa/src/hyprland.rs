@@ -23,7 +23,7 @@ end
 
 /// Põe as funções de hoje num arquivo antigo, sem mexer no que a pessoa mudou em volta.
 fn upgrade(file: &str) -> String {
-    let start = SHORTCUTS.find("-- O Ctrl+Espaço também");
+    let start = SHORTCUTS.find("-- Ctrl+Space is also");
     let end = SHORTCUTS.find("bind(dictate,");
     match (start, end) {
         (Some(start), Some(end)) => file.replacen(OLD_BIND, &SHORTCUTS[start..end], 1),
@@ -244,7 +244,7 @@ mod tests {
             translate: vec!["ControlLeft+Space".into()],
             ..Default::default()
         };
-        let start = SHORTCUTS.find("-- O Ctrl+Espaço também").unwrap();
+        let start = SHORTCUTS.find("-- Ctrl+Space is also").unwrap();
         let end = SHORTCUTS.find("bind(dictate,").unwrap();
         let old = format!(
             "{}{OLD_BIND}{}-- meu\n",

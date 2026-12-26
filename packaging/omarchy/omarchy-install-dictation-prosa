@@ -1,7 +1,7 @@
 #!/bin/bash
 # omarchy:summary=Set up Prosa as the dictation backend
 #
-# Não instala pacote nem pede senha: copia os atalhos e seleciona o backend.
+# Installs no package and asks for no password: copies the shortcuts and selects the backend.
 set -euo pipefail
 
 share=${PROSA_SHARE:-/usr/share/prosa}
@@ -9,13 +9,13 @@ config=${XDG_CONFIG_HOME:-$HOME/.config}/prosa
 
 for program in prosa omarchy-dictation-prosa omarchy-dictation-use; do
   if ! command -v "$program" >/dev/null; then
-    echo "Não encontrei $program no PATH." >&2
+    echo "Could not find $program in PATH." >&2
     exit 1
   fi
 done
 
 mkdir -p "$config"
-# Os atalhos são do usuário depois da primeira instalação.
+# The shortcuts belong to the user after the first install.
 if [[ ! -e $config/shortcuts.lua ]]; then
   install -m 644 "$share/omarchy/shortcuts.lua" "$config/shortcuts.lua"
 fi
@@ -23,8 +23,26 @@ fi
 omarchy-dictation-use prosa
 omarchy-restart-hyprctl
 
-echo "Prosa selecionado para ditado."
-echo "  Alt direito (segurar) ou Alt+Espaço   ditar"
-echo "  Alt+Shift+Espaço                      perguntar"
-echo "  Ctrl+Alt+Espaço                       traduzir"
-echo "  Esc, enquanto grava ou escreve        cancelar"
+case ${LC_ALL:-${LC_MESSAGES:-${LANG:-}}} in
+pt*)
+  echo "Prosa selecionado para ditado."
+  echo "  Alt direito (segurar) ou Alt+Espaço   ditar"
+  echo "  Alt+Shift+Espaço                      perguntar"
+  echo "  Ctrl+Alt+Espaço                       traduzir"
+  echo "  Esc, enquanto grava ou escreve        cancelar"
+  ;;
+es*)
+  echo "Prosa seleccionado para dictado."
+  echo "  Alt derecho (mantener) o Alt+Espacio  dictar"
+  echo "  Alt+Shift+Espacio                     preguntar"
+  echo "  Ctrl+Alt+Espacio                      traducir"
+  echo "  Esc, mientras graba o escribe         cancelar"
+  ;;
+*)
+  echo "Prosa selected for dictation."
+  echo "  Right Alt (hold) or Alt+Space         dictate"
+  echo "  Alt+Shift+Space                       ask"
+  echo "  Ctrl+Alt+Space                        translate"
+  echo "  Esc, while recording or writing       cancel"
+  ;;
+esac

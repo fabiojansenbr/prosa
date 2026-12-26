@@ -33,16 +33,25 @@
     "targets": "all",
     "resources": {
       "../../LICENSE": "licencas/Prosa.txt",
+      "../../LICENCAS-DE-TERCEIROS.txt": "licencas/Terceiros.txt",
       "../prosa-local/vendor/whisper.cpp/LICENSE": "licencas/whisper.cpp.txt"
     },
     "category": "Productivity",
-    "shortDescription": "Ditado por voz",
-    "longDescription": "Fale e receba o texto pronto no campo em foco, com revisão, tradução e perguntas.",
+    "shortDescription": "Voice dictation",
+    "longDescription": "Speak and get finished text in the focused field, with clean-up, translation and questions.",
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
     "macOS": {
       "minimumSystemVersion": "13.0",
       "signingIdentity": "-",
-      "entitlements": "Entitlements.plist"
+      "entitlements": "Entitlements.plist",
+      "files": {
+        "Resources/en.lproj/InfoPlist.strings": "macos/en.lproj/InfoPlist.strings",
+        "Resources/es.lproj/InfoPlist.strings": "macos/es.lproj/InfoPlist.strings",
+        "Resources/pt.lproj/InfoPlist.strings": "macos/pt.lproj/InfoPlist.strings"
+      }
+    },
+    "windows": {
+      "nsis": { "languages": ["English", "PortugueseBR", "Spanish"] }
     },
     "linux": {
       "deb": { "depends": ["libgtk-layer-shell0", "wl-clipboard"] },

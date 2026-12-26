@@ -3,22 +3,22 @@
 pkgname=prosa
 pkgver=0.1.0
 pkgrel=6
-pkgdesc='Ditado por voz com revisão, tradução e perguntas, para Omarchy e Hyprland'
+pkgdesc='Voice dictation with clean-up, translation and questions, for Omarchy and Hyprland'
 arch=(x86_64 aarch64)
 license=(MIT)
 depends=(alsa-lib dbus gtk-layer-shell gtk3 hicolor-icon-theme libayatana-appindicator webkit2gtk-4.1 wl-clipboard xdg-utils)
 makedepends=(cargo clang cmake nodejs npm shaderc spirv-headers vulkan-headers)
 optdepends=(
-  'fcitx5: reconhecer campos de senha no Chromium e em apps Electron'
-  'libpulse: silenciar os outros aplicativos durante a gravação'
-  'org.freedesktop.secrets: guardar as chaves dos provedores (gnome-keyring, KWallet, KeePassXC)'
-  'vulkan-icd-loader: transcrição local na placa de vídeo'
-  'vulkan-radeon: driver Vulkan para AMD'
-  'vulkan-intel: driver Vulkan para Intel'
-  'nvidia-utils: driver Vulkan para NVIDIA'
-  'wtype: colar no Sway e no Hyprland anterior à configuração em Lua'
-  'xclip: área de transferência no X11'
-  'xdotool: janela em foco e colagem no X11'
+  'fcitx5: recognize password fields in Chromium and Electron apps'
+  'libpulse: mute other apps while recording'
+  'org.freedesktop.secrets: store provider keys (gnome-keyring, KWallet, KeePassXC)'
+  'vulkan-icd-loader: local transcription on the graphics card'
+  'vulkan-radeon: Vulkan driver for AMD'
+  'vulkan-intel: Vulkan driver for Intel'
+  'nvidia-utils: Vulkan driver for NVIDIA'
+  'wtype: paste on Sway and on Hyprland before the Lua config'
+  'xclip: clipboard on X11'
+  'xdotool: focused window and pasting on X11'
 )
 # O LTO do makepkg quebra a ligação do C embutido (SQLite, criptografia) com o Rust; o Cargo já
 # tira os símbolos, e o pacote de depuração sairia vazio.
@@ -65,7 +65,7 @@ package() {
   install -Dm755 packaging/omarchy/omarchy-{dictation,install-dictation}-prosa -t "$pkgdir/usr/bin"
   install -Dm644 packaging/omarchy/{shortcuts.lua,hyprland.lua,menu.jsonc} -t "$pkgdir/usr/share/prosa/omarchy"
   install -Dm644 "$startdir/prosa.desktop" -t "$pkgdir/usr/share/applications"
-  install -Dm644 LICENSE -t "$pkgdir/usr/share/licenses/$pkgname"
+  install -Dm644 LICENSE LICENCAS-DE-TERCEIROS.txt -t "$pkgdir/usr/share/licenses/$pkgname"
   install -Dm644 crates/prosa-local/vendor/whisper.cpp/LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE-whisper.cpp"
   local size
   for size in 32 128; do
