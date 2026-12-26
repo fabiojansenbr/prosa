@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../lib/texto'
   import { onMount } from 'svelte'
   import Chave from '../components/Chave.svelte'
   import Confirmar from '../components/Confirmar.svelte'
@@ -25,7 +26,7 @@
   let loading = false
 
   const KEEP: [Retention, string][] = [
-    ['forever', 'para sempre'], ['year', 'por 1 ano'], ['month', 'por 1 mês'], ['week', 'por 1 semana'], ['day', 'por 24 horas'], ['never', 'nunca'],
+    ['forever', t('para sempre')], ['year', t('por 1 ano')], ['month', t('por 1 mês')], ['week', t('por 1 semana')], ['day', t('por 24 horas')], ['never', t('nunca')],
   ]
   const order = KEEP.map(([k]) => k)
   const days = $derived(
@@ -87,7 +88,7 @@
   async function clear() {
     try {
       await call('history_clear')
-      app.say('Histórico apagado.')
+      app.say(t('Histórico apagado.'))
       await load()
     } catch (e) {
       app.fail(e)
@@ -95,11 +96,11 @@
   }
 </script>
 
-<h1>Histórico</h1>
+<h1>{t('Histórico')}</h1>
 <div class="barra">
-  <input type="search" class="cresce" aria-label="Buscar no histórico" placeholder="Buscar no texto, no app ou na janela" bind:value={query} oninput={search} />
-  <Escolha bind:value={filter} label="Filtrar" onpick={() => load()}
-    options={[['all', 'Tudo'], ['dictate', 'Ditados'], ['ask', 'Perguntas'], ['translate', 'Traduções'], ['failed', 'Falhas']]} />
+  <input type="search" class="cresce" aria-label={t('Buscar no histórico')} placeholder={t('Buscar no texto, no app ou na janela')} bind:value={query} oninput={search} />
+  <Escolha bind:value={filter} label={t('Filtrar')} onpick={() => load()}
+    options={[['all', t('Tudo')], ['dictate', t('Ditados')], ['ask', t('Perguntas')], ['translate', t('Traduções')], ['failed', t('Falhas')]]} />
 </div>
 
 {#if !entries || error}
@@ -107,12 +108,12 @@
 {:else if !days.length}
   <div class="vazio">
     {#if query.trim() || filter !== 'all'}
-      <p>Nada encontrado{query.trim() ? ` para “${query.trim()}”` : ' neste filtro'}.</p>
-      <button class="botao" onclick={() => { query = ''; filter = 'all'; void load() }}>Limpar busca</button>
+      <p>{query.trim() ? t('Nada encontrado para “{busca}”.', { busca: query.trim() }) : t('Nada encontrado neste filtro.')}</p>
+      <button class="botao" onclick={() => { query = ''; filter = 'all'; void load() }}>{t('Limpar busca')}</button>
     {:else if config.retention === 'never'}
-      <p>O histórico está desligado. Só as contagens do Início são guardadas.</p>
+      <p>{t('O histórico está desligado. Só as contagens do Início são guardadas.')}</p>
     {:else}
-      <p>O que você ditar aparece aqui, com o texto bruto e o áudio para repetir.</p>
+      <p>{t('O que você ditar aparece aqui, com o texto bruto e o áudio para repetir.')}</p>
     {/if}
   </div>
 {:else}
@@ -127,23 +128,23 @@
       </div>
     </section>
   {/each}
-  {#if more}<button class="botao mais" disabled={loadingMore} onclick={() => load(true)}>{loadingMore ? 'Carregando…' : 'Mostrar mais antigos'}</button>{/if}
+  {#if more}<button class="botao mais" disabled={loadingMore} onclick={() => load(true)}>{loadingMore ? t('Carregando…') : t('Mostrar mais antigos')}</button>{/if}
 {/if}
 
 <div class="guarda">
-  <Secao title="O que fica guardado" hint="Tudo neste computador.">
-    <label class="linha">Guardar textos
+  <Secao title={t('O que fica guardado')} hint={t('Tudo neste computador.')}>
+    <label class="linha">{t('Guardar textos')}
       <select value={config.retention} onchange={keep}>{#each KEEP as [k, name] (k)}<option value={k}>{name}</option>{/each}</select>
     </label>
-    <Chave bind:checked={config.keep_audio} label="Guardar também o áudio" hint="Sem ele não dá para repetir um ditado que falhou." />
-    <button class="texto perigo" disabled={!entries?.length} onclick={() => wipe.ask()}>Apagar todo o histórico</button>
+    <Chave bind:checked={config.keep_audio} label={t('Guardar também o áudio')} hint={t('Sem ele não dá para repetir um ditado que falhou.')} />
+    <button class="texto perigo" disabled={!entries?.length} onclick={() => wipe.ask()}>{t('Apagar todo o histórico')}</button>
   </Secao>
 </div>
 
-<Confirmar bind:this={wipe} title="Apagar todo o histórico?" action="Apagar tudo" onconfirm={clear}
-  text="Textos e áudios somem deste computador e não há como desfazer. As contagens do Início continuam." />
-<Confirmar bind:this={shorten} title="Guardar textos {KEEP.find(([k]) => k === next)?.[1]}?" action="Mudar e apagar" onconfirm={applyKeep}
-  text={next === 'never' ? 'Todo o histórico é apagado agora, com os áudios, e nada novo será guardado.' : 'O que for mais antigo que isso é apagado agora, com os áudios.'} />
+<Confirmar bind:this={wipe} title={t('Apagar todo o histórico?')} action={t('Apagar tudo')} onconfirm={clear}
+  text={t('Textos e áudios somem deste computador e não há como desfazer. As contagens do Início continuam.')} />
+<Confirmar bind:this={shorten} title={t('Guardar textos {prazo}?', { prazo: KEEP.find(([k]) => k === next)?.[1] ?? '' })} action={t('Mudar e apagar')} onconfirm={applyKeep}
+  text={next === 'never' ? t('Todo o histórico é apagado agora, com os áudios, e nada novo será guardado.') : t('O que for mais antigo que isso é apagado agora, com os áudios.')} />
 
 <style>
   .barra { display: grid; gap: 0.7rem; margin: 1rem 0 1.4rem; }

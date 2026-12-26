@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from './lib/texto'
   import { onMount } from 'svelte'
   import Markdown from './components/Markdown.svelte'
   import { call, hideWindow, on, type Card } from './lib/api'
@@ -33,7 +34,7 @@
     }
     if (!bad) timer = window.setTimeout(() => (said = ''), 2500)
   }
-  const copy = () => card && attempt(() => call('copy', { text: card!.markdown ? asText(card!.body) : card!.body }), 'Copiado')
+  const copy = () => card && attempt(() => call('copy', { text: card!.markdown ? asText(card!.body) : card!.body }), t('Copiado'))
   const open = (url: string) =>
     attempt(async () => {
       try {
@@ -41,7 +42,7 @@
       } catch {
         await call('copy', { text: url })
       }
-    }, 'Link aberto ou copiado')
+    }, t('Link aberto ou copiado'))
   const close = () => void hideWindow().catch(() => {})
 
   onMount(() => {
@@ -59,25 +60,25 @@
   <div class="rolagem" bind:this={page}>
     {#if card}
       <header>
-        <h1 class="escrita">{card.title || 'Resposta'}</h1>
+        <h1 class="escrita">{card.title || t('Resposta')}</h1>
         {#if card.source}
           <div class="fonte miudo">
-            <p class={['medio', { curta: !whole && long }]}><span class="fraco">Sobre o trecho</span> “{card.source.trim()}”</p>
-            {#if long}<button class="texto miudo" aria-expanded={whole} onclick={() => (whole = !whole)}>{whole ? 'Encolher trecho' : 'Ver trecho inteiro'}</button>{/if}
+            <p class={['medio', { curta: !whole && long }]}><span class="fraco">{t('Sobre o trecho')}</span> “{card.source.trim()}”</p>
+            {#if long}<button class="texto miudo" aria-expanded={whole} onclick={() => (whole = !whole)}>{whole ? t('Encolher trecho') : t('Ver trecho inteiro')}</button>{/if}
           </div>
         {/if}
       </header>
       {#if card.body.trim() && card.markdown}<Markdown text={card.body} onlink={open} />
       {:else if card.body.trim()}<p class="escrita cru">{card.body}</p>
-      {:else}<p class="medio">A resposta veio vazia. Tente perguntar de outro jeito.</p>{/if}
+      {:else}<p class="medio">{t('A resposta veio vazia. Tente perguntar de outro jeito.')}</p>{/if}
     {:else if card === null}
-      <p class="medio">Nenhuma resposta por aqui. Use o atalho de perguntar.</p>
+      <p class="medio">{t('Nenhuma resposta por aqui. Use o atalho de perguntar.')}</p>
     {/if}
   </div>
   <footer>
     <span class={['miudo', { erro: bad }]} role="status">{said}</span>
-    <button class="botao" onclick={close}>Fechar {#if focused}<small class="fraco">Esc</small>{/if}</button>
-    {#if card?.body.trim()}<button class="botao cheio" bind:this={copyButton} onclick={copy}>Copiar</button>{/if}
+    <button class="botao" onclick={close}>{t('Fechar')} {#if focused}<small class="fraco">Esc</small>{/if}</button>
+    {#if card?.body.trim()}<button class="botao cheio" bind:this={copyButton} onclick={copy}>{t('Copiar')}</button>{/if}
   </footer>
 </div>
 

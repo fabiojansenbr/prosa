@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { n, t } from '../lib/texto'
+  import Frase from '../components/Frase.svelte'
   import { onMount } from 'svelte'
   import Chave from '../components/Chave.svelte'
   import Confirmar from '../components/Confirmar.svelte'
@@ -19,15 +21,15 @@
   let forget: Confirmar
   const reviser = $derived(llmWhere(config.llm))
 
-  const SAID = 'é então avisa a Bia que a entrega ficou pra terça não pra quarta de manhã'
-  const LEVELS: { key: Cleanup; name: string; hint: string; text: string }[] = [
-    { key: 'verbatim', name: 'Literal', hint: 'A transcrição como veio, sem passar pela IA.', text: SAID },
-    { key: 'light', name: 'Leve', hint: 'Pontua, tira vícios e respeita quando você se corrige.', text: 'Avisa a Bia que a entrega ficou pra quarta de manhã.' },
-    { key: 'full', name: 'Completa', hint: 'Também ajusta frases, monta listas e separa parágrafos.', text: 'Avise a Bia: a entrega ficou para quarta de manhã.' },
+  const SAID = t('é então avisa a Bia que a entrega ficou pra terça não pra quarta de manhã')
+  const LEVELS: { key: Cleanup; name: string; option: string; hint: string; text: string }[] = [
+    { key: 'verbatim', name: t('Literal'), option: t('literal'), hint: t('A transcrição como veio, sem passar pela IA.'), text: SAID },
+    { key: 'light', name: t('Leve'), option: t('leve'), hint: t('Pontua, tira vícios e respeita quando você se corrige.'), text: t('Avisa a Bia que a entrega ficou pra quarta de manhã.') },
+    { key: 'full', name: t('Completa'), option: t('completa'), hint: t('Também ajusta frases, monta listas e separa parágrafos.'), text: t('Avise a Bia: a entrega ficou para quarta de manhã.') },
   ]
   const SHORT = [3, 5, 8, 12]
-  const TONES: [Tone, string][] = [['auto', 'conforme o app'], ['casual', 'informal'], ['neutral', 'neutro'], ['formal', 'formal'], ['technical', 'técnico']]
-  const CATEGORY: Record<string, string> = { chat: 'Conversas', email: 'E-mail', code: 'Código', docs: 'Documentos', other: 'Outros apps' }
+  const TONES: [Tone, string][] = [['auto', t('conforme o app')], ['casual', t('informal')], ['neutral', t('neutro')], ['formal', t('formal')], ['technical', t('técnico')]]
+  const CATEGORY: Record<string, string> = { chat: t('Conversas'), email: t('E-mail'), code: t('Código'), docs: t('Documentos'), other: t('Outros apps') }
 
   async function load() {
     error = ''
@@ -48,7 +50,7 @@
     e.preventDefault()
     const name = fresh.trim().toLowerCase()
     if (!name) return
-    if (config.app_rules.some((r) => r.app === name)) return void app.say(`Já existe uma regra para ${name}.`)
+    if (config.app_rules.some((r) => r.app === name)) return void app.say(t('Já existe uma regra para {app}.', { app: name }))
     config.app_rules.push({ app: name, cleanup: null, tone: 'auto', note: '' })
     fresh = ''
   }
@@ -56,17 +58,17 @@
     try {
       await call('style_reset')
       await load()
-      app.say('Perfil apagado. O Prosa recomeça do zero.')
+      app.say(t('Perfil apagado. O Prosa recomeça do zero.'))
     } catch (e) {
       app.fail(e)
     }
   }
 </script>
 
-<h1>Estilo</h1>
+<h1>{t('Estilo')}</h1>
 
-<Secao title="Revisão" hint="Quanto a IA pode mexer no que você falou.">
-  <div class="niveis" role="radiogroup" aria-label="Nível de revisão">
+<Secao title={t('Revisão')} hint={t('Quanto a IA pode mexer no que você falou.')}>
+  <div class="niveis" role="radiogroup" aria-label={t('Nível de revisão')}>
     {#each LEVELS as l (l.key)}
       <label class={{ atual: config.cleanup === l.key }}>
         <span class="linha"><input type="radio" name="nivel" value={l.key} bind:group={config.cleanup} /><strong class={{ marca: config.cleanup === l.key }}>{l.name}</strong></span>
@@ -77,56 +79,60 @@
   </div>
   <Excecoes bind:config />
   {#if config.cleanup !== 'verbatim'}
-    <label class="curtos">Entregar sem a IA
+    <label class="curtos">{t('Entregar sem a IA')}
       <select bind:value={config.short_words}>
-        <option value={0}>nenhum ditado</option>
-        {#each SHORT.includes(config.short_words) || !config.short_words ? SHORT : [config.short_words, ...SHORT] as n (n)}
-          <option value={n}>ditados de até {n} palavras</option>
+        <option value={0}>{t('nenhum ditado')}</option>
+        {#each SHORT.includes(config.short_words) || !config.short_words ? SHORT : [config.short_words, ...SHORT] as limit (limit)}
+          <option value={limit}>{t('ditados de até {total} palavras', { total: limit })}</option>
         {/each}
       </select>
     </label>
-    <p class="miudo medio">Texto curto sai mais rápido, como foi transcrito. A IA ainda revisa se houver hesitação, correção no
-      meio da fala ou um nome quase igual a um do dicionário, e nos apps com tom ou instrução próprios. No Histórico, <strong>Repetir</strong> sempre passa por ela.</p>
+    <p class="miudo medio">
+      {#snippet repetir()}<strong>{t('Repetir')}</strong>{/snippet}
+      <Frase texto={'Texto curto sai mais rápido, como foi transcrito. A IA ainda revisa se houver hesitação, correção no meio da fala ou um nome quase igual a um do dicionário, e nos apps com tom ou instrução próprios. No Histórico, {repetir} sempre passa por ela.'} partes={{ repetir }} />
+    </p>
   {/if}
 </Secao>
 
-<Secao title="Por aplicativo" hint="Vale quando o nome aparece no app em foco. A regra mais específica ganha.">
+<Secao title={t('Por aplicativo')} hint={t('Vale quando o nome aparece no app em foco. A regra mais específica ganha.')}>
   {#if config.app_rules.length}
     <ul>
       {#each config.app_rules as rule, i (rule)}
         <li>
           <strong>{rule.app}</strong>
-          <label>Revisão
+          <label>{t('Revisão')}
             <select bind:value={rule.cleanup}>
-              <option value={null}>a geral</option>
-              {#each LEVELS as l (l.key)}<option value={l.key}>{l.name.toLowerCase()}</option>{/each}
+              <option value={null}>{t('a geral')}</option>
+              {#each LEVELS as l (l.key)}<option value={l.key}>{l.option}</option>{/each}
             </select>
           </label>
-          <label>Tom
+          <label>{t('Tom')}
             <select bind:value={rule.tone}>{#each TONES as [k, name] (k)}<option value={k}>{name}</option>{/each}</select>
           </label>
-          <button class="texto miudo tirar" aria-label="Tirar a regra de {rule.app}" onclick={() => {
+          <button class="texto miudo tirar" aria-label={t('Tirar a regra de {nome}', { nome: rule.app })} onclick={() => {
             config.app_rules.splice(i, 1)
-          }}>Tirar</button>
-          <input class="nota" aria-label="Instrução para {rule.app}" placeholder="Instrução extra, se precisar" bind:value={rule.note} />
+          }}>{t('Tirar')}</button>
+          <input class="nota" aria-label={t('Instrução para {nome}', { nome: rule.app })} placeholder={t('Instrução extra, se precisar')} bind:value={rule.note} />
         </li>
       {/each}
     </ul>
   {/if}
   <form class="linha" onsubmit={add}>
-    <input class="cresce" list="apps" aria-label="Nome do aplicativo" placeholder="Nome do app, como slack" bind:value={fresh} />
+    <input class="cresce" list="apps" aria-label={t('Nome do aplicativo')} placeholder={t('Nome do app, como slack')} bind:value={fresh} />
     <datalist id="apps">{#each apps as a (a)}<option value={a}></option>{/each}</datalist>
-    <button class="botao" disabled={!fresh.trim()}>Criar regra</button>
+    <button class="botao" disabled={!fresh.trim()}>{t('Criar regra')}</button>
   </form>
 </Secao>
 
-<Secao title="Como você escreve" hint="Perfil aprendido com os seus ditados. Fica guardado neste computador e vai junto com cada pedido de revisão.">
-  <Chave bind:checked={config.learn_style} label="Aprender meu estilo"
-    hint="De tempos em tempos, até 20 ditados recentes do mesmo tipo de app vão, como você os falou, para a IA que revisa ({reviser === 'local' ? `${providerName(config.llm.kind)}, neste computador` : whereText(reviser)}). Ela descreve o seu jeito de escrever. Ditados no nível literal nunca vão." />
+<Secao title={t('Como você escreve')} hint={t('Perfil aprendido com os seus ditados. Fica guardado neste computador e vai junto com cada pedido de revisão.')}>
+  <Chave bind:checked={config.learn_style} label={t('Aprender meu estilo')}
+    hint={t('De tempos em tempos, até 20 ditados recentes do mesmo tipo de app vão, como você os falou, para a IA que revisa ({onde}). Ela descreve o seu jeito de escrever. Ditados no nível literal nunca vão.', {
+      onde: reviser === 'local' ? t('{nome}, neste computador', { nome: providerName(config.llm.kind) }) : whereText(reviser),
+    })} />
   {#if !profile || error}
     <Estado loading={!error} {error} retry={load} />
   {:else if !profile.profiles.length && !config.learn_style}
-    <p class="medio">Desligado, e nada foi aprendido.</p>
+    <p class="medio">{t('Desligado, e nada foi aprendido.')}</p>
   {:else}
     <dl class={{ apagado: !config.learn_style }}>
       {#each profile.profiles as s (s.category)}
@@ -135,23 +141,23 @@
       {#if config.learn_style}
         {#each Object.entries(CATEGORY) as [key, label] (key)}
           {#if !profile.profiles.some((s) => s.category === key)}
-            {const n = $derived(profile.remaining[key])}
-            <div><dt>{label}</dt><dd class="medio">{n === 0 ? 'Já há ditados suficientes para a próxima análise.' : n === 1 ? 'Falta 1 ditado revisado.' : `Faltam ${n} ditados revisados.`}</dd></div>
+            {const remaining = $derived(profile.remaining[key])}
+            <div><dt>{label}</dt><dd class="medio">{remaining === 0 ? t('Já há ditados suficientes para a próxima análise.') : n(remaining, 'Falta {n} ditado revisado.', 'Faltam {n} ditados revisados.')}</dd></div>
           {/if}
         {/each}
       {/if}
     </dl>
-    {#if !config.learn_style}<p class="miudo medio">O perfil está guardado, mas não é usado.</p>{/if}
-    {#if profile.profiles.length}<button class="texto perigo" onclick={() => forget.ask()}>Esquecer meu estilo</button>{/if}
+    {#if !config.learn_style}<p class="miudo medio">{t('O perfil está guardado, mas não é usado.')}</p>{/if}
+    {#if profile.profiles.length}<button class="texto perigo" onclick={() => forget.ask()}>{t('Esquecer meu estilo')}</button>{/if}
   {/if}
 </Secao>
 
-<Secao title="Formatação">
-  <Chave bind:checked={config.cjk_latin_space} label="Espaço entre escrita asiática e latina" hint="Ligado: 東京 Tower. Desligado: 東京Tower." />
+<Secao title={t('Formatação')}>
+  <Chave bind:checked={config.cjk_latin_space} label={t('Espaço entre escrita asiática e latina')} hint={t('Ligado: 東京 Tower. Desligado: 東京Tower.')} />
 </Secao>
 
-<Confirmar bind:this={forget} title="Esquecer meu estilo?" action="Esquecer" onconfirm={reset}
-  text="O perfil é apagado e não há como desfazer. Ele se forma de novo com os próximos ditados." />
+<Confirmar bind:this={forget} title={t('Esquecer meu estilo?')} action={t('Esquecer')} onconfirm={reset}
+  text={t('O perfil é apagado e não há como desfazer. Ele se forma de novo com os próximos ditados.')} />
 
 <style>
   h1 { margin-bottom: 1.2rem; }

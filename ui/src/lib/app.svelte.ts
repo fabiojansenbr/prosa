@@ -1,3 +1,4 @@
+import { t } from './texto'
 import { motor } from './motor.svelte'
 import { issue } from './sobre'
 import { call, listening, on, type Config, type State } from './api'
@@ -6,7 +7,7 @@ import { errorText } from './format'
 export const PAGES = ['inicio', 'historico', 'dicionario', 'estilo', 'modelos', 'ajustes'] as const
 export type Page = (typeof PAGES)[number]
 export const PAGE_NAME: Record<Page, string> = {
-  inicio: 'Início', historico: 'Histórico', dicionario: 'Dicionário', estilo: 'Estilo', modelos: 'Modelos', ajustes: 'Ajustes',
+  inicio: t('Início'), historico: t('Histórico'), dicionario: t('Dicionário'), estilo: t('Estilo'), modelos: t('Modelos'), ajustes: t('Ajustes'),
 }
 
 export interface Toast { id: number; text: string; bad?: boolean; undo?: () => void; end?: () => void }
@@ -82,7 +83,7 @@ class App {
         this.#stored = text
       } catch (e) {
         if (this.#saved === text) [this.#saved, this.config] = [this.#stored, JSON.parse(this.#stored)]
-        this.fail(e, 'A mudança não foi salva.')
+        this.fail(e, t('A mudança não foi salva.'))
       }
     }
     return (this.#queue = this.#queue.then(save))
@@ -111,7 +112,7 @@ class App {
     else toast?.end?.()
   }
 
-  async copy(text: string, said = 'Copiado.') {
+  async copy(text: string, said = t('Copiado.')) {
     try {
       await call('copy', { text })
       this.say(said)
@@ -130,7 +131,7 @@ class App {
     try {
       await call('open_url', { url })
     } catch {
-      await this.copy(url, 'Não consegui abrir o navegador. O endereço foi copiado.')
+      await this.copy(url, t('Não consegui abrir o navegador. O endereço foi copiado.'))
     }
   }
 

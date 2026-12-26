@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../lib/texto'
   import { findLangs, langName } from '../lib/langs'
 
   let { value = $bindable(), label, ordered = false, min = 0 }: {
@@ -22,13 +23,13 @@
     value = [...value, code]
     query = ''
     cursor = 0
-    said = `${langName(code)} na lista`
+    said = t('{idioma} na lista', { idioma: langName(code) })
   }
   function move(code: string, to: number) {
     if (to < 0 || to >= value.length) return
     const rest = value.filter((c) => c !== code)
     value = [...rest.slice(0, to), code, ...rest.slice(to)]
-    said = `${langName(code)}, posição ${to + 1} de ${value.length}`
+    said = t('{idioma}, posição {pos} de {total}', { idioma: langName(code), pos: to + 1, total: value.length })
   }
   function key(e: KeyboardEvent) {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -67,26 +68,26 @@
               <svg width="10" height="14" viewBox="0 0 10 14" fill="currentColor"><path d="M1 1h2v2H1zM7 1h2v2H7zM1 6h2v2H1zM7 6h2v2H7zM1 11h2v2H1zM7 11h2v2H7z" /></svg>
             </button>
           {/if}
-          <span class="nome">{langName(code)}{#if ordered && i === 0}<small class="fraco">&ensp;padrão</small>{/if}</span>
+          <span class="nome">{langName(code)}{#if ordered && i === 0}<small class="fraco">&ensp;{t('padrão')}</small>{/if}</span>
           {#if ordered}
-            <button class="icone" disabled={i === 0} aria-label="Subir {langName(code)}" onclick={() => move(code, i - 1)}>↑</button>
-            <button class="icone" disabled={i === value.length - 1} aria-label="Descer {langName(code)}" onclick={() => move(code, i + 1)}>↓</button>
+            <button class="icone" disabled={i === 0} aria-label={t('Subir {nome}', { nome: langName(code) })} onclick={() => move(code, i - 1)}>↑</button>
+            <button class="icone" disabled={i === value.length - 1} aria-label={t('Descer {nome}', { nome: langName(code) })} onclick={() => move(code, i + 1)}>↓</button>
           {/if}
-          <button class="texto miudo" disabled={value.length <= min} aria-label="Tirar {langName(code)}" onclick={() => (value = value.filter((c) => c !== code))}>Tirar</button>
+          <button class="texto miudo" disabled={value.length <= min} aria-label={t('Tirar {nome}', { nome: langName(code) })} onclick={() => (value = value.filter((c) => c !== code))}>{t('Tirar')}</button>
         </li>
       {/each}
     </ol>
   {/if}
   <div class="busca">
-    <input role="combobox" aria-label="Adicionar em {label}" aria-expanded={open} aria-controls="{id}-lista" aria-autocomplete="list"
-      aria-activedescendant={open && found.length ? `${id}-${cursor}` : undefined} placeholder="Adicionar idioma"
+    <input role="combobox" aria-label={t('Adicionar em {nome}', { nome: label })} aria-expanded={open} aria-controls="{id}-lista" aria-autocomplete="list"
+      aria-activedescendant={open && found.length ? `${id}-${cursor}` : undefined} placeholder={t('Adicionar idioma')}
       bind:value={query} onkeydown={key} onclick={() => (open = true)} onblur={() => (open = false)}
       oninput={() => { open = true; cursor = 0 }} />
-    <ul id="{id}-lista" role="listbox" aria-label="Idiomas" hidden={!open}>
+    <ul id="{id}-lista" role="listbox" aria-label={t('Idiomas')} hidden={!open}>
       {#each open ? found : [] as l, i (l.code)}
         <li id="{id}-{i}" role="option" aria-selected={i === cursor} onpointerdown={(e) => { e.preventDefault(); add(l.code) }}>{l.name}</li>
       {:else}
-        <li class="fraco">Nenhum idioma com esse nome</li>
+        <li class="fraco">{t('Nenhum idioma com esse nome')}</li>
       {/each}
     </ul>
   </div>

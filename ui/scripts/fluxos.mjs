@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import * as playwright from 'playwright-core'
 import { preview } from 'vite'
+import { locale, url } from './idioma.mjs'
 
 const server = await preview({ root: resolve(import.meta.dirname, '..'), preview: { port: 4327 }, logLevel: 'error' })
 const base = server.resolvedUrls.local[0]
@@ -13,13 +14,13 @@ const browser = await playwright[process.env.MOTOR ?? 'chromium'].launch({ args:
 let failed = 0
 
 async function flow(name, path, run) {
-  const context = await browser.newContext({ viewport: { width: 1040, height: 800 }, locale: 'pt-BR', acceptDownloads: true })
+  const context = await browser.newContext({ viewport: { width: 1040, height: 800 }, locale, acceptDownloads: true })
   const page = await context.newPage()
   page.setDefaultTimeout(4000)
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   try {
-    await page.goto(base + path)
+    await page.goto(url(base + path))
     await page.waitForTimeout(250)
     await run(page)
     assert.deepEqual(errors, [])
@@ -377,7 +378,7 @@ await flow('faixa: diz para onde vai o áudio e, depois, o texto', 'faixa.html?i
   assert.equal(await p.getByText('Texto:').count(), 0)
   await button(p, 'Encerrar').click()
   await p.getByText('Texto: Claude Code, na nuvem').waitFor()
-  await p.goto(base + 'faixa.html?indicador=bar&cena=processando-literal')
+  await p.goto(url(base + 'faixa.html?indicador=bar&cena=processando-literal'))
   await p.getByText('Texto: sem IA').waitFor()
 })
 await flow('faixa: contagem do último minuto desce sozinha', 'faixa.html?cena=final', async (p) => {
@@ -404,7 +405,9 @@ await flow('cartão: HTML da resposta não vira elemento', 'cartao.html', async 
 // Ponte falsa no lugar do Tauri: confere nomes e argumentos do que sai para o Rust.
 async function tauri(p, path) {
   await p.addInitScript(() => {
+    const language = new URLSearchParams(location.search).get('lingua') || 'pt'
     const cfg = {
+      interface: language,
       onboarded: true, live_text: false, stt: { local_device: '', local_idle_minutes: 30, kind: 'local', model: '', base_url: '', languages: [], local_model_path: '' },
       llm: { kind: 'ollama', model: '', base_url: '', web_search: true }, cleanup: 'full', app_rules: [],
       shortcuts: { dictate: ['AltRight'], ask: [], translate: [], cancel: ['Escape'] }, translate_targets: ['en'], microphone: '',
@@ -412,6 +415,7 @@ async function tauri(p, path) {
       learn_style: true, learn_words: true, send_app_context: true, cjk_latin_space: false, typing_wpm: 45, sites: [], theme: 'system', strip_edge: 'bottom', indicator: 'bar', pill_edge: 'bottom', autostart: false,
     }
     const reply = {
+      language,
       get_config: cfg, words_list: [{ id: 1, word: 'Prosa', source: 'manual' }], history_list: [], style_get: { profiles: [], remaining: { chat: 5, email: 5, code: 5, docs: 5, other: 5 } }, microphones: [],
       get_status: { phase: 'idle', mode: 'dictate', elapsed_ms: 0, remaining_ms: 0, where: 'local', text_where: 'local', card: { title: 'T', source: '', body: '**corpo** e `a ** b`', markdown: true } },
       stats: { sessions: 0, words: 0, minutes: 0, avg_wpm: 0, saved_minutes: 0, typing_wpm: 45, active_days: 0, current_streak: 0, longest_streak: 0, heatmap: [] },
@@ -428,14 +432,22 @@ async function tauri(p, path) {
       unregisterCallback: () => {},
       invoke: async (cmd, args) => {
         window.calls.push([cmd, args])
-        if (cmd === 'plugin:event|listen') window.handlers[args.event] = args.handler
+        // A janela e o teste do microfone ouvem o mesmo erro.
+        if (cmd === 'plugin:event|listen') {
+          const listeners = window.handlers[args.event] ??= new Set()
+          listeners.add(args.handler)
+          return args.handler
+        }
+        if (cmd === 'plugin:event|unlisten') window.handlers[args.event]?.delete(args.eventId)
         if (window.slow) await new Promise((done) => setTimeout(done, window.slow))
         return structuredClone({ ...reply, ...window.instead?.(reply) }[cmd] ?? null)
       },
     }
-    window.fire = (event, payload) => window.cb[window.handlers[event]]({ event, id: 1, payload })
+    window.fire = (event, payload) => {
+      for (const id of window.handlers[event]) window.cb[id]({ event, id, payload })
+    }
   })
-  await p.goto(base + path)
+  await p.goto(url(base + path))
   await p.waitForTimeout(300)
   // A ponte é carregada sob demanda, então a chamada sai logo depois do clique.
   return async (cmd) => (await p.waitForTimeout(80), p.evaluate((c) => window.calls.filter((x) => x[0] === c).map((x) => x[1]), cmd))
@@ -589,7 +601,7 @@ await flow('ponte do Tauri: faixa e cartão', '', async (p) => {
   assert.deepEqual(await calls('history_list'), [])
   await button(p, 'Fechar').click()
   assert.equal((await calls('plugin:window|hide')).length, 1)
-  await p.goto(base + 'cartao.html')
+  await p.goto(url(base + 'cartao.html'))
   await p.getByText('corpo').waitFor()
   await p.keyboard.press('Escape')
   assert.equal((await calls('plugin:window|hide')).length, 1)
@@ -680,7 +692,7 @@ await flow('literal: mostra os apps que ainda passam pela IA e deixa mudar', '?p
 })
 await flow('faixa: só chama a pessoa para falar quando o microfone abre', 'faixa.html?indicador=bar&cena=abrindo', async (p) => {
   await p.getByText('Abrindo o microfone. Espere para falar').waitFor()
-  await p.goto(base + 'faixa.html?indicador=bar&cena=gravando')
+  await p.goto(url(base + 'faixa.html?indicador=bar&cena=gravando'))
   await p.waitForTimeout(300)
   assert.equal(await p.getByText('Abrindo o microfone').count(), 0)
 })
@@ -698,7 +710,7 @@ await flow('cápsula: pequena, sobre fundo transparente, e a faixa larga só qua
   assert.ok((await box()) < 340, `largura ${await box()}`)
   assert.equal(await back(), 'rgba(0, 0, 0, 0)')
   assert.equal(await p.getByText('Áudio:').count(), 0)
-  await p.goto(base + 'faixa.html?indicador=bar&cena=traduzindo')
+  await p.goto(url(base + 'faixa.html?indicador=bar&cena=traduzindo'))
   await p.getByText('Áudio:').waitFor()
   assert.equal(await box(), 960)
   assert.notEqual(await back(), 'rgba(0, 0, 0, 0)')
@@ -754,6 +766,7 @@ await flow('ponte do Tauri: o teste do microfone termina quando ele não respond
   assert.equal((await calls('mic_test')).length, 1)
   await p.evaluate(() => window.fire('error', { kind: 'microphone', detail: 'ele não respondeu', entry: null }))
   await gone(button(p, 'Parar teste'))
+  await p.getByText(/Microfone indisponível: ele não respondeu/).waitFor()
 })
 await flow('ponte do Tauri: fechar a janela não perde a última mudança', '', async (p) => {
   const calls = await tauri(p, '?pagina=modelos')
@@ -776,6 +789,15 @@ await flow('ponte do Tauri: a prática avisa quando o atalho foi o de outro modo
   await p.getByText('O atalho usado foi o de ditar. Para traduzir, use').waitFor()
   await p.evaluate(() => window.fire('finished', { mode: 'translate' }))
   await gone(p.getByText('O atalho usado foi'))
+})
+
+await flow('trocar o idioma recarrega na mesma página', '', async (p) => {
+  await button(p, 'Ajustes', false).first().click()
+  const group = p.getByRole('radiogroup', { name: 'Idioma do Prosa' })
+  await Promise.all([p.waitForEvent('load'), group.getByText('English').click()])
+  await p.getByRole('heading', { name: 'Settings', exact: true }).waitFor()
+  assert.equal(await p.locator('html').getAttribute('lang'), 'en-US')
+  assert.equal(await p.getByRole('radio', { name: 'English' }).isChecked(), true)
 })
 
 await browser.close()

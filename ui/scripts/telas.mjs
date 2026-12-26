@@ -4,6 +4,7 @@ import { mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import * as playwright from 'playwright-core'
 import { preview } from 'vite'
+import { locale, url, t } from './idioma.mjs'
 
 const [out = 'telas', only = ''] = process.argv.slice(2)
 mkdirSync(out, { recursive: true })
@@ -21,28 +22,28 @@ const shots = [
   ['historico-carregando', '/?pagina=historico&estado=carregando', wide],
   ['historico-longo', '/?pagina=historico&estado=longo', wide],
   ['dicionario-longo', '/?pagina=dicionario&estado=longo', narrow],
-  ['historico-aberto', '/?pagina=historico', wide, (p) => p.locator('article .cabeca').first().click().then(() => p.getByText('O que mudou').click())],
+  ['historico-aberto', '/?pagina=historico', wide, (p) => p.locator('article .cabeca').first().click().then(() => p.getByText(t('O que mudou')).click())],
   ['historico-longo-aberto', '/?pagina=historico&estado=longo', wide, (p) => p.locator('article .cabeca').first().click()],
-  ['inicio-cartao', '/?pagina=inicio', wide, (p) => p.getByRole('button', { name: 'Fazer cartão' }).click().then(() => p.waitForTimeout(400))],
+  ['inicio-cartao', '/?pagina=inicio', wide, (p) => p.getByRole('button', { name: t('Fazer cartão') }).click().then(() => p.waitForTimeout(400))],
   ['dicionario-desfazer', '/?pagina=dicionario', wide, async (p) => {
     await p.locator('li input[type=checkbox]').nth(1).check()
     await p.locator('li input[type=checkbox]').nth(4).check()
-    await p.getByRole('button', { name: 'Apagar', exact: true }).click()
+    await p.getByRole('button', { name: t('Apagar'), exact: true }).click()
   }],
-  ['ajustes-sobre', '/?pagina=ajustes&estado=mac', narrow, (p) => p.getByText('Sobre', { exact: true }).scrollIntoViewIfNeeded()],
-  ['estilo-perfil', '/?pagina=estilo', narrow, (p) => p.getByText('Faltam 3 ditados revisados.').scrollIntoViewIfNeeded()],
+  ['ajustes-sobre', '/?pagina=ajustes&estado=mac', narrow, (p) => p.getByText(t('Sobre'), { exact: true }).scrollIntoViewIfNeeded()],
+  ['estilo-perfil', '/?pagina=estilo', narrow, (p) => p.getByText(t('Faltam {n} ditados revisados.', { n: 3 })).scrollIntoViewIfNeeded()],
   ['ajustes-captura', '/?pagina=ajustes', wide, async (p) => {
-    await p.getByRole('button', { name: 'Adicionar atalho para Ditar' }).click()
+    await p.getByRole('button', { name: t('Adicionar atalho para {nome}', { nome: t('Ditar') }) }).click()
     await p.keyboard.press('Shift+KeyA')
   }],
-  ['ajustes-idioma', '/?pagina=ajustes', wide, (p) => p.getByRole('combobox', { name: 'Adicionar em Idiomas que você fala' }).click()],
-  ['ajustes-microfone', '/?pagina=ajustes', wide, (p) => p.getByRole('button', { name: 'Testar' }).click().then(() => p.waitForTimeout(3500)).then(() => p.getByText('Reforçar fala baixa').scrollIntoViewIfNeeded())],
+  ['ajustes-idioma', '/?pagina=ajustes', wide, (p) => p.getByRole('combobox', { name: t('Adicionar em {nome}', { nome: t('Idiomas que você fala') }) }).click()],
+  ['ajustes-microfone', '/?pagina=ajustes', wide, (p) => p.getByRole('button', { name: t('Testar') }).click().then(() => p.waitForTimeout(3500)).then(() => p.getByText(t('Reforçar fala baixa')).scrollIntoViewIfNeeded())],
   ['modelos-sem-chave', '/?pagina=modelos', wide, (p) => p.getByRole('radio', { name: /Deepgram/ }).click()],
   ['modelos-local', '/?pagina=modelos&local=pronto', wide],
   ['modelos-local-estreita', '/?pagina=modelos&local=pronto', narrow],
   ...['placa', 'lento', 'espaco', 'erro'].map((state) => ['modelos-local-' + state, '/?pagina=modelos&local=' + state, wide]),
   ['modelos-baixando', '/?pagina=modelos&local=novo', wide, async (p) => {
-    await p.getByRole('button', { name: 'Baixar', exact: true }).first().click()
+    await p.getByRole('button', { name: t('Baixar'), exact: true }).first().click()
     await p.waitForTimeout(500)
   }],
   ['pratica-preparando', '/?pagina=boas-vindas&passo=6&local=abrindo', wide],
@@ -56,23 +57,24 @@ const shots = [
   ]),
   ['cartao', '/cartao.html', [520, 620]],
   ...['gravando', 'traduzindo', 'final', 'processando'].map((c) => [`faixa-larga-${c}`, `/faixa.html?indicador=bar&cena=${c}`, [960, 48], (p) => p.waitForTimeout(1500)]),
+  ...['gravando', 'traduzindo', 'final', 'processando'].map((c) => [`faixa-larga-estreita-${c}`, `/faixa.html?indicador=bar&cena=${c}`, [560, 48], (p) => p.waitForTimeout(1500)]),
   ['faixa-embaixo', '/faixa.html?cena=gravando&borda=bottom', [960, 48], (p) => p.waitForTimeout(1500)],
   ['faixa-sem-audio', '/faixa.html?cena=sem-audio', [960, 48], (p) => p.waitForTimeout(300)],
   ['cartao-terminal', '/cartao.html?cartao=terminal', [520, 420]],
   ['modelos-antigravity', '/?pagina=modelos', wide, (p) => p.getByRole('radio', { name: /Antigravity/ }).click()],
   ['modelos-sem-criptografia', '/?pagina=modelos', wide, async (p) => {
-    await p.getByRole('radio', { name: /Servidor próprio/ }).first().click()
-    await p.getByLabel('Endereço').first().fill('http://192.168.0.7:9000/v1')
+    await p.getByRole('radio', { name: t('Servidor próprio') }).first().click()
+    await p.getByLabel(t('Endereço')).first().fill('http://192.168.0.7:9000/v1')
     await p.waitForTimeout(700)
-    await p.getByLabel('Chave de Servidor próprio').first().scrollIntoViewIfNeeded()
+    await p.getByLabel(t('Chave de {nome}', { nome: t('Servidor próprio') })).first().scrollIntoViewIfNeeded()
   }],
   ['modelos-confirma-chave', '/?pagina=modelos', wide, async (p) => {
-    await p.getByRole('radio', { name: /Servidor próprio/ }).first().click()
-    await p.getByLabel('Endereço').first().fill('http://192.168.0.7:9000/v1')
-    await p.getByLabel('Chave de Servidor próprio').fill('x')
-    await p.getByRole('button', { name: 'Guardar', exact: true }).click()
+    await p.getByRole('radio', { name: t('Servidor próprio') }).first().click()
+    await p.getByLabel(t('Endereço')).first().fill('http://192.168.0.7:9000/v1')
+    await p.getByLabel(t('Chave de {nome}', { nome: t('Servidor próprio') })).fill('x')
+    await p.getByRole('button', { name: t('Guardar'), exact: true }).click()
   }],
-  ['modelos-servidor', '/?pagina=modelos', wide, (p) => p.getByRole('radio', { name: /Servidor próprio/ }).first().click()],
+  ['modelos-servidor', '/?pagina=modelos', wide, (p) => p.getByRole('radio', { name: t('Servidor próprio') }).first().click()],
   ['cartao-longo', '/cartao.html?estado=longo', [420, 520]],
 ]
 // OMARCHY_THEMES=<pasta themes do Omarchy> fotografa as telas principais em cada tema dele.
@@ -84,7 +86,7 @@ const themes = process.env.OMARCHY_THEMES
       return [
         [`omarchy-${name}-inicio`, `/?pagina=inicio&${query}`, wide, (p) => p.getByRole('slider').focus()],
         [`omarchy-${name}-ajustes`, `/?pagina=ajustes&${query}`, wide],
-        [`omarchy-${name}-compartilhar`, `/?pagina=inicio&${query}`, wide, (p) => p.getByRole('button', { name: 'Fazer cartão' }).click().then(() => p.waitForTimeout(400))],
+        [`omarchy-${name}-compartilhar`, `/?pagina=inicio&${query}`, wide, (p) => p.getByRole('button', { name: t('Fazer cartão') }).click().then(() => p.waitForTimeout(400))],
         [`omarchy-${name}-faixa`, `/faixa.html?cena=traduzindo&${query}`, [960, 48], (p) => p.waitForTimeout(1200)],
         [`omarchy-${name}-cartao`, `/cartao.html?${query}`, [520, 620]],
       ]
@@ -97,7 +99,7 @@ const base = server.resolvedUrls.local[0].replace(/\/$/, '')
 const browser = await playwright[process.env.MOTOR ?? 'chromium'].launch({ args: !process.env.MOTOR || process.env.MOTOR === 'chromium' ? ['--disable-gpu'] : [], executablePath: process.env.EXECUTAVEL })
 let problems = 0
 for (const [theme, name, path, [width, height], act] of jobs) {
-  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, locale: 'pt-BR', bypassCSP: true })
+  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, locale, bypassCSP: true })
   const page = await context.newPage()
   const complain = (what) => {
     problems++
@@ -106,7 +108,7 @@ for (const [theme, name, path, [width, height], act] of jobs) {
   page.on('pageerror', (e) => complain(`exceção: ${e.message}`))
   page.on('console', (m) => m.type() === 'error' && complain(`console: ${m.text()}`))
   page.on('request', (r) => !/^(data|blob):/.test(r.url()) && !r.url().startsWith(base) && complain(`rede externa: ${r.url()}`))
-  await page.goto(`${base}${path}${path.includes('?') ? '&' : '?'}tema=${theme}`)
+  await page.goto(url(`${base}${path}${path.includes('?') ? '&' : '?'}tema=${theme}`))
   await page.waitForTimeout(350)
   try {
     await act?.(page)
@@ -118,6 +120,11 @@ for (const [theme, name, path, [width, height], act] of jobs) {
     return [root, document.documentElement].some((r) => r.scrollWidth > r.clientWidth + 1)
   })
   if (spill) complain('rolagem lateral')
+  if (name.startsWith('faixa-')) {
+    const clipped = await page.locator('.recado, .fazendo, .faixa button, .faixa').evaluateAll((items) =>
+      items.filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.textContent.trim()))
+    if (clipped.length) complain('texto cortado: ' + clipped.join(' | '))
+  }
   await page.evaluate(axe)
   const { violations } = await page.evaluate(() => globalThis.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] }))
   for (const v of violations) complain(`${v.id}: ${v.nodes.slice(0, 3).map((n) => `${n.target} ${n.any[0]?.message ?? ''}`).join(' | ')}`)

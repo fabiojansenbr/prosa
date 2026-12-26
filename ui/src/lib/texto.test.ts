@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { parse } from 'svelte/compiler'
 import { afterEach, describe, expect, it } from 'vitest'
 import en from '../textos/en.json'
 import es from '../textos/es.json'
@@ -7,7 +8,7 @@ import { n, t, use } from './texto'
 
 const root = join(import.meta.dirname, '..')
 const files = readdirSync(root, { recursive: true, encoding: 'utf8' })
-  .filter((f) => /\.(svelte|ts)$/.test(f) && !/(\.test|mock)\.ts$|lib\/texto\.ts$/.test(f))
+  .filter((f) => /\.(svelte|ts)$/.test(f) && !/\.test\.ts$|lib\/texto\.ts$/.test(f))
   .map((f) => ({ name: f, text: readFileSync(join(root, f), 'utf8') }))
 
 const LITERAL = String.raw`'((?:[^'\\]|\\.)*)'`
@@ -38,4 +39,25 @@ describe('traduções', () => {
     use('fr' as never)
     expect(t('Idioma do Prosa')).not.toBe('Idioma do Prosa')
   })
+})
+
+it('não deixa texto visível fora do catálogo', () => {
+  const missed: string[] = []
+  for (const { name, text } of files) {
+    if (!name.endsWith('.svelte')) continue
+    // Só texto exibido e atributos de leitura. Ignora classes, ids e dados do backend.
+    function visit(node: unknown) {
+      if (!node || typeof node !== 'object') return
+      if ('type' in node && node.type === 'StyleDirective') return
+      if ('type' in node && node.type === 'Attribute' && 'name' in node &&
+        !/^(aria-label|title|label|hint|alt|placeholder|text|action|unit)$/.test(String(node.name))) return
+      if ('type' in node && node.type === 'Text' && 'data' in node) {
+        const value = String(node.data).trim()
+        if (/\p{L}/u.test(value) && !['Prosa', 'Esc', 'Ctrl+'].includes(value)) missed.push(name + ': ' + value)
+      }
+      for (const child of Object.values(node)) visit(child)
+    }
+    visit(parse(text, { modern: true }).fragment)
+  }
+  expect(missed).toEqual([])
 })

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../lib/texto'
   import { saveFile, type Stats } from '../lib/api'
   import { app } from '../lib/app.svelte'
   import { errorText } from '../lib/format'
@@ -30,7 +31,7 @@
       const path = await saveFile('prosa-numeros.png', await toPng(canvas))
       if (path) {
         dialog.close()
-        app.say(`Imagem salva em ${path}.`)
+        app.say(t('Imagem salva em {caminho}.', { caminho: path }))
       }
     } catch (e) {
       error = errorText(e)
@@ -41,16 +42,16 @@
 
 <dialog bind:this={dialog} aria-labelledby={id} onclose={() => (open = false)}>
   <div class="pilha">
-    <h2 {id}>Cartão com seus números</h2>
-    <canvas bind:this={canvas} aria-label="Prévia do cartão"></canvas>
+    <h2 {id}>{t('Cartão com seus números')}</h2>
+    <canvas bind:this={canvas} aria-label={t('Prévia do cartão')}></canvas>
     <div class="linha">
-      <Escolha bind:value={tone} label="Papel do cartão" options={[['light', 'Claro'], ['dark', 'Escuro']]} />
-      <span class="miudo fraco">Só contagens. Nada do que você ditou aparece.</span>
+      <Escolha bind:value={tone} label={t('Papel do cartão')} options={[['light', t('Claro')], ['dark', t('Escuro')]]} />
+      <span class="miudo fraco">{t('Só contagens. Nada do que você ditou aparece.')}</span>
     </div>
     {#if error}<p class="erro" role="alert">{error}</p>{/if}
     <div class="linha fim">
-      <button class="botao" onclick={() => dialog.close()}>Fechar</button>
-      <button class="botao cheio" disabled={saving} onclick={save}>Salvar PNG</button>
+      <button class="botao" onclick={() => dialog.close()}>{t('Fechar')}</button>
+      <button class="botao cheio" disabled={saving} onclick={save}>{t('Salvar PNG')}</button>
     </div>
   </div>
 </dialog>

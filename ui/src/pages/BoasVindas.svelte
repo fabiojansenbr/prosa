@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { locale, t } from '../lib/texto'
   import { onMount, tick } from 'svelte'
   import Atalhos from '../components/Atalhos.svelte'
   import Chave from '../components/Chave.svelte'
@@ -11,11 +12,12 @@
   import { call, on, type Config, type Mode } from '../lib/api'
   import { app } from '../lib/app.svelte'
   import { errorText } from '../lib/format'
-  import { comboLabel } from '../lib/shortcuts'
+  import { comboLabel, verb } from '../lib/shortcuts'
   import Modelos from './Modelos.svelte'
 
   let { config = $bindable() }: { config: Config } = $props()
-  const STEPS = ['Começo', 'Transcrição', 'Revisão', 'Microfone', 'Atalhos', 'Prática'] as const
+  const alternatives = new Intl.ListFormat(locale(), { type: 'disjunction' })
+  const STEPS = [t('Começo'), t('Transcrição'), t('Revisão'), t('Microfone'), t('Atalhos'), t('Prática')] as const
   const asked = Number(new URLSearchParams(location.search).get('passo'))
   let step = $state(asked >= 1 && asked <= STEPS.length ? asked - 1 : 0)
   let title = $state<HTMLElement>()
@@ -25,13 +27,13 @@
   let mixed = $state<{ here: Mode; used: Mode }>()
   let boxes = $state<Record<Mode, string>>({
     dictate: '',
-    ask: 'Venho por meio desta informar que a reunião que estava marcada para amanhã infelizmente não vai poder acontecer.',
+    ask: t('Venho por meio desta informar que a reunião que estava marcada para amanhã infelizmente não vai poder acontecer.'),
     translate: '',
   })
   const TASKS: { mode: Mode; title: string; hint: string }[] = [
-    { mode: 'dictate', title: 'Ditar', hint: 'Clique no campo, aperte o atalho e diga: “oi Bia, a gente se vê terça, não, quarta às nove”.' },
-    { mode: 'ask', title: 'Perguntar', hint: 'Selecione o texto abaixo, aperte o atalho e diga: “deixa mais curto e direto”.' },
-    { mode: 'translate', title: 'Traduzir', hint: 'Clique no campo, aperte o atalho e fale em português.' },
+    { mode: 'dictate', title: t('Ditar'), hint: t('Clique no campo, aperte o atalho e diga: “oi Bia, a gente se vê terça, não, quarta às nove”.') },
+    { mode: 'ask', title: t('Perguntar'), hint: t('Selecione o texto abaixo, aperte o atalho e diga: “deixa mais curto e direto”.') },
+    { mode: 'translate', title: t('Traduzir'), hint: t('Clique no campo, aperte o atalho e fale em português.') },
   ]
 
   // Um modelo que só saiu da memória volta com o próprio ditado, e isso não pode tirar os botões
@@ -78,16 +80,16 @@
     const off = on('finished', ({ mode }) => {
       done[mode] = true
       // Os atalhos são parecidos: quem ditou no campo de traduzir acharia que a tradução falhou.
-      const here = TASKS.find((t) => document.activeElement?.id === `treino-${t.mode}`)?.mode
+      const here = TASKS.find((task) => document.activeElement?.id === `treino-${task.mode}`)?.mode
       mixed = here && here !== mode ? { here, used: mode } : undefined
     })
     return () => (off(), window.removeEventListener('focus', checkPerms))
   })
-  const PERMS = [['microphone', 'Microfone', 'Para ouvir enquanto você grava.'], ['accessibility', 'Acessibilidade', 'Para escutar o atalho e colar o texto no app em foco.']] as const
+  const PERMS = [['microphone', t('Microfone'), t('Para ouvir enquanto você grava.')], ['accessibility', t('Acessibilidade'), t('Para escutar o atalho e colar o texto no app em foco.')]] as const
 </script>
 
 <div class="livro">
-  <nav aria-label="Etapas">
+  <nav aria-label={t('Etapas')}>
     <p class="escrita nome">Prosa</p>
     <ol>
       {#each STEPS as s, i (s)}
@@ -98,73 +100,75 @@
   <main>
     <div class="folha">
       <h1 bind:this={title} tabindex="-1">
-        {['Fale. O texto sai escrito.', 'Quem transcreve a sua fala', 'Quem revisa o texto', 'Microfone', 'Atalhos', 'Três exercícios curtos'][step]}
+        {[t('Fale. O texto sai escrito.'), t('Quem transcreve a sua fala'), t('Quem revisa o texto'), t('Microfone'), t('Atalhos'), t('Três exercícios curtos')][step]}
       </h1>
       {#if step === 0}
         <div class="abre">
           <Interface bind:value={config.interface} />
-          <p>O Prosa escreve no campo em que o cursor estiver, em qualquer app. Tira os “é…”, entende quando você se corrige e pontua por você.</p>
+          <p>{t('O Prosa escreve no campo em que o cursor estiver, em qualquer app. Tira os “é…”, entende quando você se corrige e pontua por você.')}</p>
           <dl>
-            <div><dt>Sem conta</dt><dd>Nada para criar nem para assinar aqui.</dd></div>
-            <div><dt>Você escolhe o destino</dt><dd>O áudio vai para o provedor que você escolher, ou não sai deste computador.</dd></div>
-            <div><dt>Guardado aqui</dt><dd>Histórico, dicionário e estilo ficam nesta máquina. As palavras do dicionário também vão, com cada pedido, para quem transcreve e para quem revisa; o estilo, só para quem revisa.</dd></div>
+            <div><dt>{t('Sem conta')}</dt><dd>{t('Nada para criar nem para assinar aqui.')}</dd></div>
+            <div><dt>{t('Você escolhe o destino')}</dt><dd>{t('O áudio vai para o provedor que você escolher, ou não sai deste computador.')}</dd></div>
+            <div><dt>{t('Guardado aqui')}</dt><dd>{t('Histórico, dicionário e estilo ficam nesta máquina. As palavras do dicionário também vão, com cada pedido, para quem transcreve e para quem revisa; o estilo, só para quem revisa.')}</dd></div>
           </dl>
         </div>
       {:else if step === 1}<Modelos bind:config only="stt" />
       {:else if step === 2}
-        <Secao title="Ditados">
+        <Secao title={t('Ditados')}>
           <Chave bind:checked={() => config.cleanup !== 'verbatim', (on) => (config.cleanup = on ? 'full' : 'verbatim')}
-            label="Revisar os meus ditados com IA"
-            hint="Desligado, o texto sai como foi transcrito, sem chave nem internet. Perguntar e traduzir sempre usam a IA escolhida abaixo." />
+            label={t('Revisar os meus ditados com IA')}
+            hint={t('Desligado, o texto sai como foi transcrito, sem chave nem internet. Perguntar e traduzir sempre usam a IA escolhida abaixo.')} />
         </Secao>
         <Modelos bind:config only="llm" />
       {:else if step === 3}
         {#if perms && (perms.microphone !== null || perms.accessibility !== null)}
-          <Secao title="Permissões" hint="O sistema pede a sua autorização.">
+          <Secao title={t('Permissões')} hint={t('O sistema pede a sua autorização.')}>
             {#each PERMS as [key, name, why] (key)}
               {#if perms[key] !== null}
-                <p><strong>{name}.</strong> {why} <span class={{ certo: perms[key], erro: !perms[key] }}>{perms[key] ? 'Autorizado' : 'Falta autorizar'}</span></p>
+                <p><strong>{name}.</strong> {why} <span class={{ certo: perms[key], erro: !perms[key] }}>{perms[key] ? t('Autorizado') : t('Falta autorizar')}</span></p>
               {/if}
             {/each}
-            {#if perms.microphone === false || perms.accessibility === false}<button class="botao fim" onclick={askPerms}>Autorizar</button>{/if}
+            {#if perms.microphone === false || perms.accessibility === false}<button class="botao fim" onclick={askPerms}>{t('Autorizar')}</button>{/if}
           </Secao>
         {/if}
         {#if permError}<p class="erro" role="alert">{permError}</p>{/if}
-        <Secao title="Qual usar" hint="Teste antes de seguir."><Microfone bind:value={config.microphone} /></Secao>
+        <Secao title={t('Qual usar')} hint={t('Teste antes de seguir.')}><Microfone bind:value={config.microphone} /></Secao>
       {:else if step === 4}
-        <Secao title="Para cada modo" hint="Segure e fale, ou toque uma vez para começar e outra para encerrar.">
+        <Secao title={t('Para cada modo')} hint={t('Segure e fale, ou toque uma vez para começar e outra para encerrar.')}>
           <Atalhos bind:value={config.shortcuts} />
           <Omarchy />
         </Secao>
       {:else if !usable}
         <div class="pilha">
-          <p>A prática começa quando o modelo estiver pronto.</p>
+          <p>{t('A prática começa quando o modelo estiver pronto.')}</p>
           <MotorLocal bind:config simple />
-          <div><button class="texto" onclick={() => go(1)}>Escolher outra transcrição</button></div>
+          <div><button class="texto" onclick={() => go(1)}>{t('Escolher outra transcrição')}</button></div>
         </div>
       {:else}
-        {#each TASKS as t (t.mode)}
-          {const live = $derived(app.status.phase === 'recording' && app.status.mode === t.mode)}
-          <Secao title={t.title} hint={config.shortcuts[t.mode].map(comboLabel).join(' ou ')}>
-            <label for="treino-{t.mode}">{t.hint}</label>
-            <textarea id="treino-{t.mode}" class="escrita" rows="2" bind:value={boxes[t.mode]}></textarea>
+        {#each TASKS as task (task.mode)}
+          {const live = $derived(app.status.phase === 'recording' && app.status.mode === task.mode)}
+          <Secao title={task.title} hint={alternatives.format(config.shortcuts[task.mode].map(comboLabel))}>
+            <label for="treino-{task.mode}">{task.hint}</label>
+            <textarea id="treino-{task.mode}" class="escrita" rows="2" bind:value={boxes[task.mode]}></textarea>
             <div class="linha">
               <!-- O clique não pode tirar o foco do campo que vai receber o texto. -->
-              <button class="botao" onmousedown={(e) => e.preventDefault()} onclick={() => toggle(t.mode)}>{live ? 'Encerrar' : 'Gravar sem o atalho'}</button>
-              {#if done[t.mode]}<span class="certo" role="status">Feito</span>{/if}
+              <button class="botao" onmousedown={(e) => e.preventDefault()} onclick={() => toggle(task.mode)}>{live ? t('Encerrar') : t('Gravar sem o atalho')}</button>
+              {#if done[task.mode]}<span class="certo" role="status">{t('Feito')}</span>{/if}
             </div>
-            {#if mixed?.here === t.mode}
-              <p class="miudo" role="status">O atalho usado foi o de {TASKS.find((o) => o.mode === mixed?.used)?.title.toLowerCase()}. Para {t.title.toLowerCase()}, use {config.shortcuts[t.mode].map(comboLabel).join(' ou ') || 'o botão acima'}.</p>
+            {#if mixed?.here === task.mode}
+              <p class="miudo" role="status">{t('O atalho usado foi o de {usado}. Para {modo}, use {atalho}.', {
+                usado: verb[mixed.used], modo: verb[task.mode], atalho: alternatives.format(config.shortcuts[task.mode].map(comboLabel)) || t('o botão acima'),
+              })}</p>
             {/if}
           </Secao>
         {/each}
       {/if}
       <div class="linha passos">
-        {#if step > 0}<button class="botao" onclick={() => go(step - 1)}>Voltar</button>{/if}
+        {#if step > 0}<button class="botao" onclick={() => go(step - 1)}>{t('Voltar')}</button>{/if}
         {#if step < STEPS.length - 1}
-          <button class="botao cheio" onclick={() => go(step + 1)}>Continuar</button>
-          <button class="texto fraco" onclick={() => (config.onboarded = true)}>Pular tudo</button>
-        {:else}<button class="botao cheio" onclick={() => (config.onboarded = true)}>Abrir o Prosa</button>{/if}
+          <button class="botao cheio" onclick={() => go(step + 1)}>{t('Continuar')}</button>
+          <button class="texto fraco" onclick={() => (config.onboarded = true)}>{t('Pular tudo')}</button>
+        {:else}<button class="botao cheio" onclick={() => (config.onboarded = true)}>{t('Abrir o Prosa')}</button>{/if}
       </div>
     </div>
   </main>

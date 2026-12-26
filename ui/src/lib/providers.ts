@@ -1,3 +1,4 @@
+import { t } from './texto'
 import type { LlmKind, SttKind } from './api'
 
 export interface Provider<K> {
@@ -14,7 +15,7 @@ export interface Provider<K> {
 }
 
 export const STT: Provider<SttKind>[] = [
-  { kind: 'local', name: 'Neste computador', model: '' },
+  { kind: 'local', name: t('Neste computador'), model: '' },
   { kind: 'groq', name: 'Groq', model: 'whisper-large-v3-turbo', keys: 'https://console.groq.com/keys' },
   { kind: 'open_ai', name: 'OpenAI', model: 'gpt-transcribe', keys: 'https://platform.openai.com/api-keys' },
   { kind: 'mistral', name: 'Mistral', model: 'voxtral-mini-transcribe-3-1', keys: 'https://console.mistral.ai/api-keys' },
@@ -22,7 +23,7 @@ export const STT: Provider<SttKind>[] = [
   { kind: 'eleven_labs', name: 'ElevenLabs', model: 'scribe_v3', keys: 'https://elevenlabs.io/app/settings/api-keys' },
   { kind: 'gemini', name: 'Gemini', model: 'gemini-transcribe-1', keys: 'https://aistudio.google.com/apikey' },
   { kind: 'open_router', name: 'OpenRouter', model: 'openai/gpt-transcribe', keys: 'https://openrouter.ai/keys' },
-  { kind: 'custom', name: 'Servidor próprio', model: 'whisper-1' },
+  { kind: 'custom', name: t('Servidor próprio'), model: 'whisper-1' },
 ]
 
 export const LLM: Provider<LlmKind>[] = [
@@ -31,12 +32,12 @@ export const LLM: Provider<LlmKind>[] = [
   { kind: 'gemini', name: 'Gemini', model: 'gemini-3.5-flash-lite', keys: 'https://aistudio.google.com/apikey' },
   { kind: 'groq', name: 'Groq', model: 'openai/gpt-oss-20b', keys: 'https://console.groq.com/keys' },
   { kind: 'open_router', name: 'OpenRouter', model: 'openai/gpt-6-luna', keys: 'https://openrouter.ai/keys' },
-  { kind: 'custom', name: 'Servidor próprio', model: '' },
-  { kind: 'claude_cli', name: 'Claude Code', model: 'sonnet', plan: 'assinatura Claude', login: 'claude',
-    note: 'Deixe o modelo vazio para usar o Sonnet. Nos testes ele levou o mesmo tempo que o Haiku e acertou mais quando a pessoa se corrige no meio da fala.' },
-  { kind: 'codex_cli', name: 'Codex', model: 'gpt-6-luna', plan: 'assinatura ChatGPT', login: 'codex login' },
-  { kind: 'antigravity_cli', name: 'Antigravity', model: 'gemini-helium-low', plan: 'assinatura Google AI', login: 'agy',
-    note: 'O Antigravity não tem como desligar a busca na web. O Prosa pede que ele não busque quando ela não vale e mostra na tela se ele buscar. O Antigravity também pode guardar no histórico dele os textos que recebe; apagar no Prosa não os apaga lá.' },
+  { kind: 'custom', name: t('Servidor próprio'), model: '' },
+  { kind: 'claude_cli', name: 'Claude Code', model: 'sonnet', plan: t('assinatura Claude'), login: 'claude',
+    note: t('Deixe o modelo vazio para usar o Sonnet. Nos testes ele levou o mesmo tempo que o Haiku e acertou mais quando a pessoa se corrige no meio da fala.') },
+  { kind: 'codex_cli', name: 'Codex', model: 'gpt-6-luna', plan: t('assinatura ChatGPT'), login: 'codex login' },
+  { kind: 'antigravity_cli', name: 'Antigravity', model: 'gemini-helium-low', plan: t('assinatura Google AI'), login: 'agy',
+    note: t('O Antigravity não tem como desligar a busca na web. O Prosa pede que ele não busque quando ela não vale e mostra na tela se ele buscar. O Antigravity também pode guardar no histórico dele os textos que recebe; apagar no Prosa não os apaga lá.') },
   { kind: 'ollama', name: 'Ollama', model: 'gemma4:e4b' },
 ]
 

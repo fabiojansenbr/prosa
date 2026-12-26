@@ -1,15 +1,16 @@
 <script lang="ts">
+  import { t } from '../lib/texto'
   let { loading = false, error = '', retry }: { loading?: boolean; error?: string; retry?: () => void } = $props()
 </script>
 
 {#if error}
   <div class="estado" role="alert">
     <p class="erro">{error}</p>
-    {#if retry}<button class="botao" onclick={retry}>Tentar de novo</button>{/if}
+    {#if retry}<button class="botao" onclick={retry}>{t('Tentar de novo')}</button>{/if}
   </div>
 {:else if loading}
   <div class="estado" role="status">
-    <span class="so-leitor">Carregando</span>
+    <span class="so-leitor">{t('Carregando')}</span>
     <i></i><i></i><i></i>
   </div>
 {/if}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../lib/texto'
   let { title, text, action, onconfirm, perigo = true }: { title: string; text: string; action: string; onconfirm: () => void; perigo?: boolean } = $props()
   let dialog: HTMLDialogElement
   const id = $props.id()
@@ -13,7 +14,7 @@
     <h2 {id}>{title}</h2>
     <p class="medio">{text}</p>
     <div class="linha fim">
-      <button class="botao" value="">Voltar</button>
+      <button class="botao" value="">{t('Voltar')}</button>
       <button class={['botao', { perigo }]} value="sim">{action}</button>
     </div>
   </form>

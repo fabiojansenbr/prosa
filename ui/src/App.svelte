@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from './lib/texto'
   import { onMount } from 'svelte'
   import Avisos from './components/Avisos.svelte'
   import Estado from './components/Estado.svelte'
@@ -47,7 +48,7 @@
   <BoasVindas bind:config={app.config} />
 {:else}
   <div class="livro">
-    <nav aria-label="Páginas">
+    <nav aria-label={t('Páginas')}>
       <p class="escrita nome">Prosa</p>
       <ul>
         {#each PAGES as p, i (p)}
@@ -60,14 +61,14 @@
       </ul>
       <div class="pe miudo">
         {#if live}
-          <p aria-live="polite"><strong>{MODE[app.status.mode]}</strong> {app.status.phase === 'recording' ? `gravando, ${clock(app.status.elapsed_ms)}` : app.status.phase === 'searching' ? 'pesquisando' : 'escrevendo'}</p>
+          <p aria-live="polite"><strong>{MODE[app.status.mode]}</strong> {app.status.phase === 'recording' ? t('gravando, {tempo}', { tempo: clock(app.status.elapsed_ms) }) : app.status.phase === 'searching' ? t('pesquisando') : t('escrevendo')}</p>
           <div class="linha">
-            {#if app.status.phase === 'recording'}<button class="texto" onclick={() => act(call('toggle', { mode: app.status.mode }))}>Encerrar</button>{/if}
-            <button class="texto" onclick={() => act(call('cancel'))}>Cancelar</button>
+            {#if app.status.phase === 'recording'}<button class="texto" onclick={() => act(call('toggle', { mode: app.status.mode }))}>{t('Encerrar')}</button>{/if}
+            <button class="texto" onclick={() => act(call('cancel'))}>{t('Cancelar')}</button>
           </div>
         {:else}
-          <p class="fraco">Áudio transcrito {doneAt(sttWhere(app.config.stt))}</p>
-          <p class="fraco">Texto revisado {doneAt(llmWhere(app.config.llm))}</p>
+          <p class="fraco">{t('Áudio transcrito {onde}', { onde: doneAt(sttWhere(app.config.stt)) })}</p>
+          <p class="fraco">{t('Texto revisado {onde}', { onde: doneAt(llmWhere(app.config.llm)) })}</p>
         {/if}
       </div>
     </nav>

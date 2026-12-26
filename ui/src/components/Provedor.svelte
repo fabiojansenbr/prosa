@@ -1,4 +1,6 @@
 <script lang="ts" generics="K extends SttKind | LlmKind">
+  import { locale, t } from '../lib/texto'
+  import Frase from './Frase.svelte'
   import type { Snippet } from 'svelte'
   import { call, type LlmKind, type SttKind } from '../lib/api'
   import { app } from '../lib/app.svelte'
@@ -36,7 +38,8 @@
   let draft = $state('')
   const server = $derived(config.kind === 'custom' || config.kind === 'ollama')
   const exposed = $derived(server && isExposed(config.base_url))
-  const what = $derived(test === 'test_stt' ? 'o áudio' : 'o texto')
+  const what = $derived(test === 'test_stt' ? t('o áudio') : t('o texto'))
+  const withKey = $derived(test === 'test_stt' ? t('o áudio e a chave') : t('o texto e a chave'))
   const own = systemLang(globalThis.navigator?.language)
   let confirmKey = $state<Confirmar>()
   function address(value: string) {
@@ -98,7 +101,9 @@
     try {
       await app.flush()
       const text = await call(test)
-      next = { ok: true, text: `Respondeu em ${((performance.now() - start) / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} s: “${text}”` }
+      next = { ok: true, text: t('Respondeu em {tempo} s: “{texto}”', {
+        tempo: ((performance.now() - start) / 1000).toLocaleString(locale(), { maximumFractionDigits: 1 }), texto: text,
+      }) }
     } catch (e) {
       next = { ok: false, text: errorText(e) }
     }
@@ -106,18 +111,18 @@
     testing = false
   }
   function note(kind: K): [string, boolean] {
-    if (draft && config.kind === kind) return ['falta o endereço', false]
+    if (draft && config.kind === kind) return [t('falta o endereço'), false]
     if (isLocal(kind)) {
       const away = kind === 'ollama' && config.kind === kind && config.base_url.trim() && !isLoopback(config.base_url)
-      return away ? ['em outro computador', false] : ['sem internet', true]
+      return away ? [t('em outro computador'), false] : [t('sem internet'), true]
     }
     if (isCli(kind)) {
       const s = clis[kind]
       if (!s) return ['', true]
-      if (!s.installed) return ['não instalado', false]
-      return s.logged_in === false ? ['falta entrar', false] : [s.logged_in ? 'conectado' : 'instalado', true]
+      if (!s.installed) return [t('não instalado'), false]
+      return s.logged_in === false ? [t('falta entrar'), false] : [s.logged_in ? t('conectado') : t('instalado'), true]
     }
-    if (kind in keys) return keys[kind] ? ['chave guardada', true] : [kind === 'custom' ? 'chave opcional' : 'sem chave', false]
+    if (kind in keys) return keys[kind] ? [t('chave guardada'), true] : [kind === 'custom' ? t('chave opcional') : t('sem chave'), false]
     return ['', true]
   }
 </script>
@@ -139,43 +144,52 @@
           <div class="detalhe">
             {#if p.note}<p class="miudo medio">{p.note}</p>{/if}
             {#if p.kind === 'custom' || p.kind === 'ollama'}
-              <label class="campo"><span>Endereço</span>
+              <label class="campo"><span>{t('Endereço')}</span>
                 <input type="url" spellcheck="false" bind:value={() => draft || config.base_url, address} aria-invalid={hasCredentials(draft)} aria-describedby="{id}-aviso"
-                  placeholder={p.kind === 'ollama' ? 'http://localhost:11434' : 'https://servidor/v1'} /></label>
+                  placeholder={p.kind === 'ollama' ? 'http://localhost:11434' : t('https://servidor/v1')} /></label>
               <div id="{id}-aviso" role="status">
-                {#if hasCredentials(draft)}<p class="erro miudo">O Prosa não aceita endereço com usuário ou senha: tire o que vem antes de @.{p.kind === 'custom' ? ' A chave tem um campo só para ela.' : ''}</p>
-                {:else if draft}<p class="fraco miudo">Escreva o endereço completo, a partir de http:// ou https://.</p>
-                {:else if exposed}<p class="alerta miudo"><strong>Conexão sem criptografia.</strong> Com http://, quem estiver no caminho até esse servidor pode ler {what}{p.kind === 'custom' ? ' e a chave' : ''}. Só use numa rede em que você confia; fora dela, use https://.</p>{/if}
+                {#if hasCredentials(draft)}<p class="erro miudo">{t('O Prosa não aceita endereço com usuário ou senha: tire o que vem antes de @.')}{#if p.kind === 'custom'} {t('A chave tem um campo só para ela.')}{/if}</p>
+                {:else if draft}<p class="fraco miudo">{t('Escreva o endereço completo, a partir de http:// ou https://.')}</p>
+                {:else if exposed}<p class="alerta miudo">
+                  {#snippet alerta()}<strong>{t('Conexão sem criptografia.')}</strong>{/snippet}
+                  <Frase texto={'{alerta} Com http://, quem estiver no caminho até esse servidor pode ler {dados}. Só use numa rede em que você confia; fora dela, use https://.'} partes={{ alerta }} valores={{ dados: p.kind === 'custom' ? withKey : what }} />
+                </p>{/if}
               </div>
             {/if}
             {#if p.kind === 'custom' && !parseServer(url)}
-              <p class="miudo fraco">Preencha o endereço antes da chave: ela só é enviada para ele.</p>
+              <p class="miudo fraco">{t('Preencha o endereço antes da chave: ela só é enviada para ele.')}</p>
             {:else if hasKey(p.kind)}
               {#if keys[p.kind] && !changing}
                 <div class="linha">
-                  <span>A chave está no cofre do sistema.</span>
-                  <button class="texto" onclick={() => (changing = true)}>Trocar</button>
-                  <button class="texto perigo" disabled={saving} onclick={() => saveKey(p.kind, '')}>Apagar</button>
+                  <span>{t('A chave está no cofre do sistema.')}</span>
+                  <button class="texto" onclick={() => (changing = true)}>{t('Trocar')}</button>
+                  <button class="texto perigo" disabled={saving} onclick={() => saveKey(p.kind, '')}>{t('Apagar')}</button>
                 </div>
               {:else}
                 <form class="linha" onsubmit={(e) => { e.preventDefault(); if (exposed) confirmKey?.ask(); else void saveKey(p.kind, key) }}>
-                  <label class="so-leitor" for="{id}-chave">Chave de {p.name}</label>
-                  <input id="{id}-chave" class="cresce" type="password" autocomplete="off" spellcheck="false" bind:value={key} placeholder="Colar a chave" />
-                  <button class="botao" disabled={!key.trim() || saving}>{saving ? 'Guardando…' : 'Guardar'}</button>
-                  {#if changing}<button type="button" class="texto" onclick={() => { changing = false; key = '' }}>Manter a atual</button>{/if}
+                  <label class="so-leitor" for="{id}-chave">{t('Chave de {nome}', { nome: p.name })}</label>
+                  <input id="{id}-chave" class="cresce" type="password" autocomplete="off" spellcheck="false" bind:value={key} placeholder={t('Colar a chave')} />
+                  <button class="botao" disabled={!key.trim() || saving}>{saving ? t('Guardando…') : t('Guardar')}</button>
+                  {#if changing}<button type="button" class="texto" onclick={() => { changing = false; key = '' }}>{t('Manter a atual')}</button>{/if}
                 </form>
                 <p class="miudo fraco">
-                  {#if p.keys}<button class="texto" onclick={() => app.open(p.keys!)}>Criar uma chave</button>&ensp;{/if}Vai para o cofre do sistema e não aparece mais aqui.{p.kind === 'custom' ? ' Se o endereço mudar, ela é pedida de novo.' : ''}
+                  {#if p.keys}<button class="texto" onclick={() => app.open(p.keys!)}>{t('Criar uma chave')}</button>&ensp;{/if}{t('Vai para o cofre do sistema e não aparece mais aqui.')}{#if p.kind === 'custom'} {t('Se o endereço mudar, ela é pedida de novo.')}{/if}
                 </p>
               {/if}
             {/if}
             {#if isCli(p.kind) && clis[p.kind]}
               {const s = $derived(clis[p.kind])}
+              {#snippet comando()}<code>{p.login}</code>{/snippet}
+              {#snippet caminho()}<code>{s.path ?? p.login}</code>{/snippet}
               <div class="linha">
-                {#if !s.installed}<span>Instale o programa oficial e entre na sua conta com <code>{p.login}</code>.</span>
-                {:else if s.logged_in === false}<span>Falta entrar na conta: rode <code>{p.login}</code> no terminal.</span>
-                {:else}<span class="caminho">Usa o login que já existe em <code>{s.path ?? p.login}</code>.</span>{/if}
-                <button class="texto" onclick={() => check(p.kind)}>Verificar de novo</button>
+                {#if !s.installed}
+                  <span><Frase texto={'Instale o programa oficial e entre na sua conta com {comando}.'} partes={{ comando }} /></span>
+                {:else if s.logged_in === false}
+                  <span><Frase texto={'Falta entrar na conta: rode {comando} no terminal.'} partes={{ comando }} /></span>
+                {:else}
+                  <span class="caminho"><Frase texto={'Usa o login que já existe em {comando}.'} partes={{ comando: caminho }} /></span>
+                {/if}
+                <button class="texto" onclick={() => check(p.kind)}>{t('Verificar de novo')}</button>
               </div>
             {/if}
             {#if p.kind === 'local'}
@@ -184,21 +198,24 @@
                 {const spoken = $derived(config.languages)}
                 <div class="linha miudo idioma">
                   {#if spoken.length === 1}
-                    <span class="medio">Idioma fixo: <strong>{langName(spoken[0])}</strong>. Isso ajuda a evitar erros em frases curtas.</span>
-                    <button class="texto miudo" onclick={() => (config.languages = [])}>Detectar a cada ditado</button>
+                    <span class="medio">
+                      {#snippet idioma()}<strong>{langName(spoken[0])}</strong>{/snippet}
+                      <Frase texto={'Idioma fixo: {idioma}. Isso ajuda a evitar erros em frases curtas.'} partes={{ idioma }} />
+                    </span>
+                    <button class="texto miudo" onclick={() => (config.languages = [])}>{t('Detectar a cada ditado')}</button>
                   {:else}
-                    <span class="medio">Fala sempre no mesmo idioma? Fixá-lo ajuda a evitar erros em frases curtas. Se você mistura idiomas, deixe como está.</span>
-                    {#if own}<button class="botao" onclick={() => (config.languages = [own])}>Usar só {langName(own)}</button>{/if}
+                    <span class="medio">{t('Fala sempre no mesmo idioma? Fixá-lo ajuda a evitar erros em frases curtas. Se você mistura idiomas, deixe como está.')}</span>
+                    {#if own}<button class="botao" onclick={() => (config.languages = [own])}>{t('Usar só {idioma}', { idioma: langName(own) })}</button>{/if}
                   {/if}
                 </div>
               {/if}
             {:else}
-              <label class="campo"><span>Modelo</span>
-                <input spellcheck="false" bind:value={config.model} placeholder={p.model || 'nome do modelo'} /></label>
+              <label class="campo"><span>{t('Modelo')}</span>
+                <input spellcheck="false" bind:value={config.model} placeholder={p.model || t('nome do modelo')} /></label>
             {/if}
             {#if p.kind !== 'local' || !simple}
               <div class="linha">
-                <button class="botao" disabled={testing || !!draft} onclick={run}>{testing ? 'Testando…' : 'Testar'}</button>
+                <button class="botao" disabled={testing || !!draft} onclick={run}>{testing ? t('Testando…') : t('Testar')}</button>
                 {#if result}<p class={['miudo resultado', { erro: !result.ok, certo: result.ok }]} role="status">{result.text}</p>{/if}
               </div>
             {/if}
@@ -209,8 +226,8 @@
   </fieldset>
 {/each}
 
-<Confirmar bind:this={confirmKey} title="Guardar a chave mesmo sem criptografia?" action="Guardar mesmo assim" perigo={false}
-  text="A chave e {what} vão sem proteção até {parseServer(config.base_url)?.host}. Quem estiver na mesma rede pode ler os dois e usar a sua chave." onconfirm={() => void saveKey(config.kind, key)} />
+<Confirmar bind:this={confirmKey} title={t('Guardar a chave mesmo sem criptografia?')} action={t('Guardar mesmo assim')} perigo={false}
+  text={t('A chave e {dados} vão sem proteção até {servidor}. Quem estiver na mesma rede pode ler os dois e usar a sua chave.', { dados: what, servidor: parseServer(config.base_url)?.host ?? '' })} onconfirm={() => void saveKey(config.kind, key)} />
 
 <style>
   fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }

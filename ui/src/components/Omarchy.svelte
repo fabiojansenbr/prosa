@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../lib/texto'
   import { call } from '../lib/api'
   import { app } from '../lib/app.svelte'
   import { errorText } from '../lib/format'
@@ -31,9 +32,9 @@
 
 {#if linux}
   <div class="pilha">
-    <p class="medio">No Hyprland, quem escuta os atalhos é o compositor. Grave uma vez; depois disso, cada mudança já vale na hora.</p>
+    <p class="medio">{t('No Hyprland, quem escuta os atalhos é o compositor. Grave uma vez; depois disso, cada mudança já vale na hora.')}</p>
     <div class="linha">
-      <button class="botao" disabled={busy} onclick={() => run('omarchy_setup')}>{busy ? 'Gravando…' : 'Gravar atalhos no Hyprland'}</button>
+      <button class="botao" disabled={busy} onclick={() => run('omarchy_setup')}>{busy ? t('Gravando…') : t('Gravar atalhos no Hyprland')}</button>
       {#if result}<p class={['miudo', { certo: result.ok, erro: !result.ok }]} role="status">{result.text}</p>{/if}
     </div>
   </div>

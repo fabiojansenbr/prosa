@@ -169,6 +169,9 @@ describe('textos', () => {
   it('sugere o idioma do sistema', () => {
     expect(['pt', 'pt-BR', 'pt-PT', 'en-US', 'de-DE', 'xx-YY', undefined].map(systemLang)).toEqual(['pt-BR', 'pt-BR', 'pt-PT', 'en-US', 'de', undefined, undefined])
   })
+  it('preserva variantes conhecidas e sugere o idioma base para as demais', () => {
+    expect(['en-GB', 'en-NZ', 'es-MX', 'es-AR', 'es-419'].map(systemLang)).toEqual(['en-GB', 'en', 'es-MX', 'es', 'es-419'])
+  })
   it('idiomas em português, com busca sem acento', () => {
     expect(langName('pt-BR')).toBe('Português (Brasil)')
     expect(langName('código inválido')).toBe('Código inválido')

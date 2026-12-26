@@ -1,8 +1,9 @@
+import { locale } from './texto'
 import type { Events } from './api'
 
 export function bytes(value: number) {
   if (value < 1e9) return Math.round(value / 1e6) + ' MB'
-  return (value / 1e9).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + ' GB'
+  return (value / 1e9).toLocaleString(locale(), { maximumFractionDigits: 2 }) + ' GB'
 }
 
 export function fits(free: number | null, size: number, saved = 0) {

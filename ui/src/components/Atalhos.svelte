@@ -1,13 +1,14 @@
 <script lang="ts">
+  import { t } from '../lib/texto'
   import type { Shortcuts } from '../lib/api'
   import { check, comboLabel, join, mouseKey, SLOT, type Slot } from '../lib/shortcuts'
 
   let { value = $bindable(), slots = ['dictate', 'ask', 'translate', 'cancel'] }: { value: Shortcuts; slots?: Slot[] } = $props()
   const HINT: Record<Slot, string> = {
-    dictate: 'A fala vira texto no campo em foco. Encerra qualquer modo.',
-    ask: 'Pergunta ou instrução sobre o texto selecionado.',
-    translate: 'A fala vira texto em outro idioma.',
-    cancel: 'Para sem inserir nada. O áudio fica no histórico.',
+    dictate: t('A fala vira texto no campo em foco. Encerra qualquer modo.'),
+    ask: t('Pergunta ou instrução sobre o texto selecionado.'),
+    translate: t('A fala vira texto em outro idioma.'),
+    cancel: t('Para sem inserir nada. O áudio fica no histórico.'),
   }
   const mac = /Mac/.test(navigator.userAgent)
 
@@ -70,24 +71,24 @@
           {#each value[s] as combo (combo)}
             <span class="tecla">
               <kbd>{comboLabel(combo)}</kbd>
-              <button aria-label="Tirar {comboLabel(combo)} de {SLOT[s]}" onclick={() => (value = { ...value, [s]: value[s].filter((c) => c !== combo) })}>×</button>
+              <button aria-label={t('Tirar {nome} de {modo}', { nome: comboLabel(combo), modo: SLOT[s] })} onclick={() => (value = { ...value, [s]: value[s].filter((c) => c !== combo) })}>×</button>
             </span>
           {:else}
-            <span class="fraco">Sem atalho</span>
+            <span class="fraco">{t('Sem atalho')}</span>
           {/each}
-          {#if slot !== s}<button class="texto" aria-label="Adicionar atalho para {SLOT[s]}" onclick={() => open(s)}>Adicionar</button>{/if}
+          {#if slot !== s}<button class="texto" aria-label={t('Adicionar atalho para {nome}', { nome: SLOT[s] })} onclick={() => open(s)}>{t('Adicionar')}</button>{/if}
         </div>
         {#if slot === s}
           <div class="captura">
             <button class="alvo" {@attach focus} onkeydown={down} onkeyup={up} onmousedown={mouse}
               onblur={() => { held.clear(); pressed = [] }}>
-              {pressed.length ? comboLabel(pressed.join('+')) : 'Aperte as teclas ou um botão do mouse'}
+              {pressed.length ? comboLabel(pressed.join('+')) : t('Aperte as teclas ou um botão do mouse')}
             </button>
             <form class="linha" onsubmit={(e) => { e.preventDefault(); add(typed) }}>
-              <input bind:value={typed} class="cresce" aria-label="Escrever o atalho" placeholder="ou escreva: Super+H" />
-              <button class="botao" disabled={!typed.trim()}>Usar</button>
-              {#if mac}<button type="button" class="botao" onclick={() => add('Fn')}>Usar Fn</button>{/if}
-              <button type="button" class="texto" onclick={() => (slot = null)}>Fechar</button>
+              <input bind:value={typed} class="cresce" aria-label={t('Escrever o atalho')} placeholder={t('ou escreva: Super+H')} />
+              <button class="botao" disabled={!typed.trim()}>{t('Usar')}</button>
+              {#if mac}<button type="button" class="botao" onclick={() => add('Fn')}>{t('Usar Fn')}</button>{/if}
+              <button type="button" class="texto" onclick={() => (slot = null)}>{t('Fechar')}</button>
             </form>
             {#if error}<p class="erro miudo" role="alert">{error}</p>{/if}
           </div>

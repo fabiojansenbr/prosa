@@ -1,5 +1,6 @@
+import { n, t } from './texto'
 import type { Stats } from './api'
-import { count, num, span } from './format'
+import { num, span } from './format'
 
 export const PAPERS = {
   dark: { paper: '#121726', ink: '#eeede5', soft: '#bfc4d0', rule: '#2c3448', mark: '#6b4a08', on: '#fff3d6', pen: '#f4ad27' },
@@ -16,23 +17,24 @@ export async function drawCard(canvas: HTMLCanvasElement, s: Stats, dark: boolea
   canvas.width = W
   canvas.height = H
   const g = canvas.getContext('2d')
-  if (!g) throw new Error('Este sistema não desenha a imagem')
+  if (!g) throw new Error(t('Este sistema não desenha a imagem'))
   const text = (t: string, x: number, y: number, font: string, color: string) => {
     g.font = font
     g.fillStyle = color
-    g.fillText(t, x, y)
+    g.fillText(t, x, y, W - 2 * X)
     return g.measureText(t).width
   }
   g.fillStyle = c.paper
   g.fillRect(0, 0, W, H)
 
-  const title = 'Tempo que a fala me poupou'
+  const title = t('Tempo que a fala me poupou')
   g.font = `400 32px ${sans}`
   g.fillStyle = c.mark
   g.fillRect(X - 10, 78, g.measureText(title).width + 20, 46)
   text(title, X, 112, `400 32px ${sans}`, c.on)
   text(span(s.saved_minutes), X - 6, 262, `500 136px ${serif}`, c.ink)
-  text(`${count(s.words, 'palavra', 'palavras')} a ${num(s.avg_wpm)} por minuto. Digitando, seriam ${num(s.typing_wpm)}.`, X, 322, `400 32px ${sans}`, c.soft)
+  text(n(s.words, '{n} palavra a {fala} por minuto. Digitando, seriam {teclas}.', '{n} palavras a {fala} por minuto. Digitando, seriam {teclas}.',
+    { fala: num(s.avg_wpm), teclas: num(s.typing_wpm) }), X, 322, `400 32px ${sans}`, c.soft)
 
   // Últimas semanas como uma linha de escrita: um traço por dia sobre a pauta.
   const base = 486
@@ -54,11 +56,11 @@ export async function drawCard(canvas: HTMLCanvasElement, s: Stats, dark: boolea
   g.arc(W - X + 4, base + 1, 9, 0, Math.PI * 2)
   g.fill()
 
-  text(`${count(s.active_days, 'dia', 'dias')} de uso, sequência atual de ${num(s.current_streak)}`, X, 556, `400 28px ${sans}`, c.soft)
+  text(n(s.active_days, '{n} dia de uso, sequência atual de {dias}', '{n} dias de uso, sequência atual de {dias}', { dias: num(s.current_streak) }), X, 556, `400 28px ${sans}`, c.soft)
   g.textAlign = 'right'
   text('Prosa', W - X, 556, `600 40px ${serif}`, c.ink)
   g.textAlign = 'left'
 }
 
 export const toPng = (canvas: HTMLCanvasElement) =>
-  new Promise<Blob>((ok, no) => canvas.toBlob((b) => (b ? ok(b) : no(new Error('Não consegui gerar a imagem'))), 'image/png'))
+  new Promise<Blob>((ok, no) => canvas.toBlob((b) => (b ? ok(b) : no(new Error(t('Não consegui gerar a imagem')))), 'image/png'))
