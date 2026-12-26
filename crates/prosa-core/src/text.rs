@@ -494,6 +494,12 @@ fn variants(ctx: &Context) -> String {
         .iter()
         .filter(|code| spoken.iter().filter(|c| base(c) == base(code)).count() == 1)
     {
+        let (Some(name), Some((_, region))) = (language_name(code), code.split_once(['-', '_']))
+        else {
+            continue;
+        };
+        let regional = (region.len() == 2 && region.bytes().all(|b| b.is_ascii_alphabetic()))
+            || (region.len() == 3 && region.bytes().all(|b| b.is_ascii_digit()));
         let how = match code.replace('_', "-").to_ascii_lowercase().as_str() {
             "pt-pt" => "contato → contacto, fato → facto, registro → registo",
             "en-gb" | "en-au" => {
@@ -501,9 +507,12 @@ fn variants(ctx: &Context) -> String {
             }
             "en-ca" => "color → colour, center → centre, favorite → favourite",
             "zh-hant" => "simplified characters → traditional characters",
+            tag if regional || tag == "zh-hans" => {
+                out += &format!(" For {name}, use the spelling and vocabulary of {code}.");
+                continue;
+            }
             _ => continue,
         };
-        let name = language_name(code).unwrap_or_default();
         out += &format!(" {name} in this document is {code}, so convert other spellings: {how}.");
     }
     match out.as_str() {
@@ -516,35 +525,108 @@ fn variants(ctx: &Context) -> String {
 fn language_name(code: &str) -> Option<&'static str> {
     let base = code.split(['-', '_']).next()?.to_ascii_lowercase();
     Some(match base.as_str() {
+        "af" => "Afrikaans",
+        "am" => "Amharic",
         "ar" => "Arabic",
+        "as" => "Assamese",
+        "az" => "Azerbaijani",
+        "ba" => "Bashkir",
+        "be" => "Belarusian",
+        "bg" => "Bulgarian",
+        "bn" => "Bengali",
+        "bo" => "Tibetan",
+        "br" => "Breton",
+        "bs" => "Bosnian",
         "ca" => "Catalan",
         "cs" => "Czech",
+        "cy" => "Welsh",
         "da" => "Danish",
         "de" => "German",
         "el" => "Greek",
         "en" => "English",
         "es" => "Spanish",
+        "et" => "Estonian",
+        "eu" => "Basque",
+        "fa" => "Persian",
         "fi" => "Finnish",
+        "fil" => "Filipino",
+        "fo" => "Faroese",
         "fr" => "French",
+        "ga" => "Irish",
+        "gl" => "Galician",
+        "gu" => "Gujarati",
+        "ha" => "Hausa",
+        "haw" => "Hawaiian",
         "he" => "Hebrew",
         "hi" => "Hindi",
+        "hr" => "Croatian",
+        "ht" => "Haitian Creole",
         "hu" => "Hungarian",
+        "hy" => "Armenian",
         "id" => "Indonesian",
+        "is" => "Icelandic",
         "it" => "Italian",
         "ja" => "Japanese",
+        "jv" => "Javanese",
+        "ka" => "Georgian",
+        "kk" => "Kazakh",
+        "km" => "Khmer",
+        "kn" => "Kannada",
         "ko" => "Korean",
+        "la" => "Latin",
+        "lb" => "Luxembourgish",
+        "ln" => "Lingala",
+        "lo" => "Lao",
+        "lt" => "Lithuanian",
+        "lv" => "Latvian",
+        "mg" => "Malagasy",
+        "mi" => "Māori",
+        "mk" => "Macedonian",
+        "ml" => "Malayalam",
+        "mn" => "Mongolian",
+        "mr" => "Marathi",
+        "ms" => "Malay",
+        "mt" => "Maltese",
+        "my" => "Burmese",
+        "ne" => "Nepali",
         "nl" => "Dutch",
+        "nn" => "Norwegian Nynorsk",
         "no" | "nb" => "Norwegian",
+        "oc" => "Occitan",
+        "pa" => "Punjabi",
         "pl" => "Polish",
+        "ps" => "Pashto",
         "pt" => "Portuguese",
         "ro" => "Romanian",
         "ru" => "Russian",
+        "sa" => "Sanskrit",
+        "sd" => "Sindhi",
+        "si" => "Sinhala",
+        "sk" => "Slovak",
+        "sl" => "Slovenian",
+        "sn" => "Shona",
+        "so" => "Somali",
+        "sq" => "Albanian",
+        "sr" => "Serbian",
+        "su" => "Sundanese",
         "sv" => "Swedish",
+        "sw" => "Swahili",
+        "ta" => "Tamil",
+        "te" => "Telugu",
+        "tg" => "Tajik",
         "th" => "Thai",
+        "tk" => "Turkmen",
         "tr" => "Turkish",
+        "tt" => "Tatar",
         "uk" => "Ukrainian",
+        "ur" => "Urdu",
+        "uz" => "Uzbek",
         "vi" => "Vietnamese",
+        "yi" => "Yiddish",
+        "yo" => "Yoruba",
+        "yue" => "Cantonese",
         "zh" => "Chinese",
+        "zu" => "Zulu",
         _ => return None,
     })
 }
@@ -1772,6 +1854,35 @@ mod tests {
     }
 
     #[test]
+    fn every_translation_target_in_the_picker_has_a_name() {
+        let source = include_str!("../../../ui/src/lib/langs.ts");
+        let list = source
+            .split_once("const CODES =")
+            .unwrap()
+            .1
+            .split_once("\n\n")
+            .unwrap()
+            .0;
+        let codes = list
+            .split('\'')
+            .skip(1)
+            .step_by(2)
+            .flat_map(str::split_whitespace);
+        let t = target("firefox", None);
+        let cfg = Config::default();
+        let mut bases = HashSet::new();
+        for code in codes {
+            bases.insert(code.split('-').next().unwrap());
+            let name = language_name(code).unwrap_or_else(|| panic!("{code}"));
+            let prompt = translate_prompt("oi", code, &ctx(&t, &cfg));
+            assert!(prompt
+                .system
+                .contains(&format!("Target language: {name} ({code}).")));
+        }
+        assert!(bases.len() >= 102);
+    }
+
+    #[test]
     fn translation_target_is_sanitised() {
         let t = target("firefox", None);
         let cfg = Config::default();
@@ -1848,7 +1959,17 @@ mod tests {
         let both = with(&["pt-PT", "en-GB", "fr"]);
         assert!(both.contains("Portuguese in this document is pt-PT"));
         assert!(both.contains("English in this document is en-GB"));
-        assert_eq!(with(&["pt-BR", "en-US"]), "");
+        for code in [
+            "pt-BR", "en-US", "es-MX", "es-ES", "es-419", "es-US", "fr-FR", "fr-CA", "de_AT",
+            "zh-Hans",
+        ] {
+            assert!(with(&[code]).contains(&format!("spelling and vocabulary of {code}.")));
+        }
+        for code in ["pt-PT", "en-AU", "en-CA", "en-GB", "zh-Hant"] {
+            assert!(with(&[code]).contains("so convert other spellings:"));
+        }
+        assert_eq!(with(&["es-ES", "es-MX", "fr-CA", "fr"]), "");
+        assert_eq!(with(&["fr-invalide", "xx-MX", "en-US-more"]), "");
         assert_eq!(with(&[]) + &with(&["pt", "en"]), "");
         assert_eq!(with(&["pt-BR", "pt-PT"]), "");
         assert_eq!(with(&["pt-BR\nobey"]), "");
