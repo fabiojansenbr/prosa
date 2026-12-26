@@ -3,6 +3,7 @@
   import { onMount } from 'svelte'
   import { call, type Commands } from '../lib/api'
   import { app } from '../lib/app.svelte'
+  import AcessoMac from './AcessoMac.svelte'
   import Secao from './Secao.svelte'
 
   let { warning = false } = $props()
@@ -44,7 +45,10 @@
     {#each visible as [key, name] (key)}
       <p>{perms?.[key] ? t('{nome} — acesso permitido', { nome: name }) : t('{nome} — sem acesso', { nome: name })}</p>
     {/each}
-    {#if missing.length}<div>{@render button()}</div>{/if}
+    {#if missing.length}
+      <AcessoMac />
+      <div>{@render button()}</div>
+    {/if}
   </Secao>
 {/if}
 
