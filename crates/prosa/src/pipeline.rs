@@ -37,8 +37,6 @@ const CANCELLED: &str = nt!("Cancelado");
 pub const UNDER_WAY: &str = "Em andamento";
 const MANY_LINES: &str =
     nt!("ele tem mais de uma linha, e o terminal poderia executar cada uma sozinho");
-/// A cada tantos ditados, o perfil de estilo do tipo de app é revisto.
-const STYLE_EVERY: i64 = 10;
 
 pub struct Recording {
     pub mode: Mode,
@@ -345,8 +343,8 @@ pub fn run(
     stored = stored.and(save(&app.store, &entry));
     let after = deliver(app, &cfg, &mut entry, target, selection, outcome, cancel);
     stored = stored.and(count(&app.store, &entry, cfg.retention));
-    if cfg.learn_style && entry.id > 0 && entry.id % STYLE_EVERY == 0 && teaches(&cfg, &entry) {
-        learn_style(Arc::clone(app), cfg, entry);
+    if stored.is_ok() {
+        learn_style(app, cfg, &entry);
     }
     match (after, stored) {
         (After::Nothing, Err(e)) => After::Failed(e.into()),
@@ -721,13 +719,16 @@ pub fn retry(app: &Arc<App>, id: i64) -> Result<Entry> {
     if !app.store.update(&entry)? {
         return Err(gone());
     }
+    learn_style(app, cfg, &entry);
     app.store.get(id)?.ok_or_else(gone)
 }
 
 /// O item pode ir à IA para ela aprender o estilo: é um ditado que ela já revisou, e o app não
 /// passou a ser literal depois disso.
 fn teaches(cfg: &Config, entry: &Entry) -> bool {
-    matches!(entry.cleanup, Some(Cleanup::Light | Cleanup::Full))
+    entry.mode == Mode::Dictate
+        && entry.status == Status::Ok
+        && matches!(entry.cleanup, Some(Cleanup::Light | Cleanup::Full))
         && cfg.cleanup_for(&entry.app) != Cleanup::Verbatim
 }
 
@@ -740,68 +741,97 @@ fn category(entry: &Entry) -> &'static str {
 }
 
 const STYLE_MIN: usize = 5;
-const STYLE_WINDOW: u32 = 200;
+const STYLE_EVERY: usize = 10;
+
+struct StyleBatch {
+    current: String,
+    after: i64,
+    samples: Vec<Entry>,
+}
+
+impl StyleBatch {
+    fn remaining(&self) -> usize {
+        let needed = if self.current.is_empty() {
+            STYLE_MIN
+        } else {
+            STYLE_EVERY
+        };
+        needed.saturating_sub(self.samples.len())
+    }
+}
+
+fn style_samples(store: &Store, cfg: &Config, of: &str) -> Result<StyleBatch> {
+    let (current, after) = store.style_state(of)?;
+    let samples = store.style_samples(after, 20, |e| teaches(cfg, e) && category(e) == of)?;
+    Ok(StyleBatch {
+        current,
+        after,
+        samples,
+    })
+}
 
 pub fn style_remaining(
     store: &Store,
     cfg: &Config,
 ) -> Result<std::collections::BTreeMap<&'static str, usize>> {
-    let mut remaining = std::collections::BTreeMap::from(
-        ["chat", "email", "code", "docs", "other"].map(|name| (name, STYLE_MIN)),
-    );
-    for entry in store
-        .style_samples(STYLE_WINDOW)?
-        .iter()
-        .filter(|e| teaches(cfg, e))
-    {
-        if let Some(n) = remaining.get_mut(category(entry)) {
-            *n = n.saturating_sub(1);
-        }
-    }
-    Ok(remaining)
-}
-
-fn style_samples(store: &Store, cfg: &Config, of: &str) -> Vec<String> {
-    let recent = store.style_samples(STYLE_WINDOW).unwrap_or_default();
-    recent
+    ["chat", "email", "code", "docs", "other"]
         .into_iter()
-        .filter(|e| teaches(cfg, e) && category(e) == of)
-        .map(|e| e.raw.split_whitespace().collect::<Vec<_>>().join(" "))
-        .map(|raw| raw.chars().take(600).collect())
-        .take(20)
+        .map(|of| Ok((of, style_samples(store, cfg, of)?.remaining())))
         .collect()
 }
 
 /// Revê o perfil do tipo de app a partir das transcrições recentes, em segundo plano.
-fn learn_style(app: Arc<App>, cfg: Config, entry: Entry) {
+fn learn_style(app: &Arc<App>, cfg: Config, entry: &Entry) {
+    if !cfg.learn_style || entry.id <= 0 || !teaches(&cfg, entry) {
+        return;
+    }
+    let app = Arc::clone(app);
+    let category = category(entry);
     thread::spawn(move || {
-        let category = category(&entry);
-        let samples = style_samples(&app.store, &cfg, category);
-        if samples.len() < STYLE_MIN {
+        // Um novo ditado pode acabar antes de a análise anterior voltar.
+        static LEARNING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _guard = app::lock(&LEARNING);
+        let now = app.config();
+        if !now.learn_style {
             return;
         }
-        // Entre o ditado e aqui a pessoa pode ter desligado o aprendizado.
-        let now = app.config();
         let cfg = Config {
-            learn_style: cfg.learn_style && now.learn_style,
             cleanup: now.cleanup,
             app_rules: now.app_rules,
+            interface: now.interface,
             ..cfg
         };
-        if !cfg.learn_style || !teaches(&cfg, &entry) {
+        let Ok(batch) = style_samples(&app.store, &cfg, category) else {
+            return;
+        };
+        if batch.remaining() > 0 {
             return;
         }
-        let current = app.store.style(category).unwrap_or_default();
-        let prompt = text::style_prompt(&samples, &current, &cfg);
+        let last_id = batch.samples[0].id;
+        let samples: Vec<String> = batch
+            .samples
+            .iter()
+            .map(|e| e.raw.split_whitespace().collect::<Vec<_>>().join(" "))
+            .map(|raw| raw.chars().take(600).collect())
+            .collect();
+        let prompt = text::style_prompt(&samples, &batch.current, &cfg);
         let Ok(key) = app.llm_key(&cfg.llm) else {
             return;
         };
-        let reply = llm::complete(&cfg.llm, key.as_deref(), &prompt, &AtomicBool::new(false));
+        let Ok(reply) = llm::complete(&cfg.llm, key.as_deref(), &prompt, &AtomicBool::new(false))
+        else {
+            return;
+        };
         // A pessoa pode ter desligado o aprendizado ou apagado o perfil enquanto isso.
-        let unchanged = app.store.style(category).is_ok_and(|s| s == current);
-        if let (Ok(reply), true, true) = (reply, app.config().learn_style, unchanged) {
-            let profile: String = text::tidy(&reply, &cfg).chars().take(800).collect();
-            let _ = app.store.style_set(category, &profile);
+        let profile: String = text::tidy(&reply, &cfg).chars().take(800).collect();
+        if !profile.trim().is_empty()
+            && app.config().learn_style
+            && app
+                .store
+                .style_state(category)
+                .is_ok_and(|s| s == (batch.current, batch.after))
+        {
+            let _ = app.store.style_set(category, &profile, last_id);
         }
     });
 }
@@ -1047,7 +1077,9 @@ mod tests {
         };
         let of = category(&dictation("slack", "", None));
         assert_eq!(of, category(&dictation("discord", "", None)));
-        assert_eq!(style_samples(&store, &cfg, of), ["fala revisada"]);
+        let batch = style_samples(&store, &cfg, of).unwrap();
+        assert_eq!(batch.samples.len(), 1);
+        assert_eq!(batch.samples[0].raw, "fala revisada");
         assert_eq!(style_remaining(&store, &cfg).unwrap()[of], STYLE_MIN - 1);
         assert!(!teaches(
             &cfg,
@@ -1058,8 +1090,54 @@ mod tests {
             &dictation("discord", "a", Some(Cleanup::Full))
         ));
         cfg.cleanup = Cleanup::Verbatim;
-        assert!(style_samples(&store, &cfg, of).is_empty());
+        assert!(style_samples(&store, &cfg, of).unwrap().samples.is_empty());
         assert_eq!(style_remaining(&store, &cfg).unwrap()[of], STYLE_MIN);
+    }
+
+    #[test]
+    fn style_counts_new_reviews_of_each_category_even_after_reopening() {
+        let (dir, store) = store();
+        let cfg = Config::default();
+        let add = |store: &Store, app, cleanup| {
+            store
+                .insert(&dictation(app, "oi", Some(cleanup)), Retention::Forever)
+                .unwrap()
+                .unwrap()
+        };
+        for _ in 0..4 {
+            add(&store, "slack", Cleanup::Light);
+            add(&store, "mail", Cleanup::Full);
+            add(&store, "slack", Cleanup::Verbatim);
+        }
+        let remaining = style_remaining(&store, &cfg).unwrap();
+        assert_eq!((remaining["chat"], remaining["email"]), (1, 1));
+        let last = add(&store, "discord", Cleanup::Full);
+        assert_eq!(last, 13);
+        let batch = style_samples(&store, &cfg, "chat").unwrap();
+        assert_eq!(batch.remaining(), 0);
+        assert_eq!(batch.samples[0].id, last);
+        // Uma falha na análise não consome os ditados.
+        assert_eq!(style_remaining(&store, &cfg).unwrap()["chat"], 0);
+        store.style_set("chat", "Breve.", last).unwrap();
+        store.delete(&[last]).unwrap();
+        drop(store);
+        let store = Store::open(&dir.path().join("prosa.db")).unwrap();
+        // Mesmo fora dos 200 ditados mais recentes, os quatro e-mails ainda contam.
+        for _ in 0..201 {
+            add(&store, "code", Cleanup::Full);
+        }
+        add(&store, "mail", Cleanup::Light);
+        for _ in 0..9 {
+            add(&store, "slack", Cleanup::Full);
+        }
+        let remaining = style_remaining(&store, &cfg).unwrap();
+        assert_eq!((remaining["chat"], remaining["email"]), (1, 0));
+        add(&store, "slack", Cleanup::Full);
+        let batch = style_samples(&store, &cfg, "chat").unwrap();
+        assert_eq!(batch.remaining(), 0);
+        assert_eq!(batch.current, "Breve.");
+        assert_eq!(batch.samples.len(), 10);
+        assert!(batch.samples.iter().all(|e| e.id > last));
     }
 
     #[test]

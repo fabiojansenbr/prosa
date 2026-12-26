@@ -50,8 +50,8 @@ fontes. `on_search` só é chamado quando o provedor avisa que começou ou termi
 `Store::open(path)`; histórico (inserir, listar com filtro e busca, atualizar, apagar, apagar tudo,
 expurgo por retenção), dicionário (CRUD, CSV, lote), estilo e estatísticas.
 `Entry.cleanup: Option<Cleanup>`: nível que valeu no ditado, ou `verbatim` se ele era curto e saiu sem a IA; `None` nos outros modos e em itens antigos.
-`style_samples(limit) -> Vec<Entry>`: ditados já revisados pela IA. O aprendizado de estilo só usa estes,
-menos os de apps que hoje são literais.
+`style_samples(after, limit, accept) -> Vec<Entry>` devolve ditados revisados pela IA com ID maior
+que `after`. O filtro de categoria e de apps hoje literais vem antes do limite.
 
 ## prosa_core::platform::Platform (acréscimos com implementação padrão)
 `field_text(&Target) -> Result<Option<String>>`: conteúdo do campo, para aprender correções

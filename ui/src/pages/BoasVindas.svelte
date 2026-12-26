@@ -1,6 +1,7 @@
 <script lang="ts">
   import { locale, t } from '../lib/texto'
   import { onMount, tick } from 'svelte'
+  import AcessoMac from '../components/AcessoMac.svelte'
   import Atalhos from '../components/Atalhos.svelte'
   import Chave from '../components/Chave.svelte'
   import { motor } from '../lib/motor.svelte'
@@ -131,7 +132,10 @@
                 <p><strong>{name}.</strong> {why} <span class={{ certo: perms[key], erro: !perms[key] }}>{perms[key] ? t('Autorizado') : t('Falta autorizar')}</span></p>
               {/if}
             {/each}
-            {#if perms.microphone === false || perms.accessibility === false}<button class="botao fim" onclick={askPerms}>{t('Autorizar')}</button>{/if}
+            {#if perms.microphone === false || perms.accessibility === false}
+              <AcessoMac />
+              <button class="botao fim" onclick={askPerms}>{t('Autorizar')}</button>
+            {/if}
           </Secao>
         {/if}
         {#if permError}<p class="erro" role="alert">{permError}</p>{/if}

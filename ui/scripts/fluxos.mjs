@@ -47,6 +47,18 @@ await flow('permissão perdida e recuperada', '?estado=mac', async (p) => {
   await button(p, 'Ajustes', false).first().click()
   await p.getByText('Acessibilidade — acesso permitido').waitFor()
 })
+for (const path of ['ajustes', 'boas-vindas&passo=4']) {
+  await flow(`recuperar acesso no macOS em ${path}`, `?estado=mac&pagina=${path}`, async (p) => {
+    const hint = p.getByText(/Ajustes do Sistema > Privacidade e Segurança/)
+    await hint.waitFor()
+    await button(p, 'Autorizar').click()
+    await gone(hint)
+  })
+}
+await flow('permissão pendente fora do macOS', '?estado=vazio&pagina=ajustes', async (p) => {
+  await p.getByText('Acessibilidade — sem acesso').waitFor()
+  assert.equal(await p.getByText(/Ajustes do Sistema/).count(), 0)
+})
 await flow('último atalho e links de Sobre', '?pagina=ajustes', async (p) => {
   const remove = p.getByRole('button', { name: /^Tirar .* de Ditar$/ })
   await remove.first().click()
