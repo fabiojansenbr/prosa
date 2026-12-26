@@ -260,7 +260,7 @@
   "Não foi possível inserir o texto: {detalhe}": "Could not insert the text: {detalhe}",
   "Falha ao gravar dados: {detalhe}": "Could not save data: {detalhe}",
   "O Prosa teve um erro interno": "Prosa had an internal error",
-  "Cancelado": "Cancelled",
+  "Cancelado": "Canceled",
   "{nome} respondeu com erro: {mensagem}": "{nome} replied with an error: {mensagem}",
   "Algo deu errado. Tente de novo.": "Something went wrong. Try again.",
   "na nuvem": "in the cloud",

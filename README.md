@@ -23,7 +23,7 @@ Check for Omarchy 4.5 or later with `omarchy version`. Get the package from a tr
 From the folder containing the x86_64 package, run these commands. Only the first needs `sudo`.
 
 ```bash
-sudo pacman -U ./prosa-0.1.0-6-x86_64.pkg.tar.zst
+sudo pacman -U ./prosa-0.1.0-7-x86_64.pkg.tar.zst
 omarchy-install-dictation-prosa
 prosa
 ```

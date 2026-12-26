@@ -29,7 +29,7 @@ Confira com `omarchy version` se a versão é 4.5 ou mais recente. O Prosa ainda
 Na pasta do pacote x86_64, rode os comandos abaixo. Só o primeiro usa `sudo`.
 
 ```bash
-sudo pacman -U ./prosa-0.1.0-6-x86_64.pkg.tar.zst
+sudo pacman -U ./prosa-0.1.0-7-x86_64.pkg.tar.zst
 omarchy-install-dictation-prosa
 prosa
 ```

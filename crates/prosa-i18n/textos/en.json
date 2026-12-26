@@ -13,7 +13,7 @@
   "Atalhos gravados e carregados.": "Shortcuts saved and loaded.",
   "Atalhos gravados. Na primeira vez, acrescente ao seu hyprland.lua: dofile(\"{arquivo}\")": "Shortcuts saved. The first time, add this to your hyprland.lua: dofile(\"{arquivo}\")",
   "CSV inválido: {motivo}": "invalid CSV: {motivo}",
-  "Cancelado": "Cancelled",
+  "Cancelado": "Canceled",
   "Chave ou login recusado por {detalhe}": "Key or sign-in rejected by {detalhe}",
   "Como o Equilibrado, com menos memória.": "Like Balanced, with less memory.",
   "Confira antes de abrir {site}{busca}.\n\n[Abrir o site]({url})": "Check before opening {site}{busca}.\n\n[Open the site]({url})",
