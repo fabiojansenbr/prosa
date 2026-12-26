@@ -64,6 +64,8 @@ class Motor {
       this.progress = { id, done: model.partial, total: model.size }
       try {
         await call('local_download', { id })
+        // O arquivo já chegou: não ofereça cancelar enquanto a escolha é salva.
+        this.progress = undefined
         // Cancelar no último instante: o arquivo fica, mas quem desistiu não troca de modelo.
         if (!this.cancelling) await choose()
       } catch (e) {
@@ -76,6 +78,7 @@ class Motor {
   }
 
   async cancel() {
+    if (!this.progress || this.cancelling) return
     this.cancelling = true
     try {
       await call('local_download_cancel')

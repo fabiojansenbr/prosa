@@ -458,6 +458,7 @@ async function tauri(p, path) {
           return args.handler
         }
         if (cmd === 'plugin:event|unlisten') window.handlers[args.event]?.delete(args.eventId)
+        if (window.hold?.[cmd]) await new Promise((done) => ((window.release ??= {})[cmd] = done))
         if (window.slow) await new Promise((done) => setTimeout(done, window.slow))
         return structuredClone({ ...reply, ...window.instead?.(reply) }[cmd] ?? null)
       },
@@ -652,13 +653,36 @@ await flow('ponte do Tauri: cancelar no fim do download não troca o modelo', ''
     })
   })
   const calls = await tauri(p, '?pagina=modelos')
-  await p.evaluate(() => (window.slow = 400))
+  await p.evaluate(() => window.hold = { local_download: true })
   await button(p, 'Baixar').click()
+  await p.waitForFunction(() => !!window.release?.local_download)
   await button(p, 'Cancelar').click()
+  await p.waitForFunction(() => window.calls.some(([cmd]) => cmd === 'local_download_cancel'))
+  await p.evaluate(() => window.release.local_download())
   await button(p, 'Baixar').waitFor()
-  await p.waitForTimeout(500)
   assert.equal((await calls('local_download')).length, 1)
   assert.deepEqual(await calls('set_config'), [])
+})
+await flow('ponte do Tauri: download concluído não oferece cancelar enquanto salva o modelo', '', async (p) => {
+  await p.addInitScript(() => {
+    window.instead = () => ({
+      local_status: {
+        models: [{ id: 'small-q8_0', name: 'Equilibrado', recommended: true, installed: false, partial: 0, size: 264464607 }],
+        devices: [], ready: false, opening: false, pending: false, free: null,
+      },
+    })
+  })
+  const calls = await tauri(p, '?pagina=modelos')
+  await p.evaluate(() => window.hold = { local_download: true, set_config: true })
+  await button(p, 'Baixar').click()
+  await p.waitForFunction(() => !!window.release?.local_download)
+  await p.evaluate(() => window.release.local_download())
+  await p.waitForFunction(() => !!window.release?.set_config)
+  assert.equal(await button(p, 'Cancelar').count(), 0)
+  assert.equal(await button(p, 'Baixar').isEnabled(), false)
+  await p.evaluate(() => window.release.set_config())
+  assert.equal((await calls('set_config')).at(-1).config.stt.model, 'small-q8_0')
+  assert.deepEqual(await calls('local_download_cancel'), [])
 })
 await flow('ponte do Tauri: a prévia não some a cada segundo', '', async (p) => {
   await p.addInitScript(() => {
