@@ -5,6 +5,7 @@ use crate::{
     platform::Target,
 };
 use prosa_i18n::{t, Lang};
+use std::collections::HashSet;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 #[derive(Debug, Clone, Copy)]
@@ -202,13 +203,13 @@ fn spoken_in(raw: &str, cfg: &Config) -> Option<Lang> {
     const ONLY: [(Lang, &str); 3] = [
         (
             Lang::Pt,
-            " não é são tá uma da das na nas em ao à às pra pro pelo pela com ele ela eu você vocês \
+            " não é são tá uma das na nas em ao à às pra pro com ele ela eu você vocês \
              isso isto essa meu minha seu sua mais mas foi vai tem então também já muito quem \
              qual quando até hoje amanhã ontem obrigado obrigada ",
         ),
         (
             Lang::En,
-            " the to and of is are was be it its that this these for you your we our i i'm i'll my \
+            " the to and of is are was be it its that this these you your we our i i'm i'll my \
              she they with on at in have had does did not don't can't will would \
              should could let's please what when where who how there here if but or see from by an \
              just because which about than then them ",
@@ -217,16 +218,24 @@ fn spoken_in(raw: &str, cfg: &Config) -> Option<Lang> {
             Lang::Es,
             " el la los las una y en del al con pero yo mi tú su lo le les qué cómo \
              cuándo dónde quién cuál están esto eso hay muy más también ya \
-             fue va tiene hola gracias un es sin hoy mañana ayer hasta bien ese ni quiero tengo \
+             fue va tiene hola gracias un es hoy mañana ayer hasta bien ese ni quiero tengo \
              puede puedes ",
         ),
     ];
-    let raw = raw.to_lowercase().replace('’', "'");
+    let raw = raw.replace('’', "'");
+    let letters = |text: &str| text.chars().any(char::is_lowercase);
+    let mixed = letters(&raw);
     let mut hits = ONLY.map(|(lang, list)| {
         // Com o hífen dentro da palavra, "avisá-la" não vira um "la" espanhol.
         let words = raw.split(|c: char| !c.is_alphanumeric() && c != '\'' && c != '-');
-        let found = words.filter(|w| !w.is_empty() && list.contains(&format!(" {w} ")));
-        (found.count(), lang)
+        // Siglas não são palavras: UN, ES, LA.
+        let words = words.filter(|w| w.chars().count() == 1 || !mixed || letters(w));
+        // Repetir a mesma palavra não é prova nova.
+        let found: HashSet<_> = words
+            .map(str::to_lowercase)
+            .filter(|w| !w.is_empty() && list.contains(&format!(" {w} ")))
+            .collect();
+        (found.len(), lang)
     });
     hits.sort_by_key(|(count, _)| std::cmp::Reverse(*count));
     let heard = (hits[0].0 >= 2 * hits[1].0.max(1)).then_some(hits[0].1);
@@ -1626,6 +1635,11 @@ mod tests {
                 Some(Lang::En),
             ),
             ("Por favor, envie o relatório por e-mail amanhã.", None),
+            ("Compare os dados de Vitória, ES, e Vila Velha, ES.", None),
+            ("UN officials met UN delegates in Geneva.", None),
+            ("Compare original sin with mortal sin.", None),
+            ("Me da miedo que se me caiga el pelo.", None),
+            ("Se for possível, avisa quando for a hora.", None),
             ("Hyprland", None),
             ("明日の会議は三時です", None),
             ("manda o link do pull request the first one", None),

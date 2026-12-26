@@ -548,7 +548,12 @@ mod native {
         set_namespace(&window, Strip::Message);
         window.show_all();
         let webview = webview.clone();
-        glib::timeout_add_local_once(LIMIT, move || open_gate(&webview));
+        glib::timeout_add_local_once(LIMIT, move || {
+            // Depois do primeiro desenho, quem abre é a página, que pode estar recomeçando.
+            if !GATE.with_borrow(|gate| gate.warm) {
+                open_gate(&webview);
+            }
+        });
     }
 
     /// `Adwaita-dark` nas configurações, `Adwaita:dark` na variável.
