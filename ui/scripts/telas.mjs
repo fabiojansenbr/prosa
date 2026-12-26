@@ -46,7 +46,7 @@ const shots = [
   }],
   ['inicio-senha-recusada', '/?pagina=inicio&nova=0.3.0', wide, async (p) => {
     await p.getByRole('button', { name: t('Atualizar'), exact: true }).click()
-    await p.getByText('sudo pacman').waitFor()
+    await p.getByText('sudo /usr/lib/prosa/instalar-pacote').waitFor()
   }],
   ['estilo-perfil', '/?pagina=estilo', narrow, (p) => p.getByText(t('Faltam {n} ditados revisados.', { n: 3 })).scrollIntoViewIfNeeded()],
   ['ajustes-captura', '/?pagina=ajustes', wide, async (p) => {
