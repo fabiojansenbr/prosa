@@ -1,5 +1,7 @@
 # Mapa funcional
 
+Internal project notes in Portuguese.
+
 Levantado em 24/12/2026 a partir de páginas públicas (site, ajuda, notas de versão, reviews).
 O binário do Typeless não foi descompilado: os termos de uso dele proíbem. O Prosa
 implementa as mesmas funções com nome, visual, textos, prompts e código próprios.

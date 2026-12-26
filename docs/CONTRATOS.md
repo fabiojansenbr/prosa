@@ -1,5 +1,7 @@
 # Contratos internos
 
+Internal project notes in Portuguese.
+
 Assinaturas que os módulos precisam expor. Tudo síncrono; quem chama usa threads.
 
 ## prosa_core::stt
