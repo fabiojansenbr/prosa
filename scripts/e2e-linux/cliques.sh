@@ -1,6 +1,6 @@
 # Cliques nas bordas e ao lado da cápsula têm de chegar à janela de baixo, em ditados seguidos.
 # Roda dentro da sessão de `sessao.sh`, depois de `teste.py` ter criado o perfil.
-set -a; . /work/ambiente; set +a; cd /work; C=/target/release/prosa-cli; unset WEBKIT_DISABLE_DMABUF_RENDERER
+set -a; . /work/ambiente; set +a; cd /work; C=/target/release/prosa-cli
 swaymsg -q 'workspace 9; gaps inner all set 0; gaps outer all set 0'; pkill -x foot; sleep .3
 foot --title esquerda sh -c 'sleep 9999' 2>/dev/null & sleep .6; foot --title direita sh -c 'sleep 9999' 2>/dev/null & sleep .6
 foco(){ swaymsg -t get_tree -r | python3 -c "

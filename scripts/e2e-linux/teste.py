@@ -385,7 +385,7 @@ def trocar_interface():
     exigir(colado and colado == item()["text"], "não colou depois da troca")
     faixa = [r["text"] or "" for r in ler_tela(saida / "troca-gravando.png") if int(r["top"]) < 48]
     registrar(faixa=faixa)
-    exigir("Finish" in " ".join(faixa), "a faixa não apareceu em inglês")
+    exigir({"Dictate", "Cancel"} <= set(faixa), "a faixa não apareceu em inglês")
 
 
 def ler_tela(caminho):

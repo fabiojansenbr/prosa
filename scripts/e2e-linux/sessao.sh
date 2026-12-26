@@ -2,7 +2,8 @@
 set -eu
 export XDG_RUNTIME_DIR=$(mktemp -d)
 export WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1
-export LIBGL_ALWAYS_SOFTWARE=1 WEBKIT_DISABLE_DMABUF_RENDERER=1
+# WEBKIT_DISABLE_DMABUF_RENDERER fica de fora: com ela o WebKit só redesenha na faixa o que mudou.
+export LIBGL_ALWAYS_SOFTWARE=1
 export WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1 GDK_BACKEND=wayland
 export PROSA_HOME=/work/perfil PROSA_HIDDEN=1 OMP_NUM_THREADS=2
 mkdir -p saida "$PROSA_HOME/modelos"
