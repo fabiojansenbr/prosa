@@ -396,6 +396,7 @@ pub fn ready_as_spoken(raw: &str, ctx: &Context) -> bool {
         .map(|w| w.trim_matches(|c: char| !c.is_alphanumeric()))
         .collect();
     let folded: Vec<String> = words.iter().map(|w| fold(w)).collect();
+    let line = format!(" {} ", folded.join(" "));
     let chosen = &ctx.cfg.stt.languages;
     let heard = spoken_in(raw, ctx.cfg);
     // No automático, uma saudação ou resposta curta pode não ter duas palavras distintivas.
@@ -403,10 +404,24 @@ pub fn ready_as_spoken(raw: &str, ctx: &Context) -> bool {
         if chosen.is_empty() {
             const COMMON: &str =
                 " sim oi ola bom boa bem obrigado obrigada valeu beleza certo combinado \
-                chego manda amanha hoje quero voce com nao tudo ai ok okay hi hello thanks thank \
-                yes yep no sure great good morning tomorrow see bye sounds got hola gracias bien \
-                buenos buenas hasta manana claro perfecto adios ";
-            if !folded.iter().any(|w| COMMON.contains(&format!(" {w} "))) {
+                chego manda amanha hoje quero voce com nao tudo tchau vamos vou pode \
+                hi hello thanks thank yes yep sure great good morning tomorrow see bye sounds got \
+                hola gracias bien buenos buenas hasta manana claro perfecto adios ";
+            let reply = matches!(
+                line.trim(),
+                "e ai"
+                    | "ate logo"
+                    | "de nada"
+                    | "por favor"
+                    | "ok"
+                    | "okay"
+                    | "no"
+                    | "no problem"
+                    | "talk soon"
+                    | "de acuerdo"
+                    | "nos vemos"
+            );
+            if !reply && !folded.iter().any(|w| COMMON.contains(&format!(" {w} "))) {
                 return false;
             }
         } else if chosen.iter().any(|code| Lang::parse(code).is_none()) {
@@ -418,7 +433,6 @@ pub fn ready_as_spoken(raw: &str, ctx: &Context) -> bool {
     let took_back = folded.iter().skip(1).zip(&spoken).any(|(word, before)| {
         matches!(word.as_str(), "nao" | "no") && !before.ends_with(char::is_alphanumeric)
     });
-    let line = format!(" {} ", folded.join(" "));
     // Hesitação em inglês, artigo em português.
     let portuguese = match chosen.is_empty() {
         true => ctx.cfg.lang() == Lang::Pt,
@@ -1672,10 +1686,16 @@ mod tests {
             "Fala com o Kauê.",
             "Chego em 10 minutos.",
             "Bom dia!",
+            "Até logo.",
+            "Pode deixar.",
             "Thanks!",
+            "Talk soon.",
+            "No problem.",
             "See you tomorrow.",
             "Hola, gracias.",
             "Hasta mañana.",
+            "Nos vemos.",
+            "De acuerdo.",
             "I like that.",
         ] {
             assert!(ready(raw), "{raw}");
@@ -1700,6 +1720,8 @@ mod tests {
             "Mardi, non, mercredi.",
             "Euh, à demain.",
             "Guten Morgen.",
+            "Bonjour, OK.",
+            "Hallo, alles klar?",
             "Like, see you tomorrow.",
         ] {
             assert!(!ready(raw), "{raw}");
@@ -1927,7 +1949,7 @@ mod tests {
             .split_once("const CODES =")
             .unwrap()
             .1
-            .split_once("\n\n")
+            .split_once("const names")
             .unwrap()
             .0;
         let codes = list
