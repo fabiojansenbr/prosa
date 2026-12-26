@@ -388,8 +388,8 @@ def trocar_interface():
     exigir({"Dictate", "Cancel"} <= set(faixa), "a faixa não apareceu em inglês")
 
 
-def ler_tela(caminho):
-    dados = executar("tesseract", str(caminho), "stdout", "-l", "por", "--psm", "11", "tsv")
+def ler_tela(caminho, modo="11"):
+    dados = executar("tesseract", str(caminho), "stdout", "-l", "por", "--psm", modo, "tsv")
     return csv.DictReader(dados.splitlines(), delimiter="\t", quoting=csv.QUOTE_NONE)
 
 
@@ -407,8 +407,9 @@ def parciais():
 
 def clicar(nome, palavra):
     pausa(.65)
-    linhas = ler_tela(foto(nome))
-    for r in linhas:
+    tela = foto(nome)
+    # Cada modo de leitura deixa passar alguma palavra que está na tela.
+    for r in (r for modo in ("11", "3") for r in ler_tela(tela, modo)):
         # A faixa do erro também pode dizer “histórico” ou oferecer “Repetir”.
         if int(r["top"]) < 48:
             continue
