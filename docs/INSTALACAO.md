@@ -175,10 +175,11 @@ No Linux, rode `prosa quit`, depois `prosa 2>&1 | tee ~/prosa.log` e reproduza o
 
 ## Atualizar e desinstalar
 
-Na versão 0.2.0, a opção padrão em **Ajustes > Sobre > Atualizações** é **Só me avisar**. Enquanto está aberto, o Prosa consulta o GitHub uma vez por dia sem enviar dados de perfil ou de uso. Escolha **Não verificar** para desligar a consulta.
+Por padrão, o Prosa **avisa** quando sai uma versão nova. Enquanto está aberto, ele consulta o GitHub uma vez por dia, sem enviar nada sobre você. Mude em **Ajustes > Atualizações**, inclusive para **Não procurar**.
 
-- **Windows e macOS** também oferecem a opção **Instalar sozinho**. Após uma atualização, o macOS pode pedir de novo as permissões de Microfone e Acessibilidade.
-- **Arch e Omarchy** mostram um aviso. Clique para baixar o pacote. O Prosa confere a assinatura e pede a senha do sistema para instalar com o pacman.
+- **Arch e Omarchy**: clique em **Atualizar**. O Prosa baixa o pacote, confere a assinatura do projeto, pede a senha do sistema e reabre na versão nova.
+- **Windows**: clique em **Atualizar** ou escolha **Instalar sozinho**.
+- **macOS**: clique em **Atualizar**. Depois, o macOS pode pedir de novo as permissões de Microfone e Acessibilidade.
 
 Para atualizar à mão, feche o Prosa e baixe a [versão mais recente](https://github.com/fabiojansenbr/prosa/releases/latest). No Windows, execute o instalador. No macOS, substitua o Prosa em Aplicativos. No Arch ou Omarchy, rode os comandos abaixo na pasta do download com o novo nome do arquivo. Preferências e histórico ficam guardados.
 

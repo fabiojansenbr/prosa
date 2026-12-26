@@ -3356,7 +3356,7 @@ dependencies = [
 
 [[package]]
 name = "prosa"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64 0.23.1",
  "chrono",
@@ -3385,7 +3385,7 @@ dependencies = [
 
 [[package]]
 name = "prosa-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64 0.23.1",
  "csv",
@@ -3404,7 +3404,7 @@ dependencies = [
 
 [[package]]
 name = "prosa-i18n"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde_json",
  "sys-locale",
@@ -3412,7 +3412,7 @@ dependencies = [
 
 [[package]]
 name = "prosa-local"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "cmake",
  "libc",
@@ -3426,7 +3426,7 @@ dependencies = [
 
 [[package]]
 name = "prosa-platform"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "block2",
  "dbus",

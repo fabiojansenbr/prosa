@@ -362,7 +362,7 @@ export function create() {
       return { added: fresh.length, skipped: 0 }
     },
     stats,
-    about: () => ({ version: '0.1.0 (abc1234)', os: 'linux', desktop: 'Hyprland' }),
+    about: () => ({ version: '0.2.0 (abc1234)', os: 'linux', desktop: 'Hyprland' }),
     take_settings: () => false,
     style_get: () => ({
       remaining: { chat: 5, email: 5, code: 1, docs: 0, other: 3 },

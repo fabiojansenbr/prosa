@@ -175,10 +175,11 @@ On Linux, run `prosa quit`, then `prosa 2>&1 | tee ~/prosa.log` and reproduce th
 
 ## Updates and removal
 
-In 0.2.0, **Settings > About > Updates** defaults to **Tell me**. While Prosa is open, it checks GitHub once a day without sending a user profile or usage data. Choose **Don’t check** to turn this off.
+By default, Prosa **notifies you** when a new version is out. While it is open, it checks GitHub once a day and sends nothing about you. Change this in **Settings > Updates**, where you can also choose **Don't check**.
 
-- **Windows and macOS** also offer **Install by itself**. After an update, macOS may ask again for Microphone and Accessibility permissions.
-- **Arch and Omarchy** show a notice. Click to download the package. Prosa checks its signature and asks for your system password to install it with pacman.
+- **Arch and Omarchy**: click **Update**. Prosa downloads the package, checks the project's signature, asks for your system password and reopens in the new version.
+- **Windows**: click **Update** or choose **Install automatically**.
+- **macOS**: click **Update**. Afterwards, macOS may ask again for the Microphone and Accessibility permissions.
 
 For a manual update, quit Prosa and download the [latest release](https://github.com/fabiojansenbr/prosa/releases/latest). On Windows, run the installer. On macOS, replace Prosa in Applications. On Arch or Omarchy, run the commands below in the download folder, substituting the new filename. Settings and history stay in place.
 
