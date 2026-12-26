@@ -65,6 +65,8 @@ const MIGRATIONS: &[&str] = &[
 ",
     "ALTER TABLE history ADD COLUMN selection TEXT;",
     "ALTER TABLE history ADD COLUMN cleanup TEXT;",
+    "ALTER TABLE style ADD COLUMN last_id INTEGER NOT NULL DEFAULT 0;
+     UPDATE style SET last_id = COALESCE((SELECT MAX(id) FROM history), 0);",
 ];
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -367,15 +369,24 @@ impl Store {
 
     /// Ditados que já passaram pela IA e por isso podem ir a ela de novo para aprender o estilo,
     /// os mais recentes primeiro. Ficam de fora os literais e os de nível desconhecido.
-    pub fn style_samples(&self, limit: u32) -> Result<Vec<Entry>> {
+    pub fn style_samples(
+        &self,
+        after: i64,
+        limit: usize,
+        accept: impl Fn(&Entry) -> bool,
+    ) -> Result<Vec<Entry>> {
         let db = self.lock();
         let mut stmt = db.prepare_cached(
             "SELECT * FROM history
-             WHERE mode = 'dictate' AND NOT failed AND cleanup IN ('light', 'full')
-             ORDER BY created_at DESC, id DESC LIMIT ?1",
+             WHERE id > ?1 AND mode = 'dictate' AND NOT failed AND cleanup IN ('light', 'full')
+             ORDER BY id DESC",
         )?;
-        let rows = stmt.query_map([limit], Entry::from_row)?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+        let rows = stmt.query_map([after], Entry::from_row)?;
+        // O limite vale para a categoria, mesmo se outros apps forem muito mais usados.
+        Ok(rows
+            .filter(|row| row.as_ref().map_or(true, &accept))
+            .take(limit)
+            .collect::<rusqlite::Result<_>>()?)
     }
 
     /// Regrava o item `e.id` (por exemplo, após repetir a transcrição) e corrige as
@@ -554,26 +565,31 @@ impl Store {
 
     /// Vazio quando ainda não há perfil para a categoria.
     pub fn style(&self, category: &str) -> Result<String> {
+        Ok(self.style_state(category)?.0)
+    }
+
+    /// Perfil e último ditado considerado na mesma análise.
+    pub fn style_state(&self, category: &str) -> Result<(String, i64)> {
         Ok(self
             .lock()
             .query_row(
-                "SELECT text FROM style WHERE category = ?1",
+                "SELECT text, last_id FROM style WHERE category = ?1",
                 [category],
-                |r| r.get(0),
+                |r| Ok((r.get(0)?, r.get(1)?)),
             )
             .optional()?
             .unwrap_or_default())
     }
 
     /// Texto em branco remove a categoria.
-    pub fn style_set(&self, category: &str, text: &str) -> Result<()> {
+    pub fn style_set(&self, category: &str, text: &str, last_id: i64) -> Result<()> {
         let db = self.lock();
         match text.trim() {
             "" => db.execute("DELETE FROM style WHERE category = ?1", [category])?,
             text => db.execute(
-                "INSERT INTO style (category, text) VALUES (?1, ?2)
-                 ON CONFLICT (category) DO UPDATE SET text = excluded.text",
-                [category, text],
+                "INSERT INTO style (category, text, last_id) VALUES (?1, ?2, ?3)
+                 ON CONFLICT (category) DO UPDATE SET text = excluded.text, last_id = excluded.last_id",
+                params![category, text, last_id],
             )?,
         };
         forget(&db);
@@ -1029,11 +1045,13 @@ mod tests {
         db.execute_batch(
             "INSERT INTO history (created_at, day, mode, raw, text, app, title, duration_ms, words,
                 language, provider, failed, search)
-             VALUES (1, 0, 'ask', 'oi', 'oi', '', '', 1, 1, '', '', 0, 'oi')",
+             VALUES (1, 0, 'ask', 'oi', 'oi', '', '', 1, 1, '', '', 0, 'oi');
+             INSERT INTO style VALUES ('chat', 'Breve.')",
         )
         .unwrap();
         drop(db);
         let s = Store::open(&path).unwrap();
+        assert_eq!(s.style_state("chat").unwrap(), ("Breve.".into(), 1));
         let old = &s.list(HistoryFilter::Ask, "", 9, 0).unwrap()[0];
         assert_eq!((old.raw.as_str(), &old.selection), ("oi", &None));
         assert_eq!(old.cleanup, None);
@@ -1280,10 +1298,10 @@ mod tests {
         assert!(s.word_update(kept, "Omarchy").unwrap());
         assert!(gone("Hyprland") && !gone("Omarchy"));
 
-        s.style_set("chat", "perfilsecreto").unwrap();
-        s.style_set("chat", " ").unwrap();
+        s.style_set("chat", "perfilsecreto", 7).unwrap();
+        s.style_set("chat", " ", 7).unwrap();
         assert!(gone("perfilsecreto"));
-        s.style_set("email", "outrosegredo").unwrap();
+        s.style_set("email", "outrosegredo", 7).unwrap();
         assert!(!gone("outrosegredo"));
         s.style_reset().unwrap();
         assert!(gone("outrosegredo"));
@@ -1308,11 +1326,16 @@ mod tests {
         let light = item(Mode::Dictate, Some(Light), Status::Ok);
         let full = item(Mode::Dictate, Some(Full), Status::Ok);
         let ids = |limit| -> Vec<i64> {
-            let items = s.style_samples(limit).unwrap();
+            let items = s.style_samples(0, limit, |_| true).unwrap();
             items.iter().map(|e| e.id).collect()
         };
         assert_eq!(ids(100), [full, light]);
         assert_eq!(ids(1), [full]);
+        assert_eq!(s.style_samples(light, 10, |_| true).unwrap().len(), 1);
+        assert_eq!(
+            s.style_samples(0, 1, |e| e.id == light).unwrap()[0].id,
+            light
+        );
 
         // Repetido no nível literal, deixa de servir de amostra.
         let mut e = s.get(full).unwrap().unwrap();
@@ -1386,11 +1409,11 @@ mod tests {
     fn style_profile() {
         let (_d, s) = store();
         assert_eq!(s.style("email").unwrap(), "");
-        s.style_set("email", "Frases curtas.").unwrap();
-        s.style_set("email", " Saudação breve. ").unwrap();
-        s.style_set("chat", "Informal.").unwrap();
+        s.style_set("email", "Frases curtas.", 7).unwrap();
+        s.style_set("email", " Saudação breve. ", 7).unwrap();
+        s.style_set("chat", "Informal.", 7).unwrap();
         assert_eq!(s.style("email").unwrap(), "Saudação breve.");
-        s.style_set("chat", " ").unwrap();
+        s.style_set("chat", " ", 7).unwrap();
         assert_eq!(s.styles().unwrap().len(), 1);
         s.style_reset().unwrap();
         assert!(s.styles().unwrap().is_empty());
