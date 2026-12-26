@@ -2,42 +2,121 @@
 
 # Prosa
 
-Prosa convierte tu voz en texto en la aplicación donde escribes. Está pensado para quienes usan Omarchy con Hyprland. Tras descargar un modelo, puedes dictar sin conexión.
+Dictado por voz de código abierto para Linux, Windows y macOS. Dicta sin conexión con Whisper o usa tu clave de API.
 
-![Barra de grabación sobre un terminal en Hyprland](docs/evidencias/hyprland-1-gravando.png)
+[![Pruebas](https://github.com/fabiojansenbr/prosa/actions/workflows/testes.yml/badge.svg)](https://github.com/fabiojansenbr/prosa/actions/workflows/testes.yml)
+[![Última versión](https://img.shields.io/github/v/release/fabiojansenbr/prosa)](https://github.com/fabiojansenbr/prosa/releases/latest)
+[![Licencia MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/fabiojansenbr/prosa/blob/main/LICENSE)
+[![Linux, Windows y macOS](https://img.shields.io/badge/Linux%20%C2%B7%20Windows%20%C2%B7%20macOS-27344b)](https://github.com/fabiojansenbr/prosa/releases/latest)
 
-- **Dictar** con Alt derecho. Conserva la transcripción o deja que un modelo la revise.
-- **Preguntar** con Alt+Shift+Espacio. Selecciona un texto y di «acórtalo» o haz una pregunta para ver la respuesta en una tarjeta.
-- **Traducir** con Ctrl+Alt+Espacio. Habla en un idioma e inserta el texto en otro.
+<p align="center">
+  <a href="docs/videos/prosa-en.mp4"><img src="docs/videos/prosa-en.webp" width="720" alt="En la demostración en inglés, la persona corrige el día de la cita al hablar y Prosa escribe el mensaje con la fecha correcta."></a><br>
+  <a href="docs/videos/prosa-en.mp4">Ver con sonido (1:24, en inglés)</a> · <a href="#instalación">Instalar Prosa</a>
+</p>
 
-**Pruebas hasta el 26 de diciembre de 2026**
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/imagens/es/inicio-dark.png">
+  <img src="docs/imagens/es/inicio-light.png" alt="Inicio con un año de actividad, textos recientes y atajos personalizados">
+</picture>
 
-- **Omarchy**. El responsable del proyecto instaló la versión 0.1.0-6 en un PC con una RTX 5070 y un micrófono USB. Funcionaron el dictado, la traducción, las preguntas, la búsqueda web, la cápsula, el brillo y la bandeja.
-- **macOS**. La aplicación se abrió y respondió a comandos. Nadie ha probado manualmente los atajos, los permisos ni el pegado. En **Windows** no se han hecho pruebas manuales.
-- **Los proveedores con clave de API** devolvieron errores de autenticación con una clave falsa. Nadie ha probado una clave real ni Antigravity.
+## Qué puedes hacer
 
-## Instalar en Omarchy
+- **Dictar** en la aplicación que estés usando. Conserva la transcripción literal o deja que un modelo revise el texto.
+- **Preguntar** y leer la respuesta en una tarjeta. Para reescribir un párrafo, selecciónalo y di «hazlo más corto».
+- **Traducir** mientras dictas. Habla en un idioma y escribe en otro.
+- **Buscar en el historial** por texto, aplicación o título de la ventana. Si guardaste la grabación, puedes volver a transcribirla.
+- **Añadir nombres y términos** al diccionario para que Prosa sepa cómo escribirlos.
+- **Elegir el estilo por aplicación.** Usa un tono informal en el chat y otro más formal en el correo.
+- **Consultar el mapa de actividad.** Cada cuadrado representa un día. Cuanto más intenso sea el color, más palabras dictaste.
 
-Comprueba con `omarchy version` que tienes la versión 4.5 o posterior. Consigue el paquete de una fuente de confianza o [compílalo tú](docs/INSTALACION.md#compilar-desde-el-código).
+## Capturas de pantalla
 
-En la carpeta del paquete x86_64, ejecuta estos comandos. Solo el primero necesita `sudo`.
+<p align="center">
+  <img src="docs/imagens/es/faixa-traduzindo-dark.png" width="360" alt="Indicador de grabación con el inglés seleccionado como idioma de destino">
+</p>
+<p align="center">
+  <a href="docs/imagens/es/modelos-local-dark.png"><img src="docs/imagens/es/modelos-local-dark.png" width="430" alt="Cinco modelos locales de Whisper con el tamaño de la descarga y el uso de memoria"></a>
+  <a href="docs/imagens/es/cartao-light.png"><img src="docs/imagens/es/cartao-light.png" width="340" alt="Tarjeta de respuesta con una tabla que compara dos planes de alojamiento"></a>
+</p>
 
-```bash
-sudo pacman -U ./prosa-0.1.0-7-x86_64.pkg.tar.zst
-omarchy-install-dictation-prosa
-prosa
-```
+## Instalación
 
-En **Transcripción**, elige **En este equipo** y descarga el modelo recomendado. Desactiva la revisión con IA durante la configuración y espera a que termine la descarga. Después, revisa **Estilo > Revisión > Literal** y las reglas por aplicación. Haz clic en un editor, mantén pulsado **Alt derecho**, habla y suelta la tecla.
+Descarga los archivos solo desde la [página de versiones de Prosa](https://github.com/fabiojansenbr/prosa/releases/latest). Los nombres corresponden a la versión 0.2.0. [Consulta qué se ha probado](#pruebas).
 
-Prosa sigue el idioma del sistema. Elige español, portugués o inglés en **Ajustes > Apariencia e inicio > Idioma de Prosa**.
+### Linux (Omarchy y Arch)
 
-[Guía completa](docs/INSTALACION.md) · [Windows y macOS](docs/INSTALACION.md#windows-y-macos) · [Otros escritorios Linux](docs/INSTALACION.md#otros-escritorios-linux) · [Solución de problemas](docs/INSTALACION.md#solución-de-problemas)
+1. Descarga `prosa-0.2.0-1-x86_64.pkg.tar.zst`. En Omarchy, comprueba con `omarchy version` que tienes la versión 4.5 o posterior.
+2. En la carpeta de descarga, ejecuta `sudo pacman -U ./prosa-0.2.0-1-x86_64.pkg.tar.zst`.
+3. En Omarchy, ejecuta `omarchy-install-dictation-prosa` para configurar los atajos. En Arch sin Omarchy, sigue la [guía para otros escritorios](docs/INSTALACION.md#otros-escritorios-linux).
+4. Ejecuta `prosa`.
 
-## Antes de dictar
+### Windows (x64)
 
-En **Modelos** hay dos opciones independientes. La transcripción recibe audio. La revisión recibe texto y también puede responder y traducir. Usa [modelos locales](docs/INSTALACION.md#dictado-local) o una API que se cobra aparte. Las [suscripciones](docs/INSTALACION.md#suscripciones) solo sirven para la etapa de texto. Anthropic no autoriza explícitamente este uso de Claude.
+1. Descarga y abre `Prosa_0.2.0_x64-setup.exe`.
+2. El instalador no tiene firma digital. Si SmartScreen muestra «Windows protegió su PC», comprueba el origen del archivo y selecciona **Más información > Ejecutar de todas formas**.
+3. Termina la instalación y permite que las aplicaciones de escritorio usen el micrófono.
 
-Por defecto, Prosa guarda el audio y el historial en tu equipo sin cifrar y sin fecha de caducidad. Los servicios en la nube pueden recibir palabras del diccionario, títulos de ventanas y texto seleccionado. [Revisa la privacidad](docs/INSTALACION.md#privacidad). Nunca dictes en un campo de contraseña.
+### macOS 13 o posterior
 
-[Cómo contribuir](CONTRIBUTING.md) · [Seguridad](SECURITY.md)
+1. Descarga `Prosa_0.2.0_aarch64.dmg` para Apple Silicon o `Prosa_0.2.0_x64.dmg` para Intel.
+2. Abre el DMG, arrastra Prosa a **Aplicaciones** e intenta abrirlo una vez.
+3. Prosa no tiene un certificado de desarrollador de pago. Si macOS no puede verificar al desarrollador, comprueba el origen del archivo. En **Ajustes del Sistema > Privacidad y seguridad**, pulsa **Abrir igualmente** y confirma.
+4. Concede los permisos de **Micrófono** para grabar y **Accesibilidad** para usar los atajos y pegar el texto.
+
+## Primer dictado
+
+1. En **Transcripción**, elige **En este equipo** y descarga el modelo recomendado de Whisper. Si lo prefieres, elige un proveedor e introduce tu clave de API.
+2. Para dictar sin conexión, desactiva la revisión con IA. Para preguntar o traducir, elige un modelo de texto en **Modelos > Revisión**.
+3. Haz clic en un editor. Pulsa el atajo de dictado, habla y vuelve a pulsarlo para terminar. En Omarchy también puedes mantener pulsada la tecla **Alt derecho** mientras hablas y soltarla al terminar. Pulsa **Esc** para cancelar.
+
+- **Linux (Omarchy)** · Dictar `Alt+Espacio` · Preguntar `Alt+Shift+Espacio` · Traducir `Ctrl+Alt+Espacio`
+- **Windows** · Dictar `Alt derecho` · Preguntar `Alt derecho+Espacio` · Traducir `Alt derecho+Shift`
+- **macOS** · Dictar `Fn` · Preguntar `Fn+Espacio` · Traducir `Fn+Shift`
+
+[Cambiar atajos](docs/INSTALACION.md#atajos-y-uso-diario) · [Solución de problemas](docs/INSTALACION.md#solución-de-problemas)
+
+## Modelos
+
+Elige un modelo para transcribir el audio y otro para revisar el texto, responder a preguntas y traducir.
+
+| Opción | Modelos y proveedores |
+| --- | --- |
+| Audio · local | Whisper en la GPU o la CPU |
+| Audio · [Clave de API](docs/INSTALACION.md#claves-de-api) | Groq, OpenAI, Mistral, Deepgram, ElevenLabs, Gemini, OpenRouter |
+| Texto · local | Ollama |
+| Texto · [Clave de API](docs/INSTALACION.md#claves-de-api) | Anthropic, OpenAI, Gemini, Groq, OpenRouter |
+| Texto · [Suscripción](docs/INSTALACION.md#suscripciones) | Instala Claude Code, Codex o Antigravity en tu equipo e inicia sesión. |
+
+La suscripción solo sirve para texto, a través de la aplicación de terminal del proveedor. Anthropic no autoriza explícitamente este uso de Claude.
+
+## Actualizaciones
+
+En la versión 0.2.0, la opción predeterminada en **Ajustes > Acerca de > Actualizaciones** es **Solo avisarme**. Mientras está abierto, Prosa consulta GitHub una vez al día sin enviar datos de perfil ni de uso. Elige **No comprobar** para desactivar la consulta.
+
+- **Windows y macOS** también ofrecen la opción **Instalar automáticamente**. Tras una actualización, macOS puede volver a pedir permisos de Micrófono y Accesibilidad.
+- **Arch y Omarchy** muestran un aviso. Haz clic para descargar el paquete. Prosa comprueba la firma y pide la contraseña del sistema para instalarlo con pacman.
+
+Para actualizar a mano, cierra Prosa e instala la [última versión](https://github.com/fabiojansenbr/prosa/releases/latest). En Arch, ejecuta `sudo pacman -U ./prosa-0.2.0-1-x86_64.pkg.tar.zst` con el nuevo nombre del archivo y vuelve a abrir Prosa.
+
+## Privacidad
+
+- Prosa no requiere una cuenta ni recopila datos de uso. Con Whisper local, el audio se queda en tu equipo.
+- Según los ajustes, los proveedores remotos pueden recibir audio o texto, entradas del diccionario, títulos de ventanas y texto seleccionado.
+- De forma predeterminada, Prosa guarda las grabaciones y el historial indefinidamente, sin cifrar. [Elige qué guardar](docs/INSTALACION.md#privacidad).
+- Nunca dictes en campos de contraseña. Los gestores del portapapeles pueden guardar el texto pegado.
+
+## Pruebas
+
+- El responsable del proyecto probó toda la aplicación (0.1.0-6) en un PC con **Omarchy** y una RTX 5070. Las [pruebas de extremo a extremo en Linux](docs/evidencias/e2e-linux/README.md) se ejecutan en un contenedor.
+- En **macOS**, Prosa se abre y responde a comandos. Faltan pruebas manuales de grabación, atajos y pegado. En **Windows** aún no se han hecho pruebas manuales.
+- Los **proveedores de API** solo se han probado con claves no válidas. Antigravity sigue sin probarse.
+
+## Desarrollo
+
+Prosa usa Rust, Tauri 2 y Svelte 5.
+
+[Compilar desde el código](docs/INSTALACION.md#compilar-desde-el-código) · [Contribuir](CONTRIBUTING.md) · [Notificar un problema de seguridad en privado](SECURITY.md)
+
+## Licencia
+
+[MIT](LICENSE). El motor local incluye [whisper.cpp](crates/prosa-local/vendor/whisper.cpp/LICENSE), también con licencia MIT.

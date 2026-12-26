@@ -5,7 +5,8 @@
 **Pruebas hasta el 26 de diciembre de 2026**
 
 - **Omarchy**. El responsable del proyecto instaló la versión 0.1.0-6 en un PC con una RTX 5070 y un micrófono USB. Funcionaron el dictado, la traducción, las preguntas, la búsqueda web, la cápsula, el brillo y la bandeja.
-- **macOS**. La aplicación se abrió y respondió a comandos. Nadie ha probado manualmente los atajos, los permisos ni el pegado. En **Windows** no se han hecho pruebas manuales.
+- **Linux**. Las [pruebas de extremo a extremo](evidencias/e2e-linux/README.md) se ejecutan en un contenedor.
+- **macOS**. La aplicación se abrió y respondió a comandos. Faltan pruebas manuales de grabación, atajos, permisos y pegado. En **Windows** no se han hecho pruebas manuales.
 - **Los proveedores con clave de API** devolvieron errores de autenticación con una clave falsa. Nadie ha probado una clave real ni Antigravity.
 
 **Índice**
@@ -24,12 +25,12 @@
 
 ## Instalar en Omarchy
 
-Comprueba con `omarchy version` que tienes la versión 4.5 o posterior. Prosa aún no está en AUR. Consigue un paquete de confianza o [compílalo](#compilar-desde-el-código). Si incluye `SHA256SUMS`, ejecuta `sha256sum -c SHA256SUMS` en la carpeta de descarga y verifica el resultado del paquete antes de instalarlo.
+Comprueba con `omarchy version` que tienes la versión 4.5 o posterior. Prosa aún no está en AUR. Descarga `prosa-0.2.0-1-x86_64.pkg.tar.zst` solo desde la [página de versiones de Prosa](https://github.com/fabiojansenbr/prosa/releases/latest) o [compílalo](#compilar-desde-el-código). Si incluye `SHA256SUMS`, ejecuta `sha256sum -c SHA256SUMS` en la carpeta de descarga y verifica el resultado del paquete antes de instalarlo.
 
 En la carpeta del paquete x86_64, ejecuta estos comandos. Solo el primero necesita `sudo`.
 
 ```bash
-sudo pacman -U ./prosa-0.1.0-7-x86_64.pkg.tar.zst
+sudo pacman -U ./prosa-0.2.0-1-x86_64.pkg.tar.zst
 omarchy-install-dictation-prosa
 prosa
 ```
@@ -44,11 +45,24 @@ El idioma de la interfaz es independiente de los idiomas que hablas y del idioma
 
 ## Windows y macOS
 
-Los instaladores pueden generar avisos. El de Windows no tiene firma digital y el de macOS no está notarizado por Apple. Continúa solo si confías en el origen. Usa los archivos de una ejecución del [flujo de paquetes](../.github/workflows/pacotes.yml) o [compila en tu equipo](#compilar-desde-el-código).
+Descarga los archivos solo desde la [página de versiones de Prosa](https://github.com/fabiojansenbr/prosa/releases/latest).
 
-**Windows x64**. Ejecuta `Prosa_0.1.0_x64-setup.exe`. Instala [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) si falta. Permite que las aplicaciones de escritorio usen el micrófono. Prueba en un editor sin privilegios de administrador.
+### Windows (x64)
 
-**macOS 13 o posterior**. Abre el DMG para Apple Silicon (`aarch64`) o Intel (`x64`). Arrastra Prosa a Aplicaciones. En Ajustes del Sistema > Privacidad y seguridad, revisa el aviso de apertura y concede acceso al micrófono y a accesibilidad para grabar, usar atajos y pegar. Busca Prosa en la barra de menús. Si Fn abre los emojis, cambia su función en Teclado.
+1. Descarga y abre `Prosa_0.2.0_x64-setup.exe`.
+2. El instalador no tiene firma digital. Si SmartScreen muestra «Windows protegió su PC», comprueba el origen del archivo y selecciona **Más información > Ejecutar de todas formas**.
+3. Instala [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) si falta. Termina la instalación y permite que las aplicaciones de escritorio usen el micrófono. Prueba en un editor sin privilegios de administrador.
+
+### macOS 13 o posterior
+
+1. Descarga `Prosa_0.2.0_aarch64.dmg` para Apple Silicon o `Prosa_0.2.0_x64.dmg` para Intel.
+2. Abre el DMG, arrastra Prosa a **Aplicaciones** e intenta abrirlo una vez.
+3. Prosa no tiene un certificado de desarrollador de pago ni está notarizado por Apple. Si macOS no puede verificar al desarrollador, comprueba el origen del archivo. En **Ajustes del Sistema > Privacidad y seguridad**, pulsa **Abrir igualmente** y confirma.
+4. Concede los permisos de **Micrófono** para grabar y **Accesibilidad** para usar los atajos y pegar el texto.
+
+Busca Prosa en la barra de menús. Si Fn abre los emojis, cambia su función en Teclado.
+
+[Avisos de SmartScreen](https://learn.microsoft.com/es-es/windows/apps/package-and-deploy/publish-first-app) · [Guía de Apple para abrir apps de desarrolladores desconocidos](https://support.apple.com/es-es/guide/mac-help/mh40616/mac)
 
 Después, [descarga un modelo](#dictado-local) y prueba los [atajos](#atajos-y-uso-diario).
 
@@ -161,7 +175,18 @@ En Linux, ejecuta `prosa quit`, luego `prosa 2>&1 | tee ~/prosa.log` y reproduce
 
 ## Actualizar y desinstalar
 
-En Omarchy, cierra con `prosa quit`, instala el paquete nuevo con `sudo pacman -U` seguido de su ruta y vuelve a abrir Prosa. Se conservan tus preferencias y el historial.
+En la versión 0.2.0, la opción predeterminada en **Ajustes > Acerca de > Actualizaciones** es **Solo avisarme**. Mientras está abierto, Prosa consulta GitHub una vez al día sin enviar datos de perfil ni de uso. Elige **No comprobar** para desactivar la consulta.
+
+- **Windows y macOS** también ofrecen la opción **Instalar automáticamente**. Tras una actualización, macOS puede volver a pedir permisos de Micrófono y Accesibilidad.
+- **Arch y Omarchy** muestran un aviso. Haz clic para descargar el paquete. Prosa comprueba la firma y pide la contraseña del sistema para instalarlo con pacman.
+
+Para actualizar a mano, cierra Prosa y descarga la [última versión](https://github.com/fabiojansenbr/prosa/releases/latest). En Windows, ejecuta el instalador. En macOS, sustituye Prosa en Aplicaciones. En Arch u Omarchy, ejecuta estos comandos en la carpeta de descarga con el nuevo nombre del archivo. Se conservan tus preferencias y el historial.
+
+```bash
+prosa quit
+sudo pacman -U ./prosa-0.2.0-1-x86_64.pkg.tar.zst
+prosa
+```
 
 Antes de quitar Prosa, elige otra herramienta de dictado en Omarchy, desactiva el inicio automático en **Ajustes** y borra las claves que no quieras conservar en **Modelos**. Estos comandos conservan tus [archivos locales](#privacidad).
 

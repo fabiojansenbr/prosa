@@ -2,45 +2,120 @@
 
 # Prosa
 
-Prosa turns speech into text in the app you're using. It's built for people who write on Omarchy with Hyprland. You can dictate offline after downloading a model.
+Open-source voice dictation for Linux, Windows and macOS. Dictate offline with Whisper or use your own API key.
 
-![Recording bar over a terminal on Hyprland](docs/evidencias/hyprland-1-gravando.png)
+[![Tests](https://github.com/fabiojansenbr/prosa/actions/workflows/testes.yml/badge.svg)](https://github.com/fabiojansenbr/prosa/actions/workflows/testes.yml)
+[![Latest release](https://img.shields.io/github/v/release/fabiojansenbr/prosa)](https://github.com/fabiojansenbr/prosa/releases/latest)
+[![MIT license](https://img.shields.io/badge/license-MIT-blue)](https://github.com/fabiojansenbr/prosa/blob/main/LICENSE)
+[![Linux, Windows and macOS](https://img.shields.io/badge/Linux%20%C2%B7%20Windows%20%C2%B7%20macOS-27344b)](https://github.com/fabiojansenbr/prosa/releases/latest)
 
-- **Dictate** with Right Alt. Keep the transcript or let a model clean it up.
-- **Ask** with Alt+Shift+Space. Select text and say “make this shorter” or ask a question to get an answer on a card.
-- **Translate** with Ctrl+Alt+Space. Speak in one language and insert the result in another.
+<p align="center">
+  <a href="docs/videos/prosa-en.mp4"><img src="docs/videos/prosa-en.webp" width="720" alt="Prosa turns a spoken correction from Tuesday to Wednesday into a message for Bea."></a><br>
+  <a href="docs/videos/prosa-en.mp4">Watch with sound (1:24)</a> · <a href="#install">Install Prosa</a>
+</p>
 
-**Test status on December 26, 2026**
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/imagens/en/inicio-dark.png">
+  <img src="docs/imagens/en/inicio-light.png" alt="Home with a year of daily activity, recent texts and custom shortcuts">
+</picture>
 
-- **Omarchy**. The maintainer installed 0.1.0-6 on a PC with an RTX 5070 and a USB microphone. Dictation, translation, questions, web search, the pill, the glow and the tray worked on that setup.
-- **macOS**. The app opened and responded to commands. No one has manually tested shortcuts, permissions or pasting. No one has manually tested Prosa on **Windows**.
-- **API providers** returned authentication errors for a fake key. No one has tested a real key or Antigravity.
+## What you can do
 
-## Install on Omarchy
+- **Dictate** into the app you’re using. Keep your words as spoken or let a model clean them up.
+- **Ask** a question and read the answer on a card. Or select a paragraph and say “make it shorter” to replace it.
+- **Translate** as you dictate. Speak in one language and insert text in another.
+- **Search History** by text, app or window title. Retry a dictation if you kept the recording.
+- **Add names and terms** to your dictionary so Prosa knows how to spell them.
+- **Set a style for each app.** Keep chat casual and use a different tone for email.
+- **Explore your activity map.** Each square is a day. Stronger colors mean more words.
 
-Check for Omarchy 4.5 or later with `omarchy version`. Get the package from a trusted builder or [build it yourself](docs/INSTALL.md#build-from-source).
+## Screenshots
 
-From the folder containing the x86_64 package, run these commands. Only the first needs `sudo`.
+<p align="center">
+  <img src="docs/imagens/en/faixa-traduzindo-dark.png" width="360" alt="Recording indicator with English selected as the translation language">
+</p>
+<p align="center">
+  <a href="docs/imagens/en/modelos-local-dark.png"><img src="docs/imagens/en/modelos-local-dark.png" width="430" alt="Five local Whisper models with download sizes and memory requirements"></a>
+  <a href="docs/imagens/en/cartao-light.png"><img src="docs/imagens/en/cartao-light.png" width="340" alt="An answer card comparing two hosting plans in a table"></a>
+</p>
 
-```bash
-sudo pacman -U ./prosa-0.1.0-7-x86_64.pkg.tar.zst
-omarchy-install-dictation-prosa
-prosa
-```
+## Install
 
-In **Transcription**, choose **On this computer** and download the recommended model. Turn off AI cleanup during setup and wait for the download to finish. Later, check **Style > Cleanup > Verbatim** and any app-specific overrides. Click in an editor, hold **Right Alt**, speak and release.
+Download only from [Prosa releases](https://github.com/fabiojansenbr/prosa/releases/latest). The filenames below are for 0.2.0. [See what’s been tested](#test-status).
 
-Prosa follows your system language. Choose English, Portuguese or Spanish in **Settings > Appearance and startup > Prosa language**.
+### Linux (Omarchy and Arch)
 
-[Full guide](docs/INSTALL.md) · [Windows and macOS](docs/INSTALL.md#windows-and-macos) · [Other Linux desktops](docs/INSTALL.md#other-linux-desktops) · [Troubleshooting](docs/INSTALL.md#troubleshooting)
+1. Download `prosa-0.2.0-1-x86_64.pkg.tar.zst`. On Omarchy, check for version 4.5 or later with `omarchy version`.
+2. In the download folder, run `sudo pacman -U ./prosa-0.2.0-1-x86_64.pkg.tar.zst`.
+3. On Omarchy, run `omarchy-install-dictation-prosa` to set up shortcuts. On Arch without Omarchy, follow the [desktop setup guide](docs/INSTALL.md#other-linux-desktops).
+4. Run `prosa`.
 
-## Before you dictate
+### Windows (x64)
 
-**Models** has two choices. Transcription receives audio. Cleanup receives text and can also answer questions and translate. Use [local models](docs/INSTALL.md#local-dictation) or a separately billed API. [Subscriptions](docs/INSTALL.md#subscriptions) only work with the text stage. Anthropic does not explicitly authorize this use of Claude.
+1. Download and open `Prosa_0.2.0_x64-setup.exe`.
+2. The installer is unsigned. If SmartScreen says “Windows protected your PC”, check the download source, then choose **More info > Run anyway**.
+3. Finish setup and allow desktop apps to use the microphone.
 
-By default, Prosa keeps audio and history indefinitely on your computer without encryption. Cloud services may receive dictionary entries, window titles and selected text. [Review privacy settings](docs/INSTALL.md#privacy). Never dictate in a password field.
+### macOS 13 or later
 
-[Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
+1. Download `Prosa_0.2.0_aarch64.dmg` for Apple Silicon or `Prosa_0.2.0_x64.dmg` for Intel.
+2. Open the disk image, drag Prosa to **Applications** and try to open it once.
+3. Prosa has no paid developer certificate. If macOS can’t verify the developer, check the download source, then go to **System Settings > Privacy & Security > Open Anyway** and confirm.
+4. Allow **Microphone** for recording and **Accessibility** for shortcuts and pasting.
+
+## Your first dictation
+
+1. Under **Transcription**, choose **On this computer** and download the recommended Whisper model, or choose a provider and enter your API key.
+2. For offline dictation, turn off AI cleanup. To ask questions or translate, choose a text model under **Models > Cleanup**.
+3. Click in an editor. Press the dictation shortcut, speak and press it again to finish. On Omarchy you can also hold **Right Alt** while speaking and release to finish. Press **Esc** to cancel.
+
+- **Linux (Omarchy)** · Dictate `Alt+Space` · Ask `Alt+Shift+Space` · Translate `Ctrl+Alt+Space`
+- **Windows** · Dictate `Right Alt` · Ask `Right Alt+Space` · Translate `Right Alt+Shift`
+- **macOS** · Dictate `Fn` · Ask `Fn+Space` · Translate `Fn+Shift`
+
+[Change shortcuts](docs/INSTALL.md#shortcuts-and-daily-use) · [Troubleshooting](docs/INSTALL.md#troubleshooting)
+
+## Models
+
+Choose one model to transcribe audio and another for cleanup, questions and translation.
+
+| Option | Models and providers |
+| --- | --- |
+| Audio · local | Whisper on GPU or CPU |
+| Audio · [API key](docs/INSTALL.md#api-keys) | Groq, OpenAI, Mistral, Deepgram, ElevenLabs, Gemini, OpenRouter |
+| Text · local | Ollama |
+| Text · [API key](docs/INSTALL.md#api-keys) | Anthropic, OpenAI, Gemini, Groq, OpenRouter |
+| Text · [Subscription](docs/INSTALL.md#subscriptions) | Install and sign in to Claude Code, Codex or Antigravity locally. |
+
+Subscriptions work only for text, through the provider’s command-line app. Anthropic does not explicitly authorize this use of Claude.
+
+## Updating
+
+In 0.2.0, **Settings > About > Updates** defaults to **Tell me**. While Prosa is open, it checks GitHub once a day without sending a user profile or usage data. Choose **Don’t check** to turn this off.
+
+- **Windows and macOS** also offer **Install by itself**. After an update, macOS may ask again for Microphone and Accessibility permissions.
+- **Arch and Omarchy** show a notice. Click to download the package. Prosa checks its signature and asks for your system password to install it with pacman.
+
+To update manually, quit Prosa and install the [latest release](https://github.com/fabiojansenbr/prosa/releases/latest). On Arch, run `sudo pacman -U ./prosa-0.2.0-1-x86_64.pkg.tar.zst` with the new filename, then restart Prosa.
+
+## Privacy
+
+- Prosa requires no account and collects no usage telemetry. Local Whisper keeps audio on your computer.
+- Remote providers can receive audio or text, dictionary entries, window titles and selected text, depending on your settings.
+- By default, Prosa keeps recordings and history indefinitely without encryption. [Change what you keep](docs/INSTALL.md#privacy).
+- Never dictate into a password field. Clipboard managers can save pasted text.
+
+## Test status
+
+- The maintainer tested the full app (0.1.0-6) on an **Omarchy** PC with an RTX 5070. The [Linux end-to-end suite](docs/evidencias/e2e-linux/README.md) runs in a container.
+- On **macOS**, Prosa opens and responds to commands. Recording, shortcuts and pasting haven’t been tested manually. **Windows** hasn’t been tested manually.
+- **API providers** have been tested with invalid keys only. Antigravity is untested.
+
+## Development
+
+Prosa uses Rust, Tauri 2 and Svelte 5.
+
+[Build from source](docs/INSTALL.md#build-from-source) · [Contribute](CONTRIBUTING.md) · [Report a security issue privately](SECURITY.md)
 
 ## License
 

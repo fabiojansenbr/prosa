@@ -5,7 +5,8 @@
 **Test status on December 26, 2026**
 
 - **Omarchy**. The maintainer installed 0.1.0-6 on a PC with an RTX 5070 and a USB microphone. Dictation, translation, questions, web search, the pill, the glow and the tray worked on that setup.
-- **macOS**. The app opened and responded to commands. No one has manually tested shortcuts, permissions or pasting. No one has manually tested Prosa on **Windows**.
+- **Linux**. The [end-to-end suite](evidencias/e2e-linux/README.md) runs in a container.
+- **macOS**. The app opened and responded to commands. Recording, shortcuts, permissions and pasting have not been tested manually. No one has manually tested Prosa on **Windows**.
 - **API providers** returned authentication errors for a fake key. No one has tested a real key or Antigravity.
 
 **Contents**
@@ -24,12 +25,12 @@
 
 ## Install on Omarchy
 
-Check `omarchy version` for 4.5 or later. Prosa is not in the AUR. Get a trusted package or [build one](#build-from-source). If it comes with `SHA256SUMS`, run `sha256sum -c SHA256SUMS` in the download folder and check that the package passes before installing.
+Check `omarchy version` for 4.5 or later. Prosa is not in the AUR. Download `prosa-0.2.0-1-x86_64.pkg.tar.zst` only from [Prosa releases](https://github.com/fabiojansenbr/prosa/releases/latest) or [build one](#build-from-source). If it comes with `SHA256SUMS`, run `sha256sum -c SHA256SUMS` in the download folder and check that the package passes before installing.
 
 From the folder containing the x86_64 package, run these commands. Only the first needs `sudo`.
 
 ```bash
-sudo pacman -U ./prosa-0.1.0-7-x86_64.pkg.tar.zst
+sudo pacman -U ./prosa-0.2.0-1-x86_64.pkg.tar.zst
 omarchy-install-dictation-prosa
 prosa
 ```
@@ -44,11 +45,24 @@ The interface language is independent of the languages you speak and the transla
 
 ## Windows and macOS
 
-These installers may trigger security warnings. Windows builds are unsigned and macOS builds are not notarized. Only proceed if you trust the source. Use the artifacts from a [package workflow run](../.github/workflows/pacotes.yml) or [build locally](#build-from-source).
+Download only from [Prosa releases](https://github.com/fabiojansenbr/prosa/releases/latest).
 
-**Windows x64**. Run `Prosa_0.1.0_x64-setup.exe`. Install [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) if missing. Allow desktop apps to use the microphone. Test in an editor running without administrator privileges.
+### Windows (x64)
 
-**macOS 13+**. Open the DMG for Apple Silicon (`aarch64`) or Intel (`x64`). Drag Prosa to Applications. In System Settings > Privacy & Security, review any launch warning and grant Microphone and Accessibility access for recording, shortcuts and pasting. Look in the menu bar. If Fn opens emoji, change its action in Keyboard settings.
+1. Download and open `Prosa_0.2.0_x64-setup.exe`.
+2. The installer is unsigned. If SmartScreen says “Windows protected your PC”, check the download source, then choose **More info > Run anyway**.
+3. Install [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) if missing. Finish setup and allow desktop apps to use the microphone. Test in an editor running without administrator privileges.
+
+### macOS 13 or later
+
+1. Download `Prosa_0.2.0_aarch64.dmg` for Apple Silicon or `Prosa_0.2.0_x64.dmg` for Intel.
+2. Open the disk image, drag Prosa to **Applications** and try to open it once.
+3. Prosa has no paid developer certificate or Apple notarization. If macOS can’t verify the developer, check the download source, then go to **System Settings > Privacy & Security > Open Anyway** and confirm.
+4. Allow **Microphone** for recording and **Accessibility** for shortcuts and pasting.
+
+Look in the menu bar. If Fn opens emoji, change its action in Keyboard settings.
+
+[SmartScreen guidance](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/publish-first-app) · [Apple’s guide to opening an app from an unknown developer](https://support.apple.com/en-us/guide/mac-help/mh40616/mac)
 
 Then [download a model](#local-dictation) and try the [shortcuts](#shortcuts-and-daily-use).
 
@@ -161,7 +175,18 @@ On Linux, run `prosa quit`, then `prosa 2>&1 | tee ~/prosa.log` and reproduce th
 
 ## Updates and removal
 
-On Omarchy, quit with `prosa quit`, install the new package with `sudo pacman -U` followed by its path and reopen Prosa. Your settings and history stay in place.
+In 0.2.0, **Settings > About > Updates** defaults to **Tell me**. While Prosa is open, it checks GitHub once a day without sending a user profile or usage data. Choose **Don’t check** to turn this off.
+
+- **Windows and macOS** also offer **Install by itself**. After an update, macOS may ask again for Microphone and Accessibility permissions.
+- **Arch and Omarchy** show a notice. Click to download the package. Prosa checks its signature and asks for your system password to install it with pacman.
+
+For a manual update, quit Prosa and download the [latest release](https://github.com/fabiojansenbr/prosa/releases/latest). On Windows, run the installer. On macOS, replace Prosa in Applications. On Arch or Omarchy, run the commands below in the download folder, substituting the new filename. Settings and history stay in place.
+
+```bash
+prosa quit
+sudo pacman -U ./prosa-0.2.0-1-x86_64.pkg.tar.zst
+prosa
+```
 
 Before removing Prosa, choose another dictation tool in Omarchy, disable autostart in **Settings** and delete any unwanted keys in **Models**. The commands below leave your [local files](#privacy) in place.
 

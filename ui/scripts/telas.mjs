@@ -1,5 +1,6 @@
 // Fotografa todas as telas nos dois temas e acusa erro de console, rolagem lateral e
 // violações WCAG A/AA. Uso: npm run build && npm run telas -- <pasta> [filtro]
+// Use ESCALA=2 para capturas em alta resolução.
 import { mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import * as playwright from 'playwright-core'
@@ -99,7 +100,7 @@ const base = server.resolvedUrls.local[0].replace(/\/$/, '')
 const browser = await playwright[process.env.MOTOR ?? 'chromium'].launch({ args: !process.env.MOTOR || process.env.MOTOR === 'chromium' ? ['--disable-gpu'] : [], executablePath: process.env.EXECUTAVEL })
 let problems = 0
 for (const [theme, name, path, [width, height], act] of jobs) {
-  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, locale, bypassCSP: true })
+  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: Number(process.env.ESCALA ?? 1), locale, bypassCSP: true })
   const page = await context.newPage()
   const complain = (what) => {
     problems++

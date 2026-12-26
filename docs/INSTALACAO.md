@@ -5,7 +5,8 @@
 **Testes até 26 de dezembro de 2026**
 
 - **Omarchy**. O responsável pelo projeto instalou a versão 0.1.0-6 num PC com RTX 5070 e microfone USB. Funcionaram o ditado, a tradução, as perguntas, a busca na web, a cápsula, o brilho e a bandeja.
-- **macOS**. O app abriu e respondeu a comandos. Ninguém testou manualmente os atalhos, as permissões ou a colagem. Ninguém testou o Prosa manualmente no **Windows**.
+- **Linux**. Os [testes de ponta a ponta](evidencias/e2e-linux/README.md) rodam em um contêiner.
+- **macOS**. O app abriu e respondeu a comandos. Ainda faltam testes manuais de gravação, atalhos, permissões e colagem. Ninguém testou o Prosa manualmente no **Windows**.
 - **Provedores com chave de API** retornaram erros de autenticação com uma chave falsa. Ninguém testou uma chave real nem o Antigravity.
 
 **Índice**
@@ -24,12 +25,12 @@
 
 ## Instalar no Omarchy
 
-Confira com `omarchy version` se a versão é 4.5 ou mais recente. O Prosa ainda não está no AUR. Obtenha um pacote de confiança ou [compile um](#compilar-a-partir-do-código). Se vier com `SHA256SUMS`, rode `sha256sum -c SHA256SUMS` na pasta do download e confirme que o pacote passou antes de instalar.
+Confira com `omarchy version` se a versão é 4.5 ou mais recente. O Prosa ainda não está no AUR. Baixe `prosa-0.2.0-1-x86_64.pkg.tar.zst` somente da [página de versões do Prosa](https://github.com/fabiojansenbr/prosa/releases/latest) ou [compile um](#compilar-a-partir-do-código). Se vier com `SHA256SUMS`, rode `sha256sum -c SHA256SUMS` na pasta do download e confirme que o pacote passou antes de instalar.
 
 Na pasta do pacote x86_64, rode os comandos abaixo. Só o primeiro usa `sudo`.
 
 ```bash
-sudo pacman -U ./prosa-0.1.0-7-x86_64.pkg.tar.zst
+sudo pacman -U ./prosa-0.2.0-1-x86_64.pkg.tar.zst
 omarchy-install-dictation-prosa
 prosa
 ```
@@ -44,11 +45,24 @@ O idioma da interface é independente dos idiomas que você fala e do destino da
 
 ## Windows e macOS
 
-Os instaladores podem gerar alertas. O do Windows não tem assinatura digital e o do macOS não tem notarização da Apple. Só prossiga se confiar na origem. Use os arquivos de uma execução do [fluxo de pacotes](../.github/workflows/pacotes.yml) ou [compile localmente](#compilar-a-partir-do-código).
+Baixe os arquivos somente da [página de versões do Prosa](https://github.com/fabiojansenbr/prosa/releases/latest).
 
-**Windows x64**. Execute `Prosa_0.1.0_x64-setup.exe`. Instale o [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) se faltar. Permita o uso do microfone por aplicativos da área de trabalho. Teste num editor aberto sem privilégios de administrador.
+### Windows (x64)
 
-**macOS 13 ou posterior**. Abra o DMG para Apple Silicon (`aarch64`) ou Intel (`x64`). Arraste o Prosa para Aplicativos. Em Ajustes do Sistema > Privacidade e Segurança, confira o aviso de abertura e autorize Microfone e Acessibilidade para gravar, usar atalhos e colar. Procure o Prosa na barra de menus. Se Fn abrir emojis, mude a ação em Teclado.
+1. Baixe e abra `Prosa_0.2.0_x64-setup.exe`.
+2. O instalador não tem assinatura digital. Se o SmartScreen mostrar “O Windows protegeu o computador”, confira a origem do arquivo e clique em **Mais informações > Executar assim mesmo**.
+3. Instale o [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) se faltar. Conclua a instalação e permita que os aplicativos da área de trabalho usem o microfone. Teste num editor aberto sem privilégios de administrador.
+
+### macOS 13 ou posterior
+
+1. Baixe `Prosa_0.2.0_aarch64.dmg` para Apple Silicon ou `Prosa_0.2.0_x64.dmg` para Intel.
+2. Abra o DMG, arraste o Prosa para **Aplicativos** e tente abri-lo uma vez.
+3. O Prosa não tem certificado pago de desenvolvedor nem notarização da Apple. Se o macOS não conseguir verificar o desenvolvedor, confira a origem do arquivo. Em **Ajustes do Sistema > Privacidade e Segurança**, clique em **Abrir Mesmo Assim** e confirme.
+4. Autorize **Microfone** para gravar e **Acessibilidade** para usar os atalhos e colar o texto.
+
+Procure o Prosa na barra de menus. Se Fn abrir emojis, mude a ação em Teclado.
+
+[Avisos do SmartScreen](https://learn.microsoft.com/pt-br/windows/apps/package-and-deploy/publish-first-app) · [Guia da Apple para abrir apps de desenvolvedores desconhecidos](https://support.apple.com/pt-br/guide/mac-help/mh40616/mac)
 
 Depois, [baixe um modelo](#ditado-local) e teste os [atalhos](#atalhos-e-uso-diário).
 
@@ -161,7 +175,18 @@ No Linux, rode `prosa quit`, depois `prosa 2>&1 | tee ~/prosa.log` e reproduza o
 
 ## Atualizar e desinstalar
 
-No Omarchy, encerre com `prosa quit`, instale o pacote novo com `sudo pacman -U` seguido do caminho do arquivo e reabra o Prosa. Preferências e histórico ficam guardados.
+Na versão 0.2.0, a opção padrão em **Ajustes > Sobre > Atualizações** é **Só me avisar**. Enquanto está aberto, o Prosa consulta o GitHub uma vez por dia sem enviar dados de perfil ou de uso. Escolha **Não verificar** para desligar a consulta.
+
+- **Windows e macOS** também oferecem a opção **Instalar sozinho**. Após uma atualização, o macOS pode pedir de novo as permissões de Microfone e Acessibilidade.
+- **Arch e Omarchy** mostram um aviso. Clique para baixar o pacote. O Prosa confere a assinatura e pede a senha do sistema para instalar com o pacman.
+
+Para atualizar à mão, feche o Prosa e baixe a [versão mais recente](https://github.com/fabiojansenbr/prosa/releases/latest). No Windows, execute o instalador. No macOS, substitua o Prosa em Aplicativos. No Arch ou Omarchy, rode os comandos abaixo na pasta do download com o novo nome do arquivo. Preferências e histórico ficam guardados.
+
+```bash
+prosa quit
+sudo pacman -U ./prosa-0.2.0-1-x86_64.pkg.tar.zst
+prosa
+```
 
 Antes de remover o Prosa, escolha outro ditado no Omarchy, desligue o início automático em **Ajustes** e apague as chaves que não quiser manter em **Modelos**. Os comandos abaixo preservam seus [arquivos locais](#privacidade).
 
