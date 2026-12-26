@@ -817,6 +817,7 @@ await flow('trocar o idioma espera o download do modelo', '?local=vazio', async 
 await flow('trocar o idioma encerra o teste do microfone', '', async (p) => {
   const calls = await tauri(p, '?pagina=ajustes')
   await p.evaluate(() => { window.slow = 500; window.fire('language') })
+  await p.waitForFunction(() => window.calls.some(([cmd]) => cmd === 'mic_test'))
   assert.deepEqual(await calls('mic_test'), [{ on: false }])
   await p.waitForEvent('load')
 })
