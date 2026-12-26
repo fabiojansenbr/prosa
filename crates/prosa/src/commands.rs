@@ -35,7 +35,7 @@ use tauri_plugin_dialog::DialogExt;
 type Shared<'a> = State<'a, Arc<App>>;
 /// Itens por página; igual a `PAGE` na interface.
 const PAGE: u32 = 50;
-/// Fala sintética curta, para testar a transcrição sem abrir o microfone.
+/// Frase curta do Common Voice, de domínio público, para testar a transcrição sem abrir o microfone.
 const SAMPLE: &[u8] = include_bytes!("../assets/teste.wav");
 
 fn storage(e: impl ToString) -> Error {

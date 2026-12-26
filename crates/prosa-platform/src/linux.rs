@@ -671,7 +671,6 @@ pub struct Linux {
     /// Cópia do usuário que este processo está servindo.
     served: Arc<Mutex<Option<Format>>>,
     selected_in: Arc<Mutex<Option<Origin>>>,
-    last_selection: Mutex<String>,
     watcher: Mutex<Option<Watcher>>,
 }
 
@@ -718,7 +717,6 @@ impl Linux {
             pending: Mutex::default(),
             served: Arc::default(),
             selected_in,
-            last_selection: Mutex::default(),
             watcher: Mutex::new(watcher),
         }
     }
@@ -751,24 +749,13 @@ impl Platform for Linux {
                 }
                 query("wl-paste", &["--primary", "--no-newline", "--type", "text"])
             }
-            Desktop::X11 => query("xclip", &["-o", "-selection", "primary"]),
-            // Sem data-control, o wl-paste rouba o foco para ler.
+            // O X11 não diz de que janela veio a seleção: um trecho antigo de outro app iria para a
+            // IA. Nos outros ambientes Wayland, sem data-control, o wl-paste rouba o foco para ler.
             _ => return Ok(None),
         }
         .map_err(insert_error)?;
         let text = if out.ok { out.text() } else { String::new() };
-        if text.trim().is_empty() {
-            return Ok(None);
-        }
-        // No X11 não há como saber a origem; ao menos o mesmo trecho nunca é usado duas vezes.
-        if self.desktop == Desktop::X11 {
-            let mut last = lock(&self.last_selection);
-            if *last == text {
-                return Ok(None);
-            }
-            last.clone_from(&text);
-        }
-        Ok(Some(text))
+        Ok((!text.trim().is_empty()).then_some(text))
     }
 
     fn field_text(&self, target: &Target) -> Result<Option<String>> {

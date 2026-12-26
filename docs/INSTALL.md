@@ -60,7 +60,7 @@ On Arch with Hyprland 0.57+ **without Omarchy**, install the package and add thi
 dofile("/usr/share/prosa/omarchy/hyprland.lua")
 ```
 
-On Sway or X11, bind the [commands](#shortcuts-and-daily-use) yourself, including cancel. Pasting needs `wtype` on Sway or `xclip` and `xdotool` on X11. On GNOME and KDE under Wayland, copy the text from the card.
+On Sway or X11, bind the [commands](#shortcuts-and-daily-use) yourself, including cancel. Pasting needs `wtype` on Sway or `xclip` and `xdotool` on X11. X11 does not say which window a selection came from, so **Ask** ignores selected text there. On GNOME and KDE under Wayland, copy the text from the card.
 
 ## Local dictation
 
@@ -138,6 +138,7 @@ Prosa has no account, intermediary server or usage telemetry. Remote services ap
 - **Transcription**. Local Whisper keeps audio on your computer. A remote provider receives audio and may also receive language preferences and up to 100 dictionary entries, including learned words.
 - **Cleanup**. A remote model can receive the transcript, dictionary, style profile, app name and window title. Disable app context in **Settings > Privacy**. With style learning enabled by default, up to 20 recent eligible transcripts can go to the model at a time. Turn learning off in **Style**.
 - **Ask** can also send selected text to the model. For a separate web search with a selection, Prosa sends your spoken request without the selection. Search engines and sites you open receive search terms. See the [Antigravity limitation](#subscriptions).
+- **Learning words**. For up to two minutes after a dictation, Prosa can read the field it typed into, including a selection made there, to notice names you corrected. This stays on your computer, but learned words join the dictionary. Turn it off in **Dictionary**.
 
 **History** keeps text and audio indefinitely by default. Prosa does not encrypt them. Shortening retention deletes expired items immediately. Disable audio storage or choose never to keep history if you can do without retries. Keys use the system credential store.
 
@@ -154,7 +155,7 @@ Prosa has no account, intermediary server or usage telemetry. Remote services ap
 - **Shortcut does nothing**. On Omarchy, open Prosa and try `prosa toggle dictate` twice. If recording works, check `omarchy default dictation` and repeat [setup](#install-on-omarchy). For a conflict, change the shortcut in **Settings**.
 - **No audio**. Check microphone permissions and test the input in **Settings**. Wait for the microphone to open before speaking, especially with Bluetooth.
 - **Slow or failed transcription**. Check disk space, try a smaller model and switch to CPU if the GPU fails. Check [driver requirements](#local-dictation). For rejected keys, unlock the system keyring, verify the key and check provider limits.
-- **Missing text**. Stay in the same window. Prosa can send a paste shortcut without the app accepting it. Check **History**. A focus change or multiple lines in a terminal can send text to a card. Keep multiline terminal pasting off to avoid executing commands.
+- **Missing text**. Stay in the same window. Prosa can send a paste shortcut without the app accepting it. Check **History**. A focus change or multiple lines in a terminal can send text to a card. Keep multiline terminal pasting off to avoid executing commands. Prosa does not recognize terminals inside editors such as VS Code, so avoid dictating several lines there.
 
 On Linux, run `prosa quit`, then `prosa 2>&1 | tee ~/prosa.log` and reproduce the problem. Review logs locally. Never post secrets, recordings or dictated text.
 

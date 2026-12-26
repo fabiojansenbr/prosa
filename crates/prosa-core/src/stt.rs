@@ -1067,6 +1067,23 @@ mod tests {
     }
 
     #[test]
+    fn a_key_repeated_by_the_server_never_reaches_the_message() {
+        let key = "sk-segredo-0123456789";
+        let body = |before: usize| {
+            json!({"error": {"message": format!("{}{key}", "x".repeat(before))}}).to_string()
+        };
+        for before in [0, 290] {
+            for error in [
+                status_error("X", 500, &body(before), Some(key)),
+                extract(SttKind::Custom, "X", &body(before), Some(key)).unwrap_err(),
+            ] {
+                let text = error.to_string();
+                assert!(text.contains("***") && !text.contains("sk-"), "{text}");
+            }
+        }
+    }
+
+    #[test]
     fn statuses_become_explainable_errors() {
         let fail = |kind, reply| one(kind, reply, &[], &[]).0.unwrap_err();
         assert!(matches!(fail(SttKind::Groq, (401, "{}")), Error::Auth(p) if p == "Groq"));

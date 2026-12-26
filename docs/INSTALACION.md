@@ -60,7 +60,7 @@ En Arch con Hyprland 0.57+ **sin Omarchy**, instala el paquete y añade esta lí
 dofile("/usr/share/prosa/omarchy/hyprland.lua")
 ```
 
-En Sway o X11, asigna teclas a los [comandos](#atajos-y-uso-diario), incluido el de cancelar. Para pegar necesitas `wtype` en Sway o `xclip` y `xdotool` en X11. En GNOME y KDE con Wayland, copia el texto de la tarjeta.
+En Sway o X11, asigna teclas a los [comandos](#atajos-y-uso-diario), incluido el de cancelar. Para pegar necesitas `wtype` en Sway o `xclip` y `xdotool` en X11. X11 no indica de qué ventana viene la selección, así que allí **Preguntar** ignora el texto seleccionado. En GNOME y KDE con Wayland, copia el texto de la tarjeta.
 
 ## Dictado local
 
@@ -138,6 +138,7 @@ Prosa no tiene cuenta, servidor intermediario ni telemetría de uso. Los servici
 - **Transcripción**. Whisper local mantiene el audio en tu equipo. Un proveedor remoto recibe el audio y puede recibir los idiomas elegidos y hasta 100 palabras del diccionario, incluidas las aprendidas.
 - **Revisión**. Un modelo remoto puede recibir la transcripción, el diccionario, el perfil de estilo, el nombre de la aplicación y el título de la ventana. Desactiva el envío del contexto en **Ajustes > Privacidad**. El aprendizaje de estilo está activo por defecto y puede enviar al modelo hasta 20 transcripciones recientes aptas por vez. Desactívalo en **Estilo**.
 - **Preguntar** también puede enviar el texto seleccionado al modelo. En la búsqueda separada con selección, Prosa envía tu petición oral sin el fragmento. Los buscadores y sitios que abres reciben los términos de búsqueda. Consulta la [limitación de Antigravity](#suscripciones).
+- **Aprender palabras**. Hasta dos minutos después de un dictado, Prosa puede leer el campo en el que escribió, incluida una selección hecha allí, para detectar nombres que corregiste. Esto se queda en tu equipo, pero las palabras aprendidas entran en el diccionario. Desactívalo en **Diccionario**.
 
 El **Historial** guarda texto y audio indefinidamente por defecto. Prosa no los cifra. Acortar el plazo elimina de inmediato los elementos vencidos. Desactiva el almacenamiento de audio o elige no guardar nunca el historial si puedes prescindir de los reintentos. Las claves se guardan en el almacén de credenciales del sistema.
 
@@ -154,7 +155,7 @@ El **Historial** guarda texto y audio indefinidamente por defecto. Prosa no los 
 - **El atajo no responde**. En Omarchy, abre Prosa y prueba `prosa toggle dictar` dos veces. Si graba, comprueba `omarchy default dictation` y repite la [configuración](#instalar-en-omarchy). Si hay un conflicto, cambia el atajo en **Ajustes**.
 - **Sin audio**. Comprueba los permisos del micrófono y prueba la entrada en **Ajustes**. Espera a que se active antes de hablar, sobre todo con Bluetooth.
 - **Transcripción lenta o fallida**. Comprueba el espacio libre, prueba un modelo menor y usa el procesador si falla la tarjeta gráfica. Revisa los [controladores](#dictado-local). Si se rechaza la clave, desbloquea el almacén de credenciales, verifica la clave y consulta los límites del proveedor.
-- **Falta el texto**. Mantén la misma ventana activa. Prosa puede enviar el atajo de pegado sin que la aplicación lo acepte. Revisa el **Historial**. Cambiar de ventana o dictar varias líneas en una terminal puede enviar el texto a una tarjeta. Mantén desactivado el pegado de varias líneas en la terminal para evitar ejecutar comandos.
+- **Falta el texto**. Mantén la misma ventana activa. Prosa puede enviar el atajo de pegado sin que la aplicación lo acepte. Revisa el **Historial**. Cambiar de ventana o dictar varias líneas en una terminal puede enviar el texto a una tarjeta. Mantén desactivado el pegado de varias líneas en la terminal para evitar ejecutar comandos. Prosa no reconoce las terminales dentro de editores como VS Code: evita dictar varias líneas allí.
 
 En Linux, ejecuta `prosa quit`, luego `prosa 2>&1 | tee ~/prosa.log` y reproduce el problema. Revisa el registro en tu equipo. Nunca publiques secretos, grabaciones ni texto dictado.
 

@@ -60,7 +60,7 @@ No Arch com Hyprland 0.57+ **sem Omarchy**, instale o pacote e acrescente esta l
 dofile("/usr/share/prosa/omarchy/hyprland.lua")
 ```
 
-No Sway ou X11, associe teclas aos [comandos](#atalhos-e-uso-diário), inclusive para cancelar. A colagem requer `wtype` no Sway ou `xclip` e `xdotool` no X11. No GNOME e no KDE com Wayland, copie o texto do cartão.
+No Sway ou X11, associe teclas aos [comandos](#atalhos-e-uso-diário), inclusive para cancelar. A colagem requer `wtype` no Sway ou `xclip` e `xdotool` no X11. O X11 não diz de que janela veio a seleção, então ali **Perguntar** ignora o texto selecionado. No GNOME e no KDE com Wayland, copie o texto do cartão.
 
 ## Ditado local
 
@@ -138,6 +138,7 @@ O Prosa não tem conta, servidor intermediário nem coleta de uso. Serviços rem
 - **Transcrição**. O Whisper local mantém o áudio no computador. Um provedor remoto recebe o áudio e pode receber os idiomas escolhidos e até 100 palavras do dicionário, inclusive as aprendidas.
 - **Revisão**. Um modelo remoto pode receber transcrição, dicionário, perfil de estilo, nome do app e título da janela. Desative o envio do contexto em **Ajustes > Privacidade**. O aprendizado de estilo vem ligado e pode enviar até 20 transcrições recentes elegíveis por vez ao modelo. Desligue em **Estilo**.
 - **Perguntar** também pode enviar o trecho selecionado ao modelo. Na busca separada com seleção, o Prosa envia o pedido falado sem o trecho. Buscadores e sites abertos recebem os termos da pesquisa. Veja a [limitação do Antigravity](#assinaturas).
+- **Aprender palavras**. Por até dois minutos depois de um ditado, o Prosa pode ler o campo em que escreveu, inclusive uma seleção feita ali, para notar nomes que você corrigiu. Isso fica no computador, mas as palavras aprendidas entram no dicionário. Desligue em **Dicionário**.
 
 O **Histórico** guarda texto e áudio por tempo indeterminado por padrão. O Prosa não os criptografa. Encurtar o prazo apaga na hora os itens vencidos. Desative o áudio ou escolha nunca guardar o histórico se puder dispensar a repetição. As chaves ficam no cofre do sistema.
 
@@ -154,7 +155,7 @@ O **Histórico** guarda texto e áudio por tempo indeterminado por padrão. O Pr
 - **Atalho sem efeito**. No Omarchy, abra o Prosa e teste `prosa toggle ditar` duas vezes. Se gravar, confira `omarchy default dictation` e repita a [configuração](#instalar-no-omarchy). Se houver conflito, troque o atalho em **Ajustes**.
 - **Sem áudio**. Confira as permissões do microfone e teste a entrada em **Ajustes**. Espere o microfone abrir antes de falar, principalmente com Bluetooth.
 - **Transcrição lenta ou com falha**. Confira o espaço livre, tente um modelo menor e use só o processador se a placa falhar. Veja os [drivers](#ditado-local). Se a chave for recusada, desbloqueie o cofre do sistema, confira a chave e os limites do provedor.
-- **Texto ausente**. Fique na mesma janela. O Prosa pode enviar o atalho de colar sem que o programa o aceite. Confira o **Histórico**. Mudar de janela ou ditar várias linhas num terminal pode levar o texto ao cartão. Mantenha a colagem de várias linhas no terminal desligada para evitar executar comandos.
+- **Texto ausente**. Fique na mesma janela. O Prosa pode enviar o atalho de colar sem que o programa o aceite. Confira o **Histórico**. Mudar de janela ou ditar várias linhas num terminal pode levar o texto ao cartão. Mantenha a colagem de várias linhas no terminal desligada para evitar executar comandos. O Prosa não reconhece terminais dentro de editores, como o do VS Code: ali, evite ditar várias linhas.
 
 No Linux, rode `prosa quit`, depois `prosa 2>&1 | tee ~/prosa.log` e reproduza o problema. Revise o registro localmente. Nunca publique segredos, gravações ou textos ditados.
 
