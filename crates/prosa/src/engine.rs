@@ -257,10 +257,11 @@ impl Engine {
         // Antes de tudo que demora: a janela em foco e a seleção são as deste instante.
         let platform = Arc::clone(&self.app.platform);
         let sensed = thread::spawn(move || {
-            let target = platform.active_target().unwrap_or_default();
-            let selection = (mode == Mode::Ask)
-                .then(|| platform.selected_text(&target).ok().flatten())
-                .flatten();
+            let mut target = platform.active_target().unwrap_or_default();
+            let selection = match mode {
+                Mode::Ask => pipeline::selected(&*platform, &mut target),
+                _ => None,
+            };
             Sensed { target, selection }
         });
         let capture = match Capture::start(&cfg.microphone) {
@@ -307,7 +308,7 @@ impl Engine {
             }),
         };
         // Um cartão com o teclado receberia o texto no lugar do campo do usuário.
-        panels::hide_card(&self.app.handle);
+        self.app.hide_card();
         self.recording = Some(Recording {
             mode,
             cfg: cfg.clone(),

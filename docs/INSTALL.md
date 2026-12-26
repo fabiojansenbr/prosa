@@ -60,7 +60,7 @@ On Arch with Hyprland 0.57+ **without Omarchy**, install the package and add thi
 dofile("/usr/share/prosa/omarchy/hyprland.lua")
 ```
 
-On Sway or X11, bind the [commands](#shortcuts-and-daily-use) yourself, including cancel. Pasting needs `wtype` on Sway or `xclip` and `xdotool` on X11. X11 does not say which window a selection came from, so **Ask** ignores selected text there. On GNOME and KDE under Wayland, copy the text from the card.
+On Sway or X11, bind the [commands](#shortcuts-and-daily-use) yourself, including cancel. Pasting needs `wtype` on Sway or `xclip` and `xdotool` on X11. X11 does not say which window a selection came from, so **Ask** ignores selected text there and always answers on a card. On GNOME and KDE under Wayland, copy the text from the card.
 
 ## Local dictation
 
@@ -126,10 +126,10 @@ Tap once to start and again to finish. On Omarchy, hold and release works only f
 ```bash
 prosa toggle dictate
 prosa toggle ask
-prosa toggle translate en
+prosa toggle translate es
 ```
 
-Omit `en` to use your default language. Use `prosa stop` to finish, `prosa cancel` to discard, `prosa status --json` to inspect state and `prosa show` to open the window.
+The code must be one of the target languages in **Settings**. Omit it to use the first one. Changing the Prosa language also changes the target languages, unless you have edited them. Use `prosa stop` to finish, `prosa cancel` to discard, `prosa status --json` to inspect state and `prosa show` to open the window.
 
 ## Privacy
 

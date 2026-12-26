@@ -2,7 +2,7 @@
   import { t } from './lib/texto'
   import { onMount } from 'svelte'
   import Markdown from './components/Markdown.svelte'
-  import { call, hideWindow, on, type Card } from './lib/api'
+  import { call, on, type Card } from './lib/api'
   import { errorText } from './lib/format'
   import { asText } from './lib/markdown'
   import { setTheme } from './lib/tema.svelte'
@@ -43,11 +43,15 @@
         await call('copy', { text: url })
       }
     }, t('Link aberto ou copiado'))
-  const close = () => void hideWindow().catch(() => {})
+  const close = () => void call('card_close').catch(() => {})
+  /** O idioma mudou com uma resposta na tela: a página só recomeça depois de ela ser fechada. */
+  let stale = false
+  const renew = () => stale && !card && location.reload()
 
   onMount(() => {
     call('get_status').then((s) => card === undefined && show(s.card)).catch(() => (card ??= null))
-    return on('card', show)
+    const offs = [on('card', (next) => (show(next), renew())), on('language', () => ((stale = true), renew()))]
+    return () => offs.forEach((off) => off())
   })
   $effect(() => {
     if (card) copyButton?.focus({ preventScroll: true })

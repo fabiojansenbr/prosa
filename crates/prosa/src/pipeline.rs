@@ -64,6 +64,15 @@ pub struct Sensed {
     pub selection: Option<String>,
 }
 
+/// O trecho selecionado. Sem poder saber se há um, inserir a resposta poderia apagá-lo: o destino
+/// passa a não aceitar texto, e ela vai para o cartão.
+pub fn selected(platform: &dyn Platform, target: &mut Target) -> Option<String> {
+    platform.selected_text(target).unwrap_or_else(|_| {
+        target.editable = Some(false);
+        None
+    })
+}
+
 /// O que mostrar depois que a faixa sai da tela.
 pub enum After {
     Nothing,
@@ -899,7 +908,8 @@ mod tests {
         assert_eq!(with_sources("Sim.".into(), &[]), "Sim.");
     }
 
-    /// Só `insert` importa: devolve o que o teste pedir, ou "cancelado" se a marca estiver ligada.
+    /// `insert` devolve o que o teste pedir, ou "cancelado" se a marca estiver ligada. Este sistema
+    /// não sabe o que está selecionado.
     struct Fake(Result<Delivery>);
 
     impl Platform for Fake {
@@ -913,7 +923,7 @@ mod tests {
             unreachable!()
         }
         fn selected_text(&self, _: &Target) -> Result<Option<String>> {
-            unreachable!()
+            Err(Error::Insert("sem suporte".into()))
         }
         fn set_clipboard(&self, _: &str) -> Result<()> {
             unreachable!()
@@ -961,6 +971,20 @@ mod tests {
         assert!(matches!(run(moved(), None, true), Err(Error::Cancelled)));
         let locked = run(Ok(Delivery::Pasted), Some(false), false);
         assert!(matches!(locked, Ok(Some(_))));
+    }
+
+    #[test]
+    fn an_unknown_selection_is_never_overwritten() {
+        let mut target = Target::default();
+        assert_eq!(selected(&Fake(Ok(Delivery::Pasted)), &mut target), None);
+        let ctx = Context {
+            target: &target,
+            words: &[],
+            style: "",
+            cfg: &Config::default(),
+        };
+        let outcome = text::parse_ask("[[prosa:insert]]\nmais curto", None, &ctx);
+        assert_eq!(outcome, AskOutcome::Answer("mais curto".into()));
     }
 
     #[test]

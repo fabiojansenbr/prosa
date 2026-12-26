@@ -24,6 +24,7 @@ const COMMANDS: &[&str] = &[
     "style_reset",
     "microphones",
     "mic_test",
+    "card_close",
     "permissions",
     "request_permissions",
     "set_key",

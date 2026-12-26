@@ -11,6 +11,7 @@ class Motor {
   cancelling = $state(false)
   busy = $state(false)
   #request = 0
+  #running = Promise.resolve()
 
   listen() {
     const changed = on('local', () => void this.refresh())
@@ -34,8 +35,15 @@ class Motor {
     }
   }
 
-  async run(action: () => Promise<void>) {
-    if (this.busy) return
+  /** Volta quando nada mais depende desta página, nem a escolha do modelo que está baixando. */
+  async idle() {
+    while (this.busy) await this.#running
+  }
+
+  run(action: () => Promise<void>) {
+    return this.busy ? Promise.resolve() : (this.#running = this.#run(action))
+  }
+  async #run(action: () => Promise<void>) {
     this.busy = true
     this.failure = ''
     try {

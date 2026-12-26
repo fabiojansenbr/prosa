@@ -60,7 +60,7 @@ En Arch con Hyprland 0.57+ **sin Omarchy**, instala el paquete y añade esta lí
 dofile("/usr/share/prosa/omarchy/hyprland.lua")
 ```
 
-En Sway o X11, asigna teclas a los [comandos](#atajos-y-uso-diario), incluido el de cancelar. Para pegar necesitas `wtype` en Sway o `xclip` y `xdotool` en X11. X11 no indica de qué ventana viene la selección, así que allí **Preguntar** ignora el texto seleccionado. En GNOME y KDE con Wayland, copia el texto de la tarjeta.
+En Sway o X11, asigna teclas a los [comandos](#atajos-y-uso-diario), incluido el de cancelar. Para pegar necesitas `wtype` en Sway o `xclip` y `xdotool` en X11. X11 no indica de qué ventana viene la selección, así que allí **Preguntar** ignora el texto seleccionado y siempre responde en una tarjeta. En GNOME y KDE con Wayland, copia el texto de la tarjeta.
 
 ## Dictado local
 
@@ -129,7 +129,7 @@ prosa toggle preguntar
 prosa toggle traducir en
 ```
 
-Omite `en` para usar el idioma predeterminado. Usa `prosa stop` para finalizar la grabación, `prosa cancel` para descartarla, `prosa status --json` para ver el estado y `prosa show` para abrir la ventana.
+El código debe estar entre los idiomas de destino en **Ajustes**; sin él, se usa el primero. Cambiar el idioma de Prosa también cambia los idiomas de destino, salvo que ya los hayas modificado. Usa `prosa stop` para finalizar la grabación, `prosa cancel` para descartarla, `prosa status --json` para ver el estado y `prosa show` para abrir la ventana.
 
 ## Privacidad
 

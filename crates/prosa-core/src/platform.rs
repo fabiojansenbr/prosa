@@ -51,6 +51,8 @@ pub struct Permissions {
     /// `None` quando o SO não exige a permissão.
     pub microphone: Option<bool>,
     pub accessibility: Option<bool>,
+    /// Se o Prosa consegue saber qual trecho está selecionado em outro app.
+    pub selection: bool,
 }
 
 pub trait Platform: Send + Sync {
@@ -58,7 +60,8 @@ pub trait Platform: Send + Sync {
     fn still_focused(&self, target: &Target) -> bool {
         self.active_target().is_ok_and(|t| t.id == target.id)
     }
-    /// Texto selecionado na janela em foco. Não pode alterar a área de transferência.
+    /// Texto selecionado na janela em foco. Não pode alterar a área de transferência. `None` diz
+    /// que não há seleção; onde não dá para saber, é um erro.
     fn selected_text(&self, target: &Target) -> Result<Option<String>>;
     /// Texto atual do campo em foco, para comparar com o que foi inserido e aprender as
     /// correções. `None` onde o SO não permite ler.

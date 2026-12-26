@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { errorText } from './format'
 import { use } from './texto'
-import { issue } from './sobre'
+import { cancelled, issue } from './sobre'
 
 const info = { version: '0.1.0', os: 'linux', desktop: 'Hyprland' }
 const body = (failure?: string | null) => new URL(issue(info, failure)).searchParams.get('body')
@@ -22,6 +22,11 @@ test('classifica erros de antes da troca de idioma sem expor o detalhe', () => {
   for (const text of ['replied with an error:', 'respondió con un error:']) {
     expect(body('Serviço ' + text + ' /home/ana')).toBe(body('Serviço respondeu com erro:'))
   }
+})
+
+test('um cancelamento é reconhecido em qualquer grafia já gravada', () => {
+  expect(['Cancelado', 'Canceled', 'Cancelled'].every(cancelled)).toBe(true)
+  expect(cancelled('Sem conexão')).toBe(false)
 })
 
 test('as mensagens da interface continuam reconhecíveis nos três idiomas', () => {

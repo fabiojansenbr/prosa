@@ -56,7 +56,7 @@ export const SLOT: Record<Slot, string> = { dictate: t('Ditar'), ask: t('Pergunt
 export const mouseKey = (button: number) => ({ 1: 'Mouse3', 3: 'Mouse4', 4: 'Mouse5' })[button]
 
 const LABEL: Record<string, string> = {
-  Space: t('Espaço'), Escape: 'Esc', Enter: 'Enter', Backspace: t('Apagar'), Mouse3: t('Botão do meio'),
+  Space: t('Espaço'), Escape: 'Esc', Enter: 'Enter', Backspace: 'Backspace', Mouse3: t('Botão do meio'),
   Mouse4: t('Mouse voltar'), Mouse5: t('Mouse avançar'), ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→',
 }
 const mac = /Mac/.test(globalThis.navigator?.userAgent ?? '')

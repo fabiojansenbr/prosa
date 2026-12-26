@@ -31,6 +31,7 @@
   let timer = 0
   let strip: HTMLElement
   let sent = ''
+  let stale = false
 
   const recording = $derived(status.phase === 'recording')
   const drift = $derived(recording ? Math.max(0, now - got) : 0)
@@ -49,7 +50,8 @@
     if (started) (open = true), (over = false)
     got = now = performance.now()
     status = s
-    if (s.phase === 'idle') return
+    // O erro ou o aviso de uma gravação chega logo depois do fim dela.
+    if (s.phase === 'idle') return void (stale && setTimeout(renew, 1000))
     clearTimeout(timer)
     error = ''
     notice = null
@@ -71,7 +73,12 @@
     clearTimeout(timer)
     error = ''
     notice = null
-    if (status.phase === 'idle') void hideWindow().catch(() => {})
+    if (status.phase === 'idle') void hideWindow().catch(() => {}).then(renew)
+  }
+  /** O idioma mudou. Recomeçar no meio de uma gravação trocaria os idiomas à mostra, e com um aviso
+      na tela deixaria a janela aberta sem os botões. */
+  function renew() {
+    if (stale && status.phase === 'idle' && !error && !notice && !busy) location.reload()
   }
   /** Sem gravação antes dele, o aviso ainda não sabe a forma escolhida. */
   function told() {
@@ -165,6 +172,7 @@
         if (recording && status.where === 'local' && config?.live_text) partial = text
       }),
       on('level', (l) => ((level = loudness(l.rms)), (open = l.open))),
+      on('language', () => ((stale = true), renew())),
       on('error', (e) => (e.kind === 'cancelled' ? undefined : (told(), fail(e)))),
       on('notice', (n) => {
         told()

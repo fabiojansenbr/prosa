@@ -9,7 +9,7 @@
   import Microfone from '../components/Microfone.svelte'
   import Omarchy from '../components/Omarchy.svelte'
   import Secao from '../components/Secao.svelte'
-  import { call, on, type Config, type Mode } from '../lib/api'
+  import { call, on, type Commands, type Config, type Mode } from '../lib/api'
   import { app } from '../lib/app.svelte'
   import { errorText } from '../lib/format'
   import { comboLabel, verb } from '../lib/shortcuts'
@@ -21,7 +21,7 @@
   const asked = Number(new URLSearchParams(location.search).get('passo'))
   let step = $state(asked >= 1 && asked <= STEPS.length ? asked - 1 : 0)
   let title = $state<HTMLElement>()
-  let perms = $state.raw<{ microphone: boolean | null; accessibility: boolean | null }>()
+  let perms = $state.raw<ReturnType<Commands['permissions']>>()
   let permError = $state('')
   let done = $state<Record<Mode, boolean>>({ dictate: false, ask: false, translate: false })
   let mixed = $state<{ here: Mode; used: Mode }>()
@@ -30,11 +30,13 @@
     ask: t('Venho por meio desta informar que a reunião que estava marcada para amanhã infelizmente não vai poder acontecer.'),
     translate: '',
   })
-  const TASKS: { mode: Mode; title: string; hint: string }[] = [
+  // Onde o Prosa não lê a seleção, a resposta vai para o cartão e o campo não muda.
+  const blind = $derived(perms?.selection === false)
+  const TASKS: { mode: Mode; title: string; hint: string }[] = $derived([
     { mode: 'dictate', title: t('Ditar'), hint: t('Clique no campo, aperte o atalho e diga: “oi Bia, a gente se vê terça, não, quarta às nove”.') },
-    { mode: 'ask', title: t('Perguntar'), hint: t('Selecione o texto abaixo, aperte o atalho e diga: “deixa mais curto e direto”.') },
+    { mode: 'ask', title: t('Perguntar'), hint: blind ? t('Aperte o atalho e pergunte: “qual é a capital da Austrália?”. A resposta aparece num cartão.') : t('Selecione o texto abaixo, aperte o atalho e diga: “deixa mais curto e direto”.') },
     { mode: 'translate', title: t('Traduzir'), hint: t('Clique no campo, aperte o atalho e fale em português.') },
-  ]
+  ])
 
   // Um modelo que só saiu da memória volta com o próprio ditado, e isso não pode tirar os botões
   // de quem está gravando.
@@ -148,8 +150,11 @@
         {#each TASKS as task (task.mode)}
           {const live = $derived(app.status.phase === 'recording' && app.status.mode === task.mode)}
           <Secao title={task.title} hint={alternatives.format(config.shortcuts[task.mode].map(comboLabel))}>
-            <label for="treino-{task.mode}">{task.hint}</label>
-            <textarea id="treino-{task.mode}" class="escrita" rows="2" bind:value={boxes[task.mode]}></textarea>
+            {#if task.mode === 'ask' && blind}<p>{task.hint}</p>
+            {:else}
+              <label for="treino-{task.mode}">{task.hint}</label>
+              <textarea id="treino-{task.mode}" class="escrita" rows="2" bind:value={boxes[task.mode]}></textarea>
+            {/if}
             <div class="linha">
               <!-- O clique não pode tirar o foco do campo que vai receber o texto. -->
               <button class="botao" onmousedown={(e) => e.preventDefault()} onclick={() => toggle(task.mode)}>{live ? t('Encerrar') : t('Gravar sem o atalho')}</button>

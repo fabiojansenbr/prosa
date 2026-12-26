@@ -372,9 +372,10 @@ export function create() {
       const id = ++run
       if (on) void levels(() => run === id)
     },
+    card_close: () => emit('card', null),
     permissions: () => scenario === 'vazio' || scenario === 'mac'
-      ? { microphone: true, accessibility: authorized }
-      : { microphone: null, accessibility: null },
+      ? { microphone: true, accessibility: authorized, selection: true }
+      : { microphone: null, accessibility: null, selection: scenario !== 'x11' },
     request_permissions: () => { authorized = true },
     set_key: async ({ provider, key }) => {
       await wait(300)

@@ -241,6 +241,7 @@ impl Platform for MacOs {
         Permissions {
             microphone: Some(microphone_status() == AVAuthorizationStatus::Authorized),
             accessibility: Some(trusted()),
+            selection: true,
         }
     }
 

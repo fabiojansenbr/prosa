@@ -751,7 +751,7 @@ impl Platform for Linux {
             }
             // O X11 não diz de que janela veio a seleção: um trecho antigo de outro app iria para a
             // IA. Nos outros ambientes Wayland, sem data-control, o wl-paste rouba o foco para ler.
-            _ => return Ok(None),
+            _ => Err(io::ErrorKind::Unsupported.into()),
         }
         .map_err(insert_error)?;
         let text = if out.ok { out.text() } else { String::new() };
@@ -906,7 +906,10 @@ impl Platform for Linux {
     }
 
     fn permissions(&self) -> Permissions {
-        Permissions::default()
+        Permissions {
+            selection: lock(&self.watcher).is_some(),
+            ..Permissions::default()
+        }
     }
 
     fn request_permissions(&self) {}

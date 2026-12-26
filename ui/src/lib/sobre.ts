@@ -3,6 +3,9 @@ import { t } from './texto'
 export interface About { version: string; os: string; desktop: string }
 export const repo = 'https://github.com/fabiojansenbr/prosa'
 
+const CANCELLED = ['Cancelado', 'Canceled', 'Cancelled']
+export const cancelled = (error?: string | null) => CANCELLED.includes(error ?? '')
+
 // O histórico guarda texto livre, inclusive de antes da troca de idioma.
 // Só rótulos fixos podem sair do app.
 const categories = [
@@ -15,7 +18,7 @@ const categories = [
   [t('Inserção'), 'Não foi possível inserir', 'Could not insert the text', 'No se pudo insertar el texto'],
   [t('Armazenamento'), 'Falha ao gravar dados', 'Could not save data', 'No se pudieron guardar los datos'],
   [t('Interno'), 'O Prosa teve um erro interno', 'Prosa had an internal error', 'Prosa tuvo un error interno'],
-  [t('Cancelamento'), 'Cancelado', 'Cancelled'],
+  [t('Cancelamento'), ...CANCELLED],
   [t('Interrupção'), 'O Prosa fechou', 'Prosa closed', 'Prosa se cerró'],
 ]
 

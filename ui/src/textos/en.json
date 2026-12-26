@@ -587,5 +587,7 @@
   "a chave de Anthropic": "the Anthropic key",
   "o item não existe mais": "the item no longer exists",
   "Atalhos gravados em ~/.config/prosa/shortcuts.lua e carregados no Hyprland.": "Shortcuts saved to ~/.config/prosa/shortcuts.lua and loaded in Hyprland.",
-  "Atalhos gravados e carregados.": "Shortcuts saved and loaded."
+  "Atalhos gravados e carregados.": "Shortcuts saved and loaded.",
+  "Aperte o atalho e pergunte: “qual é a capital da Austrália?”. A resposta aparece num cartão.": "Press the shortcut and ask: “what is the capital of Australia?”. The answer appears on a card.",
+  "Esta janela muda de idioma quando o download terminar.": "This window will change language when the download finishes."
 }

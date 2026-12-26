@@ -192,7 +192,8 @@ export interface Commands {
   style_reset(): void
   microphones(): { id: string; name: string }[]
   mic_test(a: { on: boolean }): void
-  permissions(): { microphone: boolean | null; accessibility: boolean | null }
+  card_close(): void
+  permissions(): { microphone: boolean | null; accessibility: boolean | null; selection: boolean }
   request_permissions(): void
   /**
    * `provider` é o `kind`, ou `custom_stt` e `custom_llm` nos servidores próprios, cuja chave só
@@ -229,7 +230,8 @@ export interface Events {
   /** Um pedido terminou bem; falha e cancelamento não passam por aqui. */
   finished: { mode: Mode }
   level: { rms: number; open: boolean }
-  card: Card
+  /** `null` quando o cartão fechou. */
+  card: Card | null
   notice: Notice
   error: AppError
   system_theme: SystemTheme

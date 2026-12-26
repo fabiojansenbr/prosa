@@ -37,6 +37,7 @@ class App {
   #queue = Promise.resolve()
   #timer = 0
   #next = 1
+  #leaving = false
 
   async load() {
     this.failure = ''
@@ -144,6 +145,20 @@ class App {
     }
   }
 
+  /** O idioma mudou: a página recomeça, e nada do que ela controla pode ficar para trás. */
+  async relabel() {
+    if (this.#leaving) return
+    this.#leaving = true
+    if (motor.progress) this.say(t('Esta janela muda de idioma quando o download terminar.'))
+    await motor.idle()
+    // Sem esperar a mudança ser confirmada, sair da página a mandaria de novo.
+    await this.flush()
+    // A página nova não saberia que o microfone está aberto.
+    await call('mic_test', { on: false }).catch(() => {})
+    sessionStorage.setItem(RETURN, this.page)
+    location.reload()
+  }
+
   listen() {
     const settings = async () => {
       if (await call('take_settings')) this.page = 'ajustes'
@@ -151,12 +166,7 @@ class App {
     const offs = [
       motor.listen(),
       on('settings', settings),
-      on('language', async () => {
-        // Sem esperar a mudança ser confirmada, sair da página a mandaria de novo.
-        await this.flush()
-        sessionStorage.setItem(RETURN, this.page)
-        location.reload()
-      }),
+      on('language', () => void this.relabel()),
       on('microphone', (id) => {
         if (this.config) this.config.microphone = id
       }),

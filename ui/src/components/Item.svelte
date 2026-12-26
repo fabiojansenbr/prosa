@@ -6,6 +6,7 @@
   import { langName } from '../lib/langs'
   import { plain, withoutBold } from '../lib/markdown'
   import { providerName } from '../lib/providers'
+  import { cancelled } from '../lib/sobre'
   import Escolha from './Escolha.svelte'
   import Marcas from './Marcas.svelte'
 
@@ -21,7 +22,7 @@
   let busy = $state(false)
   const waiting = $derived(entry.error === UNDER_WAY)
   const failed = $derived(entry.status === 'failed' && !waiting)
-  const dropped = $derived(failed && (entry.error === 'Cancelado' || entry.error === 'Cancelled'))
+  const dropped = $derived(failed && cancelled(entry.error))
   const ask = $derived(entry.mode === 'ask')
   const both = $derived(!!entry.raw && !!entry.text && entry.raw !== entry.text)
   const text = $derived(ask ? withoutBold(entry.text) : entry.text)

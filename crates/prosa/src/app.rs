@@ -582,6 +582,13 @@ impl App {
         panels::show_card(&self.handle);
     }
 
+    /// Fechado, o cartão é esquecido: uma página que recarregasse o mostraria de novo.
+    pub fn hide_card(&self) {
+        lock(&self.live).card = None;
+        panels::hide_card(&self.handle);
+        self.emit("card", None::<Card>);
+    }
+
     pub fn show_error(&self, failure: Failure) {
         panels::show_message(&self.handle, "error", failure);
     }

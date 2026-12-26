@@ -60,7 +60,7 @@ No Arch com Hyprland 0.57+ **sem Omarchy**, instale o pacote e acrescente esta l
 dofile("/usr/share/prosa/omarchy/hyprland.lua")
 ```
 
-No Sway ou X11, associe teclas aos [comandos](#atalhos-e-uso-diário), inclusive para cancelar. A colagem requer `wtype` no Sway ou `xclip` e `xdotool` no X11. O X11 não diz de que janela veio a seleção, então ali **Perguntar** ignora o texto selecionado. No GNOME e no KDE com Wayland, copie o texto do cartão.
+No Sway ou X11, associe teclas aos [comandos](#atalhos-e-uso-diário), inclusive para cancelar. A colagem requer `wtype` no Sway ou `xclip` e `xdotool` no X11. O X11 não diz de que janela veio a seleção, então ali **Perguntar** ignora o texto selecionado e sempre responde num cartão. No GNOME e no KDE com Wayland, copie o texto do cartão.
 
 ## Ditado local
 
@@ -129,7 +129,7 @@ prosa toggle perguntar
 prosa toggle traduzir en
 ```
 
-Omita `en` para usar o idioma padrão. Use `prosa stop` para encerrar a gravação, `prosa cancel` para descartar, `prosa status --json` para ver o estado e `prosa show` para abrir a janela.
+O código precisa estar entre os idiomas de destino em **Ajustes**; sem ele, vale o primeiro. Trocar o idioma do Prosa também troca os idiomas de destino, a não ser que você já os tenha mudado. Use `prosa stop` para encerrar a gravação, `prosa cancel` para descartar, `prosa status --json` para ver o estado e `prosa show` para abrir a janela.
 
 ## Privacidade
 

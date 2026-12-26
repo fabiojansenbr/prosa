@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-card-close"
+description = "Enables the card_close command without any pre-configured scope."
+commands.allow = ["card_close"]
+
+[[permission]]
+identifier = "deny-card-close"
+description = "Denies the card_close command without any pre-configured scope."
+commands.deny = ["card_close"]

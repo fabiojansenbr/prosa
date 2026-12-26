@@ -95,6 +95,7 @@ fn main() -> ExitCode {
             commands::style_reset,
             commands::microphones,
             commands::mic_test,
+            commands::card_close,
             commands::permissions,
             commands::request_permissions,
             commands::set_key,

@@ -90,6 +90,11 @@ pub fn about() -> About {
 }
 
 #[tauri::command]
+pub fn card_close(app: Shared) {
+    app.hide_card();
+}
+
+#[tauri::command]
 pub fn take_settings() -> bool {
     crate::tray::SETTINGS.swap(false, Ordering::Relaxed)
 }

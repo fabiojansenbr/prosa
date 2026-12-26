@@ -604,7 +604,7 @@ await flow('ponte do Tauri: faixa e cartão', '', async (p) => {
   await p.goto(url(base + 'cartao.html'))
   await p.getByText('corpo').waitFor()
   await p.keyboard.press('Escape')
-  assert.equal((await calls('plugin:window|hide')).length, 1)
+  assert.equal((await calls('card_close')).length, 1)
 })
 
 await flow('ponte do Tauri: o destino da voz é salvo na hora do clique, e as mudanças vão em ordem', '', async (p) => {
@@ -798,6 +798,54 @@ await flow('trocar o idioma recarrega na mesma página', '', async (p) => {
   await p.getByRole('heading', { name: 'Settings', exact: true }).waitFor()
   assert.equal(await p.locator('html').getAttribute('lang'), 'en-US')
   assert.equal(await p.getByRole('radio', { name: 'English' }).isChecked(), true)
+})
+
+/** A página não recarregou enquanto a marca estiver nela. */
+const mark = (p) => p.evaluate(() => { window.mark = true })
+const marked = async (p) => (await p.waitForTimeout(300), p.evaluate(() => !!window.mark))
+
+await flow('trocar o idioma espera o download do modelo', '?local=vazio', async (p) => {
+  await button(p, 'Modelos', false).first().click()
+  await button(p, 'Baixar').first().click()
+  await button(p, 'Ajustes', false).first().click()
+  await mark(p)
+  await p.getByRole('radiogroup', { name: 'Idioma do Prosa' }).getByText('English').click()
+  await p.getByText('Esta janela muda de idioma quando o download terminar.').waitFor()
+  assert.ok(await marked(p))
+  await p.getByRole('heading', { name: 'Settings', exact: true }).waitFor()
+})
+await flow('trocar o idioma encerra o teste do microfone', '', async (p) => {
+  const calls = await tauri(p, '?pagina=ajustes')
+  await p.evaluate(() => { window.slow = 500; window.fire('language') })
+  assert.deepEqual(await calls('mic_test'), [{ on: false }])
+  await p.waitForEvent('load')
+})
+await flow('trocar o idioma no meio da gravação ou de um aviso não mexe na faixa', '', async (p) => {
+  await tauri(p, 'faixa.html')
+  await mark(p)
+  const state = (phase) => p.evaluate((phase) => window.fire('state', { phase, mode: 'translate', elapsed_ms: 0, remaining_ms: 9e5, where: 'local', text_where: 'local' }), phase)
+  await state('recording')
+  await p.evaluate(() => window.fire('language'))
+  assert.ok(await marked(p))
+  await state('idle')
+  await p.evaluate(() => window.fire('notice', { text: 'Um aviso', undo: null }))
+  await p.waitForTimeout(1200)
+  assert.ok(await marked(p))
+  await Promise.all([p.waitForEvent('load'), button(p, 'Fechar').click()])
+})
+await flow('trocar o idioma não apaga a resposta, e fechar o cartão a esquece', '', async (p) => {
+  const calls = await tauri(p, 'cartao.html')
+  await mark(p)
+  await p.evaluate(() => window.fire('language'))
+  assert.ok(await marked(p))
+  await button(p, 'Fechar', false).click()
+  assert.equal((await calls('card_close')).length, 1)
+  await Promise.all([p.waitForEvent('load'), p.evaluate(() => window.fire('card', null))])
+})
+await flow('a prática não pede uma seleção que o sistema não informa', '?pagina=boas-vindas&estado=x11&local=pronto', async (p) => {
+  await button(p, 'Prática').click()
+  await p.getByText('A resposta aparece num cartão.').waitFor()
+  assert.equal(await p.locator('#treino-ask').count(), 0)
 })
 
 await browser.close()

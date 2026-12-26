@@ -299,6 +299,7 @@ impl Platform for Windows {
             microphone: allowed(MIC_CONSENT)
                 .map(|all| all && allowed(&desktop_apps).unwrap_or(true)),
             accessibility: None,
+            selection: true,
         }
     }
 
