@@ -358,7 +358,7 @@ pub fn dictate_prompt(raw: &str, ctx: &Context) -> Option<Prompt> {
 /// como veio. Um engano aqui só custa a espera da IA.
 const CUES: &str = " hum | hm | hmm | uh | uhm | ahn | eh | ne | tipo | digo | alias | quer dizer \
 | ou melhor | corrigindo | na verdade | i mean | wait | actually | you know | sorry | rather | scratch that \
-| make that | perdon | mejor dicho | quiero decir | este | o sea | virgula | ponto | pontos | linha | paragrafo | aspas | parenteses | parentese \
+| make that | euh | perdon | mejor dicho | quiero decir | este | o sea | virgula | ponto | pontos | linha | paragrafo | aspas | parenteses | parentese \
 | interrogacao | exclamacao | travessao | hifen | barra | arroba | emoji | comma | period | colon \
 | line | paragraph | quote | quotes | question mark | coma | punto | puntos | linea | parrafo | comillas \
 | bracket | brackets | parenthesis | parentheses | paren | parens | open brace | close brace | curly brace \
@@ -367,6 +367,9 @@ const CUES: &str = " hum | hm | hmm | uh | uhm | ahn | eh | ne | tipo | digo | a
 | colchete | colchetes | abre chave | fecha chave | asterisco | apostrofo | reticencias | sublinhado \
 | corchete | corchetes | abre llave | cierra llave | guion | interrogacion | exclamacion | admiracion \
 | parentesis | abre chaves | fecha chaves | abre llaves | cierra llaves ";
+
+/// Letras que nem o português, nem o inglês, nem o espanhol usam.
+const FOREIGN: &str = "äöåæøœèùëïîûßčšžřěůłąęśżźćńőűğışđ";
 
 /// Um ditado curto e limpo, que a IA devolveria igual: dá para entregar sem esperar por ela.
 pub fn ready_as_spoken(raw: &str, ctx: &Context) -> bool {
@@ -399,39 +402,24 @@ pub fn ready_as_spoken(raw: &str, ctx: &Context) -> bool {
     let line = format!(" {} ", folded.join(" "));
     let chosen = &ctx.cfg.stt.languages;
     let heard = spoken_in(raw, ctx.cfg);
-    // No automático, uma saudação ou resposta curta pode não ter duas palavras distintivas.
     if heard.is_none() {
-        if chosen.is_empty() {
-            const COMMON: &str =
-                " sim oi ola bom boa bem obrigado obrigada valeu beleza certo combinado \
-                chego manda amanha hoje quero voce com nao tudo tchau vamos vou pode \
-                hi hello thanks thank yes yep sure great good morning tomorrow see bye sounds got \
-                hola gracias bien buenos buenas hasta manana claro perfecto adios ";
-            let reply = matches!(
-                line.trim(),
-                "e ai"
-                    | "ate logo"
-                    | "de nada"
-                    | "por favor"
-                    | "ok"
-                    | "okay"
-                    | "no"
-                    | "no problem"
-                    | "talk soon"
-                    | "de acuerdo"
-                    | "nos vemos"
-            );
-            if !reply && !folded.iter().any(|w| COMMON.contains(&format!(" {w} "))) {
-                return false;
-            }
-        } else if chosen.iter().any(|code| Lang::parse(code).is_none()) {
+        // No automático, na dúvida vale a pressa, a não ser que a escrita seja de outro idioma.
+        let other = match chosen.is_empty() {
+            true => raw
+                .chars()
+                .flat_map(char::to_lowercase)
+                .any(|c| FOREIGN.contains(c)),
+            false => chosen.iter().any(|code| Lang::parse(code).is_none()),
+        };
+        if other {
             return false;
         }
     }
     let stutter = folded.windows(2).any(|w| w[0] == w[1]);
     // "Terça, não, quarta": a negação depois de uma pausa costuma desfazer o que veio antes.
     let took_back = folded.iter().skip(1).zip(&spoken).any(|(word, before)| {
-        matches!(word.as_str(), "nao" | "no") && !before.ends_with(char::is_alphanumeric)
+        matches!(word.as_str(), "nao" | "no" | "non" | "nein" | "nee")
+            && !before.ends_with(char::is_alphanumeric)
     });
     // Hesitação em inglês, artigo em português.
     let portuguese = match chosen.is_empty() {
@@ -1697,6 +1685,10 @@ mod tests {
             "Nos vemos.",
             "De acuerdo.",
             "I like that.",
+            "Reunião cancelada.",
+            "Confirma pra mim.",
+            "Relatório enviado ontem.",
+            "Guten Morgen.",
         ] {
             assert!(ready(raw), "{raw}");
         }
@@ -1719,9 +1711,7 @@ mod tests {
             "Äh, bis morgen.",
             "Mardi, non, mercredi.",
             "Euh, à demain.",
-            "Guten Morgen.",
-            "Bonjour, OK.",
-            "Hallo, alles klar?",
+            "Dienstag, nein, Mittwoch.",
             "Like, see you tomorrow.",
         ] {
             assert!(!ready(raw), "{raw}");
