@@ -123,7 +123,8 @@ for (const [theme, name, path, [width, height], act] of jobs) {
     console.log(`${name} (${theme}): ${what}`)
   }
   page.on('pageerror', (e) => complain(`exceção: ${e.message}`))
-  page.on('console', (m) => m.type() === 'error' && complain(`console: ${m.text()}`))
+  // O Chrome completo pede um ícone que as páginas do app não têm.
+  page.on('console', (m) => m.type() === 'error' && !m.location().url.endsWith('/favicon.ico') && complain(`console: ${m.text()} ${m.location().url}`))
   page.on('request', (r) => !/^(data|blob):/.test(r.url()) && !r.url().startsWith(base) && complain(`rede externa: ${r.url()}`))
   await page.goto(url(`${base}${path}${path.includes('?') ? '&' : '?'}tema=${theme}`))
   await page.waitForTimeout(350)
