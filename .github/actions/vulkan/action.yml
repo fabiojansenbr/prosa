@@ -1,0 +1,19 @@
+name: Vulkan SDK
+description: Instala no Windows o SDK que compila os shaders do Whisper
+
+runs:
+  using: composite
+  steps:
+    - shell: pwsh
+      env:
+        VERSAO: 1.4.370.0
+        # SHA-256 publicado em https://vulkan.lunarg.com/sdk/files.json
+        SOMA: 05b984f7279c82b5e4cee9db326ade1f759230fa07a37f5f1f486f158f3a4102
+      run: |
+        $exe = "$env:RUNNER_TEMP\vulkan-sdk.exe"
+        curl.exe -fsSL -o $exe "https://sdk.lunarg.com/sdk/download/$env:VERSAO/windows/vulkansdk-windows-X64-$env:VERSAO.exe"
+        if ($LASTEXITCODE -ne 0) { throw "Falha ao baixar o Vulkan SDK" }
+        if ((Get-FileHash $exe -Algorithm SHA256).Hash -ne $env:SOMA) { throw "A soma do Vulkan SDK não confere" }
+        & $exe --accept-licenses --default-answer --confirm-command install | Out-Default
+        if ($LASTEXITCODE -ne 0) { throw "Falha ao instalar o Vulkan SDK" }
+        Add-Content $env:GITHUB_ENV "VULKAN_SDK=C:\VulkanSDK\$env:VERSAO"

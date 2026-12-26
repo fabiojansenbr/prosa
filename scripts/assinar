@@ -1,0 +1,85 @@
+#!/usr/bin/env python3
+"""Prepara uma versão para publicar: junta os pacotes, assina e escreve a lista que o app lê.
+
+Uso: scripts/assinar VERSAO PASTA_DOS_PACOTES PASTA_NOVA
+
+A chave privada vem de TAURI_SIGNING_PRIVATE_KEY (o conteúdo) ou TAURI_SIGNING_PRIVATE_KEY_PATH
+(o arquivo). Sem ela nenhum Prosa instalado aceita a versão nova; veja docs/PUBLICAR.md.
+"""
+import datetime
+import hashlib
+import json
+import pathlib
+import re
+import shutil
+import subprocess
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+PAGE = "https://github.com/fabiojansenbr/prosa/releases"
+CLI = "@tauri-apps/cli@2.13.1"
+
+version, source, out = sys.argv[1], pathlib.Path(sys.argv[2]), pathlib.Path(sys.argv[3])
+v = re.escape(version)
+# O que cada sistema instala sozinho, pelo nome que o app procura na lista.
+PLATFORMS = {
+    "arch-x86_64": rf"prosa-{v}-\d+-x86_64\.pkg\.tar\.zst",
+    "windows-x86_64": rf"Prosa_{v}_x64-setup\.exe",
+    "darwin-aarch64": rf"Prosa_{v}_aarch64\.app\.tar\.gz",
+    "darwin-x86_64": rf"Prosa_{v}_x64\.app\.tar\.gz",
+}
+# Só para quem instala à mão.
+OTHERS = [rf"Prosa_{v}_(aarch64|x64)\.dmg"] * 2
+
+
+def workspace_version():
+    text = (ROOT / "Cargo.toml").read_text()
+    return re.search(r'^version = "(.+)"$', text, re.M)[1]
+
+
+def main():
+    if not re.fullmatch(r"\d+\.\d+\.\d+", version):
+        sys.exit(f"Versão inválida: {version}")
+    pkgbuild = (ROOT / "packaging/aur/PKGBUILD").read_text()
+    if workspace_version() != version or f"\npkgver={version}\n" not in pkgbuild:
+        sys.exit(f"O Cargo.toml e o PKGBUILD precisam dizer {version}")
+    notes = ROOT / f"docs/novidades/{version}.md"
+    if not notes.is_file():
+        sys.exit(f"Falta escrever {notes.relative_to(ROOT)}")
+
+    files = [p for p in source.rglob("*") if p.is_file() and p.name != "SHA256SUMS"]
+    found = {}
+    for key, pattern in PLATFORMS.items():
+        match = [p for p in files if re.fullmatch(pattern, p.name)]
+        if len(match) != 1:
+            sys.exit(f"{key}: esperava um arquivo {pattern}, achei {len(match)}")
+        found[key] = match[0]
+    others = [p for p in files if any(re.fullmatch(o, p.name) for o in OTHERS)]
+    if len(others) != len(OTHERS):
+        sys.exit("Falta um dmg")
+    extra = set(files) - set(found.values()) - set(others)
+    if extra:
+        sys.exit(f"Arquivos que não reconheço: {sorted(p.name for p in extra)}")
+
+    out.mkdir(parents=True)
+    platforms = {}
+    for key, path in found.items():
+        copy = pathlib.Path(shutil.copy(path, out))
+        # A versão vai dentro da assinatura: um pacote antigo não passa por novo.
+        subprocess.run(["npx", "--yes", CLI, "signer", "sign", "--app-version", version, str(copy)],
+                       check=True, stdout=subprocess.DEVNULL)
+        signature = copy.with_name(copy.name + ".sig")
+        platforms[key] = {"url": f"{PAGE}/download/v{version}/{copy.name}", "signature": signature.read_text().strip()}
+        signature.unlink()
+    for path in others:
+        shutil.copy(path, out)
+
+    now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    (out / "latest.json").write_text(json.dumps(
+        {"version": version, "notes": f"{PAGE}/tag/v{version}", "pub_date": now, "platforms": platforms}, indent=2) + "\n")
+    sums = [f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n" for p in sorted(out.iterdir())]
+    (out / "SHA256SUMS").write_text("".join(sums))
+    print("".join(sums), end="")
+
+
+main()

@@ -61,8 +61,11 @@ macos() {
         pasta=$saida/prosa-macos-${par%:*}
         rm -rf "$pasta" "$CARGO_TARGET_DIR/$alvo/release/bundle" && mkdir -p "$pasta"
         (cd "$fonte/crates/prosa" &&
-            npx --yes @tauri-apps/cli@2.13.1 build --target "$alvo" --bundles dmg -- --locked)
+            npx --yes @tauri-apps/cli@2.13.1 build --target "$alvo" --bundles app,dmg -- --locked)
         cp "$CARGO_TARGET_DIR/$alvo"/release/bundle/dmg/*.dmg "$pasta/"
+        # O Prosa instalado se atualiza por este arquivo; o dmg é para quem instala à mão.
+        COPYFILE_DISABLE=1 tar -czf "$pasta/$(basename "$pasta"/*.dmg .dmg).app.tar.gz" \
+            -C "$CARGO_TARGET_DIR/$alvo/release/bundle/macos" Prosa.app
         ponto=$(mktemp -d)
         hdiutil attach -quiet -readonly -nobrowse -mountpoint "$ponto" "$pasta"/*.dmg
         lipo -archs "$ponto/Prosa.app/Contents/MacOS/prosa"

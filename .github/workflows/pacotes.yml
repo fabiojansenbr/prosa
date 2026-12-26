@@ -1,16 +1,18 @@
 # Compila e testa o Prosa em cada sistema e deixa os pacotes na página da execução.
-# Roda só à mão (Actions > Pacotes > Run workflow), para não gastar minutos do GitHub sem querer.
-# Não usa segredos, não assina com certificado e não publica versão nenhuma.
+# À mão (Actions > Pacotes > Run workflow), para por aí. Com uma tag vX.Y.Z, assina e publica a
+# versão; veja docs/PUBLICAR.md. Só a última etapa, que não compila nada, vê a chave de assinatura.
 name: Pacotes
 
 on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
   workflow_dispatch:
     inputs:
       sistema:
         description: Sistema a compilar
         type: choice
         options: [todos, linux, windows, macos]
-        default: linux
+        default: todos
 
 permissions:
   contents: read
@@ -18,7 +20,7 @@ permissions:
 concurrency:
   # Pedidos separados para sistemas diferentes podem terminar sem cancelar um ao outro.
   group: pacotes-${{ github.ref }}-${{ inputs.sistema }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name != 'push' }}
 
 defaults:
   run:
@@ -32,7 +34,7 @@ env:
 jobs:
   linux:
     name: Testes no Linux e pacote Arch x86_64
-    if: inputs.sistema == 'todos' || inputs.sistema == 'linux'
+    if: github.event_name == 'push' || inputs.sistema == 'todos' || inputs.sistema == 'linux'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     # Sem versão fixa de propósito: o Arch só funciona inteiro e atualizado, como no Omarchy.
@@ -98,7 +100,7 @@ jobs:
 
   windows:
     name: Testes e instalador do Windows
-    if: inputs.sistema == 'todos' || inputs.sistema == 'windows'
+    if: github.event_name == 'push' || inputs.sistema == 'todos' || inputs.sistema == 'windows'
     runs-on: windows-latest
     env:
       # O gerador de shaders cria várias subpastas e pode passar de 260 caracteres.
@@ -121,19 +123,7 @@ jobs:
           npm --prefix ui run build
 
       - name: Instalar o Vulkan SDK
-        shell: pwsh
-        env:
-          VERSAO: 1.4.370.0
-          # SHA-256 publicado em https://vulkan.lunarg.com/sdk/files.json
-          SOMA: 05b984f7279c82b5e4cee9db326ade1f759230fa07a37f5f1f486f158f3a4102
-        run: |
-          $exe = "$env:RUNNER_TEMP\vulkan-sdk.exe"
-          curl.exe -fsSL -o $exe "https://sdk.lunarg.com/sdk/download/$env:VERSAO/windows/vulkansdk-windows-X64-$env:VERSAO.exe"
-          if ($LASTEXITCODE -ne 0) { throw "Falha ao baixar o Vulkan SDK" }
-          if ((Get-FileHash $exe -Algorithm SHA256).Hash -ne $env:SOMA) { throw "A soma do Vulkan SDK não confere" }
-          & $exe --accept-licenses --default-answer --confirm-command install | Out-Default
-          if ($LASTEXITCODE -ne 0) { throw "Falha ao instalar o Vulkan SDK" }
-          Add-Content $env:GITHUB_ENV "VULKAN_SDK=C:\VulkanSDK\$env:VERSAO"
+        uses: ./.github/actions/vulkan
 
       - name: Testar
         run: cargo test --locked --workspace
@@ -170,7 +160,7 @@ jobs:
 
   macos:
     name: dmg do macOS (${{ matrix.arch }})
-    if: inputs.sistema == 'todos' || inputs.sistema == 'macos'
+    if: github.event_name == 'push' || inputs.sistema == 'todos' || inputs.sistema == 'macos'
     env:
       MACOSX_DEPLOYMENT_TARGET: '13.0'
     strategy:
@@ -202,11 +192,10 @@ jobs:
         run: npm --prefix ui ci --no-audit --no-fund
 
       # O próprio Tauri gera a interface antes de compilar.
-      - name: Montar o dmg
+      - name: Montar o app e o dmg
         working-directory: crates/prosa
-        run: npx --yes "@tauri-apps/cli@$TAURI_CLI" build --ci --bundles dmg -- --locked
+        run: npx --yes "@tauri-apps/cli@$TAURI_CLI" build --ci --bundles app,dmg -- --locked
 
-      # O Tauri remove o .app intermediário depois de montar o dmg.
       - name: Conferir as licenças no dmg
         run: |
           ponto=$(mktemp -d)
@@ -220,8 +209,11 @@ jobs:
         run: |
           mkdir pacote
           cp target/release/bundle/dmg/*.dmg pacote/
+          # O Prosa instalado se atualiza por este arquivo; o dmg é para quem instala à mão.
+          nome=$(basename pacote/*.dmg .dmg)
+          COPYFILE_DISABLE=1 tar -czf "pacote/$nome.app.tar.gz" -C target/release/bundle/macos Prosa.app
           cd pacote
-          shasum -a 256 -- *.dmg | tee SHA256SUMS
+          shasum -a 256 -- Prosa* | tee SHA256SUMS
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -229,3 +221,46 @@ jobs:
           path: pacote/
           if-no-files-found: error
           compression-level: 0
+
+  publicar:
+    name: Assinar e publicar
+    if: github.event_name == 'push'
+    needs: [linux, windows, macos]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # O ambiente só entrega a chave a uma tag de versão.
+    environment: versoes
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Conferir que a tag está em main
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: pacotes
+
+      - name: Assinar
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
+        run: scripts/assinar "${GITHUB_REF_NAME#v}" pacotes versao
+
+      # Só aparece para as pessoas, e para o app, quando todos os arquivos já subiram.
+      - name: Publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --verify-tag --draft --title "Prosa ${GITHUB_REF_NAME#v}" \
+            --notes-file "docs/novidades/${GITHUB_REF_NAME#v}.md" versao/*
+          gh release edit "$GITHUB_REF_NAME" --draft=false --latest

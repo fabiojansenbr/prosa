@@ -1,0 +1,138 @@
+# Confere cada mudança nos três sistemas. Não usa segredos nem guarda nada.
+name: Testes
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testes-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  CARGO_TERM_COLOR: always
+  # Sem isto os arquivos de depuração enchem o disco do GitHub.
+  CARGO_PROFILE_DEV_DEBUG: 0
+  CARGO_INCREMENTAL: 0
+
+# As ações ficam presas ao commit; o comentário diz a versão a que ele corresponde.
+jobs:
+  interface:
+    name: Interface
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Tipos, testes e compilação
+        working-directory: ui
+        run: |
+          npm ci --no-audit --no-fund
+          npm run check
+          npm test
+          npm run build
+
+      # Usa o Chrome que já vem no sistema do GitHub.
+      - name: Fluxos e telas nos três idiomas
+        working-directory: ui
+        env:
+          EXECUTAVEL: /usr/bin/google-chrome
+        run: |
+          node scripts/fluxos.mjs
+          for lingua in pt en es; do LINGUA=$lingua node scripts/telas.mjs "$RUNNER_TEMP/telas-$lingua"; done
+
+  linux:
+    name: Linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    # Sem versão fixa de propósito: o Arch só funciona inteiro e atualizado, como no Omarchy.
+    container:
+      image: archlinux:base-devel
+      # Sem um init, processos órfãos nunca são recolhidos e o teste de cancelamento os vê vivos.
+      options: --init
+    steps:
+      # O git vem antes do checkout: sem ele, a ação troca o clone por um download pela API.
+      - name: Atualizar o Arch
+        run: pacman -Syu --noconfirm --needed git
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Instalar as dependências
+        run: |
+          # shellcheck disable=SC1091,SC2154
+          . packaging/aur/PKGBUILD
+          pacman -S --noconfirm --needed --asdeps "${depends[@]}" "${makedepends[@]}" python shellcheck
+          useradd --create-home montador
+          chown -R montador: .
+
+      - name: Conferir os scripts
+        run: shellcheck --severity=warning scripts/pacotes packaging/omarchy/omarchy-*
+
+      - name: Conferir e testar
+        run: |
+          su montador -c '
+            set -e
+            npm --prefix ui ci --no-audit --no-fund
+            npm --prefix ui run build
+            cargo fmt --all --check
+            cargo clippy --locked --workspace --all-targets --features prosa/cli -- -D warnings
+            cargo test --locked --workspace --features prosa/cli
+            scripts/licencas --conferir
+          '
+
+  outros:
+    name: ${{ matrix.nome }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - nome: Windows
+            runner: windows-latest
+          - nome: macOS
+            runner: macos-26
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '13.0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      # O Rust embute a interface pronta, então ela é gerada antes dos testes.
+      - name: Gerar a interface
+        run: |
+          npm --prefix ui ci --no-audit --no-fund
+          npm --prefix ui run build
+
+      - name: Instalar o Vulkan SDK
+        if: runner.os == 'Windows'
+        uses: ./.github/actions/vulkan
+
+      - name: Testar
+        run: |
+          # O gerador de shaders cria várias subpastas e pode passar de 260 caracteres.
+          if [ "$RUNNER_OS" = Windows ]; then export CARGO_TARGET_DIR='C:\t'; fi
+          cargo test --locked --workspace
