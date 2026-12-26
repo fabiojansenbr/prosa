@@ -16,6 +16,7 @@ const LONG =
 const local = url.get('local')
 const config: Config = {
   onboarded: url.get('pagina') !== 'boas-vindas',
+  interface: (sessionStorage.getItem('lingua') ?? url.get('lingua') ?? '') as Config['interface'],
   live_text: url.get('cena') === 'parcial',
   stt: { local_device: '', local_idle_minutes: 30, kind: local || url.get('pagina') === 'boas-vindas' ? 'local' : 'groq', model: '', base_url: '', languages: ['pt-BR', 'en'], local_model_path: '' },
   llm: { kind: 'claude_cli', model: '', base_url: '', web_search: true },
@@ -45,7 +46,7 @@ const config: Config = {
     { name: 'YouTube', url: 'https://www.youtube.com/results?search_query={q}' },
   ],
   terminal_lines: false,
-  revision: 1,
+  revision: 2,
   theme: url.get('tema') ?? 'system',
   strip_edge: url.get('borda') === 'bottom' ? 'bottom' : 'top',
   pill_edge: url.get('borda') === 'top' ? 'top' : 'bottom',
@@ -163,7 +164,7 @@ type Listeners = { [K in keyof Events]: Set<(p: Events[K]) => void> }
 export function create() {
   let forgotten = false
   let authorized = false
-  const listeners: Listeners = { settings: new Set(), devices: new Set(), microphone: new Set(), local: new Set(), history: new Set(), download: new Set(), partial: new Set(), state: new Set(), finished: new Set(), level: new Set(), card: new Set(), notice: new Set(), error: new Set(), system_theme: new Set() }
+  const listeners: Listeners = { settings: new Set(), language: new Set(), devices: new Set(), microphone: new Set(), local: new Set(), history: new Set(), download: new Set(), partial: new Set(), state: new Set(), finished: new Set(), level: new Set(), card: new Set(), notice: new Set(), error: new Set(), system_theme: new Set() }
   const emit = <K extends keyof Events>(event: K, payload: Events[K]) => listeners[event].forEach((f) => f(payload))
   let history = scenario === 'vazio' ? [] : entries()
   let dictionary = scenario === 'vazio' ? [] : [...words]
@@ -259,8 +260,13 @@ export function create() {
   }
 
   const commands: { [K in keyof Commands]: (...a: Parameters<Commands[K]>) => ReturnType<Commands[K]> | Promise<ReturnType<Commands[K]>> } = {
+    language: () => config.interface || 'pt',
     get_config: () => structuredClone(config),
     set_config: ({ config: c }) => {
+      if (c.interface !== config.interface) {
+        sessionStorage.setItem('lingua', c.interface)
+        setTimeout(() => emit('language', undefined))
+      }
       const different = JSON.stringify(config.stt) !== JSON.stringify(c.stt)
       Object.assign(config, structuredClone(c))
       if (different) changed()
@@ -397,7 +403,7 @@ export function create() {
   }
 
   // Estas respondem sempre, para que o cenário de erro mostre a página e não uma tela em branco.
-  const essential = ['about', 'take_settings', 'get_config', 'get_status', 'set_config', 'microphones', 'has_key', 'cli_status', 'permissions', 'system_theme']
+  const essential = ['about', 'language', 'take_settings', 'get_config', 'get_status', 'set_config', 'microphones', 'has_key', 'cli_status', 'permissions', 'system_theme']
 
   return {
     async call<K extends keyof Commands>(cmd: K, ...args: Parameters<Commands[K]>): Promise<ReturnType<Commands[K]>> {

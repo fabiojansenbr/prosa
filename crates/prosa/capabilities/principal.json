@@ -8,6 +8,7 @@
     "core:event:allow-unlisten",
     "allow-about",
     "allow-take-settings",
+    "allow-language",
     "allow-get-config",
     "allow-set-config",
     "allow-get-status",

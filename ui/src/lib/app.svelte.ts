@@ -17,7 +17,9 @@ const privacy = (c: Config) => JSON.stringify([
   c.send_app_context, c.learn_style, c.learn_words, c.retention, c.keep_audio, c.microphone,
 ])
 
-const first = new URLSearchParams(globalThis.location?.search).get('pagina') as Page
+/** A troca de idioma recarrega a janela; ela volta à mesma página. */
+const RETURN = 'pagina'
+const first = (new URLSearchParams(globalThis.location?.search).get('pagina') ?? globalThis.sessionStorage?.getItem(RETURN)) as Page
 
 class App {
   config = $state<Config>()
@@ -148,6 +150,12 @@ class App {
     const offs = [
       motor.listen(),
       on('settings', settings),
+      on('language', async () => {
+        // Sem esperar a mudança ser confirmada, sair da página a mandaria de novo.
+        await this.flush()
+        sessionStorage.setItem(RETURN, this.page)
+        location.reload()
+      }),
       on('microphone', (id) => {
         if (this.config) this.config.microphone = id
       }),

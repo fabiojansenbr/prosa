@@ -3,6 +3,7 @@
   import Atalhos from '../components/Atalhos.svelte'
   import Chave from '../components/Chave.svelte'
   import { motor } from '../lib/motor.svelte'
+  import Interface from '../components/Interface.svelte'
   import MotorLocal from '../components/MotorLocal.svelte'
   import Microfone from '../components/Microfone.svelte'
   import Omarchy from '../components/Omarchy.svelte'
@@ -101,6 +102,7 @@
       </h1>
       {#if step === 0}
         <div class="abre">
+          <Interface bind:value={config.interface} />
           <p>O Prosa escreve no campo em que o cursor estiver, em qualquer app. Tira os “é…”, entende quando você se corrige e pontua por você.</p>
           <dl>
             <div><dt>Sem conta</dt><dd>Nada para criar nem para assinar aqui.</dd></div>

@@ -2,6 +2,7 @@
 const COMMANDS: &[&str] = &[
     "about",
     "take_settings",
+    "language",
     "get_config",
     "set_config",
     "get_status",

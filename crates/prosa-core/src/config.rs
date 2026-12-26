@@ -1,4 +1,5 @@
 //! Preferências do usuário. Chaves de API não ficam aqui: vão para o cofre do sistema.
+use prosa_i18n::Lang;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -163,6 +164,8 @@ pub struct Site {
 #[serde(default)]
 pub struct Config {
     pub onboarded: bool,
+    /// Idioma da interface: `pt`, `en` ou `es`; vazio segue o do sistema.
+    pub interface: String,
     pub stt: SttConfig,
     pub llm: LlmConfig,
     pub cleanup: Cleanup,
@@ -259,13 +262,14 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             onboarded: false,
+            interface: String::new(),
             stt: SttConfig::default(),
             llm: LlmConfig::default(),
             cleanup: Cleanup::default(),
             short_words: 5,
             app_rules: vec![],
             shortcuts: Shortcuts::default(),
-            translate_targets: vec!["en".into(), "es".into()],
+            translate_targets: targets(prosa_i18n::current()),
             microphone: String::new(),
             sounds: true,
             mute_others: false,
@@ -279,7 +283,7 @@ impl Default for Config {
             send_app_context: true,
             cjk_latin_space: false,
             typing_wpm: 45,
-            sites: SITES.iter().map(site).collect(),
+            sites: sites(prosa_i18n::current()),
             terminal_lines: false,
             theme: "system".into(),
             strip_edge: Edge::Top,
@@ -292,7 +296,7 @@ impl Default for Config {
     }
 }
 
-const REVISION: u32 = 1;
+const REVISION: u32 = 2;
 
 /// Os quatro primeiros são os que já vinham antes da revisão 1.
 const SITES: [(&str, &str); 9] = [
@@ -326,12 +330,75 @@ fn site((name, url): &(&str, &str)) -> Site {
     }
 }
 
+/// Os sites que têm uma versão por país ou por idioma mudam com a interface.
+fn sites(lang: Lang) -> Vec<Site> {
+    let mut sites: Vec<_> = SITES.iter().map(site).collect();
+    let own = match lang {
+        Lang::Pt => return sites,
+        Lang::En => [
+            ("Amazon", "https://www.amazon.com/s?k={q}"),
+            (
+                "Google Calendar",
+                "https://calendar.google.com/calendar/u/0/r/search?q={q}",
+            ),
+            (
+                "Wikipedia",
+                "https://en.wikipedia.org/w/index.php?search={q}",
+            ),
+        ],
+        // A Amazon não tem uma loja só para a América Latina; esta entrega em quase toda ela.
+        Lang::Es => [
+            ("Amazon", "https://www.amazon.com/s?k={q}"),
+            (
+                "Google Calendar",
+                "https://calendar.google.com/calendar/u/0/r/search?q={q}",
+            ),
+            (
+                "Wikipedia",
+                "https://es.wikipedia.org/w/index.php?search={q}",
+            ),
+        ],
+    };
+    for (at, new) in [2, 5, 8].into_iter().zip(&own) {
+        sites[at] = site(new);
+    }
+    sites
+}
+
+fn targets(lang: Lang) -> Vec<String> {
+    let codes = match lang {
+        Lang::Pt => ["en", "es"],
+        Lang::En => ["es", "pt-BR"],
+        Lang::Es => ["en", "pt-BR"],
+    };
+    codes.map(Into::into).into()
+}
+
 impl Config {
+    pub fn lang(&self) -> Lang {
+        Lang::choose(&self.interface)
+    }
+
+    /// A pessoa trocou o idioma da interface: o que ainda está como veio acompanha a troca.
+    pub fn relocalized(mut self, old: Lang, new: Lang) -> Self {
+        if self.sites == sites(old) {
+            self.sites = sites(new);
+        }
+        if self.translate_targets == targets(old) {
+            self.translate_targets = targets(new);
+        }
+        self
+    }
+
     /// Leva a um arquivo de uma versão anterior o que mudou no padrão, sem mexer no que a pessoa
     /// escolheu.
     pub fn upgraded(mut self) -> Self {
         if self.revision < 1 && self.sites == SITES[..4].iter().map(site).collect::<Vec<_>>() {
             self.sites = SITES.iter().map(site).collect();
+        }
+        // Até a revisão 1 só havia português: quem já usava não troca de idioma ao atualizar.
+        if self.revision < 2 && self.interface.is_empty() {
+            self.interface = Lang::Pt.code().into();
         }
         self.revision = REVISION;
         self
@@ -378,7 +445,13 @@ mod tests {
             revision: 0,
             ..Default::default()
         };
-        assert_eq!(old(4).upgraded(), Config::default());
+        assert_eq!(
+            old(4).upgraded(),
+            Config {
+                interface: "pt".into(),
+                ..Default::default()
+            }
+        );
         assert_eq!(old(3).upgraded().sites.len(), 3);
         // Quem tirou os novos depois não os recebe de novo.
         let chosen = Config {
@@ -388,6 +461,26 @@ mod tests {
         assert_eq!(chosen.upgraded().sites.len(), 4);
         let file: Config = serde_json::from_str("{}").unwrap();
         assert_eq!(file.revision, 0);
+    }
+
+    #[test]
+    fn the_interface_language_brings_its_own_defaults() {
+        let spanish = Config::default().relocalized(Lang::Pt, Lang::Es);
+        assert_eq!(spanish.translate_targets, ["en", "pt-BR"]);
+        assert!(spanish.sites[8].url.contains("es.wikipedia.org"));
+        assert_eq!(spanish.sites.len(), SITES.len());
+        let back = spanish.relocalized(Lang::Es, Lang::Pt);
+        assert_eq!(back, Config::default());
+        let mut chosen = back;
+        chosen.sites.remove(0);
+        chosen.translate_targets = vec!["ja".into()];
+        assert_eq!(
+            chosen.clone().relocalized(Lang::Pt, Lang::En),
+            chosen,
+            "o que a pessoa mudou fica como está"
+        );
+        // Uma instalação nova segue o sistema; uma antiga continua em português.
+        assert_eq!(Config::default().upgraded().interface, "");
     }
 
     #[test]

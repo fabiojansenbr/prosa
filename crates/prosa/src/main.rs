@@ -36,6 +36,7 @@ use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 const HIDDEN: &str = "PROSA_HIDDEN";
 
 fn main() -> ExitCode {
+    paths::load_language();
     let args: Vec<String> = env::args().skip(1).collect();
     if let Some(code) = cli::run(&args) {
         return code;
@@ -64,6 +65,7 @@ fn main() -> ExitCode {
         .invoke_handler(tauri::generate_handler![
             commands::about,
             commands::take_settings,
+            commands::language,
             commands::get_config,
             commands::set_config,
             commands::get_status,

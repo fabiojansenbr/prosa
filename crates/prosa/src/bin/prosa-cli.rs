@@ -15,6 +15,7 @@ use std::{env, process::ExitCode};
 const APP: &str = "../lib/prosa/prosa";
 
 fn main() -> ExitCode {
+    paths::load_language();
     let args: Vec<String> = env::args().skip(1).collect();
     cli::run(&args).unwrap_or_else(open)
 }

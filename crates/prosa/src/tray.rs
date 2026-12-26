@@ -1,6 +1,7 @@
 //! Ícone da bandeja. É por ele que o app continua acessível com a janela fechada.
 use crate::{app::App, capture, commands, panels};
 use prosa_core::session::{Event, Mode};
+use prosa_i18n::t;
 use std::{
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -10,18 +11,18 @@ use std::{
     time::Duration,
 };
 use tauri::{
-    menu::{CheckMenuItem, MenuBuilder, MenuItemBuilder, Submenu},
+    menu::{CheckMenuItem, MenuBuilder, MenuItem, MenuItemBuilder, Submenu},
     tray::TrayIconBuilder,
-    AppHandle, Listener, Result,
+    AppHandle, Emitter, Listener, Manager, Result,
 };
 
 pub static SETTINGS: AtomicBool = AtomicBool::new(false);
 
 fn choices(devices: Vec<capture::Microphone>, selected: &str) -> Vec<(String, String)> {
-    let mut rows = vec![(String::new(), "Padrão do sistema".into())];
+    let mut rows = vec![(String::new(), t!("Padrão do sistema").into())];
     rows.extend(devices.into_iter().map(|m| (m.id, m.name)));
     if !rows.iter().any(|(id, _)| id == selected) {
-        rows.push((selected.into(), "Microfone desconectado".into()));
+        rows.push((selected.into(), t!("Microfone desconectado").into()));
     }
     rows
 }
@@ -78,26 +79,64 @@ fn watch(app: Arc<App>, menu: Submenu<tauri::Wry>, rx: mpsc::Receiver<Option<Str
     }
 }
 
+/// Na ordem de `create`; o microfone fica à parte por ser um submenu.
+fn labels() -> [&'static str; 6] {
+    [
+        t!("Abrir o Prosa"),
+        t!("Ajustes"),
+        t!("Ditar ou encerrar"),
+        t!("Perguntar"),
+        t!("Traduzir"),
+        t!("Sair"),
+    ]
+}
+
+struct Labels {
+    items: Vec<MenuItem<tauri::Wry>>,
+    microphones: Submenu<tauri::Wry>,
+}
+
+/// O idioma da interface mudou.
+pub fn relabel(handle: &AppHandle) {
+    let Some(menu) = handle.try_state::<Labels>() else {
+        return;
+    };
+    for (item, label) in menu.items.iter().zip(labels()) {
+        let _ = item.set_text(label);
+    }
+    let _ = menu.microphones.set_text(t!("Microfone"));
+    let _ = handle.emit("microphone_changed", ());
+}
+
 pub fn create(handle: &AppHandle, app: Arc<App>) -> Result<()> {
-    let item = |id: &str, text: &str| MenuItemBuilder::with_id(id, text).build(handle);
-    let microphones = Submenu::new(handle, "Microfone", true)?;
+    let ids = ["abrir", "ajustes", "ditar", "perguntar", "traduzir", "sair"];
+    let items = ids
+        .into_iter()
+        .zip(labels())
+        .map(|(id, label)| MenuItemBuilder::with_id(id, label).build(handle))
+        .collect::<Result<Vec<_>>>()?;
+    let microphones = Submenu::new(handle, t!("Microfone"), true)?;
     let (tx, rx) = mpsc::channel();
     let menu = MenuBuilder::new(handle)
-        .item(&item("abrir", "Abrir o Prosa")?)
-        .item(&item("ajustes", "Ajustes")?)
+        .item(&items[0])
+        .item(&items[1])
         .item(&microphones)
         .separator()
-        .item(&item("ditar", "Ditar ou encerrar")?)
-        .item(&item("perguntar", "Perguntar")?)
-        .item(&item("traduzir", "Traduzir")?)
+        .item(&items[2])
+        .item(&items[3])
+        .item(&items[4])
         .separator()
         .item(
             &MenuItemBuilder::new(format!("Prosa {}", commands::version()))
                 .enabled(false)
                 .build(handle)?,
         )
-        .item(&item("sair", "Sair")?)
+        .item(&items[5])
         .build()?;
+    handle.manage(Labels {
+        items,
+        microphones: microphones.clone(),
+    });
     let tray = TrayIconBuilder::with_id("prosa");
     // A barra do macOS pinta o ícone; nas outras a cor de fundo é desconhecida.
     #[cfg(target_os = "macos")]

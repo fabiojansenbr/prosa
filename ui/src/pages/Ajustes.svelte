@@ -3,6 +3,7 @@
   import Chave from '../components/Chave.svelte'
   import Escolha from '../components/Escolha.svelte'
   import Idiomas from '../components/Idiomas.svelte'
+  import Interface from '../components/Interface.svelte'
   import Microfone from '../components/Microfone.svelte'
   import Numero from '../components/Numero.svelte'
   import Omarchy from '../components/Omarchy.svelte'
@@ -87,6 +88,7 @@
 </Secao>
 
 <Secao title="Aparência e início">
+  <Interface bind:value={config.interface} />
   <Escolha bind:value={config.theme} label="Tema" options={[['system', omarchy.found ? 'Como o Omarchy' : 'Como o sistema'], ['light', 'Papel claro'], ['dark', 'Papel escuro']]} />
   {#if omarchy.found}<p class="miudo fraco">{config.theme === 'system' ? 'Usa as cores do tema ativo do Omarchy e muda junto com ele.' : 'Usa as cores do próprio Prosa, qualquer que seja o tema do Omarchy.'}</p>{/if}
   <div class="linha">

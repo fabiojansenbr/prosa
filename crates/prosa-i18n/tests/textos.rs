@@ -1,0 +1,79 @@
+//! Confere o catálogo contra o código: todo `t!("...")` do projeto tem de estar traduzido.
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs,
+    path::Path,
+};
+
+type Catalog = BTreeMap<String, String>;
+
+fn sources(dir: &Path, out: &mut Vec<String>) {
+    for entry in fs::read_dir(dir).unwrap().flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            sources(&path, out);
+        } else if path.extension().is_some_and(|e| e == "rs") {
+            out.push(fs::read_to_string(path).unwrap());
+        }
+    }
+}
+
+/// Os literais logo depois de `t!(`. Cada um é lido como JSON, que tem os mesmos escapes usados aqui.
+fn used() -> BTreeSet<String> {
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let mut files = vec![];
+    for name in ["prosa", "prosa-core", "prosa-local", "prosa-platform"] {
+        sources(&crates.join(name).join("src"), &mut files);
+    }
+    let mut keys = BTreeSet::new();
+    for file in &files {
+        for (at, _) in file.match_indices("t!(") {
+            // `assert!(` e `format!(` também terminam assim.
+            if file[..at].ends_with(|c: char| c.is_alphanumeric() || c == '_') {
+                continue;
+            }
+            let rest = file[at + 3..].trim_start();
+            let literal = serde_json::Deserializer::from_str(rest)
+                .into_iter::<String>()
+                .next()
+                .and_then(Result::ok);
+            keys.insert(
+                literal.unwrap_or_else(|| panic!("t! precisa de um literal simples: {:.60}", rest)),
+            );
+        }
+    }
+    keys
+}
+
+fn gaps(text: &str) -> BTreeSet<&str> {
+    text.split('{')
+        .skip(1)
+        .filter_map(|s| s.split_once('}'))
+        .map(|(name, _)| name)
+        .collect()
+}
+
+#[test]
+fn every_text_has_both_translations() {
+    let keys = used();
+    let mut wrong = vec![];
+    for (lang, json) in [
+        ("en", include_str!("../textos/en.json")),
+        ("es", include_str!("../textos/es.json")),
+    ] {
+        let catalog: Catalog = serde_json::from_str(json).unwrap();
+        for key in &keys {
+            match catalog.get(key) {
+                None => wrong.push(format!("{lang} falta: {key}")),
+                Some(text) if gaps(text) != gaps(key) => {
+                    wrong.push(format!("{lang} com lacunas diferentes: {key}"))
+                }
+                Some(_) => {}
+            }
+        }
+        for key in catalog.keys().filter(|k| !keys.contains(*k)) {
+            wrong.push(format!("{lang} sobra: {key}"));
+        }
+    }
+    assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
+}

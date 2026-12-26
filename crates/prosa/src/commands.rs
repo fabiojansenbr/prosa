@@ -93,6 +93,12 @@ pub fn take_settings() -> bool {
     crate::tray::SETTINGS.swap(false, Ordering::Relaxed)
 }
 
+/// O idioma em uso, já resolvido: `pt`, `en` ou `es`.
+#[tauri::command]
+pub fn language() -> &'static str {
+    prosa_i18n::current().code()
+}
+
 #[tauri::command]
 pub fn get_config(app: Shared) -> Config {
     app.config()

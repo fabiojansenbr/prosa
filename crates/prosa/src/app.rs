@@ -1,7 +1,7 @@
 //! Estado compartilhado entre o motor, os comandos da interface, a CLI e a bandeja.
 use crate::{
     engine::Msg,
-    panels, paths,
+    panels, paths, tray,
     vault::{self, Vault},
 };
 use prosa_core::{
@@ -19,7 +19,6 @@ use std::{
     collections::HashSet,
     fs,
     io::Write,
-    path::PathBuf,
     sync::{
         atomic::{AtomicU64, Ordering},
         mpsc::{self, Sender},
@@ -193,13 +192,9 @@ pub fn text_place(cfg: &Config, mode: Mode, app: &str) -> String {
 const STT_SERVER: &str = "custom_stt";
 const LLM_SERVER: &str = "custom_llm";
 
-fn config_file() -> PathBuf {
-    paths::config_dir().join("config.json")
-}
-
 /// Um arquivo ilegível é posto de lado em vez de ser sobrescrito na próxima mudança.
 fn load_config() -> Config {
-    let file = config_file();
+    let file = paths::config_file();
     let Ok(text) = fs::read(&file) else {
         return Config::default();
     };
@@ -216,7 +211,8 @@ fn save_config(cfg: &Config) -> Result<()> {
     let mut file = tempfile::NamedTempFile::new_in(paths::config_dir()).map_err(storage)?;
     serde_json::to_writer_pretty(&mut file, cfg).map_err(|e| Error::Storage(e.to_string()))?;
     file.flush().map_err(storage)?;
-    file.persist(config_file()).map_err(|e| storage(e.error))?;
+    file.persist(paths::config_file())
+        .map_err(|e| storage(e.error))?;
     Ok(())
 }
 
@@ -294,7 +290,7 @@ impl App {
         })
     }
 
-    fn apply_config(&self, new: Config) -> Result<()> {
+    fn apply_config(&self, mut new: Config) -> Result<()> {
         let old = self.config();
         if new == old {
             return Ok(());
@@ -314,6 +310,10 @@ impl App {
         if new.autostart != old.autostart {
             self.platform.set_autostart(new.autostart)?;
         }
+        let (before, lang) = (prosa_i18n::current(), new.lang());
+        if lang != before {
+            new = new.relocalized(before, lang);
+        }
         save_config(&new)?;
         *self.config.write().unwrap_or_else(PoisonError::into_inner) = new.clone();
         {
@@ -321,6 +321,11 @@ impl App {
             if live.phase == Phase::Idle {
                 live.place = place(&new);
             }
+        }
+        if lang != before {
+            prosa_i18n::set(lang);
+            tray::relabel(&self.handle);
+            self.emit("language", ());
         }
         if new.microphone != old.microphone {
             self.emit("microphone_changed", ());

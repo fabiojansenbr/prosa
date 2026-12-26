@@ -15,6 +15,7 @@ gpu = []
 cuda = []
 
 [dependencies]
+prosa-i18n = { path = "../prosa-i18n" }
 sha2 = "0.10"
 thiserror = "2"
 ureq = "3"

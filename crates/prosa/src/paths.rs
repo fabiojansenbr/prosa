@@ -17,6 +17,24 @@ pub fn config_dir() -> PathBuf {
     within(dirs::config_dir())
 }
 
+pub fn config_file() -> PathBuf {
+    config_dir().join("config.json")
+}
+
+/// O idioma vem antes de tudo que mostra texto, inclusive na linha de comando.
+pub fn load_language() {
+    #[derive(serde::Deserialize)]
+    struct Saved {
+        interface: Option<String>,
+    }
+    let saved = fs::read(config_file())
+        .ok()
+        .and_then(|text| serde_json::from_slice::<Saved>(&text).ok());
+    // Um arquivo sem o campo é de quando só havia português.
+    let setting = saved.map_or(String::new(), |s| s.interface.unwrap_or("pt".into()));
+    prosa_i18n::set(prosa_i18n::Lang::choose(&setting));
+}
+
 pub fn data_dir() -> PathBuf {
     within(dirs::data_local_dir())
 }

@@ -1,6 +1,7 @@
 // Único ponto de contato com o Rust. Os tipos espelham as structs do prosa-core.
 import type { Mock } from './mock'
 import type { SystemTheme } from './paleta'
+import type { Lang } from './texto'
 
 export type Mode = 'dictate' | 'ask' | 'translate'
 export type SttKind =
@@ -18,6 +19,8 @@ export interface Site { name: string; url: string }
 
 export interface Config {
   onboarded: boolean
+  /** Idioma da interface; vazio segue o do sistema. */
+  interface: '' | Lang
   stt: { kind: SttKind; model: string; base_url: string; languages: string[]; local_model_path: string; local_device: string; local_idle_minutes: number }
   llm: { kind: LlmKind; model: string; base_url: string; web_search: boolean }
   cleanup: Cleanup
@@ -157,6 +160,8 @@ export interface Commands {
   /** Traz de volta à memória o modelo que saiu dela por falta de uso. */
   local_open(): void
   local_retry_gpu(): void
+  /** O idioma em uso, já resolvido. */
+  language(): Lang
   get_config(): Config
   set_config(a: { config: Config }): void
   get_status(): Status
@@ -211,6 +216,8 @@ export interface Commands {
 
 export interface Events {
   settings: void
+  /** A interface mudou de idioma: cada janela recarrega. */
+  language: void
   microphone: string
   devices: void
   local: void
