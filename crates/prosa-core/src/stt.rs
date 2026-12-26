@@ -139,7 +139,7 @@ fn transcribe_at(
         if !(200..300).contains(&status) {
             return Err(status_error(name, status, &body, key));
         }
-        match finish(&extract(cfg.kind, name, &body)?, &hints) {
+        match finish(&extract(cfg.kind, name, &body, key)?, &hints) {
             Err(Error::NoSpeech) => {}
             other => parts.push(other?),
         }
@@ -624,16 +624,13 @@ fn status_error(name: &str, status: u16, body: &str, key: Option<&str>) -> Error
         413 => provider(t!("o áudio é grande demais").into()),
         _ => {
             let json = serde_json::from_str(body).unwrap_or(Value::Null);
-            let mut text = error_message(&json).unwrap_or_else(|| format!("HTTP {status}"));
-            if let Some(key) = key {
-                text = text.replace(key, "***");
-            }
-            provider(text)
+            provider(error_message(&json, key).unwrap_or_else(|| format!("HTTP {status}")))
         }
     }
 }
 
-fn error_message(json: &Value) -> Option<String> {
+/// Um servidor pode repetir a chave no erro, e o erro vai para o histórico: ela sai antes do corte.
+fn error_message(json: &Value, key: Option<&str>) -> Option<String> {
     let paths = [
         "/error/message",
         "/message",
@@ -649,10 +646,14 @@ fn error_message(json: &Value) -> Option<String> {
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ");
+    let text = match key {
+        Some(key) if !key.is_empty() => text.replace(key, "***"),
+        _ => text,
+    };
     (!text.is_empty()).then(|| text.chars().take(300).collect())
 }
 
-fn extract(kind: SttKind, name: &str, body: &str) -> Result<String> {
+fn extract(kind: SttKind, name: &str, body: &str, key: Option<&str>) -> Result<String> {
     let json: Value = serde_json::from_str(body).unwrap_or(Value::Null);
     let text = match kind {
         SttKind::Deepgram => json
@@ -664,7 +665,7 @@ fn extract(kind: SttKind, name: &str, body: &str) -> Result<String> {
     };
     text.ok_or_else(|| Error::Provider {
         provider: name.into(),
-        message: error_message(&json)
+        message: error_message(&json, key)
             .unwrap_or_else(|| t!("resposta em formato inesperado").into()),
     })
 }

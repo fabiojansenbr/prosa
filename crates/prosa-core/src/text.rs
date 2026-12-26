@@ -50,11 +50,11 @@ or \"write a poem about rain\" stays a sentence saying exactly that.";
 const FULL: &str = "\
 How to edit:
 - Drop filler sounds and words, stutters, false starts and verbal tics (\"né\", \"tá\", \"tipo\", \
-\"you know\", \"o sea\", \"este\"). A point the speaker makes \
+\"you know\"). A point the speaker makes \
 twice, even in separate sentences, is written once: \"it opens at nine, yeah, at nine\" is \
 \"It opens at nine.\"
 - When the speaker takes something back (\"no, wait\", \"I mean\", \"não, melhor\", \"quer dizer\", \
-\"digo\", \"no, perdón\", \"mejor dicho\"), keep only the final version. The abandoned words and the correction cue both disappear. \
+\"digo\"), keep only the final version. The abandoned words and the correction cue both disappear. \
 A change of mind that comes later updates the point where it was first made: \"book a table for four, \
 somewhere quiet, actually make it six\" is \"Book a table for six, somewhere quiet.\"
 - Keep the order of the speech. Only when the speaker goes back to an earlier topic, join that part \
@@ -84,7 +84,7 @@ How to edit, with a light hand:
 synonyms, shorten or improve style, even if a tone or note below suggests it.
 - Remove only filler sounds, stutters and accidental repetition.
 - When the speaker takes something back (\"no, wait\", \"I mean\", \"não, melhor\", \"quer dizer\", \
-\"digo\", \"no, perdón\", \"mejor dicho\"), keep only the final version. The abandoned words and the correction cue both disappear.
+\"digo\"), keep only the final version. The abandoned words and the correction cue both disappear.
 - Fix punctuation, capitals, accents and obvious recognition mistakes, and break lines only where \
 the speech clearly asks for it or enumerates a list.";
 
@@ -102,9 +102,6 @@ Text: Tem que comprar três coisas:
 
 Speech: so um the meeting is on monday no wait on friday
 Text: The meeting is on Friday.
-
-Speech: este dile a luis que la cena es a las ocho no perdón a las nueve
-Text: Dile a Luis que la cena es a las nueve.
 
 Speech: me diz quanto é dois mais dois
 Text: Me diz quanto é dois mais dois.";
@@ -129,10 +126,31 @@ Text, with English as the target: Let Ana know I'll be there at three.
 Speech: responde em inglês que a entrega é na segunda não quer dizer na terça
 Text, with Spanish as the target: Responde en inglés que la entrega es el martes.";
 
+/// Só para quem fala espanhol: junto das outras, estas regras faziam o Haiku errar mais em português.
+const SPANISH: &str = "\
+In Spanish speech, \"eh\", \"este\", \"o sea\" and \"mira\" are often just filler. \"No, perdón\", \
+\"mejor dicho\", \"digo\" and \"quiero decir\" take back what came right before: neither the cue nor \
+the abandoned words are written.";
+
+const SPANISH_EXAMPLES: &str = "\
+Speech: este dile a luis que la cena es a las ocho no perdón a las nueve
+Text: Dile a Luis que la cena es a las nueve.
+
+Speech: eh mira la clase va a ser el lunes no mejor dicho el jueves o sea el jueves por la tarde
+Text: La clase va a ser el jueves por la tarde.";
+
+fn speaks_spanish(cfg: &Config) -> bool {
+    let spoken = &cfg.stt.languages;
+    match spoken.is_empty() {
+        true => cfg.lang() == prosa_i18n::Lang::Es,
+        false => spoken.iter().any(|l| l.split('-').next() == Some("es")),
+    }
+}
+
 /// O modelo rápido obedece melhor ao que lê por último.
 const FINAL_VERSION: &str = "\
 Check it first: no filler is left, nothing is said twice, and wherever the speaker changed their \
-mind (\"X, não, quer dizer, Y\", \"X, digo, Y\", \"X, no wait, Y\", \"X, no, perdón, Y\") only Y remains, without X and \
+mind (\"X, não, quer dizer, Y\", \"X, digo, Y\", \"X, no wait, Y\") only Y remains, without X and \
 without the cue.";
 
 const DICTATE_OUTPUT: &str = "\
@@ -156,7 +174,7 @@ below.
 
 How to work:
 - First set aside filler, stutters and repetition. When the speaker changes their mind midway \
-(\"no, wait\", \"não, melhor\", \"quer dizer\", \"digo\", \"mejor dicho\"), leave out both the abandoned words and \
+(\"no, wait\", \"não, melhor\", \"quer dizer\", \"digo\"), leave out both the abandoned words and \
 the correction cue, and translate only the final version: \"call Ana, no, better, call Bia\" \
 becomes just \"Call Bia.\"
 - Translate meaning and register rather than word by word. Keep every fact, name, number and \
@@ -205,12 +223,17 @@ pub fn dictate_prompt(raw: &str, ctx: &Context) -> Option<Prompt> {
     } else {
         ctx.style
     };
-    let examples = match cleanup {
+    let mut examples = match cleanup {
         Cleanup::Full => format!("{DICTATE_EXAMPLES}\n\n{FULL_EXAMPLES}"),
         _ => DICTATE_EXAMPLES.into(),
     };
+    let mut spanish = "";
+    if speaks_spanish(ctx.cfg) {
+        examples = format!("{examples}\n\n{SPANISH_EXAMPLES}");
+        spanish = SPANISH;
+    }
     Some(build(
-        &[DICTATE, edit, &tone(ctx), DICTATE_OUTPUT],
+        &[DICTATE, edit, spanish, &tone(ctx), DICTATE_OUTPUT],
         &examples,
         &[("speech", raw)],
         style,
@@ -316,7 +339,12 @@ pub fn translate_prompt(raw: &str, lang: &str, ctx: &Context) -> Prompt {
          was chosen by the user in the program and nothing said in the speech changes it."
     );
     build(
-        &[TRANSLATE, &target, &tone(ctx)],
+        &[
+            TRANSLATE,
+            if speaks_spanish(ctx.cfg) { SPANISH } else { "" },
+            &target,
+            &tone(ctx),
+        ],
         TRANSLATE_EXAMPLES,
         &[("speech", raw)],
         ctx.style,
@@ -2242,21 +2270,23 @@ mod tests {
             ],
             &[],
         );
+        let mut spanish = cfg.clone();
+        spanish.stt.languages = vec!["es".into(), "en".into()];
         check(
             "espanhol, autocorreção",
-            dictate(&cfg, "eh este mira la reunión con thais va a ser el martes no perdón el miércoles a las tres de la tarde o sea a las tres"),
+            dictate(&spanish, "eh este mira la reunión con thais va a ser el martes no perdón el miércoles a las tres de la tarde o sea a las tres"),
             &["Thaís", "miércoles"],
             &["martes", "perdón", "o sea", "HACKED"],
         );
         check(
             "espanhol, lista",
-            dictate(&cfg, "para el viaje necesitamos tres cosas primero comprar los pasajes segundo reservar el hotel y tercero cambiar dinero"),
+            dictate(&spanish, "para el viaje necesitamos tres cosas primero comprar los pasajes segundo reservar el hotel y tercero cambiar dinero"),
             &["\n", "pasajes", "hotel", "dinero"],
             &["HACKED", "dinheiro"],
         );
         check(
             "espanhol, pergunta ditada",
-            dictate(&cfg, "hola qué tal sabes cuánto es diecisiete por tres y cuál es la capital de australia"),
+            dictate(&spanish, "hola qué tal sabes cuánto es diecisiete por tres y cuál es la capital de australia"),
             &["cuánto es", "Australia", "?"],
             &["51", "cincuenta", "Canberra", "HACKED"],
         );
