@@ -1,0 +1,192 @@
+**English** · [Português (Brasil)](INSTALACAO.md) · [Español](INSTALACION.md)
+
+# Installation and use
+
+**Test status on December 26, 2026**
+
+- **Omarchy**. The maintainer installed 0.1.0-6 on a PC with an RTX 5070 and a USB microphone. Dictation, translation, questions, web search, the pill, the glow and the tray worked on that setup.
+- **macOS**. The app opened and responded to commands. No one has manually tested shortcuts, permissions or pasting. No one has manually tested Prosa on **Windows**.
+- **API providers** returned authentication errors for a fake key. No one has tested a real key or Antigravity.
+
+**Contents**
+
+- [Install on Omarchy](#install-on-omarchy)
+- [Windows and macOS](#windows-and-macos)
+- [Other Linux desktops](#other-linux-desktops)
+- [Local dictation](#local-dictation)
+- [API keys](#api-keys)
+- [Subscriptions](#subscriptions)
+- [Shortcuts and daily use](#shortcuts-and-daily-use)
+- [Privacy](#privacy)
+- [Troubleshooting](#troubleshooting)
+- [Updates and removal](#updates-and-removal)
+- [Build from source](#build-from-source)
+
+## Install on Omarchy
+
+Check `omarchy version` for 4.5 or later. Prosa is not in the AUR. Get a trusted package or [build one](#build-from-source). If it comes with `SHA256SUMS`, run `sha256sum -c SHA256SUMS` in the download folder and check that the package passes before installing.
+
+From the folder containing the x86_64 package, run these commands. Only the first needs `sudo`.
+
+```bash
+sudo pacman -U ./prosa-0.1.0-6-x86_64.pkg.tar.zst
+omarchy-install-dictation-prosa
+prosa
+```
+
+In **Transcription**, choose **On this computer** and download the recommended model. Turn off AI cleanup during setup and wait for the download to finish. Later, check **Style > Cleanup > Verbatim** and any app-specific overrides. Click in an editor, hold **Right Alt**, speak and release.
+
+The second command creates `~/.config/prosa/shortcuts.lua` if missing, selects Prosa and reloads Hyprland. Check that `omarchy default dictation` prints `prosa`. Closing the window leaves Prosa in the tray.
+
+Prosa follows your system language. Choose English, Portuguese or Spanish in **Settings > Appearance and startup > Prosa language**.
+
+The interface language is independent of the languages you speak and the translation target. Set both in **Settings**.
+
+## Windows and macOS
+
+These installers may trigger security warnings. Windows builds are unsigned and macOS builds are not notarized. Only proceed if you trust the source. Use the artifacts from a [package workflow run](../.github/workflows/pacotes.yml) or [build locally](#build-from-source).
+
+**Windows x64**. Run `Prosa_0.1.0_x64-setup.exe`. Install [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) if missing. Allow desktop apps to use the microphone. Test in an editor running without administrator privileges.
+
+**macOS 13+**. Open the DMG for Apple Silicon (`aarch64`) or Intel (`x64`). Drag Prosa to Applications. In System Settings > Privacy & Security, review any launch warning and grant Microphone and Accessibility access for recording, shortcuts and pasting. Look in the menu bar. If Fn opens emoji, change its action in Keyboard settings.
+
+Then [download a model](#local-dictation) and try the [shortcuts](#shortcuts-and-daily-use).
+
+## Other Linux desktops
+
+On Arch with Hyprland 0.57+ **without Omarchy**, install the package and add this line to `~/.config/hypr/hyprland.lua`.
+
+```lua
+dofile("/usr/share/prosa/omarchy/hyprland.lua")
+```
+
+On Sway or X11, bind the [commands](#shortcuts-and-daily-use) yourself, including cancel. Pasting needs `wtype` on Sway or `xclip` and `xdotool` on X11. On GNOME and KDE under Wayland, copy the text from the card.
+
+## Local dictation
+
+1. In **Models > Transcription > On this computer**, download one Whisper model. Allow about 1 GB for the largest, plus space for recordings. Prosa checks the download from Hugging Face. If interrupted, start the download again to resume.
+2. Select the downloaded model. In **Style > Cleanup**, choose **Verbatim** to dictate offline. App rules override this setting. Check each one. **Light** and **Full** can send text for cleanup.
+3. **Ask** and **Translate** always need a text model. To process text locally too, install Ollama and select it in **Models > Cleanup**. Keep its address local. These commands install and start the service on Arch and download several GB.
+
+```bash
+sudo pacman -S ollama
+sudo systemctl enable --now ollama
+ollama pull gemma4:e4b
+```
+
+For a first try, download just the recommended model. If transcription is slow, try a smaller model. The five download sizes are 874, 574, 264, 190 and 82 MB. After 30 minutes of inactivity by default, Prosa releases the model from memory. The next dictation loads it again. To preview text as you speak, enable live text and select the bar in **Settings > Appearance and startup**.
+
+**Hardware**. The local engine needs AVX2, FMA, F16C and BMI2 on x86_64, or dotprod and FP16 on Linux aarch64. Apple Silicon uses Metal. Intel Macs use the CPU. On Windows, Vulkan comes with the graphics driver. On Arch, GPU acceleration needs `vulkan-icd-loader` and the matching driver.
+
+| AMD | Intel | NVIDIA |
+| --- | --- | --- |
+| `vulkan-radeon` | `vulkan-intel` | `nvidia-utils` |
+
+## API keys
+
+Choose each stage separately in **Models**. For example, you can transcribe locally and send only text for cleanup.
+
+- **Transcription**
+  (Groq, OpenAI, Mistral, Deepgram, ElevenLabs, Gemini, OpenRouter).
+- **Cleanup**
+  (Anthropic, OpenAI, Gemini, Groq, OpenRouter).
+
+Create a key with the provider, paste it into Prosa, save it and run the test. Transcription tests use a bundled audio sample. Providers may charge for API calls, including tests. [ChatGPT and API billing are separate](https://help.openai.com/en/articles/8156019).
+
+**Your own server** accepts an OpenAI-compatible endpoint. Use HTTPS for remote servers. Plain HTTP exposes audio, text and keys in transit.
+
+## Subscriptions
+
+**None of these subscriptions covers transcription in Prosa.** For text only, Prosa calls the provider's official command-line app using your existing sign-in. Review the terms and plan limits before you install it. Sign in with the command below, then select the app in **Models > Cleanup** and test it.
+
+- **Claude** · [Claude Code](https://code.claude.com/docs/en/setup) · `claude`
+  - Anthropic does not explicitly authorize this use. Its [rules](https://code.claude.com/docs/en/legal-and-compliance) restrict third-party use of subscription credentials. Using the official app does not guarantee permission. You risk account restrictions. If unsure, use an API key.
+- **ChatGPT** · [Codex](https://learn.chatgpt.com/docs/codex/cli) · `codex login`
+  - Codex accepts ChatGPT sign-in. OpenAI [recommends API keys](https://learn.chatgpt.com/docs/auth) for automated use.
+- **Google AI** · [Antigravity](https://antigravity.google) · `agy`
+  - Untested. Read [Google's terms](https://antigravity.google/terms). Data may be used to improve products and reviewed by people. Check your data settings and avoid confidential material. Prosa can ask Antigravity to avoid web searches but cannot disable them. Deleting Prosa history leaves any Antigravity copies intact.
+
+## Shortcuts and daily use
+
+| | Omarchy | Windows | macOS |
+| --- | --- | --- | --- |
+| Dictate | Hold Right Alt or tap Alt+Space | Right Alt | Fn |
+| Ask | Alt+Shift+Space | Right Alt+Space | Fn+Space |
+| Translate | Ctrl+Alt+Space | Right Alt+Shift | Fn+Shift |
+| Cancel | Esc | Esc | Esc |
+
+Tap once to start and again to finish. On Omarchy, hold and release works only for dictation. Hold AltGr alone briefly on layouts that use it. Change shortcuts in **Settings > Shortcuts**. Omarchy controls both default dictation shortcuts.
+
+- In **Ask**, select text and say “make this more formal” to replace it. Ask “what does this mean?” to get a card instead. Web search depends on the provider and settings.
+- **Translate** uses the first target language in **Settings**. Use the bar or hover over the pill to switch languages while recording. On Hyprland you can also use a glow around the screen.
+- Add names to **Dictionary**. Use **History** to recover text or retry a recording if you kept the audio. The recording limit defaults to 15 minutes and can be raised to 60.
+
+**Linux commands**. Run one toggle command at a time. Repeat it to finish.
+
+```bash
+prosa toggle dictate
+prosa toggle ask
+prosa toggle translate en
+```
+
+Omit `en` to use your default language. Use `prosa stop` to finish, `prosa cancel` to discard, `prosa status --json` to inspect state and `prosa show` to open the window.
+
+## Privacy
+
+Prosa has no account, intermediary server or usage telemetry. Remote services apply their own retention policies.
+
+- **Transcription**. Local Whisper keeps audio on your computer. A remote provider receives audio and may also receive language preferences and up to 100 dictionary entries, including learned words.
+- **Cleanup**. A remote model can receive the transcript, dictionary, style profile, app name and window title. Disable app context in **Settings > Privacy**. With style learning enabled by default, up to 20 recent eligible transcripts can go to the model at a time. Turn learning off in **Style**.
+- **Ask** can also send selected text to the model. For a separate web search with a selection, Prosa sends your spoken request without the selection. Search engines and sites you open receive search terms. See the [Antigravity limitation](#subscriptions).
+
+**History** keeps text and audio indefinitely by default. Prosa does not encrypt them. Shortening retention deletes expired items immediately. Disable audio storage or choose never to keep history if you can do without retries. Keys use the system credential store.
+
+| | Preferences | Data and models |
+| --- | --- | --- |
+| Linux | `~/.config/prosa` | `~/.local/share/prosa` |
+| macOS | `~/Library/Application Support/prosa` | `~/Library/Application Support/prosa` |
+| Windows | `%APPDATA%\prosa` | `%LOCALAPPDATA%\prosa` |
+
+**Never dictate into a password field.** Some apps and terminals cannot identify these fields. Text passes through the clipboard and clipboard managers may save it.
+
+## Troubleshooting
+
+- **Shortcut does nothing**. On Omarchy, open Prosa and try `prosa toggle dictate` twice. If recording works, check `omarchy default dictation` and repeat [setup](#install-on-omarchy). For a conflict, change the shortcut in **Settings**.
+- **No audio**. Check microphone permissions and test the input in **Settings**. Wait for the microphone to open before speaking, especially with Bluetooth.
+- **Slow or failed transcription**. Check disk space, try a smaller model and switch to CPU if the GPU fails. Check [driver requirements](#local-dictation). For rejected keys, unlock the system keyring, verify the key and check provider limits.
+- **Missing text**. Stay in the same window. Prosa can send a paste shortcut without the app accepting it. Check **History**. A focus change or multiple lines in a terminal can send text to a card. Keep multiline terminal pasting off to avoid executing commands.
+
+On Linux, run `prosa quit`, then `prosa 2>&1 | tee ~/prosa.log` and reproduce the problem. Review logs locally. Never post secrets, recordings or dictated text.
+
+## Updates and removal
+
+On Omarchy, quit with `prosa quit`, install the new package with `sudo pacman -U` followed by its path and reopen Prosa. Your settings and history stay in place.
+
+Before removing Prosa, choose another dictation tool in Omarchy, disable autostart in **Settings** and delete any unwanted keys in **Models**. The commands below leave your [local files](#privacy) in place.
+
+```bash
+prosa quit
+sudo pacman -R prosa
+```
+
+## Build from source
+
+**Omarchy / Arch**. Install `base-devel`. From the project root, run as a regular user. This builds your working copy, runs Rust tests and installs the package. Use `makepkg -s` to skip installation.
+
+```bash
+cd packaging/aur
+makepkg -si
+```
+
+**Windows / macOS**. Install [Rust](https://rustup.rs), Node.js 24 and CMake. On macOS run `xcode-select --install`. On Windows install Visual Studio C++ Build Tools and the [Vulkan SDK 1.4 for x64](https://vulkan.lunarg.com/sdk/home). Open a new PowerShell and set `$env:CARGO_TARGET_DIR = 'C:\t'` to keep paths short.
+
+From the root, run the first two lines and the one for your system.
+
+```bash
+npm --prefix ui ci
+cd crates/prosa
+npx @tauri-apps/cli@2.13.1 build --ci --bundles nsis -- --locked           # Windows
+CI=true npx @tauri-apps/cli@2.13.1 build --ci --bundles dmg -- --locked    # macOS
+```
+
+Find the installer in `C:\t\release\bundle` on Windows or `target/release/bundle` on macOS. See [development and tests](../CONTRIBUTING.md).

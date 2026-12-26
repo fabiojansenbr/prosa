@@ -1,5 +1,10 @@
 # Arquitetura
 
+Internal project notes in Portuguese.
+
+No Rust, o crate `prosa-i18n` usa `t!("texto em português")` com os catálogos `textos/en.json` e `textos/es.json`.
+Na interface, `ui/src/lib/texto.ts` fornece `t('...')` e consulta os catálogos em `ui/src/textos/`.
+
 - **Rust** em tudo que roda em segundo plano; **Tauri 2** só para desenhar as janelas.
 - `prosa-core`: áudio, sessão, provedores, prompts, histórico. Sem interface nem SO.
 - `prosa-local`: Whisper dentro do processo. Abre o modelo, acompanha a fala e transcreve o WAV.

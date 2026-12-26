@@ -1,59 +1,67 @@
 # Roteiro de teste
 
-Marque cada item com **ok** ou **falhou**. Quando falhar, anote o número, o programa em que estava e a
-mensagem que apareceu; em Histórico, abra o ditado e copie também o erro.
+Anote a versão do Prosa, o sistema, o ambiente gráfico, o microfone e os modelos usados. Use dados fictícios num editor com um documento vazio. Marque cada caso como **passou**, **falhou** ou **não se aplica**. Anote os valores originais dos ajustes e restaure-os ao terminar.
 
-Os atalhos abaixo são estes, no Omarchy: ditar com `Alt direito` (segurar) ou `Alt+Espaço`, perguntar
-com `Ctrl+Shift`, traduzir com `Ctrl+Espaço`. Perguntar e traduzir são um toque para começar e outro para
-encerrar.
+Comece com a [transcrição local](INSTALACAO.md#ditado-local). Para testar revisão, perguntas e tradução, configure também um modelo de texto. Confira a [privacidade](INSTALACAO.md#privacidade) antes de ativar serviços externos. Os testes de histórico e repetição pressupõem que o texto e o áudio sejam guardados.
 
-## Novidades do teste 6 (uns 10 minutos)
+## Atalhos de fábrica
+
+| | Omarchy | Windows | macOS |
+| --- | --- | --- | --- |
+| Ditar | Segure Alt direito ou toque Alt+Espaço | Alt direito | Fn |
+| Perguntar | Alt+Shift+Espaço | Alt direito+Espaço | Fn+Espaço |
+| Traduzir | Ctrl+Alt+Espaço | Alt direito+Shift | Fn+Shift |
+| Cancelar | Esc | Esc | Esc |
+
+Toque uma vez para iniciar e outra para encerrar. No Omarchy, segurar e soltar só vale para ditar. Em teclados com AltGr, segure essa tecla sozinha por um instante. Mude as teclas em **Ajustes > Atalhos**. O Omarchy controla os dois atalhos de fábrica de ditado.
+
+Use o atalho do modo indicado em cada teste. No Omarchy, pressione a combinação de Perguntar ou Traduzir uma vez para começar e outra para encerrar.
+
+## Integração com o sistema
 
 | Nº | Faça | Deve acontecer |
 |---|---|---|
-| N1 | Em **Modelos**, na revisão com Claude Code, deixe o campo do modelo vazio (usa o Sonnet) e dite "a reunião vai ser na terça, não, quer dizer, na quarta" | Fica só quarta, e o tempo é parecido com o de antes |
-| N2 | Selecione "O Linux 6.1 saiu em ____" num editor, `Ctrl+Shift`, "pesquisa na internet o ano e completa a frase", `Ctrl+Shift` | Avisa que está pesquisando e troca o trecho pela frase completa, com 2022 |
-| N3 | `Ctrl+Shift`, "procura padaria no Google Maps", `Ctrl+Shift` | O Maps abre com a busca |
-| N4 | Com **Brilho nas bordas** e dois idiomas em **Traduzir para**, comece a traduzir e passe o mouse na cápsula | A cápsula aparece junto do brilho e deixa trocar o idioma |
+| N1 | Em **Ajustes > Aparência e início > Idioma do Prosa**, alterne os três idiomas e volte à opção do sistema | Confira os menus, a bandeja, o indicador de gravação e as mensagens. A língua da interface acompanha a escolha sem alterar o idioma de destino da tradução |
+| N2 | Com busca disponível, selecione “O Linux 6.1 saiu em ____” e use **Perguntar** para pedir “pesquisa na internet o ano e completa a frase” | Avisa que está pesquisando e troca o trecho pela frase com 2022 |
+| N3 | Use **Perguntar** e diga “procura padaria no Google Maps” | O Maps abre com a busca |
+| N4 | No Hyprland, com **Brilho nas bordas** e dois idiomas em **Traduzir para**, comece a traduzir e passe o mouse na cápsula | A cápsula aparece junto do brilho e deixa trocar o idioma |
 | N5 | Em **Ajustes > Limite por ditado**, ponha 1 minuto e comece a ditar. Depois volte ao valor de antes | A cápsula mostra o tempo que falta |
 | N6 | Dite um nome que sai errado num editor ou no navegador, corrija-o à mão e espere uns segundos em outra janela | Um aviso diz que o nome entrou no dicionário. Em muitos programas isso ainda não funciona: anote em quais |
 | N7 | Em **Histórico**, abra um item, selecione uma palavra e clique em **Adicionar ao dicionário** | A palavra aparece em **Dicionário** |
-| N8 | Clique no ícone do Prosa na barra | O menu tem **Ajustes**, **Microfone** com a lista e o seu marcado, e a versão `0.1.0-6` |
+| N8 | Abra o menu da bandeja | Confira a versão instalada, **Ajustes** e a seleção em **Microfone** |
 | N9 | Em **Ajustes > Sobre**, clique em **Relatar um problema** | Abre o GitHub com versão e sistema preenchidos, sem nenhum texto seu |
-| N10 | Ligue **Colar várias linhas no terminal** e dite uma lista de três itens no terminal | A lista é colada sem executar. Se alguma linha rodar sozinha, desligue |
+| N10 | Em **Ajustes > Gravação**, deixe **Colar várias linhas no terminal** desligado | A proteção está ativa para o teste 17 |
 
 ## Parte 1. O essencial (uns 15 minutos)
 
 | Nº | Faça | Deve acontecer |
 |---|---|---|
-| 1 | No terminal, rode `pacman -Q prosa` | Responde `prosa 0.1.0-6` |
+| 1 | No Omarchy, rode `pacman -Q prosa` | A versão corresponde ao pacote instalado |
 | 2 | Rode `prosa` e feche esse terminal | O terminal fica livre, e o Prosa continua aberto depois de fechá-lo |
 | 3 | Veja **Modelos** e **Ajustes** | Modelo, microfone e atalhos continuam como você deixou |
-| 4 | Em **Modelos > Transcrição > Onde rodar**, procure a RTX 5070 | Ela aparece na lista; deixe em **Automático** |
+| 4 | Na transcrição local, confira **Onde rodar** | A placa compatível aparece se houver driver. Sem placa compatível, teste o processador |
 | 5 | Num editor, segure `Alt direito`, diga "Vamos marcar a reunião para quinta às três da tarde" e solte | O texto entra no campo, certo e pontuado |
 | 6 | Repita com `Alt+Espaço`: um toque, fale, outro toque | Mesmo resultado |
-| 7 | Fale: "o preço é vinte, não, trinta reais" | Fica só trinta reais |
+| 7 | Com revisão **Completa**, diga “o preço é vinte, não, trinta reais” | Confira se fica só trinta reais |
 | 8 | Fale por 1 minuto, sem parar para respirar muito | Nada falta no meio nem no fim, e nenhuma frase se repete |
-| 9 | Fale só "E aí?" e, depois, só "Sim, pode ser." | O texto curto aparece quase na hora, sem esperar a IA |
+| 9 | Dite duas frases curtas separadas, “E aí?” e “Sim, pode ser.” | As duas aparecem sem cortes |
 | 10 | Comece a ditar, fique calado e encerre | Aviso de que não houve fala; nada é colado |
 | 11 | Comece a ditar e aperte `Esc` | Nada é colado; em Histórico fica um item descartado, com **Repetir** |
-| 12 | `Ctrl+Espaço`, fale em português, `Ctrl+Espaço` | O texto sai em inglês |
-| 13 | Sem nada selecionado e fora de um campo: `Ctrl+Shift`, "qual é a capital da Austrália?", `Ctrl+Shift` | Um cartão responde Canberra |
-| 14 | Selecione um parágrafo num editor, `Ctrl+Shift`, "deixa mais formal", `Ctrl+Shift` | O trecho é trocado pela nova versão |
-| 15 | Copie e cole algo com `Ctrl+Shift+C` e `Ctrl+Shift+V` no terminal | Copia e cola; o Prosa não começa a gravar |
-
-Se esta parte passar, dá para usar no dia a dia.
+| 12 | Use **Traduzir** e fale em português | O texto sai no primeiro idioma de destino configurado |
+| 13 | Sem seleção e fora de um campo, use **Perguntar** e diga “qual é a capital da Austrália?” | Um cartão responde Canberra |
+| 14 | Selecione um parágrafo num editor e use **Perguntar** para pedir “deixa mais formal” | O trecho é trocado pela nova versão |
+| 15 | Copie e cole uma palavra fictícia, sem pressionar Enter, com `Ctrl+Shift+C` e `Ctrl+Shift+V` no terminal | Copia e cola; o Prosa não começa a gravar |
 
 ## Parte 2. Onde o texto entra
 
 | Nº | Faça | Deve acontecer |
 |---|---|---|
-| 16 | Dite no navegador, no terminal e num app de mensagens | O texto entra em todos |
-| 17 | No terminal, dite uma lista de três itens | Se o texto tiver mais de uma linha, sai num cartão, para nenhum comando rodar sozinho |
+| 16 | Dite uma palavra fictícia no navegador, no editor, no terminal e num app de mensagens, sem enviar | Confira a inserção em cada campo e anote se o texto foi para o cartão |
+| 17 | No terminal, sem pressionar Enter, dite uma lista de três frutas. Limpe a linha com Ctrl+C ao terminar | Se o texto tiver mais de uma linha, sai num cartão, para nenhum comando rodar sozinho |
 | 18 | Dite e mude de janela antes de o texto sair | Ele não entra na janela errada; aparece num cartão com botão de copiar |
 | 19 | Copie uma palavra, dite algo e depois cole com `Ctrl+V` | Cola a palavra que você tinha copiado |
-| 20 | Dite num campo de senha, falando uma frase qualquer | O texto não entra no campo. Em alguns programas o Prosa não consegue saber que é senha: anote qual |
-| 21 | Com o terminal em foco, aperte `Ctrl+Espaço` | Fica com o terminal; o Prosa não traduz ali |
+| 20 | Num formulário local de teste sem credenciais, use um campo de senha vazio e uma palavra fictícia. Não envie o formulário | Se o app identificar o campo protegido, o Prosa recusa a colagem. Registre se o app não o identificar |
+| 21 | Fora da gravação, pressione `Esc` com um menu do editor aberto | O menu recebe a tecla normalmente |
 
 ## Parte 3. Perguntar e traduzir
 
@@ -91,40 +99,40 @@ Se esta parte passar, dá para usar no dia a dia.
 
 | Nº | Faça | Deve acontecer |
 |---|---|---|
-| 39 | Dite, tire o receptor do microfone sem fio, tente ditar e ligue de novo | Avisa que falta o microfone e volta a funcionar depois |
+| 39 | Se o microfone for removível, desconecte-o entre ditados e conecte-o de novo | Confira o aviso ou a mudança de entrada e confirme que volta a gravar com o microfone escolhido |
 | 40 | Toque uma música com **Silenciar outros apps enquanto gravo** ligado e dite | A música some ao gravar e volta no fim |
 | 41 | Fale baixinho com **Reforçar fala baixa** ligado | O texto ainda sai |
-| 42 | Em **Ajustes > Atalhos**, adicione outro atalho para Perguntar, use-o e depois tire | Vale na hora, sem reiniciar, e para de valer ao tirar. `Ctrl+Shift` continua |
+| 42 | Em **Ajustes > Atalhos**, adicione outro atalho para Perguntar, use-o e depois tire | Vale na hora, sem reiniciar, e para de valer ao tirar. O atalho original de **Perguntar** continua funcionando |
 | 43 | Adicione um atalho que o Omarchy já usa | O Prosa avisa qual função usa as mesmas teclas. Tire-o em seguida |
-| 44 | Em **Literal**, desligue a internet e dite | O texto sai igual: o Whisper roda no computador |
-| 45 | Volte para **Completa**, ainda sem internet, e dite | Aviso claro, e o que você falou não se perde |
+| 44 | Com transcrição local e **Literal**, sem regra por aplicativo, desligue a internet e dite | O texto aparece sem depender da rede |
+| 45 | Com revisão remota em **Completa**, ainda sem internet, dite uma frase longa. Reconecte a rede | Confira o aviso de falha e a recuperação pelo **Histórico** |
 | 46 | Reinicie o computador e dite | Funciona. Com **Abrir o Prosa ao entrar no sistema** ligado, o Prosa já está aberto |
 
 ## Parte 7. Opcional: outros modelos
 
 Em **Modelos**, depois de guardar a chave ou entrar na conta, use **Testar** e dite uma vez.
 
-| Nº | Teste | Situação antes deste roteiro |
+| Nº | Teste | O que conferir |
 |---|---|---|
-| 47 | Revisão com a assinatura do ChatGPT (Codex) | Funcionou num Mac |
+| 47 | Revisão com a assinatura do ChatGPT (Codex) | Confira se o login é reconhecido |
 | 48 | Revisão com a assinatura do Google (Antigravity) | Nunca testada |
-| 49 | Transcrição ou revisão com chave de API: Groq, OpenAI, Gemini, OpenRouter ou outra | Nunca testada com chave de verdade |
-| 50 | Revisão com Ollama, sem internet | Funcionou num Mac |
+| 49 | Transcrição ou revisão com chave de API: Groq, OpenAI, Gemini, OpenRouter ou outra | Até agora só foi conferida a recusa de uma chave falsa |
+| 50 | Revisão com Ollama, sem internet | Confira se o modelo local responde |
 
-Chave de API é cobrada pelo provedor. Teste só as que você pretende usar.
+Chave de API é cobrada pelo provedor. Teste só as que você pretende usar. Leia os [avisos sobre assinaturas](INSTALACAO.md#assinaturas) antes de entrar na conta.
 
 ## Parte 8. Windows e Mac
 
-Nenhum dos dois foi testado por uma pessoa.
+No macOS, só a abertura e a resposta a comandos foram confirmadas. Ninguém testou o Prosa manualmente no Windows. Só abra instaladores de origem confiável.
 
 | Nº | Faça | Deve acontecer |
 |---|---|---|
 | 51 | Instale e abra. O sistema vai alertar, porque o programa não é assinado | Depois de liberado, abre nas boas-vindas |
 | 52 | No Mac, autorize **Microfone** e **Acessibilidade** | O Prosa mostra as duas como autorizadas |
-| 53 | Baixe o modelo recomendado e repita os itens 5 a 14 | Mesmo resultado, com os atalhos do sistema: no Mac, `Fn`, `Fn+Espaço` e `Fn+Shift`; no Windows, `Alt direito`, `Alt direito+Espaço` e `Alt direito+Shift` |
+| 53 | Baixe o modelo recomendado, configure a revisão e repita os itens 5 a 14 com os atalhos da tabela. No item 6, use dois toques no atalho de ditar | Confira o resultado de cada modo |
 | 54 | Repita os itens 16, 18, 36 e 46 | Mesmo resultado |
 
 ## Se algo falhar
 
 No Omarchy, encerre com `prosa quit`, rode `prosa 2>&1 | tee ~/prosa.log`, repita o que falhou e guarde o
-arquivo `~/prosa.log`. Assim o terminal fica preso ao Prosa de propósito.
+arquivo `~/prosa.log`. Anote o número do teste, o aplicativo, o resultado e a mensagem de erro. Revise o registro localmente. Não publique chaves, gravações, textos ditados nem dados pessoais.
