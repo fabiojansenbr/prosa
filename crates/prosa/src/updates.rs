@@ -226,6 +226,9 @@ fn updater(handle: &AppHandle) -> std::result::Result<Updater, Failure> {
 
 /// `Ok` também quando já há uma procura ou uma instalação em andamento.
 pub async fn check(app: &App) -> Result<()> {
+    if paths::PREVIEW {
+        return Err(Error::Internal);
+    }
     let Some(_work) = Work::begin(app, Phase::Checking) else {
         return Ok(());
     };

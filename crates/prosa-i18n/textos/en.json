@@ -213,5 +213,7 @@
   "Áudio do sistema": "System audio",
   "A IA não respondeu. Confira a configuração em Modelos. A transcrição foi preservada.": "The AI did not respond. Check your settings in Models. Your transcript is intact.",
   "Busca local. Confira os trechos encontrados no projeto.": "Local search. Review the matching project excerpts.",
-  "Confira o provedor em Modelos e autorize a sessão novamente.": "Check the provider in Models and authorize the session again."
+  "Confira o provedor em Modelos e autorize a sessão novamente.": "Check the provider in Models and authorize the session again.",
+  "Encerre o ditado ou exporte e descarte a sessão antes de sair.": "Stop dictation or export and discard the session before quitting.",
+  "Sair do Prosa Assistente": "Quit Prosa Assistant"
 }

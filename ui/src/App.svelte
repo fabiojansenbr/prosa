@@ -6,7 +6,7 @@
   import { call } from './lib/api'
   import { app, PAGE_NAME, PAGES } from './lib/app.svelte'
   import { clock, doneAt, llmWhere, MODE, sttWhere } from './lib/format'
-  import { setTheme } from './lib/tema.svelte'
+  import { previewBuild, setTheme } from './lib/tema.svelte'
   import Ajustes from './pages/Ajustes.svelte'
   import BoasVindas from './pages/BoasVindas.svelte'
   import Dicionario from './pages/Dicionario.svelte'
@@ -51,6 +51,7 @@
   <div class="livro">
     <nav aria-label={t('Páginas')}>
       <p class="escrita nome">Prosa</p>
+      {#if previewBuild}<p class="miudo"><strong>{t('Versão de teste · perfil separado')}</strong></p>{/if}
       <ul>
         {#each PAGES as p, i (p)}
           <li>
@@ -67,6 +68,9 @@
             {#if app.status.phase === 'recording'}<button class="texto" onclick={() => act(call('toggle', { mode: app.status.mode }))}>{t('Encerrar')}</button>{/if}
             <button class="texto" onclick={() => act(call('cancel'))}>{t('Cancelar')}</button>
           </div>
+        {:else if previewBuild}
+          <p>{t('Para voltar ao Prosa habitual, rode no terminal')}</p>
+          <code>{"~/.local/bin/prosa-assistente voltar"}</code>
         {:else}
           <p class="fraco">{t('Áudio transcrito {onde}', { onde: doneAt(sttWhere(app.config.stt)) })}</p>
           <p class="fraco">{t('Texto revisado {onde}', { onde: doneAt(llmWhere(app.config.llm)) })}</p>
@@ -95,6 +99,7 @@
   .folio { color: var(--tinta-3); }
   nav li button:hover i { border-bottom: 1px solid var(--acafrao); }
   [aria-current] { font-weight: 600; }
+  code { overflow-wrap: anywhere; user-select: text; }
   .pe { display: grid; gap: 0.2rem; margin-top: auto; padding-top: 1.5rem; }
   main { overflow: auto; container: pagina / inline-size; }
   .folha { max-width: 58rem; padding: 2rem clamp(1.25rem, 5cqi, 3.5rem) 4rem; }

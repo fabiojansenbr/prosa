@@ -155,6 +155,19 @@ The code must be one of the target languages in **Settings**. Omit it to use the
 5. Click **Start listening**. The configurable shortcut in Settings or `prosa assistant` opens the panel or toggles pause and resume. Pause before dictating. Closing the panel keeps the assistant listening. Stop from the indicator or tray.
 6. Review suggested answers and sources. Prosa does not send messages. Export Markdown with the optional transcript. Prosa does not save session audio to disk. The session and index stay in memory until you discard them or quit.
 
+### Separate test version on Omarchy x86_64
+
+If you received the experimental updater, run these commands from the download directory without `sudo`. The first verifies the download against the supplied checksum.
+
+```bash
+sha256sum -c atualizar-prosa-omarchy.sh.sha256 &&
+bash atualizar-prosa-omarchy.sh
+```
+
+Open **Prosa Assistente (teste)** from the menu or run `~/.local/bin/prosa-assistente`. The test version has its own profile, starts with text AI off and includes a lightweight Whisper model. Hyprland shortcuts still control your usual Prosa installation. API keys entered in the test version last until the process exits. CLI subscriptions use your existing account login.
+
+To go back, export anything you want to keep and discard the session. Run `~/.local/bin/prosa-assistente voltar` to close the test version and open the installed Prosa with your original settings and history. The updater leaves the system package in place. Once you have two test versions, `~/.local/bin/prosa-assistente anterior` switches between them and restores each profile.
+
 ## Privacy
 
 Prosa has no account, intermediary server or usage telemetry. Remote services apply their own retention policies.

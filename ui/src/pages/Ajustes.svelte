@@ -16,7 +16,7 @@
   import { call, type Config } from '../lib/api'
   import { app } from '../lib/app.svelte'
   import { doneAt, llmWhere, sttWhere, wordsGoTo } from '../lib/format'
-  import { glows, omarchy } from '../lib/tema.svelte'
+  import { glows, omarchy, previewBuild } from '../lib/tema.svelte'
 
   let { config = $bindable() }: { config: Config } = $props()
   const guide = { pt: 'INSTALACAO.md', en: 'INSTALL.md', es: 'INSTALACION.md' }
@@ -45,6 +45,7 @@
 
 <h1>{t('Ajustes')}</h1>
 
+{#if !previewBuild}
 <Secao title={t('Atalhos')} hint={t('Segure e fale, ou toque uma vez para começar e outra para encerrar.')}>
   <Atalhos bind:value={config.shortcuts} />
   {#if !config.shortcuts.dictate.length}
@@ -52,6 +53,7 @@
   {/if}
   <Omarchy />
 </Secao>
+{/if}
 
 <Secao title={t('Idiomas que você fala')} hint={t('Ajuda a transcrição a não trocar de idioma.')}>
   <Idiomas bind:value={config.stt.languages} label={t('Idiomas que você fala')} />
@@ -107,7 +109,7 @@
     {#if shown === 'bar'}<Escolha bind:value={config.strip_edge} label={t('Lugar da faixa')} options={edges} />
     {:else}<Escolha bind:value={config.pill_edge} label={t('Lugar da cápsula')} options={edges} />{/if}
   </div>
-  <Chave bind:checked={config.autostart} label={t('Abrir o Prosa ao entrar no sistema')} />
+  {#if !previewBuild}<Chave bind:checked={config.autostart} label={t('Abrir o Prosa ao entrar no sistema')} />{/if}
   <button class="texto fim" onclick={() => (config.onboarded = false)}>{t('Rever as boas-vindas')}</button>
 </Secao>
 
@@ -123,11 +125,15 @@
   <p class="miudo medio">
     {#snippet aprender()}<button class="texto miudo" onclick={() => (app.page = 'estilo')}>{t('aprender o seu estilo')}</button>{/snippet}
     {#snippet escolher()}<button class="texto miudo" onclick={() => (app.page = 'historico')}>{t('Escolher o que fica guardado')}</button>{/snippet}
+    {#if previewBuild}
+      {t('As chaves de API desta versão ficam na memória até sair do aplicativo.')}
+    {:else}
     <Frase texto={'O histórico não sai deste computador, salvo as transcrições usadas para {aprender}. As chaves ficam no cofre do sistema. {escolher}'} partes={{ aprender, escolher }} />
+    {/if}
   </p>
 </Secao>
 
-<Atualizacao bind:mode={config.updates} os={os} />
+{#if !previewBuild}<Atualizacao bind:mode={config.updates} os={os} />{/if}
 
 <Secao title={t('Sobre')}>
   <p>Prosa {#await about then info}{info?.version ?? ''}{/await} {t('· Licença MIT')}</p>

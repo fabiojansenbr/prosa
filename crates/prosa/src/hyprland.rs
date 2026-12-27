@@ -154,6 +154,9 @@ fn file() -> Result<PathBuf> {
 /// Mudou um atalho em Ajustes: vale na hora, para quem já ligou o Prosa ao Hyprland. `None` para
 /// os outros.
 pub fn sync(shortcuts: &Shortcuts) -> Result<Option<String>> {
+    if crate::paths::PREVIEW {
+        return Ok(None);
+    }
     match file()?.exists() && env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some() {
         true => apply(shortcuts, false).map(Some),
         false => Ok(None),
@@ -163,6 +166,9 @@ pub fn sync(shortcuts: &Shortcuts) -> Result<Option<String>> {
 /// No Omarchy, também escolhe o Prosa como ditado. Fora dele, diz a linha que falta: a
 /// configuração do usuário nunca é editada.
 pub fn setup(shortcuts: &Shortcuts) -> Result<String> {
+    if crate::paths::PREVIEW {
+        return Err(Error::Internal);
+    }
     apply(shortcuts, true)
 }
 

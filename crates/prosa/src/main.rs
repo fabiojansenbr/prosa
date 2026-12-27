@@ -39,8 +39,18 @@ use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 const HIDDEN: &str = "PROSA_HIDDEN";
 
 fn main() -> ExitCode {
+    if paths::PREVIEW {
+        if let Err(error) = paths::init_preview() {
+            eprintln!("Prosa Assistente: {error}");
+            return ExitCode::FAILURE;
+        }
+    }
     paths::load_language();
     let args: Vec<String> = env::args().skip(1).collect();
+    if paths::PREVIEW && args == ["--perfil-teste"] {
+        println!("{}", paths::data_dir().display());
+        return ExitCode::SUCCESS;
+    }
     if let Some(code) = cli::run(&args) {
         return code;
     }
@@ -245,7 +255,11 @@ fn start(handle: &AppHandle, hidden: bool) -> Result<(), Box<dyn Error>> {
     }
     app.housekeeping();
     app.watch_local();
-    updates::watch(&app);
+    if paths::PREVIEW {
+        assistant::OPEN.store(true, std::sync::atomic::Ordering::Release);
+    } else {
+        updates::watch(&app);
+    }
     #[cfg(target_os = "linux")]
     {
         let theme_app = Arc::clone(&app);
@@ -276,6 +290,15 @@ fn answer(app: &App, request: Request) -> Result<String, &'static str> {
     }
     match request {
         Request::Show => panels::show_main(&app.handle),
+        Request::Quit
+            if paths::PREVIEW
+                && (app::lock(&app.assistant).has_session()
+                    || app.status().state.phase != app::Phase::Idle) =>
+        {
+            return Err(t!(
+                "Encerre o ditado ou exporte e descarte a sessão antes de sair."
+            ));
+        }
         Request::Quit => app.handle.exit(0),
         Request::Status { json: true } => return Ok(app.bar_json()),
         Request::Status { json: false } => {

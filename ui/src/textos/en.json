@@ -684,5 +684,8 @@
   "Escolha outra IA em Modelos. O Antigravity não permite desativar a busca na web.": "Choose another AI in Models. Antigravity cannot disable web search.",
   "As perguntas mostram apenas os trechos encontrados localmente.": "Questions only show excerpts found locally.",
   "Buscar na base ao detectar perguntas": "Search project files when questions are detected",
-  "IA desta sessão · {nome}": "Session AI · {nome}"
+  "IA desta sessão · {nome}": "Session AI · {nome}",
+  "Versão de teste · perfil separado": "Test version · separate profile",
+  "Para voltar ao Prosa habitual, rode no terminal": "Run this in a terminal to return to your usual Prosa",
+  "As chaves de API desta versão ficam na memória até sair do aplicativo.": "API keys for this version stay in memory until you quit the app."
 }

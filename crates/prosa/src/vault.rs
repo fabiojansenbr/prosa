@@ -34,6 +34,9 @@ impl Vault {
         if let Some(key) = read.get(provider) {
             return Ok(key.clone());
         }
+        if crate::paths::PREVIEW {
+            return Ok(None);
+        }
         let key = match entry(provider)?.get_password() {
             Ok(key) => Some(key),
             Err(keyring::Error::NoEntry) => None,
@@ -46,6 +49,13 @@ impl Vault {
     /// Chave vazia apaga a guardada.
     pub fn set(&self, provider: &str, key: &str) -> Result<()> {
         let key = Some(key.trim()).filter(|k| !k.is_empty());
+        if crate::paths::PREVIEW {
+            self.read
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .insert(provider.into(), key.map(Into::into));
+            return Ok(());
+        }
         let entry = entry(provider)?;
         match key {
             Some(key) => entry.set_password(key),

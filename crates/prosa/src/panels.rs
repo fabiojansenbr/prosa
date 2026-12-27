@@ -98,6 +98,7 @@ fn look(app: &AppHandle) -> Value {
         "theme": theme,
         "system": prosa_platform::omarchy_theme::read(),
         "glow": GLOWS.load(Ordering::Relaxed),
+        "preview": crate::paths::PREVIEW,
     })
 }
 
@@ -403,7 +404,7 @@ pub fn show_main(app: &AppHandle) {
         let built = WebviewWindowBuilder::new(&app, MAIN, WebviewUrl::App("index.html".into()))
             .initialization_script(first_look(&look))
             .background_color(ground(&look, Theme::Light))
-            .title("Prosa")
+            .title(crate::paths::TITLE)
             .inner_size(1080.0, 720.0)
             .min_inner_size(420.0, 420.0)
             .visible(false)

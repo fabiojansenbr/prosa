@@ -314,6 +314,9 @@ impl App {
             }
         }
         if new.autostart != old.autostart {
+            if paths::PREVIEW {
+                return Err(Error::Internal);
+            }
             self.platform.set_autostart(new.autostart)?;
         }
         let (before, lang) = (prosa_i18n::current(), new.lang());
@@ -478,6 +481,9 @@ impl App {
 
     /// Falha sem a permissão do sistema; `housekeeping` tenta de novo até ela ser dada.
     pub fn listen(&self) -> bool {
+        if paths::PREVIEW {
+            return true;
+        }
         let mut listener = lock(&self.listener);
         *listener = None;
         let engine = self.to_engine.clone();

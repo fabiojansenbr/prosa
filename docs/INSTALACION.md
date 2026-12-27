@@ -155,6 +155,19 @@ El código debe estar entre los idiomas de destino en **Ajustes**; sin él, se u
 5. Pulsa **Empezar a escuchar**. El atajo configurable en Ajustes o `prosa assistant` abre el panel o pausa y reanuda la sesión. Pausa antes de dictar. Cerrar el panel mantiene la escucha. Detén la sesión desde el indicador o la bandeja.
 6. Revisa las respuestas y sus fuentes. Prosa no envía mensajes. Exporta Markdown con la transcripción opcional. Prosa no guarda el audio en disco. La sesión y el índice se mantienen en memoria hasta que los descartes o salgas de la aplicación.
 
+### Versión de prueba independiente en Omarchy x86_64
+
+Si recibiste el actualizador experimental, ejecuta estos comandos en la carpeta de descarga, sin `sudo`. El primero verifica la descarga con la suma incluida.
+
+```bash
+sha256sum -c atualizar-prosa-omarchy.sh.sha256 &&
+bash atualizar-prosa-omarchy.sh
+```
+
+Abre **Prosa Assistente (teste)** desde el menú o ejecuta `~/.local/bin/prosa-assistente`. La versión de prueba tiene su propio perfil, empieza sin IA de texto e incluye el modelo ligero de Whisper. Los atajos de Hyprland siguen controlando tu instalación habitual. Las claves de API de prueba se conservan hasta que se cierre el proceso. Las suscripciones por CLI usan la sesión existente de tu cuenta.
+
+Para volver, exporta lo que quieras guardar y descarta la sesión. Ejecuta `~/.local/bin/prosa-assistente voltar` para cerrar la prueba y abrir Prosa con la configuración y el historial originales. El actualizador conserva el paquete del sistema. Cuando haya dos versiones de prueba, `~/.local/bin/prosa-assistente anterior` alterna entre ellas y recupera cada perfil.
+
 ## Privacidad
 
 Prosa no tiene cuenta, servidor intermediario ni telemetría de uso. Los servicios remotos aplican sus propias políticas de conservación.

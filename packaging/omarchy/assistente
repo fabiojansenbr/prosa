@@ -1,0 +1,151 @@
+#!/usr/bin/env bash
+# Prosa Assistente (teste). O gerador anexa o pacote depois da última linha.
+set -euo pipefail
+umask 077
+payload=@SHA256@
+default=instalar
+action=${1:-$default}
+fail() { printf 'Prosa Assistente: %s\n' "$*" >&2; exit 1; }
+[[ $EUID != 0 ]] || fail 'Execute na sua conta, sem sudo.'
+[[ $(uname -sm) == 'Linux x86_64' ]] || fail 'Este arquivo é para Omarchy x86_64.'
+[[ $HOME == /* ]] || fail 'HOME inválido.'
+root="$HOME/.local/share/prosa-assistente"
+bin="$HOME/.local/bin/prosa-assistente"
+desktop="$HOME/.local/share/applications/prosa-assistente-teste.desktop"
+[[ ! -L $root ]] || fail 'A pasta de teste é um link. Nada foi alterado.'
+mkdir -p "$root"
+root=$(realpath "$root")
+exec 9>"$root/atualizar.lock"
+flock -n 9 || fail 'Outra operação está em andamento.'
+current=
+previous=
+valid() { [[ $1 =~ ^[0-9a-f]{16}$ && ! -L $root/$1 && ! -L $root/$1/perfil && -f $root/$1/.prosa-assistente ]]; }
+if [[ -f $root/versoes ]]; then
+  read -r current previous < "$root/versoes"
+  valid "$current" || fail 'Registro de versões inválido.'
+  [[ ! $previous ]] || valid "$previous" || fail 'Registro da versão anterior inválido.'
+fi
+stage=
+# shellcheck disable=SC2329
+cleanup() { if [[ $stage ]]; then rm -rf -- "$stage"; fi; }
+trap cleanup EXIT
+
+select_version() {
+  printf '%s %s\n' "$1" "$2" > "$root/versoes.novo"
+  mv -Tf "$root/versoes.novo" "$root/versoes"
+  current=$1
+  previous=$2
+}
+check_version() {
+  local path=$1
+  [[ $("$path/prosa-assistente" --perfil-teste) == "$path/perfil" ]] ||
+    fail 'Programa incompatível ou dependência ausente. A seleção foi preservada.'
+}
+stop_test() {
+  [[ $current ]] || return 0
+  local path="$root/$current"
+  # A trava do Prosa é liberada só depois de fechar os arquivos do perfil.
+  if ! flock -n "$path/perfil/prosa.lock" true; then
+    "$path/prosa-assistente" quit || fail 'Feche o Prosa Assistente pela bandeja e tente de novo.'
+    flock -w 12 "$path/perfil/prosa.lock" true || fail 'A versão de teste ainda está encerrando.'
+  fi
+}
+launch() {
+  [[ $current ]] || fail 'Primeiro execute o atualizador.'
+  check_version "$root/$current"
+  [[ -n ${WAYLAND_DISPLAY:-}${DISPLAY:-} ]] || fail 'Abra o aplicativo na sessão gráfica do Omarchy.'
+  nohup "$root/$current/prosa-assistente" 9>&- </dev/null >/dev/null 2>&1 &
+  local pid=$!
+  sleep 1
+  if ! kill -0 "$pid" 2>/dev/null; then
+    wait "$pid" || fail 'A abertura falhou. Execute prosa-assistente voltar para abrir o Prosa habitual.'
+  fi
+}
+install_preview() {
+  local id=${payload:0:16} line target
+  [[ $payload =~ ^[0-9a-f]{64}$ ]] || fail 'Use o arquivo gerado pelo empacotador.'
+  for target in "$bin" "$desktop"; do
+    [[ ! -L $target && ( ! -e $target || -f $target ) ]] || fail "Destino ocupado em $target"
+    if [[ -f $target ]]; then
+      grep -Fqx '# Prosa Assistente (teste). O gerador anexa o pacote depois da última linha.' "$target" ||
+        fail "Outro arquivo já existe em $target"
+    fi
+  done
+  stage=$(mktemp -d "$root/.novo.XXXXXXXX")
+  line=$(awk '/^# PROSA_PAYLOAD$/ { print NR+1; exit }' "$0")
+  [[ $line ]] || fail 'Pacote ausente.'
+  tail -n +"$line" -- "$0" > "$stage/pacote"
+  (cd "$stage" && printf '%s  pacote\n' "$payload" | sha256sum --check --status) ||
+    fail 'Download incompleto ou corrompido. Baixe o arquivo novamente.'
+  mkdir "$stage/app"
+  tar -xzf "$stage/pacote" --no-same-owner -C "$stage/app"
+  touch "$stage/app/.prosa-assistente"
+  mkdir "$stage/app/perfil"
+  check_version "$stage/app"
+  if [[ -e $root/$id || -L $root/$id ]]; then
+    if ! valid "$id" || ! cmp -s "$root/$id/prosa-assistente" "$stage/app/prosa-assistente"; then
+      fail 'A versão existente difere do pacote.'
+    fi
+    check_version "$root/$id"
+  else
+    stop_test
+    # Copiar somente o perfil da versão de TESTE. O Prosa normal nunca é consultado.
+    if [[ $current ]]; then
+      (cd "$root/$current/perfil" && tar --exclude=./prosa.sock --exclude=./prosa.lock -cf - .) |
+        tar -C "$stage/app/perfil" -xf -
+    fi
+    [[ ! -L $stage/app/perfil/config.json && ! -L $stage/app/perfil/modelos ]] ||
+      fail 'O perfil anterior contém links externos.'
+    if [[ ! -f $stage/app/perfil/config.json ]]; then
+      printf '%s\n' '{"onboarded":true,"interface":"pt","stt":{"kind":"local","model":"base-q8_0","local_device":"cpu"},"llm":{"web_search":false},"updates":"never","cleanup":"verbatim","retention":"never","keep_audio":false,"learn_words":false,"learn_style":false,"send_app_context":false}' > "$stage/app/perfil/config.json"
+    fi
+    mkdir -p "$stage/app/perfil/modelos"
+    mv -Tf "$stage/app/ggml-base-q8_0.bin" "$stage/app/perfil/modelos/ggml-base-q8_0.bin"
+    mv -T "$stage/app" "$root/$id"
+  fi
+  mkdir -p "$(dirname "$bin")" "$(dirname "$desktop")"
+  sed -e 's/^default=instalar$/default=abrir/' -e '/^# PROSA_PAYLOAD$/q' "$0" > "$stage/launcher"
+  chmod 755 "$stage/launcher"
+  cat > "$stage/desktop" <<'DESKTOP'
+# Prosa Assistente (teste). O gerador anexa o pacote depois da última linha.
+[Desktop Entry]
+Name=Prosa Assistente (teste)
+Type=Application
+Exec=/bin/bash -c "exec ~/.local/bin/prosa-assistente abrir"
+Categories=Utility;
+Icon=prosa
+Terminal=false
+DESKTOP
+  if [[ $current != "$id" ]]; then
+    stop_test
+    select_version "$id" "$current"
+  fi
+  mv -Tf "$stage/launcher" "$bin"
+  mv -Tf "$stage/desktop" "$desktop"
+  echo "Prosa Assistente $id instalado no seu usuário. O Prosa normal permanece instalado."
+  echo 'Para voltar ao Prosa habitual, execute ~/.local/bin/prosa-assistente voltar'
+}
+case $action in
+  instalar) install_preview; if [[ -n ${WAYLAND_DISPLAY:-}${DISPLAY:-} ]]; then launch; fi ;;
+  abrir) launch ;;
+  voltar)
+    command -v prosa >/dev/null || fail 'Não encontrei o Prosa habitual no PATH.'
+    stop_test
+    if ! prosa show 9>&- >/dev/null 2>&1; then
+      nohup prosa 9>&- </dev/null >/dev/null 2>&1 &
+    fi
+    echo 'Prosa habitual solicitado. Seu perfil original foi preservado.'
+    ;;
+  anterior)
+    [[ $previous ]] || fail 'Ainda não há outra versão de teste. Use voltar para abrir o Prosa habitual.'
+    check_version "$root/$previous"
+    stop_test
+    select_version "$previous" "$current"
+    echo "Restaurada a versão de teste $current com o perfil dela."
+    if [[ -n ${WAYLAND_DISPLAY:-}${DISPLAY:-} ]]; then launch; fi
+    ;;
+  status) printf 'Teste atual %s\nTeste anterior %s\n' "${current:-nenhum}" "${previous:-nenhum}" ;;
+  *) fail 'Opções disponíveis — abrir, voltar, anterior, status.' ;;
+esac
+exit 0
+# PROSA_PAYLOAD

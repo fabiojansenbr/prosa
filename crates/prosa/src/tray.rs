@@ -89,7 +89,11 @@ fn labels() -> [&'static str; 8] {
         t!("Ditar ou encerrar"),
         t!("Perguntar"),
         t!("Traduzir"),
-        t!("Sair"),
+        if crate::paths::PREVIEW {
+            t!("Sair do Prosa Assistente")
+        } else {
+            t!("Sair")
+        },
     ]
 }
 
@@ -158,7 +162,7 @@ pub fn create(handle: &AppHandle, app: Arc<App>) -> Result<()> {
     let tray = tray.icon(tauri::include_image!("icons/32x32.png"));
     let worker = Arc::clone(&app);
     let refresh = tx.clone();
-    tray.tooltip("Prosa")
+    tray.tooltip(crate::paths::TITLE)
         .menu(&menu)
         .on_menu_event(move |handle, event| match event.id().as_ref() {
             "abrir" => panels::show_main(handle),
