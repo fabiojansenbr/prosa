@@ -1,6 +1,26 @@
 # Modo Assistente do Prosa
 
-Proposta de produto e implementação · base analisada em `7ee7f8e` · recurso ainda não implementado.
+O recurso está em teste na branch `feat/modo-assistente`. Veja [como usar](INSTALACAO.md#modo-assistente). O plano original, elaborado sobre `7ee7f8e`, continua abaixo como referência para os critérios de liberação.
+
+## O que entrou nas cinco fases
+
+1. O app abre a origem selecionada depois que o indicador responde. A bandeja e a página **Assistente** dão acesso aos controles. A sessão começa sempre por uma ação explícita no painel. O nível de áudio é mostrado durante a escuta.
+2. O detector do Whisper recorta pausas e divide fala longa perto de oito segundos. A janela descarta amostras processadas e a fila de inferência tem limite. Uma prévia a cada dois segundos é omitida se o motor ficar lento. Notas automáticas e resumo incremental usam Ollama a cada cinco trechos e no encerramento.
+3. Uma pasta por sessão, com prévia e confirmação, SQLite FTS5 em memória e até cinco trechos para consulta. Limites de 1.800 arquivos, 256 KiB por arquivo e 16 MiB no total. O índice reflete o conteúdo na confirmação. Refaça a seleção para atualizá-lo. A interface mostra o trecho e a posição na cópia indexada. A validação dos números das fontes não garante que a interpretação do modelo esteja correta.
+4. Reuniões permitem habilitar o microfone e a identificação de perguntas por pontuação e expressões em português, inglês e espanhol. O sistema e o microfone usam janelas separadas e um relógio comum. A supressão de frases idênticas próximas não substitui cancelamento de eco. Use fones. O atalho configurável abre a página ou pausa e retoma uma sessão existente.
+5. Linux usa monitor via PulseAudio, inclusive PipeWire com compatibilidade PulseAudio. Windows usa WASAPI loopback por CPAL. No macOS, ScreenCaptureKit captura o som do sistema e exclui o próprio processo. O bloqueio depende dos sinais disponíveis em cada sistema. No Linux, o Prosa consulta Hyprland e logind. Se o ambiente não sinalizar bloqueio, pause antes de se afastar.
+
+**Validação realizada.** Testes Rust e Svelte, amostra de voz transcrita na CPU com o Whisper base-q8_0, duas horas de áudio sintético no teste de janelas e captura de um monitor virtual real no PipeWire em Linux ARM64. O fluxo no aplicativo macOS usou WAV de teste e uma API local simulando o Ollama. Os módulos de captura e de bloqueio do Windows passaram por verificação de tipos para x86_64. Restam a matriz de chamadas reais, o teste de permissões e hardware nativo em cada plataforma, a avaliação da qualidade com modelos de texto reais e as medições de latência do piloto.
+
+**Testes adicionais.** Defina `PROSA_ASSISTANT_MODEL` com o caminho de um modelo local para o teste de fala. Para o teste de saída, crie um dispositivo virtual isolado chamado `prosa_qa` com monitor `prosa_qa.monitor` e disponibilize `paplay`. O teste reproduz somente a amostra de voz do projeto.
+
+```sh
+cargo test --locked -p prosa-core --test assistente -- --ignored
+cargo test --locked -p prosa-local two_hours -- --ignored
+cargo test --locked -p prosa monitor_captures -- --ignored
+```
+
+## Plano original
 
 **Objetivo.** Acompanhar o áudio que a pessoa escolheu ouvir, registrar o que importa e sugerir uma resposta curta enquanto a pergunta ainda é relevante. A pessoa decide o que dizer, copiar ou salvar.
 

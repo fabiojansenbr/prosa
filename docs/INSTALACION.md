@@ -145,6 +145,15 @@ prosa toggle traducir en
 
 El código debe estar entre los idiomas de destino en **Ajustes**; sin él, se usa el primero. Cambiar el idioma de Prosa también cambia los idiomas de destino, salvo que ya los hayas modificado. Usa `prosa stop` para finalizar la grabación, `prosa cancel` para descartarla, `prosa status --json` para ver el estado y `prosa show` para abrir la ventana.
 
+## Modo Asistente
+
+1. Elige Whisper local en **Modelos** e instala un modelo. Configura Ollama con un modelo local para obtener notas automáticas, resúmenes y sugerencias. La transcripción, los marcadores y la búsqueda funcionan sin Ollama.
+2. Abre **Asistente** en la ventana o en la bandeja. Elige **Vídeo o clase** o **Reunión** y la salida que reproduce el sonido. Linux usa el monitor de PipeWire/PulseAudio, Windows usa WASAPI en modo compartido y macOS 13+ pide permiso de ScreenCaptureKit para capturar el audio del sistema. En Mac la captura abarca el sistema. No hay selección de pestañas.
+3. Para consultar un proyecto, elige la carpeta, revisa la lista y confirma los archivos. Evita datos sensibles. El filtro no detecta todos los secretos. Vuelve a seleccionar la carpeta antes de la sesión para actualizar los archivos.
+4. Avisa a los participantes y pide permiso. Se pueden oír otras aplicaciones y notificaciones. El micrófono opcional funciona independientemente del silencio de la llamada. Usa auriculares. El modo discreto oculta el texto del indicador, pero la ventana principal puede aparecer al compartir la pantalla.
+5. Pulsa **Empezar a escuchar**. El atajo configurable en Ajustes o `prosa assistant` abre el panel o pausa y reanuda la sesión. Pausa antes de dictar. Cerrar el panel mantiene la escucha. Detén la sesión desde el indicador o la bandeja.
+6. Revisa las respuestas y sus fuentes. Prosa no envía mensajes. Exporta Markdown con la transcripción opcional. Prosa no guarda el audio en disco. La sesión y el índice se mantienen en memoria hasta que los descartes o salgas de la aplicación. Ollama recibe texto y fragmentos relevantes cuando está en uso. Verifica que el modelo funcione localmente.
+
 ## Privacidad
 
 Prosa no tiene cuenta, servidor intermediario ni telemetría de uso. Los servicios remotos aplican sus propias políticas de conservación.

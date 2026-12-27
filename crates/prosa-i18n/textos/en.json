@@ -210,5 +210,7 @@
   "Não encontrei uma resposta confirmada nas fontes.": "I couldn't confirm an answer from the sources.",
   "Não foi possível preparar esta pasta.": "Could not prepare this folder.",
   "Transcrição": "Transcript",
-  "Microfone indisponível. Verifique as permissões e o dispositivo.": "Microphone unavailable. Check permissions and device."
+  "Microfone indisponível. Verifique as permissões e o dispositivo.": "Microphone unavailable. Check permissions and device.",
+  "Autorize a captura do áudio do sistema nos Ajustes do macOS e tente novamente.": "Allow system audio capture in macOS Settings and try again.",
+  "Áudio do sistema": "System audio"
 }

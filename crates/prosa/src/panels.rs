@@ -1,5 +1,5 @@
-//! As três janelas: a principal, a faixa de gravação e o cartão. As duas últimas aparecem
-//! sobre tudo, em todas as áreas de trabalho, e nunca tiram o foco do campo do usuário.
+//! Janela principal, faixa de gravação, cartão e indicador do assistente. Os painéis
+//! aparecem sobre as janelas sem tirar o foco do campo do usuário.
 use crate::{app::App, engine::Msg};
 use prosa_core::{
     config::{Edge, Indicator},

@@ -28,6 +28,7 @@ Open-source voice dictation for Linux, Windows and macOS. Dictate offline with W
 - **Add names and terms** to your dictionary so Prosa knows how to spell them.
 - **Set a style for each app.** Keep chat casual and use a different tone for email.
 - **Explore your activity map.** Each square is a day. Stronger colors mean more words.
+- **[Assistant](docs/INSTALL.md#assistant-mode)** is experimental in source builds. Transcribe videos and meetings, mark highlights and use project files to draft answers.
 
 ## Screenshots
 

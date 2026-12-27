@@ -145,6 +145,15 @@ prosa toggle traduzir en
 
 O código precisa estar entre os idiomas de destino em **Ajustes**; sem ele, vale o primeiro. Trocar o idioma do Prosa também troca os idiomas de destino, a não ser que você já os tenha mudado. Use `prosa stop` para encerrar a gravação, `prosa cancel` para descartar, `prosa status --json` para ver o estado e `prosa show` para abrir a janela.
 
+## Modo Assistente
+
+1. Escolha Whisper local em **Modelos** e instale um modelo. Para notas automáticas, resumos e sugestões, configure também o Ollama com um modelo local. Sem ele, a transcrição, as marcações e a busca nos arquivos continuam disponíveis.
+2. Abra **Assistente** na janela ou na bandeja. Escolha **Vídeo ou aula** ou **Reunião** e a saída que reproduz o som. Linux usa o monitor do PipeWire/PulseAudio, Windows usa WASAPI em modo compartilhado e macOS 13+ pede permissão para áudio do sistema pelo ScreenCaptureKit. No Mac, a origem abrange o sistema. Não há seleção de aba.
+3. Para consultar um projeto, use **Escolher pasta**, confira a lista e clique em **Usar estes arquivos**. Evite dados sigilosos. A filtragem não identifica todo segredo. Para refletir mudanças nos arquivos, selecione a pasta novamente antes da sessão.
+4. Avise os participantes e obtenha autorização. Outros aplicativos e notificações podem entrar na transcrição. Em reuniões, o microfone é opcional e independente do botão de mudo da chamada. Use fones. O modo discreto oculta o texto no indicador, mas a janela principal pode aparecer no compartilhamento.
+5. Clique em **Iniciar escuta**. O atalho configurável em **Ajustes** ou `prosa assistant` abre o painel ou alterna pausa e retomada. Pause antes de ditar. Fechar o painel mantém a escuta. Para parar, use **Encerrar** no indicador ou na bandeja.
+6. Revise sugestões e fontes. O assistente não envia mensagens. Exporte as notas em Markdown e marque **Incluir transcrição** se desejar. O Prosa não grava o áudio desta sessão em arquivo. A sessão e o índice ficam em memória até descartar ou sair do aplicativo. O Ollama recebe texto e trechos relevantes quando usado. Confira se o modelo escolhido realmente roda localmente.
+
 ## Privacidade
 
 O Prosa não tem conta, servidor intermediário nem coleta de uso. Serviços remotos seguem suas próprias regras de retenção.

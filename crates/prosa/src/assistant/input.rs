@@ -14,6 +14,7 @@ pub(super) struct Sink {
     pub tx: SyncSender<(bool, Vec<f32>)>,
     pub mic: bool,
     pub broken: Arc<AtomicBool>,
+    pub locked: Arc<AtomicBool>,
     pub gap: Arc<AtomicBool>,
 }
 
@@ -32,27 +33,50 @@ pub(super) fn outputs() -> Vec<Microphone> {
             name: "WAV".into(),
         }];
     }
+    available()
+}
+
+#[cfg(target_os = "macos")]
+fn available() -> Vec<Microphone> {
+    vec![Microphone {
+        id: "sck".into(),
+        name: t!("Áudio do sistema").into(),
+    }]
+}
+
+#[cfg(not(target_os = "macos"))]
+fn available() -> Vec<Microphone> {
     let host = INPUT.host();
-    let Ok(devices) = host.input_devices() else {
+    #[cfg(windows)]
+    let list = host.output_devices();
+    #[cfg(target_os = "linux")]
+    let list = host.input_devices();
+    let Ok(devices) = list else {
         return vec![];
     };
     devices
         .filter_map(|d| {
             let id = d.id().ok()?.to_string();
-            (cfg!(target_os = "linux") && id.ends_with(".monitor")).then(|| Microphone {
-                id,
-                name: d
-                    .description()
-                    .map(|v| v.name().to_owned())
-                    .unwrap_or_default(),
+            (cfg!(windows) || (cfg!(target_os = "linux") && id.ends_with(".monitor"))).then(|| {
+                Microphone {
+                    id,
+                    name: d
+                        .description()
+                        .map(|v| v.name().to_owned())
+                        .unwrap_or_default(),
+                }
             })
         })
         .collect()
 }
 
 pub(super) enum Source {
-    Stream { _stream: cpal::Stream },
+    Stream {
+        _stream: cpal::Stream,
+    },
     File(std::vec::IntoIter<f32>),
+    #[cfg(target_os = "macos")]
+    System(super::macos::System),
 }
 impl Source {
     pub fn tick(&mut self, sink: &Sink) {
@@ -74,12 +98,23 @@ pub(super) fn open(id: &str, sink: Sink) -> Result<Source, String> {
             .ok_or(unavailable)?;
         return Ok(Source::File(wav.into_iter()));
     }
-    let host = INPUT.host();
-    let device = host
-        .device_by_id(&id.parse().map_err(|_| unavailable)?)
-        .ok_or(unavailable)?;
-    let config = device.default_input_config().map_err(|_| unavailable)?;
-    capture(&device, config, sink).map_err(|_| unavailable.into())
+    #[cfg(target_os = "macos")]
+    {
+        Ok(Source::System(super::macos::System::open(sink)))
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let host = INPUT.host();
+        let device = host
+            .device_by_id(&id.parse().map_err(|_| unavailable)?)
+            .ok_or(unavailable)?;
+        #[cfg(target_os = "linux")]
+        let config = device.default_input_config().map_err(|_| unavailable)?;
+        // CPAL ativa WASAPI loopback ao abrir um fluxo de entrada no dispositivo de reprodução.
+        #[cfg(windows)]
+        let config = device.default_output_config().map_err(|_| unavailable)?;
+        capture(&device, config, sink).map_err(|_| unavailable.into())
+    }
 }
 
 pub fn microphone(id: &str, sink: Sink) -> Result<Source, String> {
@@ -156,4 +191,46 @@ where
     )?;
     stream.play()?;
     Ok(Source::Stream { _stream: stream })
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::*;
+    #[test]
+    #[ignore = "requer um monitor PipeWire de teste chamado prosa_qa.monitor"]
+    fn monitor_captures_playback_without_a_microphone() {
+        use std::{
+            sync::mpsc,
+            time::{Duration, Instant},
+        };
+        let device = outputs()
+            .into_iter()
+            .find(|d| d.id.ends_with("prosa_qa.monitor"))
+            .unwrap();
+        let (tx, rx) = mpsc::sync_channel(128);
+        let sink = Sink {
+            tx,
+            mic: false,
+            broken: Arc::default(),
+            locked: Arc::default(),
+            gap: Arc::default(),
+        };
+        let _source = open(&device.id, sink.clone()).unwrap();
+        let mut player = std::process::Command::new("paplay")
+            .arg("--device=prosa_qa")
+            .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/teste.wav"))
+            .spawn()
+            .unwrap();
+        let end = Instant::now() + Duration::from_secs(7);
+        let mut peak = 0.0f32;
+        while Instant::now() < end {
+            if let Ok((mic, pcm)) = rx.recv_timeout(Duration::from_millis(200)) {
+                assert!(!mic);
+                peak = peak.max(audio::rms(&pcm));
+            }
+        }
+        assert!(player.wait().unwrap().success());
+        assert!(!sink.broken.load(Ordering::Acquire));
+        assert!(peak > 0.005, "rms={peak}");
+    }
 }

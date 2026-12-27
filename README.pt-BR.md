@@ -28,6 +28,7 @@ Ditado por voz de código aberto para Linux, Windows e macOS. Dite sem internet 
 - **Adicionar nomes e termos** ao dicionário para ensinar a grafia ao Prosa.
 - **Definir o estilo por app.** Use um tom descontraído no chat e outro mais formal no e-mail.
 - **Consultar o mapa de atividade.** Cada quadrado representa um dia. Quanto mais forte a cor, mais palavras você ditou.
+- **[Assistente](docs/INSTALACAO.md#modo-assistente)** em teste no código-fonte. Transcreva vídeos e reuniões, marque trechos e consulte uma pasta do projeto para sugerir respostas.
 
 ## Telas
 

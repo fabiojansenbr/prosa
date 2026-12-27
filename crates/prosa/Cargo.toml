@@ -22,6 +22,9 @@ cli = []
 # Sem isto o Tauri procura a interface no servidor de desenvolvimento.
 custom-protocol = ["tauri/custom-protocol"]
 
+[target.'cfg(target_os = "macos")'.build-dependencies]
+cc = "1"
+
 [build-dependencies]
 tauri-build = { version = "2.8", features = [] }
 

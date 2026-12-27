@@ -37,6 +37,7 @@
   const data = $derived(session.content)
   const card = $derived(data.card)
   const lines = $derived([...data.lines].sort((a,b) => b.at - a.at))
+  const latest = $derived(lines.find(l => l.kind === 'system')?.text ?? '')
   async function download() {
     try {
       await saveFile('prosa.md', new Blob([markdown(data, include)], { type: 'text/markdown' }))
@@ -157,13 +158,13 @@
       </div>
       <p class="fraco miudo">{t('A sessão fica na memória até você descartá-la ou sair do Prosa.')}</p>
     {/if}
-    {#if s.phase === 'listening' || s.phase === 'review'}
+    {#if (s.phase === 'listening' || s.phase === 'review') && (s.ai || s.project)}
       <form class="linha" onsubmit={(e) => {
         e.preventDefault()
-        void session.act({ suggest: { question: question.trim() || lines.find(l => l.kind === 'system')?.text || '' } })
+        void session.act({ suggest: { question: question.trim() || latest } })
       }}>
         <input class="cresce" aria-label={t('Pergunta')} placeholder={t('Digite uma pergunta ou use a última fala')} bind:value={question} maxlength="800" />
-        <button class="botao" disabled={data.card?.pending || (!question.trim() && !lines.length)}>{s.ai ? t('Sugerir resposta') : t('Buscar na base')}</button>
+        <button class="botao" disabled={data.card?.pending || (!question.trim() && !latest)}>{s.ai ? t('Sugerir resposta') : t('Buscar na base')}</button>
       </form>
     {/if}
     {#if card?.question}
@@ -192,7 +193,7 @@
     {#if data.notes.length}
       <article><h2>{t('Notas')}</h2>
         <div class="lista">
-          {#each [...data.notes].reverse() as item}
+          {#each [...data.notes].sort((a,b) => b.at - a.at) as item}
             <p><small>{clock(item.at)} · {origin(item)}</small> {item.text}</p>
           {/each}
         </div>
@@ -204,7 +205,7 @@
       <div class="lista">
         {#each lines as line}
           <p><small>{clock(line.at)} · {origin(line)}</small> {line.text}
-            {#if line.kind !== 'pause' && (s.phase === 'listening' || s.phase === 'review')}
+            {#if (s.ai || s.project) && line.kind !== 'pause' && (s.phase === 'listening' || s.phase === 'review')}
               <button class="texto miudo" onclick={() => { question = line.text; void session.act({ suggest: { question } }) }}>{t('Consultar')}</button>
             {/if}
           </p>

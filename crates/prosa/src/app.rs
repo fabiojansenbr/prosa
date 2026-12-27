@@ -534,6 +534,9 @@ impl App {
 
     /// Ninguém perceberia o Prosa fechar e abrir: sem janela nem cartão, e há tempo sem ditar.
     pub fn unattended(&self) -> bool {
+        if lock(&self.assistant).has_session() {
+            return false;
+        }
         let live = lock(&self.live);
         live.phase == Phase::Idle
             && live.card.is_none()

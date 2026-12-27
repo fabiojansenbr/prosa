@@ -28,6 +28,7 @@ Dictado por voz de código abierto para Linux, Windows y macOS. Dicta sin conexi
 - **Añadir nombres y términos** al diccionario para que Prosa sepa cómo escribirlos.
 - **Elegir el estilo por aplicación.** Usa un tono informal en el chat y otro más formal en el correo.
 - **Consultar el mapa de actividad.** Cada cuadrado representa un día. Cuanto más intenso sea el color, más palabras dictaste.
+- **[Asistente](docs/INSTALACION.md#modo-asistente)** experimental en compilaciones del código fuente. Transcribe vídeos y reuniones, marca momentos y consulta archivos del proyecto para sugerir respuestas.
 
 ## Capturas de pantalla
 

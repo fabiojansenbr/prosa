@@ -1,6 +1,8 @@
 //! O motor arbitra o início com os atalhos. A captura nunca espera pela interface ou pela IA.
 mod answer;
 mod input;
+#[cfg(target_os = "macos")]
+mod macos;
 use prosa_core::assistant::{Index, Preview, Selection};
 use std::sync::Mutex;
 use tauri_plugin_dialog::DialogExt;
@@ -81,11 +83,22 @@ pub struct Session {
     cancel: Arc<AtomicBool>,
 }
 impl Session {
+    pub fn has_session(&self) -> bool {
+        self.view.phase != Phase::Idle
+    }
+
     pub fn busy(&self) -> bool {
         matches!(
             self.view.phase,
             Phase::Starting | Phase::Listening | Phase::Pausing | Phase::Stopping
         )
+    }
+    fn pause(&mut self) {
+        self.view.partial.clear();
+        self.answer_cancel.store(true, Ordering::Release);
+        self.content.card.pending = false;
+        self.view.phase = Phase::Pausing;
+        self.cancel.store(true, Ordering::Release);
     }
     pub fn cancel(&mut self) {
         self.answer_cancel.store(true, Ordering::Release);
@@ -160,8 +173,9 @@ pub fn assistant_outputs() -> Vec<Microphone> {
 
 #[tauri::command]
 pub fn assistant_status(app: Shared, window: tauri::WebviewWindow) -> Status {
+    let visible = window.label() == "escuta" && window.is_visible().unwrap_or(false);
     let mut state = lock(&app.assistant);
-    if window.label() == "escuta" && window.is_visible().unwrap_or(false) {
+    if visible {
         state.pulse = Some(Instant::now());
     }
     let mut status = state.view.clone();
@@ -232,7 +246,23 @@ pub fn assistant_content(app: Shared) -> notes::Content {
 }
 
 #[tauri::command(async)]
-pub fn assistant_control(app: Shared, action: Action) -> Result<(), String> {
+pub fn assistant_control(
+    app: Shared,
+    window: tauri::WebviewWindow,
+    action: Action,
+) -> Result<(), String> {
+    if window.label() != "main"
+        && !matches!(
+            action,
+            Action::Open
+                | Action::Pause
+                | Action::Stop
+                | Action::Resume
+                | Action::Mic { enabled: false }
+        )
+    {
+        return Err(t!("Assistente indisponível.").into());
+    }
     if matches!(action, Action::Open) {
         show(&app);
         return Ok(());
@@ -303,10 +333,7 @@ pub fn control(app: &Arc<App>, action: Action, free: bool) -> Result<(), String>
         }
         Action::Resume if phase == Phase::Paused => {}
         Action::Pause if matches!(phase, Phase::Starting | Phase::Listening) => {
-            state.answer_cancel.store(true, Ordering::Release);
-            state.content.card.pending = false;
-            state.view.phase = Phase::Pausing;
-            state.cancel.store(true, Ordering::Release);
+            state.pause();
             return Ok(());
         }
         Action::Stop if matches!(phase, Phase::Starting | Phase::Listening | Phase::Paused) => {
@@ -322,7 +349,7 @@ pub fn control(app: &Arc<App>, action: Action, free: bool) -> Result<(), String>
             show(app);
             return Ok(());
         }
-        Action::Discard => {
+        Action::Discard if phase == Phase::Review => {
             state.cancel();
             drop(state);
             panels::hide_assistant(&app.handle);
@@ -405,9 +432,44 @@ fn listen(
         tx,
         mic: false,
         broken: Arc::default(),
+        locked: Arc::default(),
         gap: Arc::default(),
     };
+    #[cfg(any(windows, target_os = "linux"))]
+    if output != "test" {
+        let locked = Arc::downgrade(&sink.locked);
+        thread::spawn(move || {
+            while let Some(flag) = locked.upgrade() {
+                if prosa_platform::assistant::locked() {
+                    flag.store(true, Ordering::Release);
+                    break;
+                }
+                drop(flag);
+                thread::sleep(Duration::from_millis(750))
+            }
+        });
+    }
     let mut source = input::open(output, sink.clone())?;
+    #[cfg(target_os = "macos")]
+    if let input::Source::System(ref system) = source {
+        let opened = Instant::now();
+        while !system.started() {
+            let s = lock(&app.assistant);
+            if !s.current(token) || s.view.phase != Phase::Starting {
+                return Ok(());
+            }
+            if s.pulse
+                .is_none_or(|stamp| stamp.elapsed() > Duration::from_secs(3))
+            {
+                return Err(missing.into());
+            }
+            if sink.broken.load(Ordering::Acquire) || opened.elapsed() > Duration::from_secs(60) {
+                return Err(t!("Autorize a captura do áudio do sistema nos Ajustes do macOS e tente novamente.").into());
+            }
+            drop(s);
+            thread::sleep(Duration::from_millis(50));
+        }
+    }
     let mic_id = {
         let s = lock(&app.assistant);
         if !s.current(token) || s.view.phase != Phase::Starting {
@@ -435,8 +497,19 @@ fn listen(
     let start = Instant::now();
     let offset = lock(&app.assistant).view.elapsed;
     let mut fault = None;
+    let mut previous = std::time::SystemTime::now();
     loop {
         let now = Instant::now();
+        if sink.locked.load(Ordering::Acquire)
+            || previous.elapsed().is_ok_and(|d| d > Duration::from_secs(3))
+        {
+            let mut s = lock(&app.assistant);
+            if s.current(token) && matches!(s.view.phase, Phase::Listening | Phase::Starting) {
+                s.pause();
+            }
+            break;
+        }
+        previous = std::time::SystemTime::now();
         source.tick(&sink);
         let mut level = 0.0f32;
         for (is_mic, pcm) in rx.try_iter() {
@@ -515,12 +588,31 @@ mod tests {
     }
 
     #[test]
+    fn pause_cancels_both_workers_and_protects_the_session_from_updates() {
+        let mut state = Session::default();
+        state.view.phase = Phase::Listening;
+        state.content.card.pending = true;
+        state.view.partial = "parcial".into();
+        state.pause();
+        assert!(state.has_session());
+        assert!(state.view.partial.is_empty());
+        assert!(state.cancel.load(Ordering::Acquire));
+        assert!(state.answer_cancel.load(Ordering::Acquire));
+        assert!(!state.content.card.pending);
+        state.view.phase = Phase::Review;
+        assert!(!state.busy() && state.has_session());
+        state.cancel();
+        assert!(!state.has_session());
+    }
+
+    #[test]
     fn saturated_input_never_blocks_capture() {
         let (tx, rx) = mpsc::sync_channel(1);
         let sink = input::Sink {
             tx,
             mic: false,
             broken: Arc::default(),
+            locked: Arc::default(),
             gap: Arc::default(),
         };
         sink.push(vec![0.3]);
