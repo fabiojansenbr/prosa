@@ -163,6 +163,14 @@ The bar displays the last confirmed speech and the next preview. Click **CC** to
 
 Choose a text AI and set **Translate captions into** before or during the session. Whisper detects the spoken language and the AI translates each confirmed utterance. The second line includes the translation and the original timestamp. Latency and cost depend on the model. Exporting the transcript includes completed translations.
 
+### AI by task
+
+Choose translation, notes and summaries, and suggestions separately before listening. Each can be off. **Local translation only** selects Gemma 3 4B if installed or the first available local model and disables both other tasks. Select a target language and use **Test** on the translation row to translate a sample sentence and warm up the model before a call.
+
+For Claude, select Claude Code with your subscription login or Anthropic with an API key in Models. **Ollama + Sonnet** translates locally and uses Sonnet for notes, summaries and suggestions. **Haiku + Sonnet** uses Haiku for captions. Even with local translation, remote summaries send the transcript and remote suggestions send the question and recent speech. Sharing project excerpts requires separate consent. A failed request never switches providers.
+
+On Omarchy, **Install or start Ollama** opens a terminal. If needed, confirm installation via pacman (CUDA with a working NVIDIA driver), service startup and the separate multi-GB Gemma 3 4B download. If the service is already running, choose **Download Gemma 3 4B**. Then click **Refresh models**.
+
 ### Separate test version on Omarchy x86_64
 
 If you received the experimental updater, run these commands from the download directory without `sudo`. The first verifies the download against the supplied checksum.

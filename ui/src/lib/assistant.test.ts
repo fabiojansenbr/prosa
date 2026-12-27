@@ -15,10 +15,14 @@ it('exporta só as notas até a pessoa pedir a transcrição', () => {
 it('mantém o consentimento vinculado ao provedor e separa os trechos do projeto', () => {
   const config = {kind: 'open_ai' as const, model: 'modelo', base_url: '', web_search: true}
   expect(localOllama(config)).toBe(false)
-  expect(sessionAI('off', config, true, true)).toBe('off')
-  expect(sessionAI('configured', config, false, true)).toBeNull()
-  expect(sessionAI('configured', config, true, false)).toEqual({configured: {expected: config, share_project: false}})
-  expect(sessionAI('configured', {...config, kind: 'antigravity_cli'}, true, true)).toBeNull()
+  const modes = {translation:'local:gemma3:4b', summary:'configured', suggestions:'off'} as const
+  expect(sessionAI(modes, config, false, true)).toBeNull()
+  expect(sessionAI(modes, config, true, true)).toEqual({
+    translation:{local:'gemma3:4b'}, summary:'configured', suggestions:'off', expected:config, share_project:false,
+  })
+  expect(sessionAI({...modes,summary:'off'}, config, false, true)?.expected).toBeNull()
+  expect(sessionAI({...modes,suggestions:'configured'}, config, true, true)?.share_project).toBe(true)
+  expect(sessionAI(modes, {...config, kind: 'antigravity_cli'}, true, true)).toBeNull()
 })
 
 it('só reconhece Ollama local em endereços do computador e sem modelo cloud', () => {

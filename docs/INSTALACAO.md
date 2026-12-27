@@ -163,6 +163,14 @@ A barra mostra a última fala e a prévia da próxima. Clique em **CC** para ocu
 
 Para traduzir, escolha uma IA de texto e selecione **Traduzir legendas para** antes ou durante a sessão. O Whisper detecta o idioma falado e a IA traduz cada fala confirmada. A segunda linha mostra o texto traduzido e o horário da fala de origem. A latência e o custo dependem do modelo. Ao exportar, **Incluir transcrição** inclui também as traduções concluídas.
 
+### IA por tarefa
+
+Antes de iniciar, escolha separadamente **Tradução**, **Notas e resumos** e **Sugestões**. Cada opção pode ficar desligada. **Só tradução local** escolhe o Gemma 3 4B quando instalado, ou o primeiro modelo local disponível, e desliga as outras duas tarefas. Selecione o idioma e use **Testar** na linha de tradução para traduzir uma frase fictícia e carregar o modelo antes de uma reunião.
+
+Para usar Claude, escolha **Claude Code** com o login da assinatura ou **Anthropic** com a chave de API em **Modelos → Revisão**. No Assistente, **Ollama + Sonnet** traduz localmente e usa Sonnet para notas, resumos e sugestões. **Haiku + Sonnet** usa Haiku para as legendas. Confira as escolhas antes de autorizar. Mesmo com tradução local, os resumos remotos enviam a transcrição e as sugestões remotas enviam a pergunta e falas recentes. Compartilhar trechos do projeto exige autorização separada. Uma falha não desvia o texto para outro provedor.
+
+No Omarchy, **Instalar ou iniciar Ollama** abre o terminal. Se o programa estiver ausente, o atalho pede confirmação para usar o pacman e escolhe o pacote CUDA se detectar NVIDIA com o driver em funcionamento. Confirme separadamente a inicialização do serviço e o download de vários GB do Gemma 3 4B. Se já houver serviço, use **Baixar Gemma 3 4B**. Depois clique em **Atualizar modelos**.
+
 ### Teste separado no Omarchy x86_64
 
 Se recebeu o atualizador experimental, execute os comandos na pasta do download, sem `sudo`. O primeiro confere o arquivo usando a soma que acompanha a entrega.

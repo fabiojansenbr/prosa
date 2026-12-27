@@ -6,7 +6,9 @@ mod macos;
 use prosa_core::assistant::{Index, Preview, Selection};
 use std::sync::Mutex;
 use tauri_plugin_dialog::DialogExt;
+pub mod models;
 mod notes;
+use models::{Labels, Models, Routing};
 mod transcribe;
 mod translate;
 use crate::{
@@ -63,13 +65,13 @@ pub struct Status {
     target: String,
     translation: Option<translate::Translation>,
     translating: bool,
-    translation_error: bool,
+    translation_error: String,
     has_card: bool,
     partial: String,
     revision: u64,
     project: String,
     files: usize,
-    provider: Option<LlmKind>,
+    models: Labels,
     can_suggest: bool,
 }
 
@@ -77,7 +79,7 @@ pub struct Status {
 pub struct Session {
     view: Status,
     content: notes::Content,
-    llm: Option<LlmConfig>,
+    models: Models,
     summarized: usize,
     translator: translate::Worker,
     selection: Option<Selection>,
@@ -118,57 +120,11 @@ impl Session {
     }
 }
 
-/// A autorização vale só para a configuração que a pessoa viu ao iniciar.
-/// A interface nunca escolhe um endereço arbitrário para receber a chave.
-#[derive(Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Intelligence {
-    Off,
-    Local,
-    Configured {
-        expected: LlmConfig,
-        share_project: bool,
-    },
-}
-
-impl Intelligence {
-    fn resolve(
-        self,
-        current: LlmConfig,
-        has_project: bool,
-    ) -> Result<(Option<LlmConfig>, bool), String> {
-        let (mut cfg, share_project) = match self {
-            Self::Off => return Ok((None, false)),
-            Self::Local if notes::local_ollama(&current) => (current, true),
-            Self::Local => (
-                LlmConfig {
-                    kind: LlmKind::Ollama,
-                    ..Default::default()
-                },
-                true,
-            ),
-            Self::Configured {
-                expected,
-                share_project,
-            } if expected == current && current.kind != LlmKind::AntigravityCli => {
-                (current, share_project)
-            }
-            Self::Configured { .. } => {
-                return Err(
-                    t!("Confira o provedor em Modelos e autorize a sessão novamente.").into(),
-                );
-            }
-        };
-        cfg.web_search = false;
-        Ok((Some(cfg), !has_project || share_project))
-    }
-}
-
 #[derive(Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Action {
     Start {
-        intelligence: Intelligence,
+        intelligence: Box<Routing>,
         #[serde(default)]
         target: String,
         output: String,
@@ -245,6 +201,10 @@ impl Session {
     fn status(&self, overlay: bool) -> Status {
         let mut status = self.view.clone();
         status.has_card = !self.content.card.answer.is_empty();
+        // Um diagnóstico do provedor pode citar texto da reunião.
+        if overlay && !status.translation_error.is_empty() {
+            status.translation_error = t!("Tradução indisponível").into();
+        }
         if overlay && (status.discreet || status.phase != Phase::Listening) {
             status.partial.clear();
         } else if status.phase == Phase::Listening {
@@ -398,15 +358,16 @@ pub fn control(app: &Arc<App>, action: Action, free: bool) -> Result<(), String>
             discreet,
         } if phase == Phase::Idle => {
             let cfg = app.config();
-            let (llm, can_suggest) = intelligence.resolve(cfg.llm, state.index.is_some())?;
-            state.llm = llm;
+            let models = intelligence.resolve(&cfg.llm, state.index.is_some())?;
+            let can_suggest = models.suggestions.is_some();
+            state.models = models;
             state.set_translation(target)?;
             state.selection = None;
             state.view.meeting = meeting;
             state.view.mic = meeting && mic;
             state.mic_id = cfg.microphone;
             state.view.discreet = discreet;
-            state.view.provider = state.llm.as_ref().map(|cfg| cfg.kind);
+            state.view.models = state.models.labels();
             state.view.can_suggest = can_suggest;
             state.view.automatic =
                 meeting && automatic && (state.view.can_suggest || state.index.is_some());
@@ -656,50 +617,6 @@ fn listen(
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn session_never_silently_inherits_a_provider() {
-        let remote = LlmConfig {
-            kind: LlmKind::OpenAi,
-            model: "test".into(),
-            ..Default::default()
-        };
-        assert_eq!(
-            Intelligence::Off.resolve(remote.clone(), true).unwrap(),
-            (None, false)
-        );
-        let (local, _) = Intelligence::Local.resolve(remote.clone(), true).unwrap();
-        let local = local.unwrap();
-        assert!(notes::local_ollama(&local) && local.model.is_empty());
-        let authorized = || Intelligence::Configured {
-            expected: remote.clone(),
-            share_project: false,
-        };
-        let (cfg, share) = authorized().resolve(remote.clone(), true).unwrap();
-        let cfg = cfg.unwrap();
-        assert_eq!(cfg.kind, remote.kind);
-        assert!(!cfg.web_search && !share);
-        assert!(authorized().resolve(remote.clone(), false).unwrap().1);
-        let with_project = Intelligence::Configured {
-            expected: remote.clone(),
-            share_project: true,
-        };
-        assert!(with_project.resolve(remote.clone(), true).unwrap().1);
-        assert!(authorized().resolve(local, true).is_err());
-        let mut changed = remote.clone();
-        changed.base_url = "https://example.com".into();
-        assert!(authorized().resolve(changed, true).is_err());
-        let agy = LlmConfig {
-            kind: LlmKind::AntigravityCli,
-            ..Default::default()
-        };
-        assert!(Intelligence::Configured {
-            expected: agy.clone(),
-            share_project: true
-        }
-        .resolve(agy, true)
-        .is_err());
-    }
-
     #[test]
     fn captions_survive_suggestions_and_respect_privacy() {
         let mut s = Session::default();

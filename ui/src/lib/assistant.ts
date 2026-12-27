@@ -27,16 +27,30 @@ export function markdown(data: Content, transcript: boolean) {
     }))) : [])].filter(Boolean).join('\n\n') + '\n'
 }
 
-export type Intelligence = 'off' | 'local' | { configured: { expected: Config['llm']; share_project: boolean } }
+export const roles = ['translation', 'summary', 'suggestions'] as const
+export type Role = typeof roles[number]
+export type Mode = 'off' | 'configured' | 'haiku' | 'sonnet' | `local:${string}`
+export type Choices = Record<Role, Mode>
+export type ModelLabel = [Config['llm']['kind'], string] | null
+export const external = (mode: Mode) => mode !== 'off' && !mode.startsWith('local:')
+export function choice(mode: Mode) {
+  return mode.startsWith('local:') ? { local: mode.slice(6) } : mode
+}
+export type Intelligence = Record<Role, ReturnType<typeof choice>> & {
+  expected: Config['llm'] | null; share_project: boolean
+}
 
 export function localOllama(cfg: Config['llm']) {
   return cfg.kind === 'ollama' && (!cfg.base_url.trim() || isLoopback(cfg.base_url)) && !cfg.model.toLowerCase().includes('cloud')
 }
 
-export function sessionAI(mode: 'off' | 'local' | 'configured', cfg: Config['llm'], consent: boolean, share: boolean): Intelligence | null {
-  if (mode !== 'configured') return mode
-  if (!consent || cfg.kind === 'antigravity_cli') return null
-  return { configured: { expected: { ...cfg }, share_project: share } }
+export function sessionAI(modes: Choices, cfg: Config['llm'], consent: boolean, share: boolean): Intelligence | null {
+  const remote = roles.some(role => external(modes[role]))
+  if (remote && (!consent || cfg.kind === 'antigravity_cli')) return null
+  return {
+    translation: choice(modes.translation), summary: choice(modes.summary), suggestions: choice(modes.suggestions),
+    expected: remote ? { ...cfg } : null, share_project: external(modes.suggestions) && share,
+  }
 }
 
 export type Device = { id: string; name: string; active: boolean; preferred: boolean }

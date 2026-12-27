@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Executado pelo próprio usuário em um terminal. Nunca recebe texto da sessão.
+set -euo pipefail
+trap 'echo; read -rp "Enter para fechar. " _ || true' EXIT
+export PATH="$HOME/.local/bin:$PATH"
+export OLLAMA_HOST=127.0.0.1:11434
+confirmar() {
+  local resposta
+  read -rp "$1 [s/N] " resposta
+  [[ $resposta == [Ss] ]] || exit 0
+}
+if ! command -v ollama >/dev/null; then
+  if ! command -v pacman >/dev/null; then
+    echo 'Instale o Ollama em https://ollama.com/download/linux'
+    exit 1
+  fi
+  pacote=ollama
+  if command -v nvidia-smi >/dev/null && nvidia-smi -L >/dev/null 2>&1; then
+    pacote=ollama-cuda
+  fi
+  confirmar "Instalar $pacote e dependências pelo pacman? O download pode ocupar vários GB."
+  sudo pacman -S --needed "$pacote"
+fi
+if ! ollama list >/dev/null 2>&1; then
+  confirmar 'Iniciar o serviço local do Ollama?'
+  if systemctl --user cat ollama.service >/dev/null 2>&1; then
+    systemctl --user start ollama.service
+  elif systemctl cat ollama.service >/dev/null 2>&1; then
+    sudo systemctl start ollama.service
+  else
+    echo 'Em outro terminal, execute ollama serve e tente de novo.'
+    exit 1
+  fi
+  for _ in {1..15}; do
+    if ollama list >/dev/null 2>&1; then break; fi
+    sleep 1
+  done
+  ollama list
+fi
+if ! ollama show gemma3:4b >/dev/null 2>&1; then
+  confirmar 'Baixar o modelo gemma3:4b para tradução local (vários GB)?'
+  ollama pull gemma3:4b
+fi
+echo 'Ollama pronto. Clique em Atualizar modelos no Assistente.'

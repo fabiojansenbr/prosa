@@ -53,7 +53,7 @@ pub fn suggest(app: &Arc<App>, question: String) -> Result<(), String> {
     let token = s.answer_cancel.clone();
     let index = s.index.clone();
     // Sem autorização para enviar os trechos, a consulta fica restrita ao índice local.
-    let cfg = s.llm.clone().filter(|_| s.view.can_suggest);
+    let cfg = s.models.suggestions.clone();
     let recent: Vec<_> = s
         .content
         .lines

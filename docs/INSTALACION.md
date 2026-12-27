@@ -163,6 +163,14 @@ La barra muestra la última frase y el avance de la siguiente. Pulsa **CC** para
 
 Elige una IA de texto y selecciona **Traducir subtítulos a** antes o durante la sesión. Whisper detecta el idioma y la IA traduce cada frase confirmada. La segunda línea muestra la traducción con la hora de la frase original. La latencia y el coste dependen del modelo. Al exportar la transcripción se incluyen las traducciones terminadas.
 
+### IA por tarea
+
+Antes de empezar, elige por separado traducción, notas y resúmenes, y sugerencias. Puedes desactivar cada tarea. **Solo traducción local** selecciona Gemma 3 4B si está instalado o el primer modelo local disponible y desactiva las otras dos tareas. Elige el idioma y usa **Probar** en la fila de traducción para traducir una frase de ejemplo y cargar el modelo antes de la reunión.
+
+Para usar Claude, elige Claude Code con tu suscripción o Anthropic con una clave de API en Modelos. **Ollama + Sonnet** traduce localmente y usa Sonnet para notas, resúmenes y sugerencias. **Haiku + Sonnet** usa Haiku para los subtítulos. Incluso con traducción local, los resúmenes remotos envían la transcripción y las sugerencias remotas envían la pregunta y las últimas frases. Compartir fragmentos del proyecto exige otra autorización. Si ocurre un error, el proveedor no cambia.
+
+En Omarchy, **Instalar o iniciar Ollama** abre una terminal. Si hace falta, confirma la instalación con pacman (CUDA si funciona el controlador NVIDIA), el inicio del servicio y la descarga de varios GB de Gemma 3 4B por separado. Si el servicio ya funciona, usa **Descargar Gemma 3 4B**. Luego pulsa **Actualizar modelos**.
+
 ### Versión de prueba independiente en Omarchy x86_64
 
 Si recibiste el actualizador experimental, ejecuta estos comandos en la carpeta de descarga, sin `sudo`. El primero verifica la descarga con la suma incluida.

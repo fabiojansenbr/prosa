@@ -1,7 +1,6 @@
 import { invoke } from '@tauri-apps/api/core'
 import { inTauri } from './api'
-import type { LlmKind } from './api'
-import type { Content, Intelligence, Translation } from './assistant'
+import type { Content, Intelligence, Translation, Role, ModelLabel } from './assistant'
 import { t } from './texto'
 
 const labels = {
@@ -27,9 +26,9 @@ type Status = {
   translation: Translation | null
   target: string
   translating: boolean
-  translation_error: boolean
+  translation_error: string
   has_card: boolean
-  provider: LlmKind | null
+  models: Record<Role, ModelLabel>
   can_suggest: boolean
 }
 type Action = { translate: { target: string } } | { mic: { enabled: boolean } } | { automatic: { enabled: boolean } } | { discreet: { enabled: boolean } } | { suggest: { question: string } } | 'pause' | 'resume' | 'stop' | 'open' | 'discard' | 'summarize' | { mark: { text: string } } | { start: { intelligence: Intelligence; target: string; output: string; meeting: boolean; mic: boolean; automatic: boolean; discreet: boolean } }

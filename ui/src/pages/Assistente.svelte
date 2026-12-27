@@ -2,11 +2,11 @@
   import { onMount } from 'svelte'
   import { invoke } from '@tauri-apps/api/core'
   import { Assistant } from '../lib/assistente.svelte'
-  import { markdown, origin, localOllama, sessionAI, autoOutput, outputLabel, withTranslations, type Device, type Preview } from '../lib/assistant'
+  import { markdown, origin, localOllama, sessionAI, external, roles, choice, type Choices, type Mode, type Role, autoOutput, outputLabel, withTranslations, type Device, type Preview } from '../lib/assistant'
   import { isExposed, parseServer } from '../lib/address'
-  import { LLM, providerName } from '../lib/providers'
+  import { LLM, needsKey, providerName } from '../lib/providers'
   import { app } from '../lib/app.svelte'
-  import { inTauri, saveFile, type Config } from '../lib/api'
+  import { call, inTauri, saveFile, type Config } from '../lib/api'
   import { LANGS } from '../lib/langs'
   import { clock } from '../lib/format'
   import { t } from '../lib/texto'
@@ -40,23 +40,93 @@
   let include = $state(false)
   let confirmDiscard = $state(false)
   const local = $derived(localOllama(config.llm))
-  let mode = $derived<'off' | 'local' | 'configured'>(local ? 'local' : 'off')
   const provider = $derived(LLM.find(p => p.kind === config.llm.kind))
   const model = $derived(config.llm.model.trim() || provider?.model)
-  const localModel = $derived(local ? model : LLM.find(p => p.kind === 'ollama')?.model)
+  const claude = $derived(config.llm.kind === 'anthropic' || config.llm.kind === 'claude_cli')
   const server = $derived(['custom', 'ollama'].includes(config.llm.kind) ? config.llm.base_url : '')
-  const destination = $derived(JSON.stringify(config.llm))
+  const names = { translation: t('Tradução'), summary: t('Notas e resumos'), suggestions: t('Sugestões') }
+  let modes = $state<Choices>({ translation: 'off', summary: 'off', suggestions: 'off' })
+  let installed = $state<string[]>([])
+  let checking = $state(false)
+  let unavailable = $state(false)
+  let loadedModels = $state(false)
+  let missingKey = $state(false)
+  let testing = $state<Role | null>(null)
+  let result = $state('')
+  let failed = $state(false)
+  const remote = $derived(roles.some(role => external(modes[role])))
+  const unavailableModel = $derived(roles.some(role => modes[role].startsWith('local:') && !installed.includes(modes[role].slice(6))))
+  const destination = $derived(JSON.stringify([config.llm, modes]))
   let consent = $state('')
   let shareProject = $state(false)
-  const intelligence = $derived(sessionAI(mode, config.llm, consent === destination, !!s?.project && shareProject))
-  const searchOnly = $derived(mode === 'off' || (mode === 'configured' && !!s?.project && !shareProject))
+  const intelligence = $derived(sessionAI(modes, config.llm, consent === destination, !!s?.project && shareProject))
+  const searchOnly = $derived(modes.suggestions === 'off' || (external(modes.suggestions) && !!s?.project && !shareProject))
+  const preferred = $derived(installed.find(m => m === 'gemma3:4b') ?? installed[0])
   function resetConsent() {
     consent = ''
     shareProject = false
+    result = ''
+  }
+  function localOnly() {
+    modes = { translation: `local:${preferred}`, summary: 'off', suggestions: 'off' }
+    resetConsent()
+    if (!target) target = 'pt-BR'
+  }
+  function preset(translation: Mode) {
+    modes = { translation, summary: 'sonnet', suggestions: 'sonnet' }
+    resetConsent()
+    if (!target) target = 'pt-BR'
+  }
+  async function refreshModels() {
+    if (checking || !inTauri) return
+    checking = true
+    result = ''
+    try {
+      installed = await invoke<string[]>('assistant_models')
+      unavailable = false
+      if (!loadedModels && local && roles.every(role => modes[role] === 'off')) {
+        const found = installed.find(m => m === model || m === model + ':latest')
+        if (found) modes = {translation: `local:${found}`, summary: `local:${found}`, suggestions: `local:${found}`}
+      }
+    } catch {
+      unavailable = true
+      installed = []
+    } finally {
+      loadedModels = true
+      checking = false
+    }
+  }
+  $effect(() => {
+    const provider = config.llm.kind
+    let active = true
+    missingKey = false
+    if (remote && inTauri && needsKey(provider)) {
+      void call('has_key', {provider}).then(found => { if (active) missingKey = !found })
+        .catch(e => { if (active) session.failure = String(e) })
+    }
+    return () => { active = false }
+  })
+  async function install() {
+    try { await invoke('assistant_install') }
+    catch { await app.open('https://ollama.com/download') }
+  }
+  async function test(role: Role) {
+    const before = destination
+    testing = role
+    result = ''
+    try {
+      const sample = await invoke<string>('assistant_check', {
+        choice: choice(modes[role]), expected: external(modes[role]) ? config.llm : null,
+        target: role === 'translation' ? (target || 'pt-BR') : '',
+      })
+      if (before === destination) { result = names[role] + ' · ' + (role === 'translation' ? 'The meeting starts at 10. → ' + sample : t('Conexão confirmada')); failed = false }
+    } catch (e) {
+      if (before === destination) { result = names[role] + ' · ' + String(e); failed = true }
+    } finally { testing = null }
   }
   function start() {
-    if (!intelligence || !output) return
-    void session.act({ start: { intelligence, target: mode === 'off' ? '' : target, output, meeting, mic, automatic, discreet } })
+    if (!intelligence || !output || unavailableModel || missingKey) return
+    void session.act({ start: { intelligence, target: modes.translation === 'off' ? '' : target, output, meeting, mic, automatic, discreet } })
     resetConsent()
   }
   const data = $derived(session.content)
@@ -80,7 +150,7 @@
     finally { refreshing = false }
   }
   onMount(() => {
-    if (inTauri) void refresh()
+    if (inTauri) { void refresh(); void refreshModels() }
     const stop = session.watch(true)
     const timer = window.setInterval(() => {
       if (inTauri && !document.hidden && s?.phase === 'idle') void refresh()
@@ -155,17 +225,49 @@
     {/if}
     <article class="pilha">
       <div class="linha">
-        <label for="assistant-ai">{t('IA para notas, resumos e sugestões')}</label>
-        <select id="assistant-ai" class="cresce" bind:value={mode} onchange={resetConsent}>
-          <option value="off">{t('Sem IA de texto')}</option>
-          <option value="local">{t('Ollama local')} · {localModel}</option>
-          {#if !local && config.llm.kind !== 'antigravity_cli'}
-            <option value="configured">{provider?.name}{model ? ' · ' + model : ''}</option>
-          {/if}
-        </select>
+        <h2 class="cresce">{t('IA por tarefa')}</h2>
         <button class="texto" onclick={() => app.page = 'modelos'}>{t('Modelos')}</button>
       </div>
-      {#if mode === 'configured'}
+      <div class="linha atalhos">
+        {#if preferred}<button class="botao" onclick={localOnly}>{t('Só tradução local')}</button>{/if}
+        {#if claude}
+          {#if preferred}<button class="botao" onclick={() => preset(`local:${preferred}`)}>{'Ollama + Sonnet'}</button>{/if}
+          <button class="botao" onclick={() => preset('haiku')}>{'Haiku + Sonnet'}</button>
+        {/if}
+        <button class="texto" onclick={() => { modes = {translation:'off',summary:'off',suggestions:'off'}; resetConsent() }}>{t('Sem IA de texto')}</button>
+      </div>
+      {#each roles as role}
+        <div class="linha tarefa">
+          <label for={'ai-' + role}>{names[role]}</label>
+          <select id={'ai-' + role} class="cresce" bind:value={modes[role]} onchange={resetConsent}>
+            <option value="off">{t('Desligado')}</option>
+            {#if modes[role].startsWith('local:') && !installed.includes(modes[role].slice(6))}
+              <option value={modes[role]} disabled>{t('Modelo indisponível')}</option>
+            {/if}
+            {#each installed as item}
+              <option value={'local:' + item}>{t('Ollama local')} · {item}</option>
+            {/each}
+            {#if !local && config.llm.kind !== 'antigravity_cli'}
+              <option value="configured">{provider?.name}{model ? ' · ' + model : ''}</option>
+            {/if}
+            {#if claude}
+              <option value="haiku">{provider?.name} · {'Haiku'}</option>
+              <option value="sonnet">{provider?.name} · {'Sonnet'}</option>
+            {/if}
+          </select>
+          <button class="texto" disabled={!!testing || modes[role] === 'off' || (external(modes[role]) && (consent !== destination || missingKey))} onclick={() => test(role)}>{testing === role ? t('Testando…') : t('Testar')}</button>
+        </div>
+      {/each}
+      {#if result}<small role="status" class={{ erro: failed }}>{result}</small>{/if}
+      <div class="linha atalhos">
+        {#if loadedModels && (!installed.length || !installed.includes('gemma3:4b'))}
+          <button class="botao" onclick={install}>{unavailable ? t('Instalar ou iniciar Ollama') : t('Baixar Gemma 3 4B')}</button>
+        {/if}
+        <button class="texto" disabled={checking} onclick={refreshModels}>{t('Atualizar modelos')}</button>
+      </div>
+      {#if unavailable}<small>{t('Ollama local indisponível. Você pode continuar com outra IA.')}</small>
+      {:else if loadedModels && !installed.length}<small>{t('Ollama conectado, sem modelos locais.')}</small>{/if}
+      {#if remote}
         {#if server}<small>{parseServer(server)?.origin}</small>{/if}
         {#if isExposed(server)}<p class="erro">{t('Este servidor recebe o texto sem criptografia.')}</p>{/if}
         <small>{t('O áudio fica neste computador. O provedor pode cobrar pelas consultas e guardar os textos enviados.')}</small>
@@ -174,13 +276,14 @@
             onchange={e => { resetConsent(); if (e.currentTarget.checked) consent = destination }} />
           {t('Autorizo enviar a transcrição, o resumo e as perguntas a {nome} nesta sessão.', { nome: providerName(config.llm.kind) })}
         </label>
-        {#if s.project}
+        {#if s.project && external(modes.suggestions)}
           <label class="linha">
             <input type="checkbox" disabled={consent !== destination} bind:checked={shareProject} />
             {t('Enviar também trechos relevantes e caminhos de arquivos de {projeto} para sugerir respostas.', { projeto: s.project })}
           </label>
         {/if}
-      {:else if mode === 'local'}
+        {#if missingKey}<p class="erro">{t('Falta a chave de {nome}. Abra Modelos → Revisão e guarde a chave ou escolha outra IA.', {nome: providerName(config.llm.kind)})}</p>{/if}
+      {:else if roles.some(role => modes[role] !== 'off')}
         <small>{t('O Ollama precisa estar em execução com o modelo instalado neste computador.')}</small>
       {:else}
         <small>{t('Transcrição local, notas manuais e busca no projeto.')}</small>
@@ -190,17 +293,20 @@
       {/if}
       <div class="linha">
         <label for="translation">{t('Traduzir legendas para')}</label>
-        <select id="translation" disabled={mode === 'off'} value={mode === 'off' ? '' : target} onchange={e => target = e.currentTarget.value}>{@render languages()}</select>
+        <select id="translation" disabled={modes.translation === 'off'} value={modes.translation === 'off' ? '' : target} onchange={e => target = e.currentTarget.value}>{@render languages()}</select>
       </div>
-      <small>{mode === 'off' ? t('Escolha uma IA de texto para ativar a tradução.') : t('Cada fala confirmada será traduzida pela IA da sessão. O original continua visível.')}</small>
+      <small>{modes.translation === 'off' ? t('Escolha uma IA de texto para ativar a tradução.') : t('Cada fala confirmada será traduzida pela IA da sessão. O original continua visível.')}</small>
       {#if searchOnly && s.project}<small>{t('As perguntas mostram apenas os trechos encontrados localmente.')}</small>{/if}
       {#if meeting && (!searchOnly || s.project)}
         <label class="linha"><input type="checkbox" bind:checked={automatic} />{searchOnly ? t('Buscar na base ao detectar perguntas') : t('Sugerir respostas ao detectar perguntas')}</label>
       {/if}
     </article>
-    <div><button class="botao cheio" disabled={indexing || !!preview || !output || config.stt.kind !== 'local' || !intelligence} onclick={start}>{t('Iniciar escuta')}</button></div>
+    <div><button class="botao cheio" disabled={indexing || !!preview || !!testing || unavailableModel || missingKey || !output || config.stt.kind !== 'local' || !intelligence} onclick={start}>{t('Iniciar escuta')}</button></div>
   {:else if s}
-    <small>{s.provider ? t('IA desta sessão · {nome}', { nome: providerName(s.provider) }) : t('Sem IA de texto')}</small>
+    {#each roles as role}
+      {const label = $derived(s.models[role])}
+      {#if label}<small>{names[role]} · {providerName(label[0])} · {label[1]}</small>{/if}
+    {/each}
     <div class="linha">
       <strong class="numeros">{clock(s.elapsed)}</strong>
       <meter min="0" max="1" value={Math.min(1, s.level * 6)} aria-label={t('Saída de áudio')}></meter>
@@ -226,14 +332,14 @@
       {#if s.mic}<p class="erro miudo">{t('Silenciar a chamada não silencia o Prosa. Use fones e desligue o microfone aqui quando necessário.')}</p>
       {:else if s.meeting && !session.paused}<small>{t('Pause para incluir o microfone.')}</small>{/if}
     {/if}
-    {#if s.provider && session.active}
+    {#if s.models.translation && session.active}
       <div class="linha">
         <label for="live-language">{t('Traduzir legendas para')}</label>
         <select id="live-language" value={s.target} onchange={e => session.act({ translate: { target: e.currentTarget.value } })}>{@render languages()}</select>
       </div>
     {/if}
     {#if s.translating}<small>{t('Traduzindo…')}</small>{/if}
-    {#if s.translation_error}<p class="erro">{t('A tradução foi interrompida. Confira a IA e selecione o idioma novamente.')}</p>{/if}
+    {#if s.translation_error}<p class="erro">{s.translation_error} · {t('A tradução foi interrompida. Confira a IA e selecione o idioma novamente.')}</p>{/if}
     {#if confirmDiscard}
       <div class="linha">
         <p>{t('Descartar a sessão e todas as notas não exportadas?')}</p>
@@ -322,6 +428,9 @@
   article p { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: .6rem; }
   small { color: var(--tinta-3); font-variant-numeric: tabular-nums; margin-right: .4rem; }
   .traducao { border-left: 2px solid var(--acafrao); padding-left: .65rem; }
+  .tarefa label { min-width: 9rem; }
+  .tarefa select { min-width: 0; width: 10rem; }
+  .atalhos { flex-wrap: wrap; }
   #output { min-width: 0; }
   .resposta { border-left: 4px solid var(--acafrao); }
   summary { cursor: pointer; overflow-wrap: anywhere; margin-top: .5rem; }

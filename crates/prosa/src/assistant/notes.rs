@@ -39,7 +39,9 @@ pub(super) fn complete(
 
 pub(super) fn update(app: &Arc<App>, force: bool) {
     let mut s = lock(&app.assistant);
-    let Some(cfg) = s.llm.clone() else { return };
+    let Some(cfg) = s.models.summary.clone() else {
+        return;
+    };
     let count = s.content.lines.len();
     if s.cancel.load(Ordering::Acquire)
         || s.content.writing

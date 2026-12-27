@@ -208,6 +208,42 @@ fn clip(s: &str) -> String {
 
 // ---------------------------------------------------------------- APIs
 
+/// Descoberta local sem proxy, redirecionamento, chave ou texto da sessão.
+pub fn local_models(cfg: &LlmConfig) -> Result<Vec<String>> {
+    let base = api_base(cfg)?;
+    if cfg.kind != LlmKind::Ollama || !is_loopback(&base) {
+        return Err(Error::NotConfigured(
+            t!("endereço do servidor de IA").into(),
+        ));
+    }
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .proxy(None)
+        .max_redirects(0)
+        .timeout_global(Some(Duration::from_secs(3)))
+        .build()
+        .into();
+    let mut response = agent
+        .get(format!("{base}/api/tags"))
+        .call()
+        .map_err(|_| Error::Network("Ollama".into()))?;
+    let data: Value = serde_json::from_reader(response.body_mut().as_reader().take(MAX_REPLY))
+        .map_err(|_| failed("Ollama", t!("a resposta não é JSON")))?;
+    let items = data["models"].as_array().ok_or(Error::Internal)?;
+    let mut names: Vec<_> = items
+        .iter()
+        .filter(|v| {
+            v["remote_host"].as_str().unwrap_or_default().is_empty()
+                && v["remote_model"].as_str().unwrap_or_default().is_empty()
+        })
+        .filter_map(|v| v["name"].as_str())
+        .filter(|n| !n.is_empty() && !n.to_lowercase().contains("cloud"))
+        .map(str::to_owned)
+        .collect();
+    names.sort();
+    names.dedup();
+    Ok(names)
+}
+
 /// A URL própria só vale para Ollama e Custom: assim uma URL esquecida na
 /// configuração nunca recebe a chave de outro provedor.
 fn api_base(cfg: &LlmConfig) -> Result<String> {
@@ -1261,8 +1297,12 @@ mod tests {
                 }
                 let mut body = vec![0; len];
                 r.read_exact(&mut body).unwrap();
-                tx.send((head, serde_json::from_slice(&body).unwrap()))
-                    .unwrap();
+                let data = if head.starts_with("get ") {
+                    Value::Null
+                } else {
+                    serde_json::from_slice(&body).unwrap()
+                };
+                tx.send((head, data)).unwrap();
                 let reply = match reply {
                     Value::String(stream) => stream,
                     reply => reply.to_string(),
@@ -1547,6 +1587,28 @@ mod tests {
             assert_eq!(body["tools"], tool);
             assert_eq!(body["messages"][0]["role"], "system");
         }
+    }
+
+    #[test]
+    fn discovery_only_reads_local_ollama_models() {
+        let (base, requests) = serve(vec![(
+            200,
+            json!({"models":[
+                {"name":"local:4b"}, {"name":"remote:cloud"}, {"name":"alias","remote_host":"https://example.org"},
+                {"name":"alias2","remote_model":"remote"}, {"name":"local:4b"}
+            ]}),
+        )]);
+        let mut cfg = LlmConfig {
+            kind: LlmKind::Ollama,
+            base_url: format!("{base}/v1/"),
+            ..Default::default()
+        };
+        assert_eq!(local_models(&cfg).unwrap(), ["local:4b"]);
+        let (head, body) = requests.recv().unwrap();
+        assert!(head.starts_with("get /api/tags ") && !head.contains("authorization:"));
+        assert!(body.is_null());
+        cfg.base_url = "https://localhost.example.org".into();
+        assert!(matches!(local_models(&cfg), Err(Error::NotConfigured(_))));
     }
 
     #[test]
