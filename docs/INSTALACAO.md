@@ -147,12 +147,13 @@ O código precisa estar entre os idiomas de destino em **Ajustes**; sem ele, val
 
 ## Modo Assistente
 
-1. Escolha Whisper local em **Modelos** e instale um modelo. Para notas automáticas, resumos e sugestões, configure também o Ollama com um modelo local. Sem ele, a transcrição, as marcações e a busca nos arquivos continuam disponíveis.
+1. Escolha Whisper local em **Modelos** e instale um modelo. Para notas, resumos e sugestões, escolha **Ollama local** ou a IA configurada em **Modelos**. Selecione **Sem IA de texto** para usar só transcrição, marcações e busca local.
 2. Abra **Assistente** na janela ou na bandeja. Escolha **Vídeo ou aula** ou **Reunião** e a saída que reproduz o som. Linux usa o monitor do PipeWire/PulseAudio, Windows usa WASAPI em modo compartilhado e macOS 13+ pede permissão para áudio do sistema pelo ScreenCaptureKit. No Mac, a origem abrange o sistema. Não há seleção de aba.
 3. Para consultar um projeto, use **Escolher pasta**, confira a lista e clique em **Usar estes arquivos**. Evite dados sigilosos. A filtragem não identifica todo segredo. Para refletir mudanças nos arquivos, selecione a pasta novamente antes da sessão.
+   Ao escolher outro provedor, autorize o envio da transcrição, do resumo e das perguntas para esta sessão. O envio de trechos e caminhos de arquivos da base exige uma segunda autorização. Com uma pasta selecionada e sem essa autorização, as perguntas mostram apenas resultados da busca local. O provedor pode guardar o texto e cobrar por consulta. Pausar não desfaz envios anteriores.
 4. Avise os participantes e obtenha autorização. Outros aplicativos e notificações podem entrar na transcrição. Em reuniões, o microfone é opcional e independente do botão de mudo da chamada. Use fones. O modo discreto oculta o texto no indicador, mas a janela principal pode aparecer no compartilhamento.
 5. Clique em **Iniciar escuta**. O atalho configurável em **Ajustes** ou `prosa assistant` abre o painel ou alterna pausa e retomada. Pause antes de ditar. Fechar o painel mantém a escuta. Para parar, use **Encerrar** no indicador ou na bandeja.
-6. Revise sugestões e fontes. O assistente não envia mensagens. Exporte as notas em Markdown e marque **Incluir transcrição** se desejar. O Prosa não grava o áudio desta sessão em arquivo. A sessão e o índice ficam em memória até descartar ou sair do aplicativo. O Ollama recebe texto e trechos relevantes quando usado. Confira se o modelo escolhido realmente roda localmente.
+6. Revise sugestões e fontes. O assistente não envia mensagens. Exporte as notas em Markdown e marque **Incluir transcrição** se desejar. O Prosa não grava o áudio desta sessão em arquivo. A sessão e o índice ficam em memória até descartar ou sair do aplicativo.
 
 ## Privacidade
 

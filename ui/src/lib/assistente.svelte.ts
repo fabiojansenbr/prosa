@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core'
 import { inTauri } from './api'
-import type { Content } from './assistant'
+import type { LlmKind } from './api'
+import type { Content, Intelligence } from './assistant'
 import { t } from './texto'
 
 export type Device = { id: string; name: string }
@@ -25,9 +26,10 @@ type Status = {
   discreet: boolean
   suggestion: string
   has_card: boolean
-  ai: boolean
+  provider: LlmKind | null
+  can_suggest: boolean
 }
-type Action = { mic: { enabled: boolean } } | { automatic: { enabled: boolean } } | { discreet: { enabled: boolean } } | { suggest: { question: string } } | 'pause' | 'resume' | 'stop' | 'open' | 'discard' | 'summarize' | { mark: { text: string } } | { start: { output: string; meeting: boolean; mic: boolean; automatic: boolean; discreet: boolean } }
+type Action = { mic: { enabled: boolean } } | { automatic: { enabled: boolean } } | { discreet: { enabled: boolean } } | { suggest: { question: string } } | 'pause' | 'resume' | 'stop' | 'open' | 'discard' | 'summarize' | { mark: { text: string } } | { start: { intelligence: Intelligence; output: string; meeting: boolean; mic: boolean; automatic: boolean; discreet: boolean } }
 
 export class Assistant {
   status = $state<Status>()

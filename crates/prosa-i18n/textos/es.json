@@ -203,14 +203,15 @@
   "Pause o assistente primeiro.": "Pausa el asistente primero.",
   "Saída de áudio indisponível. Confira o dispositivo e as permissões.": "Salida de audio no disponible. Revisa el dispositivo y los permisos.",
   "Escolha e instale um modelo local do Whisper em Modelos.": "Elige e instala un modelo local de Whisper en Modelos.",
-  "O Ollama não respondeu. A transcrição foi preservada.": "Ollama no respondió. Se conservó la transcripción.",
   "Pausa na escuta": "Escucha en pausa",
-  "Consulte os trechos encontrados. Para gerar uma resposta, configure o Ollama local.": "Revisa los fragmentos encontrados. Configura Ollama local para generar una respuesta.",
   "Escolha uma pergunta na transcrição.": "Elige una pregunta en la transcripción.",
   "Não encontrei uma resposta confirmada nas fontes.": "No encontré una respuesta confirmada en las fuentes.",
   "Não foi possível preparar esta pasta.": "No se pudo preparar esta carpeta.",
   "Transcrição": "Transcripción",
   "Microfone indisponível. Verifique as permissões e o dispositivo.": "Micrófono no disponible. Comprueba los permisos y el dispositivo.",
   "Autorize a captura do áudio do sistema nos Ajustes do macOS e tente novamente.": "Permite la captura de audio del sistema en Ajustes de macOS e inténtalo de nuevo.",
-  "Áudio do sistema": "Audio del sistema"
+  "Áudio do sistema": "Audio del sistema",
+  "A IA não respondeu. Confira a configuração em Modelos. A transcrição foi preservada.": "La IA no respondió. Revisa la configuración en Modelos. Se conservó la transcripción.",
+  "Busca local. Confira os trechos encontrados no projeto.": "Búsqueda local. Revisa los fragmentos encontrados en el proyecto.",
+  "Confira o provedor em Modelos e autorize a sessão novamente.": "Revisa el proveedor en Modelos y vuelve a autorizar la sesión."
 }

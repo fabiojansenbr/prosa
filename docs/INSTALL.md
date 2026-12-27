@@ -147,12 +147,13 @@ The code must be one of the target languages in **Settings**. Omit it to use the
 
 ## Assistant mode
 
-1. Choose local Whisper in **Models** and install a model. Set up Ollama with a local model for automatic notes, summaries and suggested answers. Transcription, bookmarks and project search work without it.
+1. Choose local Whisper in **Models** and install a model. For notes, summaries and suggestions, choose **Local Ollama** or the AI configured in **Models**. Select **No text AI** to use only transcription, bookmarks and local search.
 2. Open **Assistant** in the main window or tray. Pick **Video or lecture** or **Meeting** and the output playing the audio. Linux uses a PipeWire/PulseAudio monitor, Windows uses shared-mode WASAPI, and macOS 13+ asks for ScreenCaptureKit permission to capture system audio. Mac capture covers system sound. There is no tab picker.
 3. To consult a project, choose a folder, review the list and confirm the files. Avoid sensitive data. Filtering cannot detect every secret. Select the folder again before a session to refresh changed files.
+   When choosing another provider, authorize sending the transcript, summary and questions for this session. Sharing project excerpts and file paths requires separate permission. With a folder selected and no such permission, questions show local search results only. Providers may retain text and charge per request. Pausing cannot undo previous sends.
 4. Inform participants and obtain permission. Other apps and notifications can be heard. The optional meeting microphone is independent of call mute. Use headphones. Discreet mode hides text in the indicator, but screen sharing may reveal the main window.
 5. Click **Start listening**. The configurable shortcut in Settings or `prosa assistant` opens the panel or toggles pause and resume. Pause before dictating. Closing the panel keeps the assistant listening. Stop from the indicator or tray.
-6. Review suggested answers and sources. Prosa does not send messages. Export Markdown with the optional transcript. Prosa does not save session audio to disk. The session and index stay in memory until you discard them or quit. Ollama receives text and relevant excerpts when used. Verify that your model runs locally.
+6. Review suggested answers and sources. Prosa does not send messages. Export Markdown with the optional transcript. Prosa does not save session audio to disk. The session and index stay in memory until you discard them or quit.
 
 ## Privacy
 

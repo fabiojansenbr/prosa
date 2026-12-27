@@ -5,10 +5,20 @@ O recurso está em teste na branch `feat/modo-assistente`. Veja [como usar](INST
 ## O que entrou nas cinco fases
 
 1. O app abre a origem selecionada depois que o indicador responde. A bandeja e a página **Assistente** dão acesso aos controles. A sessão começa sempre por uma ação explícita no painel. O nível de áudio é mostrado durante a escuta.
-2. O detector do Whisper recorta pausas e divide fala longa perto de oito segundos. A janela descarta amostras processadas e a fila de inferência tem limite. Uma prévia a cada dois segundos é omitida se o motor ficar lento. Notas automáticas e resumo incremental usam Ollama a cada cinco trechos e no encerramento.
+2. O detector do Whisper recorta pausas e divide fala longa perto de oito segundos. A janela descarta amostras processadas e a fila de inferência tem limite. Uma prévia a cada dois segundos é omitida se o motor ficar lento. Notas automáticas e resumo incremental usam a IA escolhida a cada cinco trechos e no encerramento.
 3. Uma pasta por sessão, com prévia e confirmação, SQLite FTS5 em memória e até cinco trechos para consulta. Limites de 1.800 arquivos, 256 KiB por arquivo e 16 MiB no total. O índice reflete o conteúdo na confirmação. Refaça a seleção para atualizá-lo. A interface mostra o trecho e a posição na cópia indexada. A validação dos números das fontes não garante que a interpretação do modelo esteja correta.
 4. Reuniões permitem habilitar o microfone e a identificação de perguntas por pontuação e expressões em português, inglês e espanhol. O sistema e o microfone usam janelas separadas e um relógio comum. A supressão de frases idênticas próximas não substitui cancelamento de eco. Use fones. O atalho configurável abre a página ou pausa e retoma uma sessão existente.
 5. Linux usa monitor via PulseAudio, inclusive PipeWire com compatibilidade PulseAudio. Windows usa WASAPI loopback por CPAL. No macOS, ScreenCaptureKit captura o som do sistema e exclui o próprio processo. O bloqueio depende dos sinais disponíveis em cada sistema. No Linux, o Prosa consulta Hyprland e logind. Se o ambiente não sinalizar bloqueio, pause antes de se afastar.
+
+## Escolha de IA por sessão
+
+A transcrição continua com o Whisper local. O Assistente seleciona o Ollama automaticamente apenas quando já está configurado com endereço local e o nome do modelo não contém `cloud`. Confira se o modelo realmente roda no computador. Nos outros casos começa sem IA de texto. Selecionar **Ollama local** nessa situação usa o modelo padrão do Prosa no servidor local padrão.
+
+A outra opção usa a IA escolhida em **Modelos**. São compatíveis OpenAI, Anthropic, Gemini, Groq, OpenRouter, servidor próprio, Ollama, Claude Code e Codex. O Antigravity fica de fora porque não permite desativar a busca na web. As chaves continuam no cofre do Prosa. A escolha fica fixa até descartar a sessão, inclusive durante a revisão.
+
+- A primeira autorização permite enviar falas transcritas, resumo anterior e perguntas ao provedor. Sem base selecionada, as sugestões usam as falas recentes.
+- Com uma base selecionada, uma autorização separada permite incluir trechos relevantes e caminhos de arquivos nas consultas. Sem ela, os resumos continuam ativos e as perguntas fazem só uma busca local.
+- Pode haver custos e retenção pelo provedor. Ao pausar, os pedidos anteriores podem já ter sido recebidos. Nenhum áudio é enviado ao modelo de texto.
 
 **Validação realizada.** Testes Rust e Svelte, amostra de voz transcrita na CPU com o Whisper base-q8_0, duas horas de áudio sintético no teste de janelas e captura de um monitor virtual real no PipeWire em Linux ARM64. O fluxo no aplicativo macOS usou WAV de teste e uma API local simulando o Ollama. Os módulos de captura e de bloqueio do Windows passaram por verificação de tipos para x86_64. Restam a matriz de chamadas reais, o teste de permissões e hardware nativo em cada plataforma, a avaliação da qualidade com modelos de texto reais e as medições de latência do piloto.
 

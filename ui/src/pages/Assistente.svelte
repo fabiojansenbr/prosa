@@ -2,8 +2,9 @@
   import { onMount } from 'svelte'
   import { invoke } from '@tauri-apps/api/core'
   import { Assistant, type Device } from '../lib/assistente.svelte'
-  import { markdown, origin, type Preview } from '../lib/assistant'
-  import { isLoopback } from '../lib/address'
+  import { markdown, origin, localOllama, sessionAI, type Preview } from '../lib/assistant'
+  import { isExposed, parseServer } from '../lib/address'
+  import { LLM, providerName } from '../lib/providers'
   import { app } from '../lib/app.svelte'
   import { inTauri, saveFile, type Config } from '../lib/api'
   import { clock } from '../lib/format'
@@ -18,6 +19,7 @@
   let indexing = $state(false)
   let question = $state('')
   async function project(action: 'select' | 'build' | 'clear') {
+    shareProject = false
     indexing = true
     session.failure = ''
     try {
@@ -33,7 +35,26 @@
   let note = $state('')
   let include = $state(false)
   let confirmDiscard = $state(false)
-  const ai = $derived(config.llm.kind === 'ollama' && (!config.llm.base_url.trim() || isLoopback(config.llm.base_url)) && !config.llm.model.toLowerCase().includes('cloud'))
+  const local = $derived(localOllama(config.llm))
+  let mode = $derived<'off' | 'local' | 'configured'>(local ? 'local' : 'off')
+  const provider = $derived(LLM.find(p => p.kind === config.llm.kind))
+  const model = $derived(config.llm.model.trim() || provider?.model)
+  const localModel = $derived(local ? model : LLM.find(p => p.kind === 'ollama')?.model)
+  const server = $derived(['custom', 'ollama'].includes(config.llm.kind) ? config.llm.base_url : '')
+  const destination = $derived(JSON.stringify(config.llm))
+  let consent = $state('')
+  let shareProject = $state(false)
+  const intelligence = $derived(sessionAI(mode, config.llm, consent === destination, !!s?.project && shareProject))
+  const searchOnly = $derived(mode === 'off' || (mode === 'configured' && !!s?.project && !shareProject))
+  function resetConsent() {
+    consent = ''
+    shareProject = false
+  }
+  function start() {
+    if (!intelligence) return
+    void session.act({ start: { intelligence, output, meeting, mic, automatic, discreet } })
+    resetConsent()
+  }
   const data = $derived(session.content)
   const card = $derived(data.card)
   const lines = $derived([...data.lines].sort((a,b) => b.at - a.at))
@@ -84,7 +105,6 @@
     {#if meeting}
       <label class="linha"><input type="checkbox" bind:checked={mic} />{t('Incluir meu microfone')}</label>
       {#if mic}<p class="erro miudo">{t('Silenciar a chamada não silencia o Prosa. Use fones e desligue o microfone aqui quando necessário.')}</p>{/if}
-      <label class="linha"><input type="checkbox" bind:checked={automatic} />{t('Sugerir respostas ao detectar perguntas')}</label>
     {/if}
     <label class="linha"><input type="checkbox" bind:checked={discreet} />{t('Modo discreto')}</label>
     <p class="fraco miudo">{t('O modo discreto oculta o texto do indicador. A janela principal ainda pode aparecer ao compartilhar a tela.')}</p>
@@ -112,9 +132,49 @@
     {#if config.stt.kind !== 'local'}
       <button class="texto" onclick={() => app.page = 'modelos'}>{t('Selecione o Whisper local em Modelos para começar.')}</button>
     {/if}
-    <p class="miudo">{ai ? t('Whisper e Ollama locais. Notas e resumo automáticos.') : t('Transcrição local e notas manuais. Para gerar resumos e respostas, configure o Ollama local.')}</p>
-    <div><button class="botao cheio" disabled={indexing || !!preview || !output || config.stt.kind !== 'local'} onclick={() => session.act({ start: { output, meeting, mic, automatic, discreet } })}>{t('Iniciar escuta')}</button></div>
+    <article class="pilha">
+      <div class="linha">
+        <label for="assistant-ai">{t('IA para notas, resumos e sugestões')}</label>
+        <select id="assistant-ai" class="cresce" bind:value={mode} onchange={resetConsent}>
+          <option value="off">{t('Sem IA de texto')}</option>
+          <option value="local">{t('Ollama local')} · {localModel}</option>
+          {#if !local && config.llm.kind !== 'antigravity_cli'}
+            <option value="configured">{provider?.name}{model ? ' · ' + model : ''}</option>
+          {/if}
+        </select>
+        <button class="texto" onclick={() => app.page = 'modelos'}>{t('Modelos')}</button>
+      </div>
+      {#if mode === 'configured'}
+        {#if server}<small>{parseServer(server)?.origin}</small>{/if}
+        {#if isExposed(server)}<p class="erro">{t('Este servidor recebe o texto sem criptografia.')}</p>{/if}
+        <small>{t('O áudio fica neste computador. O provedor pode cobrar pelas consultas e guardar os textos enviados.')}</small>
+        <label class="linha">
+          <input id="assistant-consent" type="checkbox" checked={consent === destination}
+            onchange={e => { resetConsent(); if (e.currentTarget.checked) consent = destination }} />
+          {t('Autorizo enviar a transcrição, o resumo e as perguntas a {nome} nesta sessão.', { nome: providerName(config.llm.kind) })}
+        </label>
+        {#if s.project}
+          <label class="linha">
+            <input type="checkbox" disabled={consent !== destination} bind:checked={shareProject} />
+            {t('Enviar também trechos relevantes e caminhos de arquivos de {projeto} para sugerir respostas.', { projeto: s.project })}
+          </label>
+        {/if}
+      {:else if mode === 'local'}
+        <small>{t('O Ollama precisa estar em execução com o modelo instalado neste computador.')}</small>
+      {:else}
+        <small>{t('Transcrição local, notas manuais e busca no projeto.')}</small>
+      {/if}
+      {#if config.llm.kind === 'antigravity_cli'}
+        <small>{t('Escolha outra IA em Modelos. O Antigravity não permite desativar a busca na web.')}</small>
+      {/if}
+      {#if searchOnly && s.project}<small>{t('As perguntas mostram apenas os trechos encontrados localmente.')}</small>{/if}
+      {#if meeting && (!searchOnly || s.project)}
+        <label class="linha"><input type="checkbox" bind:checked={automatic} />{searchOnly ? t('Buscar na base ao detectar perguntas') : t('Sugerir respostas ao detectar perguntas')}</label>
+      {/if}
+    </article>
+    <div><button class="botao cheio" disabled={indexing || !!preview || !output || config.stt.kind !== 'local' || !intelligence} onclick={start}>{t('Iniciar escuta')}</button></div>
   {:else if s}
+    <small>{s.provider ? t('IA desta sessão · {nome}', { nome: providerName(s.provider) }) : t('Sem IA de texto')}</small>
     <div class="linha">
       <strong class="numeros">{clock(s.elapsed)}</strong>
       <meter min="0" max="1" value={Math.min(1, s.level * 6)} aria-label={t('Saída de áudio')}></meter>
@@ -131,7 +191,9 @@
       <div class="linha">
         {#if s.meeting}
           <label class="linha"><input type="checkbox" checked={s.mic} disabled={!s.mic && !session.paused} onchange={e => session.act({ mic: { enabled: e.currentTarget.checked } })} />{t('Incluir meu microfone')}</label>
-          <label class="linha"><input type="checkbox" checked={s.automatic} onchange={e => session.act({ automatic: { enabled: e.currentTarget.checked } })} />{t('Sugerir respostas ao detectar perguntas')}</label>
+          {#if s.can_suggest || s.project}
+            <label class="linha"><input type="checkbox" checked={s.automatic} onchange={e => session.act({ automatic: { enabled: e.currentTarget.checked } })} />{s.can_suggest ? t('Sugerir respostas ao detectar perguntas') : t('Buscar na base ao detectar perguntas')}</label>
+          {/if}
         {/if}
         <label class="linha"><input type="checkbox" checked={s.discreet} onchange={e => session.act({ discreet: { enabled: e.currentTarget.checked } })} />{t('Modo discreto')}</label>
       </div>
@@ -158,13 +220,13 @@
       </div>
       <p class="fraco miudo">{t('A sessão fica na memória até você descartá-la ou sair do Prosa.')}</p>
     {/if}
-    {#if (s.phase === 'listening' || s.phase === 'review') && (s.ai || s.project)}
+    {#if (s.phase === 'listening' || s.phase === 'review') && (s.can_suggest || s.project)}
       <form class="linha" onsubmit={(e) => {
         e.preventDefault()
         void session.act({ suggest: { question: question.trim() || latest } })
       }}>
         <input class="cresce" aria-label={t('Pergunta')} placeholder={t('Digite uma pergunta ou use a última fala')} bind:value={question} maxlength="800" />
-        <button class="botao" disabled={data.card?.pending || (!question.trim() && !latest)}>{s.ai ? t('Sugerir resposta') : t('Buscar na base')}</button>
+        <button class="botao" disabled={data.card?.pending || (!question.trim() && !latest)}>{s.can_suggest ? t('Sugerir resposta') : t('Buscar na base')}</button>
       </form>
     {/if}
     {#if card?.question}
@@ -205,7 +267,7 @@
       <div class="lista">
         {#each lines as line}
           <p><small>{clock(line.at)} · {origin(line)}</small> {line.text}
-            {#if (s.ai || s.project) && line.kind !== 'pause' && (s.phase === 'listening' || s.phase === 'review')}
+            {#if (s.can_suggest || s.project) && line.kind !== 'pause' && (s.phase === 'listening' || s.phase === 'review')}
               <button class="texto miudo" onclick={() => { question = line.text; void session.act({ suggest: { question } }) }}>{t('Consultar')}</button>
             {/if}
           </p>

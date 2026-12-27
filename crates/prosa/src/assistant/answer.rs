@@ -52,7 +52,8 @@ pub fn suggest(app: &Arc<App>, question: String) -> Result<(), String> {
     s.answer_cancel = Arc::default();
     let token = s.answer_cancel.clone();
     let index = s.index.clone();
-    let cfg = s.llm.clone();
+    // Sem autorização para enviar os trechos, a consulta fica restrita ao índice local.
+    let cfg = s.llm.clone().filter(|_| s.view.can_suggest);
     let recent: Vec<_> = s
         .content
         .lines
@@ -95,7 +96,7 @@ pub fn suggest(app: &Arc<App>, question: String) -> Result<(), String> {
                         .to_string(),
                     web_search: false,
                 };
-                match llm::complete(&cfg, None, &prompt, &token) {
+                match notes::complete(&app, &cfg, &prompt, &token) {
                     Ok(raw) => {
                         if let Some((text, refs)) = checked(&raw, &hits) {
                             answer = text;
@@ -103,11 +104,11 @@ pub fn suggest(app: &Arc<App>, question: String) -> Result<(), String> {
                         }
                     }
                     Err(_) => {
-                        answer = t!("O Ollama não respondeu. A transcrição foi preservada.").into()
+                        answer = t!("A IA não respondeu. Confira a configuração em Modelos. A transcrição foi preservada.").into()
                     }
                 }
             } else {
-                answer=t!("Consulte os trechos encontrados. Para gerar uma resposta, configure o Ollama local.").into()
+                answer = t!("Busca local. Confira os trechos encontrados no projeto.").into()
             }
         }
         let mut s = lock(&app.assistant);

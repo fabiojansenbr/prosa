@@ -1,3 +1,5 @@
+import type { Config } from './api'
+import { isLoopback } from './address'
 import { clock } from './format'
 import { t } from './texto'
 
@@ -16,4 +18,16 @@ export function markdown(data: Content, transcript: boolean) {
     : []
   return ['# Prosa', data.summary, ...section(t('Notas'), data.notes),
     ...(transcript ? section(t('Transcrição'), data.lines) : [])].filter(Boolean).join('\n\n') + '\n'
+}
+
+export type Intelligence = 'off' | 'local' | { configured: { expected: Config['llm']; share_project: boolean } }
+
+export function localOllama(cfg: Config['llm']) {
+  return cfg.kind === 'ollama' && (!cfg.base_url.trim() || isLoopback(cfg.base_url)) && !cfg.model.toLowerCase().includes('cloud')
+}
+
+export function sessionAI(mode: 'off' | 'local' | 'configured', cfg: Config['llm'], consent: boolean, share: boolean): Intelligence | null {
+  if (mode !== 'configured') return mode
+  if (!consent || cfg.kind === 'antigravity_cli') return null
+  return { configured: { expected: { ...cfg }, share_project: share } }
 }
