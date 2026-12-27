@@ -54,6 +54,11 @@ pub struct Status {
     output: String,
     gap: bool,
     meeting: bool,
+    mic: bool,
+    automatic: bool,
+    discreet: bool,
+    suggestion: String,
+    has_card: bool,
     partial: String,
     revision: u64,
     project: String,
@@ -70,6 +75,8 @@ pub struct Session {
     selection: Option<Selection>,
     index: Option<Arc<Mutex<Index>>>,
     answer_cancel: Arc<AtomicBool>,
+    last_question: Option<(u64, String)>,
+    mic_id: String,
     pulse: Option<Instant>,
     cancel: Arc<AtomicBool>,
 }
@@ -93,15 +100,46 @@ impl Session {
 #[derive(Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Action {
-    Start { output: String, meeting: bool },
-    Mark { text: String },
+    Start {
+        output: String,
+        meeting: bool,
+        mic: bool,
+        automatic: bool,
+        discreet: bool,
+    },
+    Mic {
+        enabled: bool,
+    },
+    Automatic {
+        enabled: bool,
+    },
+    Discreet {
+        enabled: bool,
+    },
+    Mark {
+        text: String,
+    },
     Summarize,
-    Suggest { question: String },
+    Suggest {
+        question: String,
+    },
     Pause,
     Resume,
     Stop,
     Discard,
     Open,
+}
+
+pub fn shortcut(app: &Arc<App>, free: bool) {
+    let phase = lock(&app.assistant).view.phase;
+    let action = match phase {
+        Phase::Listening => Action::Pause,
+        Phase::Paused => Action::Resume,
+        _ => return show(app),
+    };
+    if control(app, action, free).is_err() {
+        show(app)
+    }
 }
 
 pub fn show(app: &App) {
@@ -126,7 +164,12 @@ pub fn assistant_status(app: Shared, window: tauri::WebviewWindow) -> Status {
     if window.label() == "escuta" && window.is_visible().unwrap_or(false) {
         state.pulse = Some(Instant::now());
     }
-    state.view.clone()
+    let mut status = state.view.clone();
+    status.has_card = !state.content.card.answer.is_empty();
+    if !status.discreet && status.phase == Phase::Listening {
+        status.suggestion = state.content.card.answer.clone();
+    }
+    status
 }
 
 #[derive(Deserialize)]
@@ -225,10 +268,35 @@ pub fn control(app: &Arc<App>, action: Action, free: bool) -> Result<(), String>
             notes::update(app, true);
             return Ok(());
         }
-        Action::Start { output, meeting } if phase == Phase::Idle => {
+        Action::Mic { enabled }
+            if state.view.meeting
+                && (phase == Phase::Paused || (!enabled && phase == Phase::Listening)) =>
+        {
+            state.view.mic = enabled;
+            return Ok(());
+        }
+        Action::Automatic { enabled } if state.view.meeting => {
+            state.view.automatic = enabled;
+            return Ok(());
+        }
+        Action::Discreet { enabled } => {
+            state.view.discreet = enabled;
+            return Ok(());
+        }
+        Action::Start {
+            output,
+            meeting,
+            mic,
+            automatic,
+            discreet,
+        } if phase == Phase::Idle => {
             let cfg = app.config();
             state.selection = None;
             state.view.meeting = meeting;
+            state.view.mic = meeting && mic;
+            state.mic_id = cfg.microphone;
+            state.view.automatic = meeting && automatic;
+            state.view.discreet = discreet;
             state.llm = notes::allowed(&cfg.llm).then_some(cfg.llm);
             state.view.ai = state.llm.is_some();
             state.view.output = output;
@@ -332,14 +400,33 @@ fn listen(
         drop(state);
         thread::sleep(Duration::from_millis(50));
     }
-    let (tx, rx) = mpsc::sync_channel(64);
+    let (tx, rx) = mpsc::sync_channel(128);
     let sink = input::Sink {
         tx,
+        mic: false,
         broken: Arc::default(),
         gap: Arc::default(),
     };
     let mut source = input::open(output, sink.clone())?;
-    let (send, work) = mpsc::sync_channel(160);
+    let mic_id = {
+        let s = lock(&app.assistant);
+        if !s.current(token) || s.view.phase != Phase::Starting {
+            return Ok(());
+        }
+        s.view.mic.then(|| s.mic_id.clone())
+    };
+    let mut mic = mic_id
+        .map(|id| {
+            input::microphone(
+                &id,
+                input::Sink {
+                    mic: true,
+                    ..sink.clone()
+                },
+            )
+        })
+        .transpose()?;
+    let (send, work) = mpsc::sync_channel(256);
     let worker = {
         let app = app.clone();
         let token = token.clone();
@@ -352,10 +439,14 @@ fn listen(
         let now = Instant::now();
         source.tick(&sink);
         let mut level = 0.0f32;
-        for pcm in rx.try_iter() {
+        for (is_mic, pcm) in rx.try_iter() {
+            if is_mic && mic.is_none() {
+                continue;
+            }
             level = level.max(audio::rms(&pcm));
             if send
                 .try_send(transcribe::Block {
+                    mic: is_mic,
                     at: offset + start.elapsed().as_millis() as u64,
                     pcm,
                 })
@@ -389,9 +480,14 @@ fn listen(
         state.view.elapsed = offset + start.elapsed().as_millis() as u64;
         state.view.level = level.max(state.view.level * 0.78);
         state.view.gap |= sink.gap.load(Ordering::Acquire);
+        let muted = !state.view.mic;
         drop(state);
+        if muted {
+            mic.take();
+        }
         thread::sleep(Duration::from_millis(50).saturating_sub(now.elapsed()));
     }
+    drop(mic);
     drop(source);
     drop(send);
     worker
@@ -423,12 +519,13 @@ mod tests {
         let (tx, rx) = mpsc::sync_channel(1);
         let sink = input::Sink {
             tx,
+            mic: false,
             broken: Arc::default(),
             gap: Arc::default(),
         };
         sink.push(vec![0.3]);
         sink.push(vec![0.4]);
         assert!(sink.gap.load(Ordering::Acquire));
-        assert_eq!(rx.try_recv().unwrap(), [0.3]);
+        assert_eq!(rx.try_recv().unwrap().1, [0.3]);
     }
 }

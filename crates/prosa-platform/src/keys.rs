@@ -465,6 +465,7 @@ impl fmt::Display for Combo {
 pub struct Matcher {
     modes: Vec<(Mode, Combo)>,
     cancel: Vec<Combo>,
+    assistant: Vec<Combo>,
     held: Vec<Key>,
     /// Combinação completa que ainda pode virar outra, e quando passa a valer.
     pending: Option<(usize, u64)>,
@@ -487,6 +488,13 @@ impl Matcher {
                 .collect()
         };
         let cancel = parse(&shortcuts.cancel)?;
+        let assistant = parse(&shortcuts.assistant)?;
+        if let Some(combo) = assistant.iter().find(|c| cancel.contains(c)) {
+            return Err(Error::NotConfigured(t!(
+                "atalho \"{atalho}\" está em mais de uma função",
+                atalho = combo
+            )));
+        }
         let mut modes: Vec<(Mode, Combo)> = vec![];
         for (mode, list) in [
             (Mode::Dictate, &shortcuts.dictate),
@@ -495,7 +503,7 @@ impl Matcher {
         ] {
             for combo in parse(list)? {
                 let taken = modes.iter().any(|(m, c)| *m != mode && *c == combo);
-                if taken || cancel.contains(&combo) {
+                if taken || cancel.contains(&combo) || assistant.contains(&combo) {
                     let why = t!(
                         "atalho \"{atalho}\" está em mais de uma função",
                         atalho = combo
@@ -507,6 +515,7 @@ impl Matcher {
         }
         Ok(Self {
             modes,
+            assistant,
             cancel,
             held: vec![],
             pending: None,
@@ -526,7 +535,10 @@ impl Matcher {
 
     fn uses(&self, test: impl Fn(Key) -> bool + Copy) -> bool {
         let modes = self.modes.iter().map(|(_, c)| c);
-        modes.chain(&self.cancel).any(|c| c.uses(test))
+        modes
+            .chain(&self.assistant)
+            .chain(&self.cancel)
+            .any(|c| c.uses(test))
     }
 
     /// Há combinação valendo ou prestes a valer.
@@ -580,6 +592,15 @@ impl Matcher {
                 self.take(key);
             }
             return vec![Cancel];
+        }
+        if self
+            .assistant
+            .iter()
+            .any(|c| c.held_in(&self.held) && c.covers(&self.held))
+        {
+            self.pending = None;
+            self.take(key);
+            return vec![HotkeyEvent::Assistant];
         }
         let best = (0..self.modes.len())
             .filter(|&i| {
@@ -740,6 +761,7 @@ mod tests {
             dictate: own(dictate),
             ask: own(ask),
             translate: own(translate),
+            assistant: vec![],
             cancel: vec!["Escape".into()],
         }
     }
@@ -804,6 +826,26 @@ mod tests {
         assert!(!clash(shortcuts(&["Fn", "", "Fn"], &[], &[])));
     }
 
+    #[test]
+    fn assistant_only_fires_once_on_press() {
+        let mut cfg = shortcuts(&[], &[], &[]);
+        cfg.assistant = vec!["Control+KeyJ".into()];
+        let mut m = Matcher::new(&cfg).unwrap();
+        assert_eq!(
+            play(
+                &mut m,
+                &[
+                    ("+ControlLeft", 0),
+                    ("+KeyJ", 10),
+                    ("+KeyJ", 11),
+                    ("-KeyJ", 50)
+                ]
+            ),
+            vec![HotkeyEvent::Assistant]
+        );
+        cfg.ask = cfg.assistant.clone();
+        assert!(Matcher::new(&cfg).is_err());
+    }
     #[test]
     fn default_shortcuts_are_valid() {
         Matcher::new(&Shortcuts::default()).unwrap();

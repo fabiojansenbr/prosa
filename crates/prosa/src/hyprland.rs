@@ -36,12 +36,22 @@ fn upgrade(file: &str) -> String {
 fn write_keys(file: &str, shortcuts: &Shortcuts) -> Result<(String, Vec<String>)> {
     let mut refused = vec![];
     let mut out = file.to_owned();
+    if !shortcuts.assistant.is_empty()
+        && !out.contains("local assistant = ")
+        && out.contains("bind(dictate,")
+    {
+        out=out.replacen("bind(dictate,", "local assistant = {}\nbind(assistant, \"prosa assistant\", \"Prosa: Assistant\")\nbind(dictate,",1);
+    }
     for (name, combos) in [
         ("dictate", &shortcuts.dictate),
         ("ask", &shortcuts.ask),
         ("translate", &shortcuts.translate),
+        ("assistant", &shortcuts.assistant),
         ("cancel", &shortcuts.cancel),
     ] {
+        if name == "assistant" && combos.is_empty() && !out.contains("local assistant = ") {
+            continue;
+        }
         let mut keys = vec![];
         for text in combos {
             let combo = Combo::parse(text)?;
@@ -128,6 +138,7 @@ fn clashes(binds: &Value, shortcuts: &Shortcuts) -> Vec<String> {
         Combo::parse(text).is_ok_and(|c| !BUILT_IN.contains(&c.to_string().as_str()))
     });
     dictate
+        .chain(&shortcuts.assistant)
         .chain(&shortcuts.ask)
         .chain(&shortcuts.translate)
         .filter_map(of)
@@ -225,6 +236,7 @@ mod tests {
                 dictate: list(&["AltRight", "Mouse4"]),
                 ask: list(&["Super+J", "AltRight+Shift"]),
                 translate: vec![],
+                assistant: vec![],
                 cancel: list(&["Escape"]),
             },
         )

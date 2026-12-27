@@ -33,6 +33,7 @@ const TIMEOUT: Duration = Duration::from_secs(2);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Request {
+    Assistant,
     Start(Mode),
     /// Com modo, só a gravação dele: é o soltar daquele atalho.
     Stop(Option<Mode>),
@@ -112,6 +113,7 @@ impl Request {
             ["cancel"] => Self::Cancel,
             ["status"] => Self::Status { json: false },
             ["status", "--json"] => Self::Status { json: true },
+            ["assistant" | "assistente" | "asistente"] => Self::Assistant,
             ["show"] => Self::Show,
             ["quit"] => Self::Quit,
             _ => return None,
@@ -131,6 +133,7 @@ impl Request {
             Self::Cancel => "cancel".into(),
             Self::Status { json: false } => "status".into(),
             Self::Status { json: true } => "status --json".into(),
+            Self::Assistant => "assistant".into(),
             Self::Show => "show".into(),
             Self::Quit => "quit".into(),
         }
@@ -139,6 +142,7 @@ impl Request {
     /// O que o pedido faz com a gravação; `None` para os que não mexem nela.
     pub fn event(&self) -> Option<Event> {
         Some(match self {
+            Self::Assistant => Event::Assistant,
             Self::Start(m) => Event::Press(*m),
             Self::Stop(m) => Event::Stop(*m),
             Self::Toggle(m) => Event::Toggle(*m),

@@ -3,8 +3,9 @@
   import type { Shortcuts } from '../lib/api'
   import { check, comboLabel, join, mouseKey, SLOT, type Slot } from '../lib/shortcuts'
 
-  let { value = $bindable(), slots = ['dictate', 'ask', 'translate', 'cancel'] }: { value: Shortcuts; slots?: Slot[] } = $props()
+  let { value = $bindable(), slots = ['dictate', 'ask', 'translate', 'assistant', 'cancel'] }: { value: Shortcuts; slots?: Slot[] } = $props()
   const HINT: Record<Slot, string> = {
+    assistant: t('Abre o assistente ou pausa e retoma a sessão atual.'),
     dictate: t('A fala vira texto no campo em foco. Encerra qualquer modo.'),
     ask: t('Pergunta ou instrução sobre o texto selecionado.'),
     translate: t('A fala vira texto em outro idioma.'),

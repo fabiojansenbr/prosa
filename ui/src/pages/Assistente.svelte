@@ -27,13 +27,16 @@
     finally { indexing = false }
   }
   let meeting = $state(false)
+  let mic = $state(false)
+  let automatic = $state(false)
+  let discreet = $state(true)
   let note = $state('')
   let include = $state(false)
   let confirmDiscard = $state(false)
   const ai = $derived(config.llm.kind === 'ollama' && (!config.llm.base_url.trim() || isLoopback(config.llm.base_url)) && !config.llm.model.toLowerCase().includes('cloud'))
   const data = $derived(session.content)
   const card = $derived(data.card)
-  const lines = $derived([...data.lines].reverse())
+  const lines = $derived([...data.lines].sort((a,b) => b.at - a.at))
   async function download() {
     try {
       await saveFile('prosa.md', new Blob([markdown(data, include)], { type: 'text/markdown' }))
@@ -77,6 +80,13 @@
     </div>
     {#if loaded && !devices.length}<p role="alert">{t('Nenhuma saída compatível encontrada.')}</p>{/if}
     <p class="fraco">{t('Outros aplicativos e notificações também podem ser ouvidos. Avise os participantes e obtenha autorização antes de iniciar.')}</p>
+    {#if meeting}
+      <label class="linha"><input type="checkbox" bind:checked={mic} />{t('Incluir meu microfone')}</label>
+      {#if mic}<p class="erro miudo">{t('Silenciar a chamada não silencia o Prosa. Use fones e desligue o microfone aqui quando necessário.')}</p>{/if}
+      <label class="linha"><input type="checkbox" bind:checked={automatic} />{t('Sugerir respostas ao detectar perguntas')}</label>
+    {/if}
+    <label class="linha"><input type="checkbox" bind:checked={discreet} />{t('Modo discreto')}</label>
+    <p class="fraco miudo">{t('O modo discreto oculta o texto do indicador. A janela principal ainda pode aparecer ao compartilhar a tela.')}</p>
     <article class="pilha">
       <div class="linha">
         <h2 class="cresce">{t('Base de conhecimento')}</h2>
@@ -102,7 +112,7 @@
       <button class="texto" onclick={() => app.page = 'modelos'}>{t('Selecione o Whisper local em Modelos para começar.')}</button>
     {/if}
     <p class="miudo">{ai ? t('Whisper e Ollama locais. Notas e resumo automáticos.') : t('Transcrição local e notas manuais. Para gerar resumos e respostas, configure o Ollama local.')}</p>
-    <div><button class="botao cheio" disabled={indexing || !!preview || !output || config.stt.kind !== 'local'} onclick={() => session.act({ start: { output, meeting } })}>{t('Iniciar escuta')}</button></div>
+    <div><button class="botao cheio" disabled={indexing || !!preview || !output || config.stt.kind !== 'local'} onclick={() => session.act({ start: { output, meeting, mic, automatic, discreet } })}>{t('Iniciar escuta')}</button></div>
   {:else if s}
     <div class="linha">
       <strong class="numeros">{clock(s.elapsed)}</strong>
@@ -116,10 +126,21 @@
         <button class="botao perigo" disabled={s.phase === 'stopping' || s.phase === 'pausing'} onclick={() => session.act('stop')}>{t('Encerrar')}</button>
       {/if}
     </div>
+    {#if session.active}
+      <div class="linha">
+        {#if s.meeting}
+          <label class="linha"><input type="checkbox" checked={s.mic} disabled={!s.mic && !session.paused} onchange={e => session.act({ mic: { enabled: e.currentTarget.checked } })} />{t('Incluir meu microfone')}</label>
+          <label class="linha"><input type="checkbox" checked={s.automatic} onchange={e => session.act({ automatic: { enabled: e.currentTarget.checked } })} />{t('Sugerir respostas ao detectar perguntas')}</label>
+        {/if}
+        <label class="linha"><input type="checkbox" checked={s.discreet} onchange={e => session.act({ discreet: { enabled: e.currentTarget.checked } })} />{t('Modo discreto')}</label>
+      </div>
+      {#if s.mic}<p class="erro miudo">{t('Silenciar a chamada não silencia o Prosa. Use fones e desligue o microfone aqui quando necessário.')}</p>
+      {:else if s.meeting && !session.paused}<small>{t('Pause para incluir o microfone.')}</small>{/if}
+    {/if}
     {#if confirmDiscard}
       <div class="linha">
         <p>{t('Descartar a sessão e todas as notas não exportadas?')}</p>
-        <button class="botao perigo" onclick={() => { confirmDiscard = false; note = ''; void session.act('discard') }}>{t('Descartar')}</button>
+        <button class="botao perigo" onclick={() => { confirmDiscard = false; note = ''; question = ''; mic = false; include = false; void session.act('discard') }}>{t('Descartar')}</button>
         <button class="botao" onclick={() => confirmDiscard = false}>{t('Cancelar')}</button>
       </div>
     {/if}

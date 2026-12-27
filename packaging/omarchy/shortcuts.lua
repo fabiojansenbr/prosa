@@ -1,10 +1,11 @@
 -- Prosa shortcuts. Omarchy loads ~/.config/prosa/shortcuts.lua when Prosa is the selected
 -- backend; it already binds Right Alt and Alt+Space to dictation.
--- This file is yours. Prosa only rewrites the four lines below, when you change a shortcut in
+-- This file is yours. Prosa only rewrites the five lines below, when you change a shortcut in
 -- Settings or click the button that saves the shortcuts to Hyprland.
 local dictate = {}
 local ask = { "ALT + SHIFT + SPACE" }
 local translate = { "ALT + CTRL + SPACE" }
+local assistant = {}
 local cancel = { "Escape" }
 
 -- Ctrl+Space is also the prefix of tmux and Herdr: with a terminal in focus, it stays with the
@@ -49,6 +50,7 @@ local names = ({
 })[tag:sub(1, 2)] or { "dictate", "ask", "translate", "cancel" }
 bind(dictate, "prosa toggle dictate", "Prosa: " .. names[1])
 bind(ask, "prosa toggle ask", "Prosa: " .. names[2])
+bind(assistant, "prosa assistant", "Prosa: Assistant")
 bind(translate, "prosa toggle translate", "Prosa: " .. names[3])
 
 -- Cancel belongs to Prosa only while its recording strip is on screen; otherwise the key goes

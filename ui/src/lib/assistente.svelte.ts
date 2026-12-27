@@ -20,9 +20,14 @@ type Status = {
   revision: number
   partial: string
   meeting: boolean
+  automatic: boolean
+  mic: boolean
+  discreet: boolean
+  suggestion: string
+  has_card: boolean
   ai: boolean
 }
-type Action = { suggest: { question: string } } | 'pause' | 'resume' | 'stop' | 'open' | 'discard' | 'summarize' | { mark: { text: string } } | { start: { output: string; meeting: boolean } }
+type Action = { mic: { enabled: boolean } } | { automatic: { enabled: boolean } } | { discreet: { enabled: boolean } } | { suggest: { question: string } } | 'pause' | 'resume' | 'stop' | 'open' | 'discard' | 'summarize' | { mark: { text: string } } | { start: { output: string; meeting: boolean; mic: boolean; automatic: boolean; discreet: boolean } }
 
 export class Assistant {
   status = $state<Status>()

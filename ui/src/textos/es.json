@@ -662,5 +662,16 @@
   "Remover": "Quitar",
   "Sugerir resposta": "Sugerir respuesta",
   "Usar estes arquivos": "Usar estos archivos",
-  "{n} arquivos na base local": "{n} archivos en la base local"
+  "{n} arquivos na base local": "{n} archivos en la base local",
+  "Abrir assistente": "Abrir asistente",
+  "Desligar microfone": "Desactivar micrófono",
+  "Incluir meu microfone": "Incluir mi micrófono",
+  "Modo discreto": "Modo discreto",
+  "O modo discreto oculta o texto do indicador. A janela principal ainda pode aparecer ao compartilhar a tela.": "El modo discreto oculta el texto del indicador. La ventana principal puede aparecer al compartir la pantalla.",
+  "Pause para incluir o microfone.": "Pausa para incluir el micrófono.",
+  "Sem microfone": "Sin micrófono",
+  "Silenciar a chamada não silencia o Prosa. Use fones e desligue o microfone aqui quando necessário.": "Silenciar la llamada no silencia Prosa. Usa auriculares y desactiva el micrófono aquí cuando sea necesario.",
+  "Sugerir respostas ao detectar perguntas": "Sugerir respuestas al detectar preguntas",
+  "Sugestão disponível. Clique para conferir.": "Sugerencia disponible. Haz clic para verla.",
+  "Abre o assistente ou pausa e retoma a sessão atual.": "Abre el asistente o pausa y reanuda la sesión actual."
 }

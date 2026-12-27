@@ -14,7 +14,7 @@ export type Tone = 'auto' | 'casual' | 'neutral' | 'formal' | 'technical'
 export type Retention = 'forever' | 'year' | 'month' | 'week' | 'day' | 'never'
 
 export interface AppRule { app: string; cleanup: Cleanup | null; tone: Tone; note: string }
-export interface Shortcuts { dictate: string[]; ask: string[]; translate: string[]; cancel: string[] }
+export interface Shortcuts { assistant: string[]; dictate: string[]; ask: string[]; translate: string[]; cancel: string[] }
 export interface Site { name: string; url: string }
 
 export interface Config {

@@ -129,9 +129,46 @@ fn search(index: &Mutex<prosa_core::assistant::Index>, question: &str) -> Vec<Hi
     lock(index).search(question).unwrap_or_default()
 }
 
+/// Só uma fala estabilizada do sistema pode disparar um cartão automático.
+pub(super) fn question(text: &str, at: u64, last: &mut Option<(u64, String)>) -> bool {
+    let clean = text.trim().to_lowercase();
+    let key = clean.trim_matches(|c: char| !c.is_alphanumeric());
+    if key.split_whitespace().count() < 2 {
+        return false;
+    }
+    let interrogative = [
+        "como ", "qual ", "quais ", "quando ", "por que ", "quanto ", "onde ", "quem ", "what ",
+        "how ", "why ", "when ", "cómo ", "qué ", "cuándo ", "cuál ",
+    ]
+    .iter()
+    .any(|p| key.starts_with(p));
+    if !clean.contains('?') && !interrogative {
+        return false;
+    }
+    if let Some((time, previous)) = last {
+        let elapsed = at.saturating_sub(*time);
+        if elapsed < 2000
+            || (elapsed < 30000 && (key == previous || key.starts_with(previous.as_str())))
+        {
+            return false;
+        }
+    }
+    *last = Some((at, key.to_owned()));
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn repeated_questions_are_suppressed() {
+        let mut previous = None;
+        assert!(!question("Vamos começar.", 0, &mut previous));
+        assert!(question("Como funciona o Prosa?", 1000, &mut previous));
+        assert!(!question("Como funciona o Prosa?", 6000, &mut previous));
+        assert!(question("E no Windows?", 9000, &mut previous));
+        assert!(question("Como funciona o Prosa?", 50000, &mut previous));
+    }
     #[test]
     fn references_must_come_from_the_query() {
         let hits = [Hit {

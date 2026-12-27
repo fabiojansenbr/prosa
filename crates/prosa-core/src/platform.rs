@@ -31,6 +31,7 @@ pub enum Delivery {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HotkeyEvent {
+    Assistant,
     Press(Mode),
     Release(Mode),
     Cancel,
@@ -39,6 +40,7 @@ pub enum HotkeyEvent {
 impl From<HotkeyEvent> for Event {
     fn from(hotkey: HotkeyEvent) -> Self {
         match hotkey {
+            HotkeyEvent::Assistant => Self::Assistant,
             HotkeyEvent::Press(m) => Self::Press(m),
             HotkeyEvent::Release(m) => Self::Release(m),
             HotkeyEvent::Cancel => Self::Cancel,

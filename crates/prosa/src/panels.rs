@@ -323,7 +323,7 @@ pub fn show_card(app: &AppHandle) {
     }
 }
 
-const ASSISTANT_SIZE: (i32, i32) = (510, 54);
+const ASSISTANT_SIZE: (i32, i32) = (588, 94);
 pub fn show_assistant(app: &AppHandle) -> Result<()> {
     let window = match app.get_webview_window("escuta") {
         Some(w) => w,

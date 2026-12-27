@@ -25,7 +25,7 @@
       },
       "dangerousDisableAssetCspModification": ["style-src"],
       "freezePrototype": true,
-      "capabilities": ["principal", "faixa", "cartao"]
+      "capabilities": ["principal", "faixa", "cartao", "escuta"]
     }
   },
   "plugins": {

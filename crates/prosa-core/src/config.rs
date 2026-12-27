@@ -109,6 +109,7 @@ pub struct Shortcuts {
     pub dictate: Vec<String>,
     pub ask: Vec<String>,
     pub translate: Vec<String>,
+    pub assistant: Vec<String>,
     pub cancel: Vec<String>,
 }
 
@@ -251,6 +252,7 @@ impl Default for Shortcuts {
             dictate: vec!["AltRight".into(), "Alt+Space".into()],
             ask: vec!["Alt+Shift+Space".into()],
             translate: vec!["Alt+Control+Space".into()],
+            assistant: vec![],
             cancel: vec!["Escape".into()],
         }
     }
@@ -266,6 +268,7 @@ impl Default for Shortcuts {
             dictate: vec![main.into()],
             ask: vec![format!("{main}+Space")],
             translate: vec![format!("{main}+Shift")],
+            assistant: vec![],
             cancel: vec!["Escape".into()],
         }
     }

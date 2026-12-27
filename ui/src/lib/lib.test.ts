@@ -6,7 +6,7 @@ import { findLangs, langName, systemLang } from './langs'
 import { asText, inline, parse, plain, safeUrl, withoutBold } from './markdown'
 import { check, join, mouseKey } from './shortcuts'
 
-const shortcuts = { dictate: ['AltRight'], ask: ['AltRight+Space'], translate: ['AltRight+Shift'], cancel: ['Escape'] }
+const shortcuts = { dictate: ['AltRight'], ask: ['AltRight+Space'], translate: ['AltRight+Shift'], assistant: [], cancel: ['Escape'] }
 
 describe('atalhos', () => {
   it('normaliza ordem, apelidos e letras soltas', () => {

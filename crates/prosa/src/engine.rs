@@ -130,6 +130,10 @@ impl Engine {
                 let free = self.session.state == State::Idle && self.mic_test.is_none();
                 let _ = reply.send(crate::assistant::control(&self.app, action, free));
             }
+            Msg::Event(Event::Assistant, ..) => {
+                let free = self.session.state == State::Idle && self.mic_test.is_none();
+                crate::assistant::shortcut(&self.app, free);
+            }
             Msg::Event(..) if crate::app::lock(&self.app.assistant).busy() => {}
             Msg::MicTest(true, reply) if crate::app::lock(&self.app.assistant).busy() => {
                 let _ = reply.send(Err(Error::Microphone(

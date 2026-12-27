@@ -4,6 +4,7 @@ use prosa_core::{config::SttConfig, stt, Error};
 use prosa_local::window::{Excerpt, Window};
 
 pub(super) struct Block {
+    pub mic: bool,
     pub at: u64,
     pub pcm: Vec<f32>,
 }
@@ -14,10 +15,10 @@ pub(super) fn work(
     token: &Arc<AtomicBool>,
     rx: mpsc::Receiver<Block>,
 ) -> Result<(), String> {
-    let mut window = Window::default();
-    let mut last = 0;
+    let mut windows = [Window::default(), Window::default()];
+    let mut last = [0; 2];
     let preview = std::cell::Cell::new(true);
-    let read = |excerpt: Excerpt, now: u64| -> Result<(), String> {
+    let read = |excerpt: Excerpt, now: u64, mic: bool| -> Result<(), String> {
         if token.load(Ordering::Acquire) {
             return Ok(());
         }
@@ -44,13 +45,23 @@ pub(super) fn work(
             return Ok(());
         }
         let at = now.saturating_sub(excerpt.ago_ms);
-        s.content.lines.push(notes::Line {
-            at,
-            text,
-            kind: "system",
-        });
+        let kind = if mic { "mic" } else { "system" };
+        if s.content.lines.iter().rev().take(4).any(|l| {
+            l.kind != kind && l.at.abs_diff(at) < 1600 && l.text.eq_ignore_ascii_case(&text)
+        }) {
+            return Ok(());
+        }
+        let question = (!mic
+            && s.view.automatic
+            && s.view.phase == Phase::Listening
+            && answer::question(&text, at, &mut s.last_question))
+        .then(|| text.clone());
+        s.content.lines.push(notes::Line { at, text, kind });
         s.view.revision += 1;
         drop(s);
+        if let Some(q) = question {
+            let _ = answer::suggest(app, q);
+        }
         notes::update(app, false);
         Ok(())
     };
@@ -58,13 +69,16 @@ pub(super) fn work(
         if token.load(Ordering::Acquire) {
             return Ok(());
         }
-        last = block.at;
-        for excerpt in window.push(&block.pcm, preview.get()) {
-            read(excerpt, last)?
+        let track = usize::from(block.mic);
+        last[track] = block.at;
+        for excerpt in windows[track].push(&block.pcm, preview.get()) {
+            read(excerpt, block.at, block.mic)?
         }
     }
-    if let Some(excerpt) = window.finish() {
-        read(excerpt, last)?
+    for (track, window) in windows.iter().enumerate() {
+        if let Some(excerpt) = window.finish() {
+            read(excerpt, last[track], track == 1)?
+        }
     }
     Ok(())
 }

@@ -209,5 +209,6 @@
   "Escolha uma pergunta na transcrição.": "Select a question in the transcript.",
   "Não encontrei uma resposta confirmada nas fontes.": "I couldn't confirm an answer from the sources.",
   "Não foi possível preparar esta pasta.": "Could not prepare this folder.",
-  "Transcrição": "Transcript"
+  "Transcrição": "Transcript",
+  "Microfone indisponível. Verifique as permissões e o dispositivo.": "Microphone unavailable. Check permissions and device."
 }
