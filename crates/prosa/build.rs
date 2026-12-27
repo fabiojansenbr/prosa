@@ -4,6 +4,7 @@ const COMMANDS: &[&str] = &[
     "assistant_control",
     "assistant_outputs",
     "take_assistant",
+    "assistant_content",
     "about",
     "take_settings",
     "language",

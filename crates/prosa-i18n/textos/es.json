@@ -201,5 +201,8 @@
   "Encerre o ditado ou o teste do microfone primeiro.": "Termina el dictado o la prueba de micrófono primero.",
   "Escuta interrompida. O indicador não está visível.": "Se detuvo la escucha. El indicador no está visible.",
   "Pause o assistente primeiro.": "Pausa el asistente primero.",
-  "Saída de áudio indisponível. Confira o dispositivo e as permissões.": "Salida de audio no disponible. Revisa el dispositivo y los permisos."
+  "Saída de áudio indisponível. Confira o dispositivo e as permissões.": "Salida de audio no disponible. Revisa el dispositivo y los permisos.",
+  "Escolha e instale um modelo local do Whisper em Modelos.": "Elige e instala un modelo local de Whisper en Modelos.",
+  "O Ollama não respondeu. A transcrição foi preservada.": "Ollama no respondió. Se conservó la transcripción.",
+  "Pausa na escuta": "Escucha en pausa"
 }

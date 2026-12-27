@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core'
 import { inTauri } from './api'
+import type { Content } from './assistant'
 import { t } from './texto'
 
 export type Device = { id: string; name: string }
@@ -14,8 +15,12 @@ type Status = {
   output: string
   error: string
   gap: boolean
+  revision: number
+  partial: string
+  meeting: boolean
+  ai: boolean
 }
-type Action = 'pause' | 'resume' | 'stop' | 'open' | 'discard' | { start: { output: string } }
+type Action = 'pause' | 'resume' | 'stop' | 'open' | 'discard' | 'summarize' | { mark: { text: string } } | { start: { output: string; meeting: boolean } }
 
 export class Assistant {
   status = $state<Status>()
@@ -29,12 +34,20 @@ export class Assistant {
       await invoke('assistant_control', { action })
     } catch (e) { this.failure = String(e) }
   }
-  watch() {
+  content = $state<Content>({ lines: [], notes: [], summary: '', writing: false, warning: '' })
+  watch(panel = false) {
+    let revision = -1
     let stopped = false
     let timer = 0
     const read = async () => {
       try {
-        if (inTauri) this.status = await invoke<Status>('assistant_status')
+        if (inTauri) {
+          this.status = await invoke<Status>('assistant_status')
+          if (panel && revision !== this.status.revision) {
+            this.content = await invoke<Content>('assistant_content')
+            revision = this.status.revision
+          }
+        }
         else this.failure = t('Disponível no aplicativo instalado.')
       } catch (e) { this.failure = String(e) }
       if (!stopped) timer = window.setTimeout(read, 300)

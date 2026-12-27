@@ -1,5 +1,7 @@
 //! O motor arbitra o início com os atalhos. A captura nunca espera pela interface ou pela IA.
 mod input;
+mod notes;
+mod transcribe;
 use crate::{
     app::{lock, App},
     capture::Microphone,
@@ -7,6 +9,10 @@ use crate::{
     panels,
 };
 use prosa_core::audio;
+use prosa_core::{
+    config::{LlmConfig, SttKind},
+    local,
+};
 use prosa_i18n::t;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -43,11 +49,18 @@ pub struct Status {
     error: String,
     output: String,
     gap: bool,
+    meeting: bool,
+    partial: String,
+    revision: u64,
+    ai: bool,
 }
 
 #[derive(Default)]
 pub struct Session {
     view: Status,
+    content: notes::Content,
+    llm: Option<LlmConfig>,
+    summarized: usize,
     pulse: Option<Instant>,
     cancel: Arc<AtomicBool>,
 }
@@ -70,7 +83,9 @@ impl Session {
 #[derive(Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Action {
-    Start { output: String },
+    Start { output: String, meeting: bool },
+    Mark { text: String },
+    Summarize,
     Pause,
     Resume,
     Stop,
@@ -103,6 +118,11 @@ pub fn assistant_status(app: Shared, window: tauri::WebviewWindow) -> Status {
     state.view.clone()
 }
 
+#[tauri::command]
+pub fn assistant_content(app: Shared) -> notes::Content {
+    lock(&app.assistant).content.clone()
+}
+
 #[tauri::command(async)]
 pub fn assistant_control(app: Shared, action: Action) -> Result<(), String> {
     if matches!(action, Action::Open) {
@@ -121,7 +141,27 @@ pub fn control(app: &Arc<App>, action: Action, free: bool) -> Result<(), String>
         Action::Start { .. } | Action::Resume if !free => {
             return Err(t!("Encerre o ditado ou o teste do microfone primeiro.").into())
         }
-        Action::Start { output } if phase == Phase::Idle => {
+        Action::Mark { text } if phase != Phase::Idle => {
+            let at = state.view.elapsed;
+            let text = text.trim().chars().take(2000).collect();
+            state.content.notes.push(notes::Line {
+                at,
+                text,
+                kind: "mark",
+            });
+            state.view.revision += 1;
+            return Ok(());
+        }
+        Action::Summarize if phase == Phase::Review => {
+            drop(state);
+            notes::update(app, true);
+            return Ok(());
+        }
+        Action::Start { output, meeting } if phase == Phase::Idle => {
+            let cfg = app.config();
+            state.view.meeting = meeting;
+            state.llm = notes::allowed(&cfg.llm).then_some(cfg.llm);
+            state.view.ai = state.llm.is_some();
             state.view.output = output;
         }
         Action::Resume if phase == Phase::Paused => {}
@@ -135,9 +175,11 @@ pub fn control(app: &Arc<App>, action: Action, free: bool) -> Result<(), String>
                 state.view.phase = Phase::Stopping;
                 return Ok(());
             }
+            state.cancel = Arc::default();
             state.view.phase = Phase::Review;
             drop(state);
             panels::hide_assistant(&app.handle);
+            notes::update(app, true);
             show(app);
             return Ok(());
         }
@@ -149,6 +191,12 @@ pub fn control(app: &Arc<App>, action: Action, free: bool) -> Result<(), String>
         }
         _ => return Err(t!("Assistente indisponível.").into()),
     }
+    let (cfg, reservation) = app.speech_config();
+    if cfg.stt.kind != SttKind::Local
+        || (cfg.stt.local_model_path.trim().is_empty() && local::chosen(&cfg.stt).is_none())
+    {
+        return Err(t!("Escolha e instale um modelo local do Whisper em Modelos.").into());
+    }
     state.cancel = Arc::default();
     state.view.phase = Phase::Starting;
     state.view.error.clear();
@@ -157,12 +205,24 @@ pub fn control(app: &Arc<App>, action: Action, free: bool) -> Result<(), String>
     let output = state.view.output.clone();
     let app = app.clone();
     thread::spawn(move || {
-        let result = listen(&app, &token, &output);
+        let result = listen(&app, &token, &output, cfg.stt);
+        drop(reservation);
         let mut state = lock(&app.assistant);
         if !state.current(&token) {
             return;
         }
         state.view.level = 0.;
+        state.view.partial.clear();
+        if state.view.phase == Phase::Pausing {
+            state.content.writing = false;
+            let at = state.view.elapsed;
+            state.content.lines.push(notes::Line {
+                at,
+                text: t!("Pausa na escuta").into(),
+                kind: "pause",
+            });
+            state.view.revision += 1;
+        }
         let review = state.view.phase == Phase::Stopping || result.is_err();
         state.view.phase = if review { Phase::Review } else { Phase::Paused };
         if let Err(error) = result {
@@ -171,13 +231,19 @@ pub fn control(app: &Arc<App>, action: Action, free: bool) -> Result<(), String>
         drop(state);
         if review {
             panels::hide_assistant(&app.handle);
+            notes::update(&app, true);
             show(&app);
         }
     });
     Ok(())
 }
 
-fn listen(app: &Arc<App>, token: &Arc<AtomicBool>, output: &str) -> Result<(), String> {
+fn listen(
+    app: &Arc<App>,
+    token: &Arc<AtomicBool>,
+    output: &str,
+    cfg: prosa_core::config::SttConfig,
+) -> Result<(), String> {
     let missing = t!("Escuta interrompida. O indicador não está visível.");
     panels::show_assistant(&app.handle).map_err(|_| missing)?;
     let wait = Instant::now();
@@ -202,15 +268,34 @@ fn listen(app: &Arc<App>, token: &Arc<AtomicBool>, output: &str) -> Result<(), S
         gap: Arc::default(),
     };
     let mut source = input::open(output, sink.clone())?;
+    let (send, work) = mpsc::sync_channel(160);
+    let worker = {
+        let app = app.clone();
+        let token = token.clone();
+        thread::spawn(move || transcribe::work(&app, &cfg, &token, work))
+    };
     let start = Instant::now();
     let offset = lock(&app.assistant).view.elapsed;
+    let mut fault = None;
     loop {
         let now = Instant::now();
         source.tick(&sink);
-        let level = rx
-            .try_iter()
-            .map(|block| audio::rms(&block))
-            .fold(0., f32::max);
+        let mut level = 0.0f32;
+        for pcm in rx.try_iter() {
+            level = level.max(audio::rms(&pcm));
+            if send
+                .try_send(transcribe::Block {
+                    at: offset + start.elapsed().as_millis() as u64,
+                    pcm,
+                })
+                .is_err()
+            {
+                sink.gap.store(true, Ordering::Release);
+            }
+        }
+        if worker.is_finished() {
+            break;
+        }
         let mut state = lock(&app.assistant);
         if !state.current(token) || !matches!(state.view.phase, Phase::Starting | Phase::Listening)
         {
@@ -220,12 +305,14 @@ fn listen(app: &Arc<App>, token: &Arc<AtomicBool>, output: &str) -> Result<(), S
             .pulse
             .is_none_or(|p| p.elapsed() > Duration::from_secs(3))
         {
-            return Err(missing.into());
+            fault = Some(missing);
+            break;
         }
         if sink.broken.load(Ordering::Acquire) {
-            return Err(
-                t!("Saída de áudio indisponível. Confira o dispositivo e as permissões.").into(),
-            );
+            fault = Some(t!(
+                "Saída de áudio indisponível. Confira o dispositivo e as permissões."
+            ));
+            break;
         }
         state.view.phase = Phase::Listening;
         state.view.elapsed = offset + start.elapsed().as_millis() as u64;
@@ -234,7 +321,15 @@ fn listen(app: &Arc<App>, token: &Arc<AtomicBool>, output: &str) -> Result<(), S
         drop(state);
         thread::sleep(Duration::from_millis(50).saturating_sub(now.elapsed()));
     }
-    Ok(())
+    drop(source);
+    drop(send);
+    worker
+        .join()
+        .map_err(|_| t!("Assistente indisponível."))??;
+    match fault {
+        Some(reason) => Err(reason.into()),
+        None => Ok(()),
+    }
 }
 
 #[cfg(test)]

@@ -12,6 +12,7 @@
     "allow-assistant-control",
     "allow-assistant-outputs",
     "allow-take-assistant",
+    "allow-assistant-content",
     "allow-language",
     "allow-get-config",
     "allow-set-config",

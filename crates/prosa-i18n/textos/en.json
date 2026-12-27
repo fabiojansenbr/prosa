@@ -201,5 +201,8 @@
   "Encerre o ditado ou o teste do microfone primeiro.": "End dictation or the microphone test first.",
   "Escuta interrompida. O indicador não está visível.": "Listening stopped. The indicator is not visible.",
   "Pause o assistente primeiro.": "Pause the assistant first.",
-  "Saída de áudio indisponível. Confira o dispositivo e as permissões.": "Audio output unavailable. Check your device and permissions."
+  "Saída de áudio indisponível. Confira o dispositivo e as permissões.": "Audio output unavailable. Check your device and permissions.",
+  "Escolha e instale um modelo local do Whisper em Modelos.": "Choose and install a local Whisper model in Models.",
+  "O Ollama não respondeu. A transcrição foi preservada.": "Ollama did not respond. Your transcript is intact.",
+  "Pausa na escuta": "Listening paused"
 }
