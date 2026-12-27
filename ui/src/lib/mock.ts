@@ -284,6 +284,7 @@ export function create() {
       const ready = config.stt.kind === 'local' && !!(chosen || config.stt.local_model_path) && !opening && !error && loaded
       return {
         models: models.map(m => ({ ...m, chosen: chosen === m, partial: saved.get(m.id) ?? 0 })),
+        on_card: false,
         devices: [{ id: 'gpu', name: 'Apple M2' }, { id: 'cpu', name: t('Processador') }],
         device: ready ? (fallback ? 'cpu' : config.stt.local_device || 'gpu') : null,
         ready, opening, pending: false, error, fell_back: fallback,

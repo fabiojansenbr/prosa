@@ -328,6 +328,8 @@ pub fn test_stt(app: Shared) -> Result<String> {
 #[derive(Serialize)]
 pub struct LocalStatus {
     models: Vec<LocalModel>,
+    /// A memória dos modelos é a de uma placa com memória própria.
+    on_card: bool,
     devices: Vec<LocalDevice>,
     /// `id` do aparelho em uso; nulo enquanto nenhum modelo está aberto.
     device: Option<String>,
@@ -347,6 +349,7 @@ struct LocalModel {
     name: &'static str,
     note: &'static str,
     size: u64,
+    /// No aparelho em que os ditados rodam agora, ou no que seria usado.
     memory: u64,
     licence: &'static str,
     installed: bool,
@@ -376,19 +379,23 @@ pub fn local_status(app: Shared) -> LocalStatus {
     } else {
         cfg.local_device.trim()
     };
-    let best = found
+    let device = found
         .iter()
         .find(|d| d.id == preferred)
-        .or_else(|| found.first())
-        .map(model::recommended)
-        .unwrap_or(&MODELS[2]);
+        .or_else(|| found.first());
+    let best = device.map_or(&MODELS[2], model::recommended);
+    // Se a placa falhou, quem trabalha é outro aparelho.
+    let working = found
+        .iter()
+        .find(|d| state.device.as_ref() == Some(&d.id))
+        .or(device);
     let chosen = local::chosen(&cfg);
     let models = MODELS.iter().map(|m| LocalModel {
         id: m.id,
         name: prosa_i18n::text(m.name),
         note: prosa_i18n::text(m.note),
         size: m.size,
-        memory: m.memory,
+        memory: working.map_or(m.memory, |d| m.memory_on(d)),
         licence: m.licence,
         installed: m.installed(local::dir()),
         partial: partial(m, local::dir()),
@@ -399,6 +406,7 @@ pub fn local_status(app: Shared) -> LocalStatus {
     let current = local::serves(&state, &cfg);
     LocalStatus {
         models: models.collect(),
+        on_card: working.is_some_and(|d| !d.integrated && d.backend != prosa_local::Backend::Cpu),
         ready: open && current,
         pending: open && !current,
         opening: state.opening,

@@ -18,9 +18,12 @@ pub struct Model {
     pub file: &'static str,
     /// Bytes do download, iguais aos do disco.
     pub size: u64,
-    /// Maior uso de memória medido, em bytes: na placa para os dois primeiros, no processador para os
-    /// outros.
+    /// Maior uso de memória medido no Mac, em bytes: na placa para os dois primeiros, no processador
+    /// para os outros.
     pub memory: u64,
+    /// O teto numa placa com Vulkan, em bytes: o driver da NVIDIA guarda para si bem mais do que o
+    /// motor pede. O do primeiro foi medido no app; o dos outros é estimado, como conta o INTEGRACAO.md.
+    pub card: u64,
     pub licence: &'static str,
     pub url: &'static str,
     pub sha256: &'static str,
@@ -46,6 +49,7 @@ pub const MODELS: [Model; 5] = [
         file: "ggml-large-v3-turbo-q8_0.bin",
         size: 874_188_075,
         memory: 1_210_000_000,
+        card: 2_100_000_000,
         licence: "MIT",
         url: url!("ggml-large-v3-turbo-q8_0.bin"),
         sha256: "317eb69c11673c9de1e1f0d459b253999804ec71ac4c23c17ecf5fbe24e259a1",
@@ -57,6 +61,7 @@ pub const MODELS: [Model; 5] = [
         file: "ggml-large-v3-turbo-q5_0.bin",
         size: 574_041_195,
         memory: 840_000_000,
+        card: 1_700_000_000,
         licence: "MIT",
         url: url!("ggml-large-v3-turbo-q5_0.bin"),
         sha256: "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2",
@@ -68,6 +73,7 @@ pub const MODELS: [Model; 5] = [
         file: "ggml-small-q8_0.bin",
         size: 264_464_607,
         memory: 840_000_000,
+        card: 2_000_000_000,
         licence: "MIT",
         url: url!("ggml-small-q8_0.bin"),
         sha256: "49c8fb02b65e6049d5fa6c04f81f53b867b5ec9540406812c643f177317f779f",
@@ -79,6 +85,7 @@ pub const MODELS: [Model; 5] = [
         file: "ggml-small-q5_1.bin",
         size: 190_085_487,
         memory: 730_000_000,
+        card: 1_400_000_000,
         licence: "MIT",
         url: url!("ggml-small-q5_1.bin"),
         sha256: "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb",
@@ -90,6 +97,7 @@ pub const MODELS: [Model; 5] = [
         file: "ggml-base-q8_0.bin",
         size: 81_768_585,
         memory: 420_000_000,
+        card: 1_400_000_000,
         licence: "MIT",
         url: url!("ggml-base-q8_0.bin"),
         sha256: "c577b9a86e7e048a0b7eada054f4dd79a56bbfa911fbdacf900ac5b567cbb7d9",
@@ -101,6 +109,14 @@ pub fn by_id(id: &str) -> Option<&'static Model> {
 }
 
 impl Model {
+    /// Memória que o modelo ocupa em `device`, em bytes.
+    pub fn memory_on(&self, device: &Device) -> u64 {
+        match device.backend {
+            Backend::Vulkan | Backend::Cuda => self.card,
+            Backend::Metal | Backend::Cpu => self.memory,
+        }
+    }
+
     /// O arquivo já está em `dir`? Só recebe este nome depois de conferido.
     pub fn installed(&self, dir: &Path) -> bool {
         let file = dir.join(self.file);
@@ -279,10 +295,18 @@ mod tests {
     }
 
     #[test]
+    fn the_memory_shown_follows_the_device() {
+        let on = |b, integrated| MODELS[0].memory_on(&device(b, integrated, 8));
+        assert_eq!(on(Backend::Vulkan, false), MODELS[0].card);
+        assert_eq!(on(Backend::Metal, true), MODELS[0].memory);
+        assert_eq!(on(Backend::Cpu, false), MODELS[0].memory);
+    }
+
+    #[test]
     fn the_catalogue_is_consistent() {
         for (i, m) in MODELS.iter().enumerate() {
             assert!(
-                m.url.ends_with(m.file) && m.sha256.len() == 64 && m.memory > m.size,
+                m.url.ends_with(m.file) && m.sha256.len() == 64 && m.memory.min(m.card) > m.size,
                 "{}",
                 m.id
             );

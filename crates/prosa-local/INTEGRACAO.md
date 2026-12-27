@@ -5,7 +5,7 @@ enquanto a pessoa fala. Ela não depende do resto do Prosa.
 
 ## 1. Como manter
 
-`vendor/whisper.cpp` é a versão 1.9.6 com seis mudanças pequenas, explicadas em
+`vendor/whisper.cpp` é a versão 1.9.6 com sete mudanças pequenas, explicadas em
 `vendor/whisper.cpp/PROSA.md`. Para atualizar, refaça-as sobre a versão nova.
 
 Para desenvolver sem placa nem Vulkan: `cargo build -p prosa-local --no-default-features`. O recurso
@@ -115,6 +115,23 @@ Palavras erradas em 434 clipes, no Metal. "Ao vivo" é o áudio chegando em peda
 | `small-q8_0` | 11,9% | 10,5% |
 | `small-q5_1` | 12,3% | 10,7% |
 | `base-q8_0` | 20,4% | 19,1% |
+
+Memória numa RTX 5070 com Vulkan, em MiB. O motor pede cerca de 1.050 no `turbo-q8_0`; o resto é do driver.
+
+| Modelo | Aquecido | 60 ditados seguidos |
+|---|---|---|
+| `large-v3-turbo-q8_0` | 1.066 | 1.363 |
+| `large-v3-turbo-q5_0` | 781 | 1.059 |
+| `small-q8_0` | 489 | 1.323 |
+| `small-q5_1` | 418 | 734 |
+| `base-q8_0` | 209 | 726 |
+
+- O uso estabiliza: em 252 ditados, com áudio longo e dicionário, parou em 1.407 no 42º.
+- Soltar e abrir o modelo seis vezes levou a 1.903, também estável. Solto, o processo ainda segurava 850.
+- O app aberto mostrou 1.994. Só o `turbo-q8_0` passou por esses dois casos. Para os outros, `Model::card`
+  soma ao valor da tabela a mesma diferença, cerca de 600.
+- No Linux com NVIDIA, sair 20 ms depois de começar a abrir o modelo derruba o processo na saída
+  (`leaving_at_any_moment_is_clean`). Já acontecia na 0.2.0; a causa não foi achada.
 
 Limites conhecidos: o `small` no processador pode perder uma fala muito curta e solta ("E aí?"), e raros
 trechos duvidosos levam cerca de 1 s no `turbo`, por causa da segunda leitura.

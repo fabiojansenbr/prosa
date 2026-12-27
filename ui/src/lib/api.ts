@@ -139,6 +139,8 @@ export interface LocalModel {
 
 export interface LocalStatus {
   models: LocalModel[]
+  /** `memory` é a de uma placa de vídeo com memória própria. */
+  on_card: boolean
   devices: { id: string; name: string }[]
   device: string | null
   ready: boolean

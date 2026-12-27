@@ -3688,8 +3688,9 @@ struct whisper_state * whisper_init_state(whisper_context * ctx) {
                 [&]() {
                     const auto & hparams = ctx->model.hparams;
 
-                    // TODO: make sure this is the worst-case scenario
-                    const int n_tokens = hparams.n_text_ctx;
+                    // PROSA: the worst case, all n_text_ctx tokens at once, never happens here and held
+                    // 86 MiB of the card; the scheduler grows the buffer when a batch needs more
+                    const int n_tokens = std::min(32, hparams.n_text_ctx);
                     const int n_past   = 0;
 
                     whisper_batch_prep_legacy(state->batch, nullptr, n_tokens, n_past, 0);

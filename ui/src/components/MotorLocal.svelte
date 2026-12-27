@@ -123,7 +123,9 @@
           </div>
           <p class="miudo medio">{model.note}</p>
           <div class="linha dados">
-            <span class="miudo fraco">{t('{disco} em disco · {memoria} de memória', { disco: bytes(model.size), memoria: bytes(model.memory) })}</span>
+            <span class="miudo fraco">{status.on_card
+              ? t('{disco} em disco · até {memoria} na placa de vídeo', { disco: bytes(model.size), memoria: bytes(model.memory) })
+              : t('{disco} em disco · {memoria} de memória', { disco: bytes(model.size), memoria: bytes(model.memory) })}</span>
             {#if progress?.id === model.id}
               {@render transfer()}
             {:else if model.installed}

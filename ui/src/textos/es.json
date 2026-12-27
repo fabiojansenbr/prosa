@@ -164,6 +164,7 @@
   "Baixar o modelo recomendado ({tamanho})": "Descargar el modelo recomendado ({tamanho})",
   "Recomendado": "Recomendado",
   "{disco} em disco · {memoria} de memória": "{disco} en disco · {memoria} de memoria",
+  "{disco} em disco · até {memoria} na placa de vídeo": "{disco} en disco · hasta {memoria} en la tarjeta gráfica",
   "Selecionado": "Seleccionado",
   "Baixar": "Descargar",
   "Onde rodar": "Ejecutar en",
