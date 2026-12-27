@@ -8,6 +8,7 @@ description = "Núcleo do Prosa: áudio, provedores, prompts e histórico, sem d
 [dependencies]
 base64 = "0.23.1"
 csv = "1"
+ignore = "0.4"
 prosa-i18n.workspace = true
 prosa-local.workspace = true
 rusqlite = { version = "0.44.0", features = ["bundled"] }

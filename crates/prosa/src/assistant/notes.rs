@@ -12,6 +12,7 @@ pub struct Line {
 }
 #[derive(Default, Clone, Serialize)]
 pub struct Content {
+    pub card: answer::Card,
     pub lines: Vec<Line>,
     pub notes: Vec<Line>,
     pub summary: String,

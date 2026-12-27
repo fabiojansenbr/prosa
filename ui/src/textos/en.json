@@ -646,5 +646,21 @@
   "Selecione o Whisper local em Modelos para começar.": "Select local Whisper in Models to start.",
   "Transcrição local e notas manuais. Para gerar resumos e respostas, configure o Ollama local.": "Local transcription and manual notes. Set up local Ollama for summaries and answers.",
   "Vídeo ou aula": "Video or lecture",
-  "Whisper e Ollama locais. Notas e resumo automáticos.": "Local Whisper and Ollama. Automatic notes and summary."
+  "Whisper e Ollama locais. Notas e resumo automáticos.": "Local Whisper and Ollama. Automatic notes and summary.",
+  "A pasta excedeu o limite. Escolha uma subpasta para incluir outros arquivos.": "Folder limit reached. Choose a subfolder to include other files.",
+  "Arquivos selecionados": "Selected files",
+  "Base de conhecimento": "Knowledge base",
+  "Buscar na base": "Search sources",
+  "Consultando fontes…": "Checking sources…",
+  "Consultar": "Ask",
+  "Digite uma pergunta ou use a última fala": "Type a question or use the latest speech",
+  "Escolher pasta": "Choose folder",
+  "Exemplos de arquivos ignorados": "Examples of skipped files",
+  "Marcar como pendência": "Mark as open",
+  "Opcional. Confira os arquivos antes de incluir o projeto. Evite pastas com dados sensíveis.": "Optional. Review the files before adding the project. Avoid folders with sensitive data.",
+  "Pendência": "Open item",
+  "Remover": "Remove",
+  "Sugerir resposta": "Suggest answer",
+  "Usar estes arquivos": "Use these files",
+  "{n} arquivos na base local": "{n} files in local index"
 }

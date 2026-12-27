@@ -2,7 +2,10 @@ import { clock } from './format'
 import { t } from './texto'
 
 export type Line = { at: number; text: string; kind: 'mark' | 'pause' | 'note' | 'system' | 'mic' }
-export type Content = { lines: Line[]; notes: Line[]; summary: string; writing: boolean; warning: string }
+export type Preview = { name: string; files: string[]; skipped: string[]; limited: boolean }
+type Hit = { path: string; first: number; last: number; body: string }
+export type Card = { question: string; answer: string; hits: Hit[]; pending: boolean }
+export type Content = { card?: Card; lines: Line[]; notes: Line[]; summary: string; writing: boolean; warning: string }
 export const origin = (line: Line) => ({
   mark: t('Destaque'), pause: t('Pausa'), note: t('Nota'), system: t('Sistema'), mic: t('Microfone'),
 })[line.kind]

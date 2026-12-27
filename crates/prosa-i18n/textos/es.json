@@ -204,5 +204,10 @@
   "Saída de áudio indisponível. Confira o dispositivo e as permissões.": "Salida de audio no disponible. Revisa el dispositivo y los permisos.",
   "Escolha e instale um modelo local do Whisper em Modelos.": "Elige e instala un modelo local de Whisper en Modelos.",
   "O Ollama não respondeu. A transcrição foi preservada.": "Ollama no respondió. Se conservó la transcripción.",
-  "Pausa na escuta": "Escucha en pausa"
+  "Pausa na escuta": "Escucha en pausa",
+  "Consulte os trechos encontrados. Para gerar uma resposta, configure o Ollama local.": "Revisa los fragmentos encontrados. Configura Ollama local para generar una respuesta.",
+  "Escolha uma pergunta na transcrição.": "Elige una pregunta en la transcripción.",
+  "Não encontrei uma resposta confirmada nas fontes.": "No encontré una respuesta confirmada en las fuentes.",
+  "Não foi possível preparar esta pasta.": "No se pudo preparar esta carpeta.",
+  "Transcrição": "Transcripción"
 }

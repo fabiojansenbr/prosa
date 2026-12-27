@@ -75,6 +75,7 @@ fn main() -> ExitCode {
             assistant::assistant_outputs,
             assistant::take_assistant,
             assistant::assistant_content,
+            assistant::assistant_project,
             commands::about,
             commands::take_settings,
             commands::language,

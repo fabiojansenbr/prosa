@@ -13,6 +13,7 @@
     "allow-assistant-outputs",
     "allow-take-assistant",
     "allow-assistant-content",
+    "allow-assistant-project",
     "allow-language",
     "allow-get-config",
     "allow-set-config",

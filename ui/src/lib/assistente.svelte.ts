@@ -15,12 +15,14 @@ type Status = {
   output: string
   error: string
   gap: boolean
+  project: string
+  files: number
   revision: number
   partial: string
   meeting: boolean
   ai: boolean
 }
-type Action = 'pause' | 'resume' | 'stop' | 'open' | 'discard' | 'summarize' | { mark: { text: string } } | { start: { output: string; meeting: boolean } }
+type Action = { suggest: { question: string } } | 'pause' | 'resume' | 'stop' | 'open' | 'discard' | 'summarize' | { mark: { text: string } } | { start: { output: string; meeting: boolean } }
 
 export class Assistant {
   status = $state<Status>()

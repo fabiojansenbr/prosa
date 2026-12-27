@@ -1,5 +1,9 @@
 //! O motor arbitra o início com os atalhos. A captura nunca espera pela interface ou pela IA.
+mod answer;
 mod input;
+use prosa_core::assistant::{Index, Preview, Selection};
+use std::sync::Mutex;
+use tauri_plugin_dialog::DialogExt;
 mod notes;
 mod transcribe;
 use crate::{
@@ -52,6 +56,8 @@ pub struct Status {
     meeting: bool,
     partial: String,
     revision: u64,
+    project: String,
+    files: usize,
     ai: bool,
 }
 
@@ -61,6 +67,9 @@ pub struct Session {
     content: notes::Content,
     llm: Option<LlmConfig>,
     summarized: usize,
+    selection: Option<Selection>,
+    index: Option<Arc<Mutex<Index>>>,
+    answer_cancel: Arc<AtomicBool>,
     pulse: Option<Instant>,
     cancel: Arc<AtomicBool>,
 }
@@ -72,6 +81,7 @@ impl Session {
         )
     }
     pub fn cancel(&mut self) {
+        self.answer_cancel.store(true, Ordering::Release);
         self.cancel.store(true, Ordering::Release);
         *self = Self::default()
     }
@@ -86,6 +96,7 @@ pub enum Action {
     Start { output: String, meeting: bool },
     Mark { text: String },
     Summarize,
+    Suggest { question: String },
     Pause,
     Resume,
     Stop,
@@ -118,6 +129,60 @@ pub fn assistant_status(app: Shared, window: tauri::WebviewWindow) -> Status {
     state.view.clone()
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Project {
+    Select,
+    Build,
+    Clear,
+}
+
+#[tauri::command(async)]
+pub fn assistant_project(app: Shared, action: Project) -> Result<Option<Preview>, String> {
+    let invalid = t!("Não foi possível preparar esta pasta.");
+    let mut s = lock(&app.assistant);
+    if s.view.phase != Phase::Idle {
+        return Err(invalid.into());
+    }
+    let token = s.cancel.clone();
+    match action {
+        Project::Clear => {
+            s.cancel();
+            Ok(None)
+        }
+        Project::Select => {
+            drop(s);
+            let Some(dir) = app.handle.dialog().file().blocking_pick_folder() else {
+                return Ok(None);
+            };
+            let selection =
+                Selection::scan(&dir.into_path().map_err(|_| invalid)?).ok_or(invalid)?;
+            let mut s = lock(&app.assistant);
+            if !s.current(&token) || s.view.phase != Phase::Idle {
+                return Err(invalid.into());
+            }
+            let preview = selection.preview.clone();
+            s.cancel();
+            s.selection = Some(selection);
+            Ok(Some(preview))
+        }
+        Project::Build => {
+            let selected = s.selection.take().ok_or(invalid)?;
+            let name = selected.preview.name.clone();
+            drop(s);
+            let index = selected.build().map_err(|_| invalid)?;
+            let mut s = lock(&app.assistant);
+            if !s.current(&token) || s.view.phase != Phase::Idle || index.files == 0 {
+                return Err(invalid.into());
+            }
+            s.view.project = name;
+            s.view.files = index.files;
+            s.index = Some(Arc::new(Mutex::new(index)));
+            Ok(None)
+        }
+    }
+}
+
 #[tauri::command]
 pub fn assistant_content(app: Shared) -> notes::Content {
     lock(&app.assistant).content.clone()
@@ -128,6 +193,9 @@ pub fn assistant_control(app: Shared, action: Action) -> Result<(), String> {
     if matches!(action, Action::Open) {
         show(&app);
         return Ok(());
+    }
+    if let Action::Suggest { question } = action {
+        return answer::suggest(app.inner(), question);
     }
     let (tx, rx) = mpsc::channel();
     app.send(Msg::Assistant(action, tx));
@@ -159,6 +227,7 @@ pub fn control(app: &Arc<App>, action: Action, free: bool) -> Result<(), String>
         }
         Action::Start { output, meeting } if phase == Phase::Idle => {
             let cfg = app.config();
+            state.selection = None;
             state.view.meeting = meeting;
             state.llm = notes::allowed(&cfg.llm).then_some(cfg.llm);
             state.view.ai = state.llm.is_some();
@@ -166,6 +235,8 @@ pub fn control(app: &Arc<App>, action: Action, free: bool) -> Result<(), String>
         }
         Action::Resume if phase == Phase::Paused => {}
         Action::Pause if matches!(phase, Phase::Starting | Phase::Listening) => {
+            state.answer_cancel.store(true, Ordering::Release);
+            state.content.card.pending = false;
             state.view.phase = Phase::Pausing;
             state.cancel.store(true, Ordering::Release);
             return Ok(());
