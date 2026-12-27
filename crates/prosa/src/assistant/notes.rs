@@ -14,6 +14,7 @@ pub struct Line {
 pub struct Content {
     pub card: answer::Card,
     pub lines: Vec<Line>,
+    pub translations: std::collections::BTreeMap<usize, translate::Translation>,
     pub notes: Vec<Line>,
     pub summary: String,
     pub warning: String,

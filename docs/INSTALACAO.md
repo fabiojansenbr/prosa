@@ -155,6 +155,14 @@ O código precisa estar entre os idiomas de destino em **Ajustes**; sem ele, val
 5. Clique em **Iniciar escuta**. O atalho configurável em **Ajustes** ou `prosa assistant` abre o painel ou alterna pausa e retomada. Pause antes de ditar. Fechar o painel mantém a escuta. Para parar, use **Encerrar** no indicador ou na bandeja.
 6. Revise sugestões e fontes. O assistente não envia mensagens. Exporte as notas em Markdown e marque **Incluir transcrição** se desejar. O Prosa não grava o áudio desta sessão em arquivo. A sessão e o índice ficam em memória até descartar ou sair do aplicativo.
 
+### Saída automática, legendas e tradução
+
+No Omarchy, escolha **Automático**. Enquanto o painel está aberto, o Prosa verifica as saídas a cada três segundos. Se houver apenas uma em uso, como **Soundcore P30i (Bluetooth)**, ela tem prioridade. Com várias em uso, a saída padrão ganha se estiver entre elas. Sem reprodução ou sem `pactl`, vale a padrão. Se houver dúvida, escolha a saída manualmente. A fonte fica fixa durante a sessão. Para mudar, encerre, exporte e descarte a sessão antes de iniciar outra.
+
+A barra mostra a última fala e a prévia da próxima. Clique em **CC** para ocultar ou mostrar o texto e em **Sugestão** para conferir uma resposta. Ative **Modo discreto** antes de compartilhar a tela. A janela principal continua exibindo o conteúdo.
+
+Para traduzir, escolha uma IA de texto e selecione **Traduzir legendas para** antes ou durante a sessão. O Whisper detecta o idioma falado e a IA traduz cada fala confirmada. A segunda linha mostra o texto traduzido e o horário da fala de origem. A latência e o custo dependem do modelo. Ao exportar, **Incluir transcrição** inclui também as traduções concluídas.
+
 ### Teste separado no Omarchy x86_64
 
 Se recebeu o atualizador experimental, execute os comandos na pasta do download, sem `sudo`. O primeiro confere o arquivo usando a soma que acompanha a entrega.

@@ -1,10 +1,9 @@
 import { invoke } from '@tauri-apps/api/core'
 import { inTauri } from './api'
 import type { LlmKind } from './api'
-import type { Content, Intelligence } from './assistant'
+import type { Content, Intelligence, Translation } from './assistant'
 import { t } from './texto'
 
-export type Device = { id: string; name: string }
 const labels = {
   idle: t('Desligado'), starting: t('Preparando'), listening: t('Ouvindo'),
   pausing: t('Pausando'), paused: t('Pausado'), stopping: t('Finalizando'), review: t('Revisão'),
@@ -24,12 +23,16 @@ type Status = {
   automatic: boolean
   mic: boolean
   discreet: boolean
-  suggestion: string
+  caption: string
+  translation: Translation | null
+  target: string
+  translating: boolean
+  translation_error: boolean
   has_card: boolean
   provider: LlmKind | null
   can_suggest: boolean
 }
-type Action = { mic: { enabled: boolean } } | { automatic: { enabled: boolean } } | { discreet: { enabled: boolean } } | { suggest: { question: string } } | 'pause' | 'resume' | 'stop' | 'open' | 'discard' | 'summarize' | { mark: { text: string } } | { start: { intelligence: Intelligence; output: string; meeting: boolean; mic: boolean; automatic: boolean; discreet: boolean } }
+type Action = { translate: { target: string } } | { mic: { enabled: boolean } } | { automatic: { enabled: boolean } } | { discreet: { enabled: boolean } } | { suggest: { question: string } } | 'pause' | 'resume' | 'stop' | 'open' | 'discard' | 'summarize' | { mark: { text: string } } | { start: { intelligence: Intelligence; target: string; output: string; meeting: boolean; mic: boolean; automatic: boolean; discreet: boolean } }
 
 export class Assistant {
   status = $state<Status>()

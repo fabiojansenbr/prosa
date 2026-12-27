@@ -687,5 +687,20 @@
   "IA desta sessão · {nome}": "IA de esta sesión · {nome}",
   "Versão de teste · perfil separado": "Versión de prueba · perfil independiente",
   "Para voltar ao Prosa habitual, rode no terminal": "Para volver a tu Prosa habitual, ejecuta en la terminal",
-  "As chaves de API desta versão ficam na memória até sair do aplicativo.": "Las claves de API de esta versión se conservan en memoria hasta salir de la aplicación."
+  "As chaves de API desta versão ficam na memória até sair do aplicativo.": "Las claves de API de esta versión se conservan en memoria hasta salir de la aplicación.",
+  "Alto-falantes internos": "Altavoces integrados",
+  "Escolha uma saída": "Elige una salida",
+  "Saída desconectada": "Salida desconectada",
+  "Em uso": "En uso",
+  "Selecione a saída que você está ouvindo.": "Elige la salida que estás escuchando.",
+  "Traduzir legendas para": "Traducir subtítulos a",
+  "Escolha uma IA de texto para ativar a tradução.": "Elige una IA de texto para activar la traducción.",
+  "Cada fala confirmada será traduzida pela IA da sessão. O original continua visível.": "La IA de la sesión traduce cada frase confirmada. El original permanece visible.",
+  "Traduzindo…": "Traduciendo…",
+  "A tradução foi interrompida. Confira a IA e selecione o idioma novamente.": "Se interrumpió la traducción. Revisa la IA y vuelve a elegir el idioma.",
+  "Mostrar legendas": "Mostrar subtítulos",
+  "Ocultar legendas": "Ocultar subtítulos",
+  "Sugestão": "Sugerencia",
+  "Aguardando fala…": "Esperando voz…",
+  "Tradução indisponível": "Traducción no disponible"
 }

@@ -155,6 +155,14 @@ The code must be one of the target languages in **Settings**. Omit it to use the
 5. Click **Start listening**. The configurable shortcut in Settings or `prosa assistant` opens the panel or toggles pause and resume. Pause before dictating. Closing the panel keeps the assistant listening. Stop from the indicator or tray.
 6. Review suggested answers and sources. Prosa does not send messages. Export Markdown with the optional transcript. Prosa does not save session audio to disk. The session and index stay in memory until you discard them or quit.
 
+### Automatic output, captions and translation
+
+On Omarchy, select **Automatic**. While the panel is open, Prosa checks outputs every three seconds. A single playing output such as **Soundcore P30i (Bluetooth)** takes priority. With several playing, Prosa prefers the default if active. With no playback or no `pactl`, it uses the default. If the choice is ambiguous, select an output manually. The source stays fixed during the session. To switch, end, export and discard the session before starting another.
+
+The bar displays the last confirmed speech and the next preview. Click **CC** to hide or show text, or **Suggestion** to review an answer. Enable **Discreet mode** before sharing your screen. The main window still displays the content.
+
+Choose a text AI and set **Translate captions into** before or during the session. Whisper detects the spoken language and the AI translates each confirmed utterance. The second line includes the translation and the original timestamp. Latency and cost depend on the model. Exporting the transcript includes completed translations.
+
 ### Separate test version on Omarchy x86_64
 
 If you received the experimental updater, run these commands from the download directory without `sudo`. The first verifies the download against the supplied checksum.

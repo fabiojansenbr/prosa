@@ -7,17 +7,24 @@ export type Line = { at: number; text: string; kind: 'mark' | 'pause' | 'note' |
 export type Preview = { name: string; files: string[]; skipped: string[]; limited: boolean }
 type Hit = { path: string; first: number; last: number; body: string }
 export type Card = { question: string; answer: string; hits: Hit[]; pending: boolean }
-export type Content = { card?: Card; lines: Line[]; notes: Line[]; summary: string; writing: boolean; warning: string }
+export type Translation = { text: string; lang: string; at: number }
+export type Content = { translations?: Record<number, Translation>; card?: Card; lines: Line[]; notes: Line[]; summary: string; writing: boolean; warning: string }
 export const origin = (line: Line) => ({
   mark: t('Destaque'), pause: t('Pausa'), note: t('Nota'), system: t('Sistema'), mic: t('Microfone'),
 })[line.kind]
+
+export function withTranslations(data: Content) {
+  return data.lines.map((line, i) => ({ ...line, translation: data.translations?.[i] }))
+}
 
 export function markdown(data: Content, transcript: boolean) {
   const section = (heading: string, lines: Line[]) => lines.length
     ? ['## ' + heading, [...lines].sort((a,b) => a.at-b.at).map(l => '- **' + clock(l.at) + ' · ' + origin(l) + '** ' + l.text).join('\n')]
     : []
   return ['# Prosa', data.summary, ...section(t('Notas'), data.notes),
-    ...(transcript ? section(t('Transcrição'), data.lines) : [])].filter(Boolean).join('\n\n') + '\n'
+    ...(transcript ? section(t('Transcrição'), withTranslations(data).map(l => ({
+      ...l, text: l.translation ? l.text + '\n  - **' + l.translation.lang + '** ' + l.translation.text : l.text,
+    }))) : [])].filter(Boolean).join('\n\n') + '\n'
 }
 
 export type Intelligence = 'off' | 'local' | { configured: { expected: Config['llm']; share_project: boolean } }
@@ -30,4 +37,24 @@ export function sessionAI(mode: 'off' | 'local' | 'configured', cfg: Config['llm
   if (mode !== 'configured') return mode
   if (!consent || cfg.kind === 'antigravity_cli') return null
   return { configured: { expected: { ...cfg }, share_project: share } }
+}
+
+export type Device = { id: string; name: string; active: boolean; preferred: boolean }
+
+export function autoOutput(devices: Device[]) {
+  const playing = devices.filter(d => d.active)
+  const choices = playing.length ? playing : devices
+  return choices.find(d => d.preferred) ?? (choices.length === 1 ? choices[0] : undefined)
+}
+
+export function outputLabel(device: Device) {
+  const name = device.name.replace(/^(?:Monitor of|Monitor de|Monitor do|Monitor da)\s+/i, '').trim()
+  if (/bluez[_-]/i.test(device.id)) {
+    const model = name.replace(/^soundcore\b/i, 'Soundcore')
+    return /bluetooth/i.test(model) ? model : model + ' (Bluetooth)'
+  }
+  const hdmi = name.match(/HDMI(?:\s*\/\s*DisplayPort)?\s*(\d*)[^[]*(?:\[([^\]]+)\])?/i)
+  if (hdmi) return ['HDMI', hdmi[1], hdmi[2] && '· ' + hdmi[2]].filter(Boolean).join(' ')
+  if (/\b(?:speaker|speakers|alto-falantes?)$/i.test(name) && /alsa_output[.]pci/i.test(device.id)) return t('Alto-falantes internos')
+  return name || device.name
 }

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { localOllama, sessionAI, markdown, type Content } from './assistant'
+import { autoOutput, outputLabel, localOllama, sessionAI, markdown, type Content } from './assistant'
 
 it('exporta só as notas até a pessoa pedir a transcrição', () => {
   const data: Content = {
@@ -26,4 +26,28 @@ it('só reconhece Ollama local em endereços do computador e sem modelo cloud', 
   expect(localOllama(config)).toBe(true)
   expect(localOllama({...config, model: 'x:cloud'})).toBe(false)
   expect(localOllama({...config, base_url: 'http://localhost.example.org'})).toBe(false)
+})
+
+it('prioriza o Bluetooth em uso sobre o HDMI padrão e mantém nomes curtos', () => {
+  const hdmi = { id: 'pulseaudio:alsa_output.hdmi.monitor', preferred: true, active: false,
+    name: 'Monitor of 800 Series Chipset Family Audio Context Engine (ACE) HDMI / DisplayPort 1 Output [GF270J] (Stereo)' }
+  const buds = { id: 'pulseaudio:bluez_output.AB.1.monitor', preferred: false, active: true,
+    name: 'Monitor of soundcore P30i' }
+  expect(autoOutput([hdmi, buds])).toBe(buds)
+  expect(outputLabel(buds)).toBe('Soundcore P30i (Bluetooth)')
+  expect(outputLabel(hdmi)).toBe('HDMI 1 · GF270J')
+  expect(autoOutput([hdmi, {...buds, active: false}])).toBe(hdmi)
+  expect(autoOutput([buds, {...hdmi, active: true}])?.id).toBe(hdmi.id)
+  expect(autoOutput([{...hdmi, preferred: false}, {...buds, active: false}])).toBeUndefined()
+  expect(autoOutput([])).toBeUndefined()
+})
+
+it('mantém traduções e falas juntas ao ordenar e só as exporta com a transcrição', () => {
+  const data: Content = {
+    summary: '', notes: [], warning: '', writing: false,
+    lines: [{ at: 4000, kind: 'mic', text: 'Yes' }, { at: 1000, kind: 'system', text: 'Hi' }],
+    translations: { 0: { at: 4000, lang: 'pt-BR', text: 'Sim' }, 1: { at: 1000, lang: 'pt-BR', text: 'Olá' } },
+  }
+  expect(markdown(data, false)).not.toContain('Olá')
+  expect(markdown(data, true)).toMatch(/Hi.*Olá.*Yes.*Sim/s)
 })

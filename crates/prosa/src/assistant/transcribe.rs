@@ -15,6 +15,10 @@ pub(super) fn work(
     token: &Arc<AtomicBool>,
     rx: mpsc::Receiver<Block>,
 ) -> Result<(), String> {
+    // Ao traduzir, um idioma fixo do ditado não deve forçar a fala estrangeira
+    // para o idioma do usuário. A preferência original não é alterada.
+    let mut detect = cfg.clone();
+    detect.languages.clear();
     let mut windows = [Window::default(), Window::default()];
     let mut last = [0; 2];
     let preview = std::cell::Cell::new(true);
@@ -23,6 +27,11 @@ pub(super) fn work(
             return Ok(());
         }
         let start = Instant::now();
+        let cfg = if lock(&app.assistant).view.target.is_empty() {
+            cfg
+        } else {
+            &detect
+        };
         let request = stt::Request {
             wav: &audio::encode_wav(&excerpt.pcm),
             languages: &cfg.languages,
@@ -58,6 +67,7 @@ pub(super) fn work(
         .then(|| text.clone());
         s.content.lines.push(notes::Line { at, text, kind });
         s.view.revision += 1;
+        translate::enqueue(app, &mut s);
         drop(s);
         if let Some(q) = question {
             let _ = answer::suggest(app, q);

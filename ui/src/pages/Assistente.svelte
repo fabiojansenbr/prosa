@@ -1,12 +1,13 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { invoke } from '@tauri-apps/api/core'
-  import { Assistant, type Device } from '../lib/assistente.svelte'
-  import { markdown, origin, localOllama, sessionAI, type Preview } from '../lib/assistant'
+  import { Assistant } from '../lib/assistente.svelte'
+  import { markdown, origin, localOllama, sessionAI, autoOutput, outputLabel, withTranslations, type Device, type Preview } from '../lib/assistant'
   import { isExposed, parseServer } from '../lib/address'
   import { LLM, providerName } from '../lib/providers'
   import { app } from '../lib/app.svelte'
   import { inTauri, saveFile, type Config } from '../lib/api'
+  import { LANGS } from '../lib/langs'
   import { clock } from '../lib/format'
   import { t } from '../lib/texto'
 
@@ -14,7 +15,10 @@
   const session = new Assistant()
   const s = $derived(session.status)
   let devices = $state<Device[]>([])
-  let output = $state('')
+  let selection = $state('')
+  const detected = $derived(autoOutput(devices))
+  const output = $derived(selection ? devices.find(d => d.id === selection)?.id : detected?.id)
+  let target = $state('')
   let preview = $state<Preview | null>(null)
   let indexing = $state(false)
   let question = $state('')
@@ -31,7 +35,7 @@
   let meeting = $state(false)
   let mic = $state(false)
   let automatic = $state(false)
-  let discreet = $state(true)
+  let discreet = $state(false)
   let note = $state('')
   let include = $state(false)
   let confirmDiscard = $state(false)
@@ -51,13 +55,13 @@
     shareProject = false
   }
   function start() {
-    if (!intelligence) return
-    void session.act({ start: { intelligence, output, meeting, mic, automatic, discreet } })
+    if (!intelligence || !output) return
+    void session.act({ start: { intelligence, target: mode === 'off' ? '' : target, output, meeting, mic, automatic, discreet } })
     resetConsent()
   }
   const data = $derived(session.content)
   const card = $derived(data.card)
-  const lines = $derived([...data.lines].sort((a,b) => b.at - a.at))
+  const lines = $derived(withTranslations(data).sort((a,b) => b.at - a.at))
   const latest = $derived(lines.find(l => l.kind === 'system')?.text ?? '')
   async function download() {
     try {
@@ -65,18 +69,30 @@
     } catch (e) { app.fail(e) }
   }
   let loaded = $state(false)
+  let refreshing = false
   async function refresh() {
+    if (refreshing || (s && s.phase !== 'idle')) return
+    refreshing = true
     try {
       devices = await invoke<Device[]>('assistant_outputs')
-      if (!devices.some(d => d.id === output)) output = devices[0]?.id ?? ''
       loaded = true
     } catch (e) { session.failure = String(e) }
+    finally { refreshing = false }
   }
   onMount(() => {
     if (inTauri) void refresh()
-    return session.watch(true)
+    const stop = session.watch(true)
+    const timer = window.setInterval(() => {
+      if (inTauri && !document.hidden && s?.phase === 'idle') void refresh()
+    }, 3000)
+    return () => { stop(); window.clearInterval(timer) }
   })
 </script>
+
+{#snippet languages()}
+  <option value="">{t('Desligado')}</option>
+  {#each LANGS as lang}<option value={lang.code}>{lang.name}</option>{/each}
+{/snippet}
 
 <div class="pilha">
   <div class="linha"><h1 class="cresce">{t('Assistente')}</h1><strong>{session.label}</strong></div>
@@ -95,11 +111,16 @@
     </div>
     <div class="linha">
       <label for="output">{t('Saída de áudio')}</label>
-      <select id="output" bind:value={output} disabled={!devices.length} class="cresce">
-        {#each devices as d}<option value={d.id}>{d.name}</option>{/each}
+      <select id="output" bind:value={selection} disabled={!devices.length} class="cresce">
+        <option value="">{t('Automático')} · {detected ? outputLabel(detected) : t('Escolha uma saída')}</option>
+        {#if selection && !output}<option value={selection}>{t('Saída desconectada')}</option>{/if}
+        {#each devices as d (d.id)}
+          <option value={d.id} title={d.name}>{outputLabel(d)}{d.active ? ' · ' + t('Em uso') : d.preferred ? ' · ' + t('Padrão do sistema') : ''}</option>
+        {/each}
       </select>
       <button class="texto" onclick={refresh}>{t('Atualizar')}</button>
     </div>
+    {#if devices.length && !output}<small>{t('Selecione a saída que você está ouvindo.')}</small>{/if}
     {#if loaded && !devices.length}<p role="alert">{t('Nenhuma saída compatível encontrada.')}</p>{/if}
     <p class="fraco">{t('Outros aplicativos e notificações também podem ser ouvidos. Avise os participantes e obtenha autorização antes de iniciar.')}</p>
     {#if meeting}
@@ -167,6 +188,11 @@
       {#if config.llm.kind === 'antigravity_cli'}
         <small>{t('Escolha outra IA em Modelos. O Antigravity não permite desativar a busca na web.')}</small>
       {/if}
+      <div class="linha">
+        <label for="translation">{t('Traduzir legendas para')}</label>
+        <select id="translation" disabled={mode === 'off'} value={mode === 'off' ? '' : target} onchange={e => target = e.currentTarget.value}>{@render languages()}</select>
+      </div>
+      <small>{mode === 'off' ? t('Escolha uma IA de texto para ativar a tradução.') : t('Cada fala confirmada será traduzida pela IA da sessão. O original continua visível.')}</small>
       {#if searchOnly && s.project}<small>{t('As perguntas mostram apenas os trechos encontrados localmente.')}</small>{/if}
       {#if meeting && (!searchOnly || s.project)}
         <label class="linha"><input type="checkbox" bind:checked={automatic} />{searchOnly ? t('Buscar na base ao detectar perguntas') : t('Sugerir respostas ao detectar perguntas')}</label>
@@ -200,6 +226,14 @@
       {#if s.mic}<p class="erro miudo">{t('Silenciar a chamada não silencia o Prosa. Use fones e desligue o microfone aqui quando necessário.')}</p>
       {:else if s.meeting && !session.paused}<small>{t('Pause para incluir o microfone.')}</small>{/if}
     {/if}
+    {#if s.provider && session.active}
+      <div class="linha">
+        <label for="live-language">{t('Traduzir legendas para')}</label>
+        <select id="live-language" value={s.target} onchange={e => session.act({ translate: { target: e.currentTarget.value } })}>{@render languages()}</select>
+      </div>
+    {/if}
+    {#if s.translating}<small>{t('Traduzindo…')}</small>{/if}
+    {#if s.translation_error}<p class="erro">{t('A tradução foi interrompida. Confira a IA e selecione o idioma novamente.')}</p>{/if}
     {#if confirmDiscard}
       <div class="linha">
         <p>{t('Descartar a sessão e todas as notas não exportadas?')}</p>
@@ -271,6 +305,9 @@
               <button class="texto miudo" onclick={() => { question = line.text; void session.act({ suggest: { question } }) }}>{t('Consultar')}</button>
             {/if}
           </p>
+          {#if line.translation}
+            <p class="traducao" lang={line.translation.lang}><small>{line.translation.lang}</small> {line.translation.text}</p>
+          {/if}
         {:else}
           <p class="fraco">{t('Ainda não há falas confirmadas.')}</p>
         {/each}
@@ -284,6 +321,8 @@
   article { background: var(--folha); border: 1px solid var(--pauta); border-radius: 8px; padding: 1rem; }
   article p { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: .6rem; }
   small { color: var(--tinta-3); font-variant-numeric: tabular-nums; margin-right: .4rem; }
+  .traducao { border-left: 2px solid var(--acafrao); padding-left: .65rem; }
+  #output { min-width: 0; }
   .resposta { border-left: 4px solid var(--acafrao); }
   summary { cursor: pointer; overflow-wrap: anywhere; margin-top: .5rem; }
   pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 12rem; overflow: auto; font-size: .86rem; }

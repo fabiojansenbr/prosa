@@ -8,9 +8,9 @@ use std::sync::Mutex;
 use tauri_plugin_dialog::DialogExt;
 mod notes;
 mod transcribe;
+mod translate;
 use crate::{
     app::{lock, App},
-    capture::Microphone,
     engine::Msg,
     panels,
 };
@@ -59,7 +59,11 @@ pub struct Status {
     mic: bool,
     automatic: bool,
     discreet: bool,
-    suggestion: String,
+    caption: String,
+    target: String,
+    translation: Option<translate::Translation>,
+    translating: bool,
+    translation_error: bool,
     has_card: bool,
     partial: String,
     revision: u64,
@@ -75,6 +79,7 @@ pub struct Session {
     content: notes::Content,
     llm: Option<LlmConfig>,
     summarized: usize,
+    translator: translate::Worker,
     selection: Option<Selection>,
     index: Option<Arc<Mutex<Index>>>,
     answer_cancel: Arc<AtomicBool>,
@@ -95,6 +100,7 @@ impl Session {
         )
     }
     fn pause(&mut self) {
+        self.reset_translation();
         self.view.partial.clear();
         self.answer_cancel.store(true, Ordering::Release);
         self.content.card.pending = false;
@@ -102,6 +108,7 @@ impl Session {
         self.cancel.store(true, Ordering::Release);
     }
     pub fn cancel(&mut self) {
+        self.reset_translation();
         self.answer_cancel.store(true, Ordering::Release);
         self.cancel.store(true, Ordering::Release);
         *self = Self::default()
@@ -162,11 +169,16 @@ impl Intelligence {
 pub enum Action {
     Start {
         intelligence: Intelligence,
+        #[serde(default)]
+        target: String,
         output: String,
         meeting: bool,
         mic: bool,
         automatic: bool,
         discreet: bool,
+    },
+    Translate {
+        target: String,
     },
     Mic {
         enabled: bool,
@@ -215,7 +227,7 @@ pub fn take_assistant() -> bool {
 }
 
 #[tauri::command(async)]
-pub fn assistant_outputs() -> Vec<Microphone> {
+pub fn assistant_outputs() -> Vec<input::Output> {
     input::outputs()
 }
 
@@ -226,12 +238,23 @@ pub fn assistant_status(app: Shared, window: tauri::WebviewWindow) -> Status {
     if visible {
         state.pulse = Some(Instant::now());
     }
-    let mut status = state.view.clone();
-    status.has_card = !state.content.card.answer.is_empty();
-    if !status.discreet && status.phase == Phase::Listening {
-        status.suggestion = state.content.card.answer.clone();
+    state.status(window.label() == "escuta")
+}
+
+impl Session {
+    fn status(&self, overlay: bool) -> Status {
+        let mut status = self.view.clone();
+        status.has_card = !self.content.card.answer.is_empty();
+        if overlay && (status.discreet || status.phase != Phase::Listening) {
+            status.partial.clear();
+        } else if status.phase == Phase::Listening {
+            if let Some(line) = self.content.lines.last().filter(|l| l.kind != "pause") {
+                status.caption = line.text.clone();
+            }
+            status.translation = self.last_translation();
+        }
+        status
     }
-    status
 }
 
 #[derive(Deserialize)]
@@ -307,6 +330,7 @@ pub fn assistant_control(
                 | Action::Stop
                 | Action::Resume
                 | Action::Mic { enabled: false }
+                | Action::Discreet { .. }
         )
     {
         return Err(t!("Assistente indisponível.").into());
@@ -357,12 +381,16 @@ pub fn control(app: &Arc<App>, action: Action, free: bool) -> Result<(), String>
             state.view.automatic = enabled && (state.view.can_suggest || state.index.is_some());
             return Ok(());
         }
+        Action::Translate { target } if matches!(phase, Phase::Paused | Phase::Listening) => {
+            return state.set_translation(target);
+        }
         Action::Discreet { enabled } => {
             state.view.discreet = enabled;
             return Ok(());
         }
         Action::Start {
             intelligence,
+            target,
             output,
             meeting,
             mic,
@@ -371,19 +399,20 @@ pub fn control(app: &Arc<App>, action: Action, free: bool) -> Result<(), String>
         } if phase == Phase::Idle => {
             let cfg = app.config();
             let (llm, can_suggest) = intelligence.resolve(cfg.llm, state.index.is_some())?;
+            state.llm = llm;
+            state.set_translation(target)?;
             state.selection = None;
             state.view.meeting = meeting;
             state.view.mic = meeting && mic;
             state.mic_id = cfg.microphone;
             state.view.discreet = discreet;
-            state.view.provider = llm.as_ref().map(|cfg| cfg.kind);
+            state.view.provider = state.llm.as_ref().map(|cfg| cfg.kind);
             state.view.can_suggest = can_suggest;
             state.view.automatic =
                 meeting && automatic && (state.view.can_suggest || state.index.is_some());
-            state.llm = llm;
             state.view.output = output;
         }
-        Action::Resume if phase == Phase::Paused => {}
+        Action::Resume if phase == Phase::Paused => state.reset_translation(),
         Action::Pause if matches!(phase, Phase::Starting | Phase::Listening) => {
             state.pause();
             return Ok(());
@@ -669,6 +698,25 @@ mod tests {
         }
         .resolve(agy, true)
         .is_err());
+    }
+
+    #[test]
+    fn captions_survive_suggestions_and_respect_privacy() {
+        let mut s = Session::default();
+        s.view.phase = Phase::Listening;
+        s.content.lines.push(notes::Line {
+            at: 1,
+            text: "fala".into(),
+            kind: "system",
+        });
+        s.content.card.answer = "resposta".into();
+        assert_eq!(s.status(true).caption, "fala");
+        assert!(s.status(true).has_card);
+        s.view.partial = "prévia".into();
+        s.view.discreet = true;
+        assert!(s.status(true).caption.is_empty());
+        assert!(s.status(true).partial.is_empty());
+        assert_eq!(s.status(false).partial, "prévia");
     }
 
     #[test]

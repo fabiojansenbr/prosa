@@ -1,5 +1,5 @@
 //! Uma fonte explícita. Nunca recorrer à entrada padrão se a saída sumir.
-use crate::capture::{Microphone, INPUT};
+use crate::capture::INPUT;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use prosa_core::audio::{self, Resampler};
 use prosa_i18n::t;
@@ -26,48 +26,103 @@ impl Sink {
     }
 }
 
-pub(super) fn outputs() -> Vec<Microphone> {
+#[derive(serde::Serialize)]
+pub struct Output {
+    id: String,
+    name: String,
+    active: bool,
+    preferred: bool,
+}
+
+pub fn outputs() -> Vec<Output> {
     if std::env::var_os("PROSA_TEST_WAV").is_some() {
-        return vec![Microphone {
+        return vec![Output {
             id: "test".into(),
             name: "WAV".into(),
+            active: false,
+            preferred: true,
         }];
     }
     available()
 }
 
 #[cfg(target_os = "macos")]
-fn available() -> Vec<Microphone> {
-    vec![Microphone {
+fn available() -> Vec<Output> {
+    vec![Output {
         id: "sck".into(),
         name: t!("Áudio do sistema").into(),
+        active: false,
+        preferred: true,
     }]
 }
 
+// PipeWire pode rotear uma chamada para uma saída diferente da padrão.
+// Sem pactl, continua valendo a saída padrão informada pelo CPAL.
+#[cfg(target_os = "linux")]
+fn playing() -> Vec<String> {
+    std::process::Command::new("timeout")
+        .args(["1", "pactl", "list", "short", "sinks"])
+        .env("LC_ALL", "C")
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| running(&String::from_utf8_lossy(&o.stdout)))
+        .unwrap_or_default()
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn running(table: &str) -> Vec<String> {
+    table
+        .lines()
+        .filter_map(|row| {
+            let mut fields = row.split_whitespace();
+            let sink = fields.nth(1)?;
+            (fields.next_back()? == "RUNNING").then(|| format!("{sink}.monitor"))
+        })
+        .collect()
+}
+
 #[cfg(not(target_os = "macos"))]
-fn available() -> Vec<Microphone> {
+fn available() -> Vec<Output> {
     let host = INPUT.host();
+    let default = host.default_output_device().and_then(|d| d.id().ok());
     #[cfg(windows)]
     let list = host.output_devices();
     #[cfg(target_os = "linux")]
     let list = host.input_devices();
-    let Ok(devices) = list else {
-        return vec![];
-    };
+    let Ok(devices) = list else { return vec![] };
+    #[cfg(target_os = "linux")]
+    let default = default.map(|id| format!("{id}.monitor"));
+    #[cfg(windows)]
+    let default = default.map(|id| id.to_string());
+    #[cfg(target_os = "linux")]
+    let active = playing();
     devices
         .filter_map(|d| {
-            let id = d.id().ok()?.to_string();
-            (cfg!(windows) || (cfg!(target_os = "linux") && id.ends_with(".monitor"))).then(|| {
-                Microphone {
-                    id,
-                    name: d
-                        .description()
-                        .map(|v| v.name().to_owned())
-                        .unwrap_or_default(),
-                }
+            let device = d.id().ok()?;
+            let id = device.to_string();
+            if cfg!(target_os = "linux") && !id.ends_with(".monitor") {
+                return None;
+            }
+            Some(Output {
+                preferred: default.as_ref() == Some(&id),
+                #[cfg(target_os = "linux")]
+                active: active.iter().any(|name| name == device.id()),
+                #[cfg(windows)]
+                active: false,
+                name: d
+                    .description()
+                    .map(|v| v.name().to_owned())
+                    .unwrap_or_else(|_| device.id().to_owned()),
+                id,
             })
         })
         .collect()
+}
+
+#[test]
+fn running_only_lists_playback() {
+    assert_eq!(running("42\talsa_output.hdmi\tPipeWire\ts32le 2ch 48000Hz\tIDLE\n45\tbluez_output.soundcore\tPipeWire\ts16le 2ch 48000Hz\tRUNNING\n"), ["bluez_output.soundcore.monitor"]);
 }
 
 pub(super) enum Source {
@@ -196,6 +251,18 @@ where
 #[cfg(all(test, target_os = "linux"))]
 mod tests {
     use super::*;
+    #[test]
+    #[ignore = "requer HDMI padrão em silêncio e bluez_output.P30i tocando"]
+    fn identifies_active_bluetooth_even_when_hdmi_is_default() {
+        let list = outputs();
+        assert!(list
+            .iter()
+            .any(|d| d.preferred && !d.active && d.id.ends_with("alsa_output.hdmi.monitor")));
+        assert!(list
+            .iter()
+            .any(|d| d.active && !d.preferred && d.id.ends_with("bluez_output.P30i.monitor")));
+    }
+
     #[test]
     #[ignore = "requer um monitor PipeWire de teste chamado prosa_qa.monitor"]
     fn monitor_captures_playback_without_a_microphone() {
