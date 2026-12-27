@@ -15,7 +15,8 @@
   import Inicio from './pages/Inicio.svelte'
   import Modelos from './pages/Modelos.svelte'
 
-  const VIEW = { inicio: Inicio, historico: Historico, dicionario: Dicionario, estilo: Estilo, modelos: Modelos, ajustes: Ajustes }
+  import Assistente from './pages/Assistente.svelte'
+  const VIEW = { assistente: Assistente, inicio: Inicio, historico: Historico, dicionario: Dicionario, estilo: Estilo, modelos: Modelos, ajustes: Ajustes }
   const View = $derived(VIEW[app.page])
   const live = $derived(app.status.phase !== 'idle')
   let main = $state<HTMLElement>()

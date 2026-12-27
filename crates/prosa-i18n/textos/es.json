@@ -194,5 +194,12 @@
   "{quem} respondeu com erro: {motivo}": "{quem} respondió con un error: {motivo}",
   "área de transferência (sem memória)": "portapapeles (sin memoria)",
   "área de transferência ({motivo})": "portapapeles ({motivo})",
-  "“{palavra}” já está no dicionário": "“{palavra}” ya está en el diccionario"
+  "“{palavra}” já está no dicionário": "“{palavra}” ya está en el diccionario",
+  "Assistente": "Asistente",
+  "Assistente indisponível.": "Asistente no disponible.",
+  "Encerrar assistente": "Detener asistente",
+  "Encerre o ditado ou o teste do microfone primeiro.": "Termina el dictado o la prueba de micrófono primero.",
+  "Escuta interrompida. O indicador não está visível.": "Se detuvo la escucha. El indicador no está visible.",
+  "Pause o assistente primeiro.": "Pausa el asistente primero.",
+  "Saída de áudio indisponível. Confira o dispositivo e as permissões.": "Salida de audio no disponible. Revisa el dispositivo y los permisos."
 }

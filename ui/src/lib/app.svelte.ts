@@ -4,10 +4,10 @@ import { issue } from './sobre'
 import { call, listening, on, type Config, type State } from './api'
 import { errorText } from './format'
 
-export const PAGES = ['inicio', 'historico', 'dicionario', 'estilo', 'modelos', 'ajustes'] as const
+export const PAGES = ['inicio', 'historico', 'dicionario', 'estilo', 'modelos', 'ajustes', 'assistente'] as const
 export type Page = (typeof PAGES)[number]
 export const PAGE_NAME: Record<Page, string> = {
-  inicio: t('Início'), historico: t('Histórico'), dicionario: t('Dicionário'), estilo: t('Estilo'), modelos: t('Modelos'), ajustes: t('Ajustes'),
+  assistente: t('Assistente'), inicio: t('Início'), historico: t('Histórico'), dicionario: t('Dicionário'), estilo: t('Estilo'), modelos: t('Modelos'), ajustes: t('Ajustes'),
 }
 
 export interface Toast { id: number; text: string; bad?: boolean; undo?: () => void; end?: () => void }
@@ -164,7 +164,8 @@ class App {
 
   listen() {
     const settings = async () => {
-      if (await call('take_settings')) this.page = 'ajustes'
+      if (await call('take_assistant')) this.page = 'assistente'
+      else if (await call('take_settings')) this.page = 'ajustes'
     }
     const offs = [
       motor.listen(),

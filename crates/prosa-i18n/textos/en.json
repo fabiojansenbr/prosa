@@ -194,5 +194,12 @@
   "{quem} respondeu com erro: {motivo}": "{quem} replied with an error: {motivo}",
   "área de transferência (sem memória)": "clipboard (out of memory)",
   "área de transferência ({motivo})": "clipboard ({motivo})",
-  "“{palavra}” já está no dicionário": "“{palavra}” is already in the dictionary"
+  "“{palavra}” já está no dicionário": "“{palavra}” is already in the dictionary",
+  "Assistente": "Assistant",
+  "Assistente indisponível.": "Assistant unavailable.",
+  "Encerrar assistente": "Stop assistant",
+  "Encerre o ditado ou o teste do microfone primeiro.": "End dictation or the microphone test first.",
+  "Escuta interrompida. O indicador não está visível.": "Listening stopped. The indicator is not visible.",
+  "Pause o assistente primeiro.": "Pause the assistant first.",
+  "Saída de áudio indisponível. Confira o dispositivo e as permissões.": "Audio output unavailable. Check your device and permissions."
 }

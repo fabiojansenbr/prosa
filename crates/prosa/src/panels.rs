@@ -151,6 +151,7 @@ pub fn retheme(app: &AppHandle) {
 
 fn panel(app: &AppHandle, label: &str, title: &str, size: (i32, i32)) -> Result<WebviewWindow> {
     let strip = label == STRIP;
+    let card = label == CARD;
     let look = look(app);
     let clear = strip && see_through(app);
     let window =
@@ -173,7 +174,7 @@ fn panel(app: &AppHandle, label: &str, title: &str, size: (i32, i32)) -> Result<
             .initialization_script(first_look(&look))
             .on_page_load(move |window, load| {
                 let finished = load.event() == PageLoadEvent::Finished;
-                if finished && !strip && CARD_WANTED.load(Ordering::Relaxed) {
+                if finished && card && CARD_WANTED.load(Ordering::Relaxed) {
                     native::show_card(&window);
                 }
             })
@@ -319,6 +320,20 @@ pub fn show_card(app: &AppHandle) {
     } else if let Err(e) = panel(app, CARD, t!("Prosa: resposta"), CARD_SIZE) {
         // Criado, ele aparece sozinho quando a página termina de carregar.
         eprintln!("prosa: cartão: {e}");
+    }
+}
+
+const ASSISTANT_SIZE: (i32, i32) = (510, 54);
+pub fn show_assistant(app: &AppHandle) -> Result<()> {
+    let window = match app.get_webview_window("escuta") {
+        Some(w) => w,
+        None => panel(app, "escuta", t!("Assistente"), ASSISTANT_SIZE)?,
+    };
+    app.run_on_main_thread(move || native::show_card(&window))
+}
+pub fn hide_assistant(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("escuta") {
+        let _ = window.hide();
     }
 }
 
@@ -503,7 +518,7 @@ mod native {
             window.set_accept_focus(false);
             return;
         }
-        if !strip {
+        if webview.label() == CARD {
             // Aceitar o teclado antes do clique tiraria o foco de quem está digitando: no
             // Hyprland basta o cartão nascer sob o mouse.
             let _ = webview.with_webview(|view| {
@@ -518,6 +533,8 @@ mod native {
         let window = raw(&window);
         let name = if strip {
             namespace(Strip::Recording)
+        } else if webview.label() == "escuta" {
+            c"prosa-escuta"
         } else {
             c"prosa-cartao"
         };
@@ -763,7 +780,16 @@ mod native {
     }
 
     pub fn show_card(window: &WebviewWindow) {
-        place(window, CARD_SIZE, Edge::Top, CARD_MARGIN);
+        place(
+            window,
+            if window.label() == "escuta" {
+                ASSISTANT_SIZE
+            } else {
+                CARD_SIZE
+            },
+            Edge::Top,
+            CARD_MARGIN,
+        );
         present(window);
     }
 

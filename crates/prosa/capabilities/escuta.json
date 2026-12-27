@@ -1,0 +1,10 @@
+{
+  "identifier": "escuta",
+  "description": "Indicador do assistente",
+  "windows": ["escuta"],
+  "permissions": [
+    "allow-assistant-status",
+    "allow-assistant-control",
+    "allow-language"
+  ]
+}

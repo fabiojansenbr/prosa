@@ -107,6 +107,7 @@ struct Live {
 }
 
 pub struct App {
+    pub assistant: Mutex<crate::assistant::Session>,
     pub handle: AppHandle,
     pub platform: Arc<dyn Platform>,
     pub store: Store,
@@ -228,6 +229,7 @@ impl App {
         let config = load_config();
         let store = Store::open(&paths::data_dir().join("prosa.db"))?;
         let app = Self {
+            assistant: Mutex::default(),
             handle,
             platform,
             store,
@@ -721,6 +723,7 @@ impl App {
 
     /// Solta os atalhos, guarda o que estiver em andamento e devolve o sistema como estava.
     pub fn shutdown(&self) {
+        lock(&self.assistant).cancel();
         local::closing();
         *lock(&self.listener) = None;
         let (done, wait) = mpsc::channel();

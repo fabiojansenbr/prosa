@@ -364,6 +364,7 @@ export function create() {
     },
     stats,
     about: () => ({ version: '0.2.0 (abc1234)', os: scenario === 'mac' ? 'macos' : 'linux', desktop: scenario === 'mac' ? '' : 'Hyprland' }),
+    take_assistant: () => false,
     take_settings: () => false,
     style_get: () => ({
       remaining: { chat: 5, email: 5, code: 1, docs: 0, other: 3 },

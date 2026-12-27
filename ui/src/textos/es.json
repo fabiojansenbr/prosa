@@ -610,5 +610,22 @@
   "Procurando…": "Buscando…",
   "Procurar agora": "Buscar ahora",
   "Você já usa a versão mais nova. Conferido às {hora}.": "Ya tienes la versión más reciente. Comprobado a las {hora}.",
-  "Não consegui atualizar: {detalhe}": "No pude actualizar: {detalhe}"
+  "Não consegui atualizar: {detalhe}": "No pude actualizar: {detalhe}",
+  "Acompanhe um vídeo ou uma reunião pelo áudio do computador.": "Sigue un vídeo o una reunión con el audio del equipo.",
+  "Assistente": "Asistente",
+  "Descartar": "Descartar",
+  "Desligado": "Desactivado",
+  "Disponível no aplicativo instalado.": "Disponible en la aplicación instalada.",
+  "Finalizando": "Finalizando",
+  "Houve uma perda de áudio durante a sessão.": "Se perdió parte del audio durante la sesión.",
+  "Iniciar escuta": "Empezar a escuchar",
+  "Nenhuma saída compatível encontrada.": "No se encontró ninguna salida compatible.",
+  "Outros aplicativos e notificações também podem ser ouvidos. Avise os participantes e obtenha autorização antes de iniciar.": "También se pueden oír otras aplicaciones y notificaciones. Avisa a los participantes y pide permiso antes de empezar.",
+  "Ouvindo": "Escuchando",
+  "Pausado": "En pausa",
+  "Pausando": "Pausando",
+  "Pausar": "Pausar",
+  "Preparando": "Preparando",
+  "Saída de áudio": "Salida de audio",
+  "Sistema": "Sistema"
 }

@@ -174,6 +174,7 @@ export interface Commands {
   /** Dá certo e o Prosa fecha: só responde se algo falhar. */
   update_install(): void
   about(): import('./sobre').About
+  take_assistant(): boolean
   take_settings(): boolean
   local_status(): LocalStatus
   local_download(a: { id: string }): void

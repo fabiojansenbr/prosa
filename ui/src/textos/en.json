@@ -610,5 +610,22 @@
   "Procurando…": "Checking…",
   "Procurar agora": "Check now",
   "Você já usa a versão mais nova. Conferido às {hora}.": "You have the latest version. Checked at {hora}.",
-  "Não consegui atualizar: {detalhe}": "Couldn't update: {detalhe}"
+  "Não consegui atualizar: {detalhe}": "Couldn't update: {detalhe}",
+  "Acompanhe um vídeo ou uma reunião pelo áudio do computador.": "Follow a video or meeting using computer audio.",
+  "Assistente": "Assistant",
+  "Descartar": "Discard",
+  "Desligado": "Off",
+  "Disponível no aplicativo instalado.": "Available in the installed app.",
+  "Finalizando": "Finishing",
+  "Houve uma perda de áudio durante a sessão.": "Some audio was lost during this session.",
+  "Iniciar escuta": "Start listening",
+  "Nenhuma saída compatível encontrada.": "No compatible output found.",
+  "Outros aplicativos e notificações também podem ser ouvidos. Avise os participantes e obtenha autorização antes de iniciar.": "Other apps and notifications may also be heard. Inform participants and get permission before starting.",
+  "Ouvindo": "Listening",
+  "Pausado": "Paused",
+  "Pausando": "Pausing",
+  "Pausar": "Pause",
+  "Preparando": "Preparing",
+  "Saída de áudio": "Audio output",
+  "Sistema": "System"
 }

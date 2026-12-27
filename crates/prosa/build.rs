@@ -1,5 +1,9 @@
 /// Declarar os comandos faz o Tauri negar cada um às janelas que não o listam em `capabilities`.
 const COMMANDS: &[&str] = &[
+    "assistant_status",
+    "assistant_control",
+    "assistant_outputs",
+    "take_assistant",
     "about",
     "take_settings",
     "language",

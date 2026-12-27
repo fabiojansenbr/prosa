@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 use prosa_i18n::t;
 mod app;
+mod assistant;
 mod capture;
 mod cli;
 mod commands;
@@ -69,6 +70,10 @@ fn main() -> ExitCode {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
+            assistant::assistant_status,
+            assistant::assistant_control,
+            assistant::assistant_outputs,
+            assistant::take_assistant,
             commands::about,
             commands::take_settings,
             commands::language,

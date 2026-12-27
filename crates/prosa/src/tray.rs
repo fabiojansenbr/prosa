@@ -80,8 +80,10 @@ fn watch(app: Arc<App>, menu: Submenu<tauri::Wry>, rx: mpsc::Receiver<Option<Str
 }
 
 /// Na ordem de `create`; o microfone fica à parte por ser um submenu.
-fn labels() -> [&'static str; 6] {
+fn labels() -> [&'static str; 8] {
     [
+        t!("Assistente"),
+        t!("Encerrar assistente"),
         t!("Abrir o Prosa"),
         t!("Ajustes"),
         t!("Ditar ou encerrar"),
@@ -109,7 +111,16 @@ pub fn relabel(handle: &AppHandle) {
 }
 
 pub fn create(handle: &AppHandle, app: Arc<App>) -> Result<()> {
-    let ids = ["abrir", "ajustes", "ditar", "perguntar", "traduzir", "sair"];
+    let ids = [
+        "assistente",
+        "encerrar-assistente",
+        "abrir",
+        "ajustes",
+        "ditar",
+        "perguntar",
+        "traduzir",
+        "sair",
+    ];
     let items = ids
         .into_iter()
         .zip(labels())
@@ -118,20 +129,22 @@ pub fn create(handle: &AppHandle, app: Arc<App>) -> Result<()> {
     let microphones = Submenu::new(handle, t!("Microfone"), true)?;
     let (tx, rx) = mpsc::channel();
     let menu = MenuBuilder::new(handle)
+        .item(&items[2])
         .item(&items[0])
         .item(&items[1])
+        .item(&items[3])
         .item(&microphones)
         .separator()
-        .item(&items[2])
-        .item(&items[3])
         .item(&items[4])
+        .item(&items[5])
+        .item(&items[6])
         .separator()
         .item(
             &MenuItemBuilder::new(format!("Prosa {}", commands::version()))
                 .enabled(false)
                 .build(handle)?,
         )
-        .item(&items[5])
+        .item(&items[7])
         .build()?;
     handle.manage(Labels {
         items,
@@ -149,6 +162,11 @@ pub fn create(handle: &AppHandle, app: Arc<App>) -> Result<()> {
         .menu(&menu)
         .on_menu_event(move |handle, event| match event.id().as_ref() {
             "abrir" => panels::show_main(handle),
+            "assistente" => crate::assistant::show(&app),
+            "encerrar-assistente" => app.send(crate::engine::Msg::Assistant(
+                crate::assistant::Action::Stop,
+                mpsc::channel().0,
+            )),
             "ajustes" => {
                 SETTINGS.store(true, Ordering::Relaxed);
                 panels::show_main(handle);

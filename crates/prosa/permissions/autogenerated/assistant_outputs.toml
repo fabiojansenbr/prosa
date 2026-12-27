@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-assistant-outputs"
+description = "Enables the assistant_outputs command without any pre-configured scope."
+commands.allow = ["assistant_outputs"]
+
+[[permission]]
+identifier = "deny-assistant-outputs"
+description = "Denies the assistant_outputs command without any pre-configured scope."
+commands.deny = ["assistant_outputs"]

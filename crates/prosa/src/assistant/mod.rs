@@ -1,0 +1,268 @@
+//! O motor arbitra o início com os atalhos. A captura nunca espera pela interface ou pela IA.
+mod input;
+use crate::{
+    app::{lock, App},
+    capture::Microphone,
+    engine::Msg,
+    panels,
+};
+use prosa_core::audio;
+use prosa_i18n::t;
+use serde::{Deserialize, Serialize};
+use std::{
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc, Arc,
+    },
+    thread,
+    time::{Duration, Instant},
+};
+use tauri::State;
+
+type Shared<'a> = State<'a, Arc<App>>;
+pub static OPEN: AtomicBool = AtomicBool::new(false);
+
+#[derive(Clone, Copy, Default, PartialEq, Eq, Serialize, Debug)]
+#[serde(rename_all = "snake_case")]
+pub enum Phase {
+    #[default]
+    Idle,
+    Starting,
+    Listening,
+    Pausing,
+    Paused,
+    Stopping,
+    Review,
+}
+
+#[derive(Default, Clone, Serialize)]
+pub struct Status {
+    phase: Phase,
+    elapsed: u64,
+    level: f32,
+    error: String,
+    output: String,
+    gap: bool,
+}
+
+#[derive(Default)]
+pub struct Session {
+    view: Status,
+    pulse: Option<Instant>,
+    cancel: Arc<AtomicBool>,
+}
+impl Session {
+    pub fn busy(&self) -> bool {
+        matches!(
+            self.view.phase,
+            Phase::Starting | Phase::Listening | Phase::Pausing | Phase::Stopping
+        )
+    }
+    pub fn cancel(&mut self) {
+        self.cancel.store(true, Ordering::Release);
+        *self = Self::default()
+    }
+    fn current(&self, token: &Arc<AtomicBool>) -> bool {
+        Arc::ptr_eq(token, &self.cancel)
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Action {
+    Start { output: String },
+    Pause,
+    Resume,
+    Stop,
+    Discard,
+    Open,
+}
+
+pub fn show(app: &App) {
+    OPEN.store(true, Ordering::Release);
+    panels::show_main(&app.handle);
+    app.emit("settings", ());
+}
+
+#[tauri::command]
+pub fn take_assistant() -> bool {
+    OPEN.swap(false, Ordering::AcqRel)
+}
+
+#[tauri::command(async)]
+pub fn assistant_outputs() -> Vec<Microphone> {
+    input::outputs()
+}
+
+#[tauri::command]
+pub fn assistant_status(app: Shared, window: tauri::WebviewWindow) -> Status {
+    let mut state = lock(&app.assistant);
+    if window.label() == "escuta" && window.is_visible().unwrap_or(false) {
+        state.pulse = Some(Instant::now());
+    }
+    state.view.clone()
+}
+
+#[tauri::command(async)]
+pub fn assistant_control(app: Shared, action: Action) -> Result<(), String> {
+    if matches!(action, Action::Open) {
+        show(&app);
+        return Ok(());
+    }
+    let (tx, rx) = mpsc::channel();
+    app.send(Msg::Assistant(action, tx));
+    rx.recv().map_err(|_| t!("Assistente indisponível."))?
+}
+
+pub fn control(app: &Arc<App>, action: Action, free: bool) -> Result<(), String> {
+    let mut state = lock(&app.assistant);
+    let phase = state.view.phase;
+    match action {
+        Action::Start { .. } | Action::Resume if !free => {
+            return Err(t!("Encerre o ditado ou o teste do microfone primeiro.").into())
+        }
+        Action::Start { output } if phase == Phase::Idle => {
+            state.view.output = output;
+        }
+        Action::Resume if phase == Phase::Paused => {}
+        Action::Pause if matches!(phase, Phase::Starting | Phase::Listening) => {
+            state.view.phase = Phase::Pausing;
+            state.cancel.store(true, Ordering::Release);
+            return Ok(());
+        }
+        Action::Stop if matches!(phase, Phase::Starting | Phase::Listening | Phase::Paused) => {
+            if phase != Phase::Paused {
+                state.view.phase = Phase::Stopping;
+                return Ok(());
+            }
+            state.view.phase = Phase::Review;
+            drop(state);
+            panels::hide_assistant(&app.handle);
+            show(app);
+            return Ok(());
+        }
+        Action::Discard => {
+            state.cancel();
+            drop(state);
+            panels::hide_assistant(&app.handle);
+            return Ok(());
+        }
+        _ => return Err(t!("Assistente indisponível.").into()),
+    }
+    state.cancel = Arc::default();
+    state.view.phase = Phase::Starting;
+    state.view.error.clear();
+    state.pulse = None;
+    let token = state.cancel.clone();
+    let output = state.view.output.clone();
+    let app = app.clone();
+    thread::spawn(move || {
+        let result = listen(&app, &token, &output);
+        let mut state = lock(&app.assistant);
+        if !state.current(&token) {
+            return;
+        }
+        state.view.level = 0.;
+        let review = state.view.phase == Phase::Stopping || result.is_err();
+        state.view.phase = if review { Phase::Review } else { Phase::Paused };
+        if let Err(error) = result {
+            state.view.error = error
+        }
+        drop(state);
+        if review {
+            panels::hide_assistant(&app.handle);
+            show(&app);
+        }
+    });
+    Ok(())
+}
+
+fn listen(app: &Arc<App>, token: &Arc<AtomicBool>, output: &str) -> Result<(), String> {
+    let missing = t!("Escuta interrompida. O indicador não está visível.");
+    panels::show_assistant(&app.handle).map_err(|_| missing)?;
+    let wait = Instant::now();
+    loop {
+        let state = lock(&app.assistant);
+        if !state.current(token) || state.view.phase != Phase::Starting {
+            return Ok(());
+        }
+        if state.pulse.is_some() {
+            break;
+        }
+        if wait.elapsed() > Duration::from_secs(8) {
+            return Err(missing.into());
+        }
+        drop(state);
+        thread::sleep(Duration::from_millis(50));
+    }
+    let (tx, rx) = mpsc::sync_channel(64);
+    let sink = input::Sink {
+        tx,
+        broken: Arc::default(),
+        gap: Arc::default(),
+    };
+    let mut source = input::open(output, sink.clone())?;
+    let start = Instant::now();
+    let offset = lock(&app.assistant).view.elapsed;
+    loop {
+        let now = Instant::now();
+        source.tick(&sink);
+        let level = rx
+            .try_iter()
+            .map(|block| audio::rms(&block))
+            .fold(0., f32::max);
+        let mut state = lock(&app.assistant);
+        if !state.current(token) || !matches!(state.view.phase, Phase::Starting | Phase::Listening)
+        {
+            break;
+        }
+        if state
+            .pulse
+            .is_none_or(|p| p.elapsed() > Duration::from_secs(3))
+        {
+            return Err(missing.into());
+        }
+        if sink.broken.load(Ordering::Acquire) {
+            return Err(
+                t!("Saída de áudio indisponível. Confira o dispositivo e as permissões.").into(),
+            );
+        }
+        state.view.phase = Phase::Listening;
+        state.view.elapsed = offset + start.elapsed().as_millis() as u64;
+        state.view.level = level.max(state.view.level * 0.78);
+        state.view.gap |= sink.gap.load(Ordering::Acquire);
+        drop(state);
+        thread::sleep(Duration::from_millis(50).saturating_sub(now.elapsed()));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn discard_invalidates_old_callbacks() {
+        let mut s = Session::default();
+        s.view.phase = Phase::Listening;
+        let old = s.cancel.clone();
+        assert!(s.busy());
+        s.cancel();
+        assert!(old.load(Ordering::Acquire));
+        assert!(!s.current(&old));
+        assert!(!s.busy());
+    }
+
+    #[test]
+    fn saturated_input_never_blocks_capture() {
+        let (tx, rx) = mpsc::sync_channel(1);
+        let sink = input::Sink {
+            tx,
+            broken: Arc::default(),
+            gap: Arc::default(),
+        };
+        sink.push(vec![0.3]);
+        sink.push(vec![0.4]);
+        assert!(sink.gap.load(Ordering::Acquire));
+        assert_eq!(rx.try_recv().unwrap(), [0.3]);
+    }
+}
