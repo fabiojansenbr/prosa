@@ -47,7 +47,12 @@ stop_test() {
   # A trava do Prosa é liberada só depois de fechar os arquivos do perfil.
   if ! flock -n "$path/perfil/prosa.lock" true; then
     "$path/prosa-assistente" quit || fail 'Feche o Prosa Assistente pela bandeja e tente de novo.'
-    flock -w 12 "$path/perfil/prosa.lock" true || fail 'A versão de teste ainda está encerrando.'
+    # A primeira carga do Whisper pode estar em andamento ao pedir para voltar.
+    if ! flock -w 5 "$path/perfil/prosa.lock" true; then
+      echo 'Aguardando o Prosa Assistente liberar o perfil…'
+      flock -w 55 "$path/perfil/prosa.lock" true ||
+        fail 'A versão de teste ainda está encerrando. Aguarde e repita o comando.'
+    fi
   fi
 }
 launch() {
