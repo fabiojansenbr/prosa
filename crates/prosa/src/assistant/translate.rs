@@ -1,9 +1,9 @@
-//! Traduz só falas confirmadas. Um consumidor por sessão usa os índices da
+//! Prévias só no Ollama local. A fila prioriza falas confirmadas. Um consumidor por sessão usa os índices da
 //! transcrição, sem duplicar o áudio nem bloquear o Whisper se a IA demorar.
 use super::*;
 use prosa_core::llm;
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Translation {
     pub lang: String,
     pub text: String,
@@ -15,6 +15,9 @@ pub(super) struct Worker {
     token: Arc<AtomicBool>,
     next: usize,
     last: Option<usize>,
+    pending: Option<(String, u64)>,
+    draft: Option<Translation>,
+    warm: bool,
 }
 
 pub(super) fn valid(lang: &str) -> bool {
@@ -52,7 +55,52 @@ impl Session {
         self.view.translating = false;
     }
 
+    pub(super) fn translate_review(&mut self, app: &Arc<App>, lang: String) -> Result<(), String> {
+        self.set_translation(lang)?;
+        self.translator.next = 0;
+        enqueue(app, self);
+        Ok(())
+    }
+
+    pub(super) fn fast_captions(&self) -> bool {
+        !self.view.target.is_empty()
+            && self
+                .models
+                .translation
+                .as_ref()
+                .is_some_and(notes::local_ollama)
+    }
+    pub(super) fn clear_draft(&mut self) {
+        self.translator.pending = None;
+        self.translator.draft = None;
+        self.view.partial.clear();
+    }
+    pub(super) fn preview_caption(&mut self, app: &Arc<App>, text: String, at: u64) {
+        self.view.partial = text.clone();
+        if self.fast_captions() && self.view.phase == Phase::Listening {
+            self.translator.pending = Some((text, at));
+            enqueue(app, self)
+        }
+    }
+    fn accept_draft(&mut self, token: &Arc<AtomicBool>, original: &str, at: u64, text: String) {
+        if Arc::ptr_eq(token, &self.translator.token)
+            && self.view.phase == Phase::Listening
+            && !text.trim().is_empty()
+            && !original.is_empty()
+            && self.view.partial == original
+            && self.fast_captions()
+        {
+            self.translator.draft = Some(Translation {
+                lang: self.view.target.clone(),
+                at,
+                text: text.trim().chars().take(2000).collect(),
+            });
+        }
+    }
     pub(super) fn last_translation(&self) -> Option<Translation> {
+        if let Some(draft) = &self.translator.draft {
+            return Some(draft.clone());
+        }
         self.content
             .translations
             .get(&self.translator.last?)
@@ -78,6 +126,7 @@ impl Session {
                 self.view.translating = false;
                 self.view.target.clear();
                 self.translator.last = None;
+                self.translator.draft = None;
                 return false;
             }
         };
@@ -90,8 +139,15 @@ impl Session {
             },
         );
         self.translator.last = Some(i);
-        self.view.revision += 1;
+        self.changed();
         true
+    }
+}
+
+pub(super) fn warm(app: &Arc<App>, s: &mut Session) {
+    if s.fast_captions() {
+        s.translator.warm = true;
+        enqueue(app, s);
     }
 }
 
@@ -113,9 +169,40 @@ pub(super) fn enqueue(app: &Arc<App>, session: &mut Session) {
         }
         let i = s.translator.next;
         let Some(line) = s.content.lines.get(i) else {
+            if s.fast_captions() && s.view.phase == Phase::Listening {
+                let draft =
+                    s.translator.pending.take().or_else(|| {
+                        std::mem::take(&mut s.translator.warm).then(|| (String::new(), 0))
+                    });
+                if let Some((text, at)) = draft {
+                    s.translator.warm = false;
+                    drop(s);
+                    let prompt = caption_prompt(
+                        &lang,
+                        if text.is_empty() {
+                            "Hello".into()
+                        } else {
+                            text.clone()
+                        },
+                    );
+                    if let Ok(translated) = notes::complete(&app, &cfg, &prompt, &token) {
+                        lock(&app.assistant).accept_draft(&token, &text, at, translated);
+                    }
+                    continue;
+                }
+            }
             s.view.translating = false;
             return;
         };
+        if line.kind == "pause"
+            || s.content
+                .translations
+                .get(&i)
+                .is_some_and(|saved| saved.lang == lang)
+        {
+            s.translator.next += 1;
+            continue;
+        }
         let prompt = caption_prompt(&lang, line.text.clone());
         s.translator.next += 1;
         drop(s);
@@ -129,6 +216,31 @@ pub(super) fn enqueue(app: &Arc<App>, session: &mut Session) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn stale_previews_are_never_saved() {
+        let mut s = Session::default();
+        s.view.phase = Phase::Listening;
+        s.models.translation = Some(LlmConfig {
+            kind: LlmKind::Ollama,
+            base_url: String::new(),
+            ..Default::default()
+        });
+        s.set_translation("pt-BR".into()).unwrap();
+        let token = s.translator.token.clone();
+        s.view.partial = "Hello".into();
+        s.accept_draft(&token, "Hi", 100, "Oi".into());
+        assert!(s.last_translation().is_none());
+        s.accept_draft(&token, "Hello", 100, "Olá".into());
+        assert_eq!(s.last_translation().unwrap().text, "Olá");
+        assert!(s.content.translations.is_empty());
+        s.clear_draft();
+        assert!(s.last_translation().is_none());
+        s.models.translation = Some(LlmConfig {
+            kind: LlmKind::Anthropic,
+            ..Default::default()
+        });
+        assert!(!s.fast_captions());
+    }
     #[test]
     fn provider_error_is_private_and_keeps_other_tasks_running() {
         let mut s = Session::default();
@@ -153,7 +265,7 @@ mod tests {
         let old = s.translator.token.clone();
         s.content.lines.push(notes::Line {
             at: 50,
-            kind: "system",
+            kind: "system".into(),
             text: "Hello".into(),
         });
         assert!(s.accept(&old, 0, Ok("Olá".into())));

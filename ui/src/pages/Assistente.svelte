@@ -1,12 +1,14 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { invoke } from '@tauri-apps/api/core'
-  import { Assistant } from '../lib/assistente.svelte'
-  import { markdown, origin, localOllama, sessionAI, external, roles, choice, type Choices, type Mode, type Role, autoOutput, outputLabel, withTranslations, type Device, type Preview } from '../lib/assistant'
+  import AssistantReview from '../components/AssistantReview.svelte'
+  import AssistantLibrary from '../components/AssistantLibrary.svelte'
+  import { Assistant, type Saved } from '../lib/assistente.svelte'
+  import { origin, localOllama, sessionAI, external, roles, choice, type Choices, type Mode, type Role, autoOutput, outputLabel, withTranslations, type Device, type Preview } from '../lib/assistant'
   import { isExposed, parseServer } from '../lib/address'
   import { LLM, needsKey, providerName } from '../lib/providers'
   import { app } from '../lib/app.svelte'
-  import { call, inTauri, saveFile, type Config } from '../lib/api'
+  import { call, inTauri, type Config } from '../lib/api'
   import { LANGS } from '../lib/langs'
   import { clock } from '../lib/format'
   import { t } from '../lib/texto'
@@ -32,19 +34,47 @@
     } catch (e) { session.failure = String(e); preview = null }
     finally { indexing = false }
   }
+  let library = $state(false)
+  let reopening = $state<Saved>()
+  function navigate(saved:boolean) {
+    reopening=undefined
+    library=saved
+    resetConsent()
+  }
+  async function open(item:Saved, configure:boolean){
+    resetConsent()
+    if(configure){
+      reopening=item
+    } else {
+      await review(item.id,sessionAI({translation:'off',summary:'off',suggestions:'off'},config.llm,false,false))
+    }
+  }
+  async function review(id:number, intelligence:ReturnType<typeof sessionAI>){
+    if(!intelligence)return
+    try {
+      session.failure=''
+      await invoke('assistant_library',{request:{open:{id,intelligence}}})
+      preview=null
+    } catch(e){session.failure=String(e)}
+    finally {resetConsent()}
+  }
+  let title = $state('')
+  let group = $state('')
+  let days = $state(0)
+  let voices = $state(false)
+  let audio = $state(false)
   let meeting = $state(false)
   let mic = $state(false)
   let automatic = $state(false)
   let discreet = $state(false)
   let note = $state('')
-  let include = $state(false)
   let confirmDiscard = $state(false)
   const local = $derived(localOllama(config.llm))
   const provider = $derived(LLM.find(p => p.kind === config.llm.kind))
   const model = $derived(config.llm.model.trim() || provider?.model)
   const claude = $derived(config.llm.kind === 'anthropic' || config.llm.kind === 'claude_cli')
   const server = $derived(['custom', 'ollama'].includes(config.llm.kind) ? config.llm.base_url : '')
-  const names = { translation: t('Tradução'), summary: t('Notas e resumos'), suggestions: t('Sugestões') }
+  const names = { translation: t('Tradução'), summary: t('Notas e resumos'), suggestions: t('Sugestões e conversa') }
   let modes = $state<Choices>({ translation: 'off', summary: 'off', suggestions: 'off' })
   let installed = $state<string[]>([])
   let checking = $state(false)
@@ -67,6 +97,11 @@
     shareProject = false
     result = ''
   }
+  function afterSession() {
+    modes={translation:`local:${preferred}`,summary:`local:${preferred}`,suggestions:`local:${preferred}`}
+    target=''
+    resetConsent()
+  }
   function localOnly() {
     modes = { translation: `local:${preferred}`, summary: 'off', suggestions: 'off' }
     resetConsent()
@@ -84,7 +119,7 @@
     try {
       installed = await invoke<string[]>('assistant_models')
       unavailable = false
-      if (!loadedModels && local && roles.every(role => modes[role] === 'off')) {
+      if (!reopening && !loadedModels && local && roles.every(role => modes[role] === 'off')) {
         const found = installed.find(m => m === model || m === model + ':latest')
         if (found) modes = {translation: `local:${found}`, summary: `local:${found}`, suggestions: `local:${found}`}
       }
@@ -126,18 +161,22 @@
   }
   function start() {
     if (!intelligence || !output || unavailableModel || missingKey) return
-    void session.act({ start: { intelligence, target: modes.translation === 'off' ? '' : target, output, meeting, mic, automatic, discreet } })
+    void session.act({ start: { archive: {title, group, days, audio, voices}, intelligence, target: modes.translation === 'off' ? '' : target, output, meeting, mic, automatic, discreet } })
+    resetConsent()
+  }
+  async function leave(remove: boolean) {
+    await session.act(remove ? 'discard' : 'close')
+    if (session.failure) return
+    navigate(!!s?.record.id || library)
+    confirmDiscard = false
+    note = question = title = ''
+    voices = audio = mic = automatic = false
     resetConsent()
   }
   const data = $derived(session.content)
   const card = $derived(data.card)
   const lines = $derived(withTranslations(data).sort((a,b) => b.at - a.at))
   const latest = $derived(lines.find(l => l.kind === 'system')?.text ?? '')
-  async function download() {
-    try {
-      await saveFile('prosa.md', new Blob([markdown(data, include)], { type: 'text/markdown' }))
-    } catch (e) { app.fail(e) }
-  }
   let loaded = $state(false)
   let refreshing = false
   async function refresh() {
@@ -164,8 +203,17 @@
   {#each LANGS as lang}<option value={lang.code}>{lang.name}</option>{/each}
 {/snippet}
 
-<div class="pilha">
-  <div class="linha"><h1 class="cresce">{t('Assistente')}</h1><strong>{session.label}</strong></div>
+<div class="pilha assistente">
+  <header class="linha">
+    <div class="onda" aria-hidden="true">
+      {#each [8,18,30,15,24,12,6] as altura}<i style:height={altura+'px'}></i>{/each}
+    </div>
+    <div class="cresce"><h1>{s?.record.title || t('Assistente')}</h1>
+      {#if s?.record.created}<small>{s.record.group}{s.record.group ? ' · ' : ''}{new Date(s.record.created).toLocaleString()}</small>{/if}
+    </div>
+    {#if s && s.phase !== 'idle'}<strong class="estado">{session.label}</strong>{/if}
+  </header>
+  {#if s?.save_error}<p class="erro" role="alert">{t('Falha ao salvar. Exporte a sessão antes de fechar.')}</p>{/if}
   {#if session.failure}<p class="erro" role="alert">{session.failure}</p>{/if}
   {#if s?.project}
     <div class="linha">
@@ -174,11 +222,47 @@
     </div>
   {/if}
   {#if s?.phase === 'idle'}
-    <p>{t('Acompanhe um vídeo ou uma reunião pelo áudio do computador.')}</p>
-    <div class="linha">
-      <button class="botao" aria-pressed={!meeting} onclick={() => meeting = false}>{t('Vídeo ou aula')}</button>
-      <button class="botao" aria-pressed={meeting} onclick={() => meeting = true}>{t('Reunião')}</button>
+    <div class="alternar linha">
+      <button aria-pressed={!library} onclick={()=>navigate(false)}>{t('Nova escuta')}</button>
+      <button aria-pressed={library} onclick={()=>navigate(true)}>{t('Biblioteca')}</button>
     </div>
+    {#if library && !reopening}
+      <AssistantLibrary {open} />
+    {:else}
+    {#if reopening}
+      <h2>{reopening.title}</h2>
+      <small>{t('A revisão não inicia a captura. Escolha a IA que poderá usar nesta sessão.')}</small>
+    {:else}
+    <p class="fraco">{t('Acompanhe um vídeo ou uma reunião pelo áudio do computador.')}</p>
+    <div class="tipos">
+      <button aria-pressed={!meeting} onclick={()=>meeting=false}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="4"/><path d="M10 9l5 3-5 3z"/></svg>
+        <strong>{t('Vídeo ou aula')}</strong><small>{t('Guia de estudo')} · {t('Conceitos')}</small>
+      </button>
+      <button aria-pressed={meeting} onclick={()=>meeting=true}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2 20a7 7 0 0114 0m-1-15a3.5 3.5 0 010 7m3 2a6 6 0 014 6"/></svg>
+        <strong>{t('Reunião')}</strong><small>{t('Decisões')} · {t('Próximos passos')}</small>
+      </button>
+    </div>
+    <article class="pilha">
+    <div class="linha">
+      <label class="campo cresce">{t('Título da sessão')}<input bind:value={title} maxlength="140" placeholder={meeting ? t('Reunião') : t('Vídeo ou aula')} /></label>
+      <label class="campo cresce">{t('Projeto')}<input bind:value={group} maxlength="90" placeholder={s.project || t('Opcional')} /></label>
+    </div>
+    <div class="linha">
+      <label for="prazo">{t('Salvar neste computador')}</label>
+      <select id="prazo" class="cresce" bind:value={days}>
+        <option value={-1}>{t('Sessão temporária')}</option>
+        {#each [7,30,90] as n}<option value={n}>{t('{n} dias',{n})}</option>{/each}
+        <option value={0}>{t('Até eu excluir')}</option>
+      </select>
+    </div>
+    {#if days >= 0}
+      <label class="linha"><input type="checkbox" bind:checked={audio} />{t('Guardar também o áudio para ouvir os trechos')}</label>
+      <small>{t('Salvamento automático local, sem criptografia. A exclusão vale para esta cópia do perfil.')}</small>
+    {/if}
+    </article>
+    <article class="pilha">
     <div class="linha">
       <label for="output">{t('Saída de áudio')}</label>
       <select id="output" bind:value={selection} disabled={!devices.length} class="cresce">
@@ -197,11 +281,16 @@
       <label class="linha"><input type="checkbox" bind:checked={mic} />{t('Incluir meu microfone')}</label>
       {#if mic}<p class="erro miudo">{t('Silenciar a chamada não silencia o Prosa. Use fones e desligue o microfone aqui quando necessário.')}</p>{/if}
     {/if}
+    <label class="linha"><input type="checkbox" bind:checked={voices} />{t('Agrupar vozes do sistema (experimental)')}</label>
+    {#if voices}<small>{t('Pode confundir pessoas e falas simultâneas. Confira e corrija os rótulos na transcrição.')}</small>{/if}
     <label class="linha"><input type="checkbox" bind:checked={discreet} />{t('Modo discreto')}</label>
     <p class="fraco miudo">{t('O modo discreto oculta o texto do indicador. A janela principal ainda pode aparecer ao compartilhar a tela.')}</p>
-    <article class="pilha">
+    </article>
+    {/if}
+    <details class="base" open={!!preview || !!s.project}>
+      <summary>{t('Base de conhecimento')} · {t('Opcional')}</summary>
+      <div class="pilha">
       <div class="linha">
-        <h2 class="cresce">{t('Base de conhecimento')}</h2>
         <button class="botao" disabled={indexing} onclick={() => project('select')}>{indexing ? t('Preparando') : t('Escolher pasta')}</button>
       </div>
       <small>{t('Opcional. Confira os arquivos antes de incluir o projeto. Evite pastas com dados sensíveis.')}</small>
@@ -219,8 +308,8 @@
           <button class="texto" disabled={indexing} onclick={() => project('clear')}>{t('Cancelar')}</button>
         </div>
       {/if}
-    </article>
-    {#if config.stt.kind !== 'local'}
+    </div></details>
+    {#if !reopening && config.stt.kind !== 'local'}
       <button class="texto" onclick={() => app.page = 'modelos'}>{t('Selecione o Whisper local em Modelos para começar.')}</button>
     {/if}
     <article class="pilha">
@@ -229,13 +318,17 @@
         <button class="texto" onclick={() => app.page = 'modelos'}>{t('Modelos')}</button>
       </div>
       <div class="linha atalhos">
-        {#if preferred}<button class="botao" onclick={localOnly}>{t('Só tradução local')}</button>{/if}
-        {#if claude}
+        {#if preferred}
+          <button class="botao" onclick={afterSession}>{t('Resumo e conversa locais')}</button>
+        {/if}
+        {#if preferred && !reopening}<button class="botao" onclick={localOnly}>{t('Só tradução local')}</button>{/if}
+        {#if claude && !reopening}
           {#if preferred}<button class="botao" onclick={() => preset(`local:${preferred}`)}>{'Ollama + Sonnet'}</button>{/if}
           <button class="botao" onclick={() => preset('haiku')}>{'Haiku + Sonnet'}</button>
         {/if}
         <button class="texto" onclick={() => { modes = {translation:'off',summary:'off',suggestions:'off'}; resetConsent() }}>{t('Sem IA de texto')}</button>
       </div>
+      <small>{t('A análise começa ao encerrar a escuta. A tradução ao vivo é opcional.')}</small>
       {#each roles as role}
         <div class="linha tarefa">
           <label for={'ai-' + role}>{names[role]}</label>
@@ -291,6 +384,7 @@
       {#if config.llm.kind === 'antigravity_cli'}
         <small>{t('Escolha outra IA em Modelos. O Antigravity não permite desativar a busca na web.')}</small>
       {/if}
+      {#if !reopening}
       <div class="linha">
         <label for="translation">{t('Traduzir legendas para')}</label>
         <select id="translation" disabled={modes.translation === 'off'} value={modes.translation === 'off' ? '' : target} onchange={e => target = e.currentTarget.value}>{@render languages()}</select>
@@ -300,21 +394,31 @@
       {#if meeting && (!searchOnly || s.project)}
         <label class="linha"><input type="checkbox" bind:checked={automatic} />{searchOnly ? t('Buscar na base ao detectar perguntas') : t('Sugerir respostas ao detectar perguntas')}</label>
       {/if}
+      {/if}
     </article>
-    <div><button class="botao cheio" disabled={indexing || !!preview || !!testing || unavailableModel || missingKey || !output || config.stt.kind !== 'local' || !intelligence} onclick={start}>{t('Iniciar escuta')}</button></div>
+    {#if reopening}
+      <div class="rodape linha">
+        <button class="texto" onclick={()=>navigate(true)}>{t('Cancelar')}</button>
+        <button class="botao cheio" disabled={indexing || !!preview || !!testing || unavailableModel || missingKey || !intelligence} onclick={()=>reopening && review(reopening.id,intelligence)}>{t('Abrir revisão')}</button>
+      </div>
+    {:else}
+    <div class="rodape linha"><small class="cresce">{t('Resumo')} · {modes.summary==='off' ? t('Desligado') : modes.summary.startsWith('local:') ? t('Ollama local') : provider?.name}<br/>{days < 0 ? t('Sessão temporária') : t('Salvamento automático')} · {meeting && mic ? t('Microfone') : t('Sem microfone')}</small><button class="botao cheio" disabled={indexing || !!preview || !!testing || unavailableModel || missingKey || !output || config.stt.kind !== 'local' || !intelligence} onclick={start}>{t('Iniciar escuta')}</button></div>
+  {/if}{/if}
   {:else if s}
+    <details class="rotas"><summary>{t('IA por tarefa')}</summary>
     {#each roles as role}
       {const label = $derived(s.models[role])}
       {#if label}<small>{names[role]} · {providerName(label[0])} · {label[1]}</small>{/if}
-    {/each}
+    {/each}</details>
     <div class="linha">
-      <strong class="numeros">{clock(s.elapsed)}</strong>
-      <meter min="0" max="1" value={Math.min(1, s.level * 6)} aria-label={t('Saída de áudio')}></meter>
+      <strong class="numeros cresce">{clock(s.elapsed)}</strong>
+      {#if session.active}<meter min="0" max="1" value={Math.min(1, s.level * 6)} aria-label={t('Saída de áudio')}></meter>{/if}
       {#if session.active}
         <button class="botao" onclick={() => session.act(session.paused ? 'resume' : 'pause')}>{session.paused ? t('Retomar') : t('Pausar')}</button>
       {/if}
       {#if s.phase === 'review'}
-        <button class="botao perigo" onclick={() => confirmDiscard = true}>{t('Descartar')}</button>
+        {#if s.record.id}<button class="botao cheio" disabled={data.writing || s.translating || data.card?.pending} onclick={() => leave(false)}>{t('Salvar e fechar')}</button>{/if}
+        <button class="texto perigo" onclick={() => confirmDiscard = true}>{s.record.id ? t('Excluir') : t('Descartar')}</button>
       {:else}
         <button class="botao perigo" disabled={s.phase === 'stopping' || s.phase === 'pausing'} onclick={() => session.act('stop')}>{t('Encerrar')}</button>
       {/if}
@@ -342,8 +446,8 @@
     {#if s.translation_error}<p class="erro">{s.translation_error} · {t('A tradução foi interrompida. Confira a IA e selecione o idioma novamente.')}</p>{/if}
     {#if confirmDiscard}
       <div class="linha">
-        <p>{t('Descartar a sessão e todas as notas não exportadas?')}</p>
-        <button class="botao perigo" onclick={() => { confirmDiscard = false; note = ''; question = ''; mic = false; include = false; void session.act('discard') }}>{t('Descartar')}</button>
+        <p>{t('Excluir a sessão, as notas e o áudio deste perfil?')}</p>
+        <button class="botao perigo" onclick={() => leave(true)}>{t('Descartar')}</button>
         <button class="botao" onclick={() => confirmDiscard = false}>{t('Cancelar')}</button>
       </div>
     {/if}
@@ -354,13 +458,11 @@
       {#if s.phase === 'review'}<button class="texto" onclick={() => session.act('summarize')}>{t('Tentar de novo')}</button>{/if}
     {/if}
     {#if s.phase === 'review'}
-      <div class="linha">
-        <label class="linha"><input type="checkbox" bind:checked={include} />{t('Incluir transcrição')}</label>
-        <button class="botao cheio" onclick={download}>{t('Exportar Markdown')}</button>
-      </div>
-      <p class="fraco miudo">{t('A sessão fica na memória até você descartá-la ou sair do Prosa.')}</p>
-    {/if}
-    {#if (s.phase === 'listening' || s.phase === 'review') && (s.can_suggest || s.project)}
+      <AssistantReview {session} />
+      {#if !s.record.id}<p class="fraco miudo">{t('A sessão fica na memória até você descartá-la ou sair do Prosa.')}</p>{/if}
+      {#if s.record.interrupted}<p class="erro">{t('Sessão interrompida. Os trechos já salvos foram recuperados.')}</p>{/if}
+    {:else}
+    {#if s.phase === 'listening' && (s.can_suggest || s.project)}
       <form class="linha" onsubmit={(e) => {
         e.preventDefault()
         void session.act({ suggest: { question: question.trim() || latest } })
@@ -407,7 +509,7 @@
       <div class="lista">
         {#each lines as line}
           <p><small>{clock(line.at)} · {origin(line)}</small> {line.text}
-            {#if (s.can_suggest || s.project) && line.kind !== 'pause' && (s.phase === 'listening' || s.phase === 'review')}
+            {#if (s.can_suggest || s.project) && line.kind !== 'pause' && s.phase === 'listening'}
               <button class="texto miudo" onclick={() => { question = line.text; void session.act({ suggest: { question } }) }}>{t('Consultar')}</button>
             {/if}
           </p>
@@ -419,10 +521,35 @@
         {/each}
       </div>
     </article>
+    {/if}
   {/if}
 </div>
 
 <style>
+  .assistente { gap: 1rem; grid-template-columns: minmax(0,1fr); }
+  header h1 { overflow-wrap:anywhere; font-family:var(--escrita); font-size:1.6rem; letter-spacing:-.035em; }
+  .onda { display:flex; align-items:center; justify-content:center; gap:3px; border-radius:14px; width:52px; height:52px; background:var(--marca); }
+  .onda i { width:3px; background:var(--sobre-marca); border-radius:4px; }
+  .estado { color:var(--acafrao-texto); font-size:.9rem; }
+  .rodape { position:sticky; bottom:0; background:var(--papel); border-top:1px solid var(--pauta); padding:.8rem 0; z-index:1; }
+  .rodape .cheio { padding:.55rem 1.4rem; border-radius:2rem; }
+  .assistente article { border-radius:14px; min-width:0; }
+  .tipos { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(14rem,100%),1fr)); gap:.75rem; }
+  .tipos button { padding:1rem; text-align:left; border:1px solid var(--pauta); background:var(--folha); display:grid; grid-template-columns:auto 1fr; column-gap:.8rem; border-radius:14px; color:var(--tinta-2); }
+  .tipos button[aria-pressed=true] { background:color-mix(in srgb,var(--marca) 35%,var(--folha)); border-color:var(--acafrao-texto); color:var(--tinta); }
+  .tipos button:hover { border-color:var(--acafrao); }
+  .tipos svg { width:1.8rem; grid-row:span 2; align-self:center; stroke:currentColor; fill:none; stroke-width:1.6; stroke-linejoin:round; stroke-linecap:round; }
+  .tipos small { margin:0; color:var(--tinta-2); }
+  .alternar { justify-self:start; background:var(--folha); border:1px solid var(--pauta); border-radius:2rem; padding:.22rem; gap:.2rem; }
+  .alternar button { background:none; color:var(--tinta-3); border:0; border-radius:2rem; padding:.45rem 1.1rem; font-weight:600; }
+  .alternar button[aria-pressed=true] { background:var(--tinta); color:var(--papel); }
+  .base { border:1px solid var(--pauta); padding:1rem; background:var(--folha); border-radius:14px; }
+  .base summary,.rotas summary { margin:0; }
+  .base[open] summary { margin-bottom:.8rem; }
+  .rotas { font-size:.9rem; color:var(--tinta-3); }
+  .rotas small { display:block; }
+  .campo { display:grid; gap:.35rem; min-width:0; }
+
   [aria-pressed="true"] { border-color: var(--acafrao-texto); background: var(--marca); color: var(--sobre-marca); }
   article { background: var(--folha); border: 1px solid var(--pauta); border-radius: 8px; padding: 1rem; }
   article p { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: .6rem; }

@@ -3430,6 +3430,7 @@ dependencies = [
  "prosa-i18n",
  "prosa-local",
  "prosa-platform",
+ "rusqlite",
  "rustix",
  "serde",
  "serde_json",

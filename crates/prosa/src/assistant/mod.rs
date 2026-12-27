@@ -1,6 +1,8 @@
 //! O motor arbitra o início com os atalhos. A captura nunca espera pela interface ou pela IA.
 mod answer;
+mod chat;
 mod input;
+pub mod library;
 #[cfg(target_os = "macos")]
 mod macos;
 use prosa_core::assistant::{Index, Preview, Selection};
@@ -8,6 +10,7 @@ use std::sync::Mutex;
 use tauri_plugin_dialog::DialogExt;
 pub mod models;
 mod notes;
+mod speaker;
 use models::{Labels, Models, Routing};
 mod transcribe;
 mod translate;
@@ -72,6 +75,8 @@ pub struct Status {
     project: String,
     files: usize,
     models: Labels,
+    record: library::Meta,
+    save_error: bool,
     can_suggest: bool,
 }
 
@@ -80,7 +85,8 @@ pub struct Session {
     view: Status,
     content: notes::Content,
     models: Models,
-    summarized: usize,
+    voices: speaker::Voices,
+    writer: Option<library::Writer>,
     translator: translate::Worker,
     selection: Option<Selection>,
     index: Option<Arc<Mutex<Index>>>,
@@ -110,10 +116,13 @@ impl Session {
         self.cancel.store(true, Ordering::Release);
     }
     pub fn cancel(&mut self) {
+        let _ = self.flush_record();
         self.reset_translation();
         self.answer_cancel.store(true, Ordering::Release);
         self.cancel.store(true, Ordering::Release);
-        *self = Self::default()
+        let revision = self.view.revision;
+        *self = Self::default();
+        self.view.revision = revision + 1;
     }
     fn current(&self, token: &Arc<AtomicBool>) -> bool {
         Arc::ptr_eq(token, &self.cancel)
@@ -125,6 +134,8 @@ impl Session {
 pub enum Action {
     Start {
         intelligence: Box<Routing>,
+        #[serde(default)]
+        archive: library::Options,
         #[serde(default)]
         target: String,
         output: String,
@@ -149,12 +160,26 @@ pub enum Action {
         text: String,
     },
     Summarize,
+    Speaker {
+        line: usize,
+        voice: usize,
+    },
+    Name {
+        voice: usize,
+        name: String,
+    },
+    Ask {
+        question: String,
+        #[serde(default)]
+        sessions: Vec<i64>,
+    },
     Suggest {
         question: String,
     },
     Pause,
     Resume,
     Stop,
+    Close,
     Discard,
     Open,
 }
@@ -200,6 +225,10 @@ pub fn assistant_status(app: Shared, window: tauri::WebviewWindow) -> Status {
 impl Session {
     fn status(&self, overlay: bool) -> Status {
         let mut status = self.view.clone();
+        status.save_error = self.writer.as_ref().is_some_and(library::Writer::failed);
+        if overlay {
+            status.record = library::Meta::default();
+        }
         status.has_card = !self.content.card.answer.is_empty();
         // Um diagnóstico do provedor pode citar texto da reunião.
         if overlay && !status.translation_error.is_empty() {
@@ -299,6 +328,9 @@ pub fn assistant_control(
         show(&app);
         return Ok(());
     }
+    if let Action::Ask { question, sessions } = action {
+        return chat::ask(app.inner(), question, sessions);
+    }
     if let Action::Suggest { question } = action {
         return answer::suggest(app.inner(), question);
     }
@@ -310,6 +342,7 @@ pub fn assistant_control(
 pub fn control(app: &Arc<App>, action: Action, free: bool) -> Result<(), String> {
     let mut state = lock(&app.assistant);
     let phase = state.view.phase;
+    let mut new_record = None;
     match action {
         Action::Start { .. } | Action::Resume if !free => {
             return Err(t!("Encerre o ditado ou o teste do microfone primeiro.").into())
@@ -320,14 +353,39 @@ pub fn control(app: &Arc<App>, action: Action, free: bool) -> Result<(), String>
             state.content.notes.push(notes::Line {
                 at,
                 text,
-                kind: "mark",
+                kind: "mark".into(),
             });
-            state.view.revision += 1;
+            state.changed();
+            return Ok(());
+        }
+        Action::Speaker { line, voice }
+            if phase == Phase::Review
+                && voice <= 8
+                && state
+                    .content
+                    .lines
+                    .get(line)
+                    .is_some_and(|l| l.kind == "system") =>
+        {
+            if voice == 0 {
+                state.content.speakers.remove(&line);
+            } else {
+                state.content.speakers.insert(line, voice);
+            }
+            state.changed();
+            return Ok(());
+        }
+        Action::Name { voice, name } if phase == Phase::Review && (1..=8).contains(&voice) => {
+            state
+                .content
+                .names
+                .insert(voice, name.trim().chars().take(60).collect());
+            state.changed();
             return Ok(());
         }
         Action::Summarize if phase == Phase::Review => {
             drop(state);
-            notes::update(app, true);
+            notes::update(app);
             return Ok(());
         }
         Action::Mic { enabled }
@@ -341,6 +399,10 @@ pub fn control(app: &Arc<App>, action: Action, free: bool) -> Result<(), String>
             state.view.automatic = enabled && (state.view.can_suggest || state.index.is_some());
             return Ok(());
         }
+        Action::Translate { target } if phase == Phase::Review => {
+            state.translate_review(app, target)?;
+            return Ok(());
+        }
         Action::Translate { target } if matches!(phase, Phase::Paused | Phase::Listening) => {
             return state.set_translation(target);
         }
@@ -350,6 +412,7 @@ pub fn control(app: &Arc<App>, action: Action, free: bool) -> Result<(), String>
         }
         Action::Start {
             intelligence,
+            archive,
             target,
             output,
             meeting,
@@ -362,6 +425,7 @@ pub fn control(app: &Arc<App>, action: Action, free: bool) -> Result<(), String>
             let can_suggest = models.suggestions.is_some();
             state.models = models;
             state.set_translation(target)?;
+            new_record = Some((archive, meeting));
             state.selection = None;
             state.view.meeting = meeting;
             state.view.mic = meeting && mic;
@@ -385,13 +449,21 @@ pub fn control(app: &Arc<App>, action: Action, free: bool) -> Result<(), String>
             }
             state.cancel = Arc::default();
             state.view.phase = Phase::Review;
+            state.view.record.interrupted = false;
+            state.changed();
             drop(state);
             panels::hide_assistant(&app.handle);
-            notes::update(app, true);
+            notes::update(app);
             show(app);
             return Ok(());
         }
-        Action::Discard if phase == Phase::Review => {
+        Action::Close | Action::Discard if phase == Phase::Review => {
+            let id = state.view.record.id;
+            if matches!(action, Action::Close) {
+                state.flush_record()?;
+            } else if id != 0 {
+                library::delete(id)?;
+            }
             state.cancel();
             drop(state);
             panels::hide_assistant(&app.handle);
@@ -404,6 +476,9 @@ pub fn control(app: &Arc<App>, action: Action, free: bool) -> Result<(), String>
         || (cfg.stt.local_model_path.trim().is_empty() && local::chosen(&cfg.stt).is_none())
     {
         return Err(t!("Escolha e instale um modelo local do Whisper em Modelos.").into());
+    }
+    if let Some((archive, meeting)) = new_record {
+        state.prepare_record(archive, meeting)?;
     }
     state.cancel = Arc::default();
     state.view.phase = Phase::Starting;
@@ -427,19 +502,22 @@ pub fn control(app: &Arc<App>, action: Action, free: bool) -> Result<(), String>
             state.content.lines.push(notes::Line {
                 at,
                 text: t!("Pausa na escuta").into(),
-                kind: "pause",
+                kind: "pause".into(),
             });
-            state.view.revision += 1;
         }
         let review = state.view.phase == Phase::Stopping || result.is_err();
         state.view.phase = if review { Phase::Review } else { Phase::Paused };
+        if review {
+            state.view.record.interrupted = result.is_err();
+        }
         if let Err(error) = result {
             state.view.error = error
         }
+        state.changed();
         drop(state);
         if review {
             panels::hide_assistant(&app.handle);
-            notes::update(&app, true);
+            notes::update(&app);
             show(&app);
         }
     });
@@ -591,7 +669,11 @@ fn listen(
             ));
             break;
         }
+        let starting = state.view.phase == Phase::Starting;
         state.view.phase = Phase::Listening;
+        if starting {
+            translate::warm(app, &mut state)
+        }
         state.view.elapsed = offset + start.elapsed().as_millis() as u64;
         state.view.level = level.max(state.view.level * 0.78);
         state.view.gap |= sink.gap.load(Ordering::Acquire);
@@ -624,7 +706,7 @@ mod tests {
         s.content.lines.push(notes::Line {
             at: 1,
             text: "fala".into(),
-            kind: "system",
+            kind: "system".into(),
         });
         s.content.card.answer = "resposta".into();
         assert_eq!(s.status(true).caption, "fala");

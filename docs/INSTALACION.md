@@ -153,11 +153,21 @@ El código debe estar entre los idiomas de destino en **Ajustes**; sin él, se u
    Si eliges otro proveedor, autoriza el envío de la transcripción, el resumen y las preguntas durante esta sesión. Compartir fragmentos y rutas de archivos requiere otra autorización. Con una carpeta seleccionada y sin ese permiso, las preguntas solo muestran resultados locales. El proveedor puede guardar el texto y cobrar por consulta. Pausar no revierte los envíos anteriores.
 4. Avisa a los participantes y pide permiso. Se pueden oír otras aplicaciones y notificaciones. El micrófono opcional funciona independientemente del silencio de la llamada. Usa auriculares. El modo discreto oculta el texto del indicador, pero la ventana principal puede aparecer al compartir la pantalla.
 5. Pulsa **Empezar a escuchar**. El atajo configurable en Ajustes o `prosa assistant` abre el panel o pausa y reanuda la sesión. Pausa antes de dictar. Cerrar el panel mantiene la escucha. Detén la sesión desde el indicador o la bandeja.
-6. Revisa las respuestas y sus fuentes. Prosa no envía mensajes. Exporta Markdown con la transcripción opcional. Prosa no guarda el audio en disco. La sesión y el índice se mantienen en memoria hasta que los descartes o salgas de la aplicación.
+6. En **IA por tarea**, **Resumen y conversación locales** usa Gemma 3 4B si está instalado o el primer modelo local disponible. Al terminar, el Asistente analiza secciones consecutivas y combina los resultados. En reuniones, revisa las decisiones, tareas y dudas pendientes. En clases, repasa conceptos y tarjetas. Pulsa la hora para comprobar la intervención original. Sin IA puedes usar la transcripción, las notas manuales y la búsqueda local.
+
+### Biblioteca y revisión
+
+**Nueva escucha** guarda el texto localmente hasta que lo elimines. También puedes elegir 7, 30 o 90 días o una **Sesión temporal**. El plazo cuenta desde el inicio y se aplica al consultar la biblioteca o iniciar otra sesión guardada. La base de datos del Asistente es independiente del dictado y no está cifrada. El audio es opcional y viene desactivado. Es necesario para reproducir fragmentos. La agrupación experimental puede confundir voces simultáneas. Corrige las etiquetas en la transcripción. Las características acústicas se mantienen en memoria.
+
+En **Biblioteca**, busca títulos, proyectos, notas o intervenciones. **Abrir** recupera lo guardado incluso tras interrupciones sin iniciar la escucha. **Abrir con IA** permite volver a elegir modelos y autorizar una carpeta. En **Conversación**, las fuentes indican horas o archivos y líneas. Marca hasta cuatro sesiones más del mismo proyecto por pregunta. La búsqueda selecciona fragmentos y puede omitir contexto. Las respuestas y referencias quedan en la conversación actual aunque se elimine otra sesión. Comprueba las fuentes. Prosa no envía respuestas a los participantes.
+
+Para traducir después, elige **Resumen y conversación locales** y deja la traducción en directo desactivada. En **Transcripción**, elige un idioma y pulsa **Traducir transcripción**. Esto usa la IA de traducción elegida y puede sustituir traducciones anteriores. Puedes detener el proceso y reanudarlo. El original sigue visible.
+
+Exporta Markdown, TXT, PDF (páginas de imagen) o SRT (subtítulos con horas aproximadas). Ollama local puede anticipar traducciones provisionales. Solo se guardan las confirmadas. Las exportaciones y copias de otros perfiles tienen una conservación independiente.
 
 ### Salida automática, subtítulos y traducción
 
-En Omarchy, elige **Automático**. Con el panel abierto, Prosa revisa las salidas cada tres segundos. Si solo una está en uso, como **Soundcore P30i (Bluetooth)**, tiene prioridad. Con varias en uso, tiene preferencia la predeterminada si está activa. Sin reproducción o sin `pactl`, se usa la predeterminada. Si hay dudas, elige la salida manualmente. La fuente queda fija durante la sesión. Para cambiarla, finaliza, exporta y descarta la sesión antes de empezar otra.
+En Omarchy, elige **Automático**. Con el panel abierto, Prosa revisa las salidas cada tres segundos. Si solo una está en uso, como **Soundcore P30i (Bluetooth)**, tiene prioridad. Con varias en uso, tiene preferencia la predeterminada si está activa. Sin reproducción o sin `pactl`, se usa la predeterminada. Si hay dudas, elige la salida manualmente. La fuente queda fija durante la sesión. Para cambiarla, finaliza y cierra la sesión antes de empezar otra.
 
 La barra muestra la última frase y el avance de la siguiente. Pulsa **CC** para ocultar o mostrar el texto y **Sugerencia** para revisar una respuesta. Activa **Modo discreto** antes de compartir la pantalla. La ventana principal sigue mostrando el contenido.
 
@@ -182,7 +192,7 @@ bash atualizar-prosa-omarchy.sh
 
 Abre **Prosa Assistente (teste)** desde el menú o ejecuta `~/.local/bin/prosa-assistente`. La versión de prueba tiene su propio perfil, empieza sin IA de texto e incluye el modelo ligero de Whisper. Los atajos de Hyprland siguen controlando tu instalación habitual. Las claves de API de prueba se conservan hasta que se cierre el proceso. Las suscripciones por CLI usan la sesión existente de tu cuenta.
 
-Para volver, exporta lo que quieras guardar y descarta la sesión. Ejecuta `~/.local/bin/prosa-assistente voltar` para cerrar la prueba y abrir Prosa con la configuración y el historial originales. El actualizador conserva el paquete del sistema. Cuando haya dos versiones de prueba, `~/.local/bin/prosa-assistente anterior` alterna entre ellas y recupera cada perfil.
+Para volver, guarda y cierra la sesión o exporta el trabajo temporal. Ejecuta `~/.local/bin/prosa-assistente voltar` para cerrar la prueba y abrir Prosa con la configuración y el historial originales. El actualizador conserva el paquete del sistema. Cuando haya dos versiones de prueba, `~/.local/bin/prosa-assistente anterior` alterna entre ellas y recupera cada perfil.
 
 ## Privacidad
 

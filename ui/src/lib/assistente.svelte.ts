@@ -7,7 +7,11 @@ const labels = {
   idle: t('Desligado'), starting: t('Preparando'), listening: t('Ouvindo'),
   pausing: t('Pausando'), paused: t('Pausado'), stopping: t('Finalizando'), review: t('Revisão'),
 }
+export type Archive = { title: string; group: string; days: number; voices:boolean; audio: boolean }
+export type Saved = Archive & { id: number; created: number; elapsed: number; meeting: boolean; interrupted: boolean; gap: boolean }
 type Status = {
+  record: Saved
+  save_error: boolean
   phase: keyof typeof labels
   elapsed: number
   level: number
@@ -31,7 +35,7 @@ type Status = {
   models: Record<Role, ModelLabel>
   can_suggest: boolean
 }
-type Action = { translate: { target: string } } | { mic: { enabled: boolean } } | { automatic: { enabled: boolean } } | { discreet: { enabled: boolean } } | { suggest: { question: string } } | 'pause' | 'resume' | 'stop' | 'open' | 'discard' | 'summarize' | { mark: { text: string } } | { start: { intelligence: Intelligence; target: string; output: string; meeting: boolean; mic: boolean; automatic: boolean; discreet: boolean } }
+type Action = {speaker:{line:number;voice:number}} | {name:{voice:number;name:string}} | { ask: { question:string; sessions:number[] } } | { translate: { target: string } } | { mic: { enabled: boolean } } | { automatic: { enabled: boolean } } | { discreet: { enabled: boolean } } | { suggest: { question: string } } | 'pause' | 'resume' | 'stop' | 'open' | 'close' | 'discard' | 'summarize' | { mark: { text: string } } | { start: { archive: Archive; intelligence: Intelligence; target: string; output: string; meeting: boolean; mic: boolean; automatic: boolean; discreet: boolean } }
 
 export class Assistant {
   status = $state<Status>()

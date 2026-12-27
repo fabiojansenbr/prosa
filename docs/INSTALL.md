@@ -153,11 +153,21 @@ The code must be one of the target languages in **Settings**. Omit it to use the
    When choosing another provider, authorize sending the transcript, summary and questions for this session. Sharing project excerpts and file paths requires separate permission. With a folder selected and no such permission, questions show local search results only. Providers may retain text and charge per request. Pausing cannot undo previous sends.
 4. Inform participants and obtain permission. Other apps and notifications can be heard. The optional meeting microphone is independent of call mute. Use headphones. Discreet mode hides text in the indicator, but screen sharing may reveal the main window.
 5. Click **Start listening**. The configurable shortcut in Settings or `prosa assistant` opens the panel or toggles pause and resume. Pause before dictating. Closing the panel keeps the assistant listening. Stop from the indicator or tray.
-6. Review suggested answers and sources. Prosa does not send messages. Export Markdown with the optional transcript. Prosa does not save session audio to disk. The session and index stay in memory until you discard them or quit.
+6. Under **AI by task**, **Local summary and chat** uses Gemma 3 4B when installed or the first available local model. When you stop, the Assistant analyzes consecutive sections and combines the results. Review decisions, tasks and open questions for meetings or concepts and flashcards for lectures. Click a timestamp to check the original speech. Without AI you can use transcripts, manual notes and local search.
+
+### Library and review
+
+**New session** saves text locally until deleted. You can also choose 7, 30 or 90 days or a **Temporary session**. Expiration runs from the start and is checked on library access or when starting a new saved session. The Assistant database is separate from dictation and unencrypted. Audio is opt-in and required for excerpt playback. Experimental voice grouping can confuse speakers and overlapping speech. Correct labels in the transcript. Grouping features stay in memory.
+
+In **Library**, search titles, projects, notes or speech. **Open** restores saved content after interruptions without starting capture. **Open with AI** lets you select models again and approve a folder. In **Chat**, references point to timestamps or file paths and lines. Check up to four other sessions from the same project per question. Retrieval selects relevant excerpts and may omit context. Replies and citations remain in the current chat even if another session is deleted. Verify the sources. Prosa does not send replies to participants.
+
+To defer translation, choose **Local summary and chat** and leave live translation off. In the transcript tab, choose a language and click **Translate transcript**. This uses the selected translation model and can replace previous translations. You can stop and resume. The original remains visible.
+
+Export Markdown, TXT, PDF (image pages) or SRT (approximate caption times). Local Ollama can preview translations. Only confirmed translations are saved. Exports and copies in other profiles have independent retention.
 
 ### Automatic output, captions and translation
 
-On Omarchy, select **Automatic**. While the panel is open, Prosa checks outputs every three seconds. A single playing output such as **Soundcore P30i (Bluetooth)** takes priority. With several playing, Prosa prefers the default if active. With no playback or no `pactl`, it uses the default. If the choice is ambiguous, select an output manually. The source stays fixed during the session. To switch, end, export and discard the session before starting another.
+On Omarchy, select **Automatic**. While the panel is open, Prosa checks outputs every three seconds. A single playing output such as **Soundcore P30i (Bluetooth)** takes priority. With several playing, Prosa prefers the default if active. With no playback or no `pactl`, it uses the default. If the choice is ambiguous, select an output manually. The source stays fixed during the session. To switch, end and close the session before starting another.
 
 The bar displays the last confirmed speech and the next preview. Click **CC** to hide or show text, or **Suggestion** to review an answer. Enable **Discreet mode** before sharing your screen. The main window still displays the content.
 
@@ -182,7 +192,7 @@ bash atualizar-prosa-omarchy.sh
 
 Open **Prosa Assistente (teste)** from the menu or run `~/.local/bin/prosa-assistente`. The test version has its own profile, starts with text AI off and includes a lightweight Whisper model. Hyprland shortcuts still control your usual Prosa installation. API keys entered in the test version last until the process exits. CLI subscriptions use your existing account login.
 
-To go back, export anything you want to keep and discard the session. Run `~/.local/bin/prosa-assistente voltar` to close the test version and open the installed Prosa with your original settings and history. The updater leaves the system package in place. Once you have two test versions, `~/.local/bin/prosa-assistente anterior` switches between them and restores each profile.
+To go back, save and close the session or export temporary work. Run `~/.local/bin/prosa-assistente voltar` to close the test version and open the installed Prosa with your original settings and history. The updater leaves the system package in place. Once you have two test versions, `~/.local/bin/prosa-assistente anterior` switches between them and restores each profile.
 
 ## Privacy
 

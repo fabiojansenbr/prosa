@@ -3,25 +3,40 @@ import { isLoopback } from './address'
 import { clock } from './format'
 import { t } from './texto'
 
-export type Line = { at: number; text: string; kind: 'mark' | 'pause' | 'note' | 'system' | 'mic' }
+export type Line = { speaker?:string; at: number; text: string; kind: 'mark' | 'pause' | 'note' | 'system' | 'mic' }
 export type Preview = { name: string; files: string[]; skipped: string[]; limited: boolean }
 type Hit = { path: string; first: number; last: number; body: string }
 export type Card = { question: string; answer: string; hits: Hit[]; pending: boolean }
 export type Translation = { text: string; lang: string; at: number }
-export type Content = { translations?: Record<number, Translation>; card?: Card; lines: Line[]; notes: Line[]; summary: string; writing: boolean; warning: string }
-export const origin = (line: Line) => ({
+export const categories = {
+  chapter: t('Capítulos'), decision: t('Decisões'), task: t('Próximos passos'), question: t('Questões em aberto'),
+  concept: t('Conceitos'), example: t('Exemplos'), study: t('Perguntas para revisar'), flashcard: t('Cartões de estudo'), glossary: t('Glossário'),
+}
+export type Point = { kind: keyof typeof categories; text: string; line: number }
+export type Source = { kind:'file'; path:string; first:number; last:number } | { kind:'speech'; session:number; title:string; line:number; at:number }
+type Turn = { question:string; answer:string; sources:Source[] }
+export type Content = { speakers?:Record<number,number>; names?:Record<number,string>; chat?: Turn[]; points?: Point[]; translations?: Record<number, Translation>; card?: Card; lines: Line[]; notes: Line[]; summary: string; writing: boolean; warning: string }
+export const origin = (line: Line) => line.speaker || ({
   mark: t('Destaque'), pause: t('Pausa'), note: t('Nota'), system: t('Sistema'), mic: t('Microfone'),
 })[line.kind]
 
 export function withTranslations(data: Content) {
-  return data.lines.map((line, i) => ({ ...line, translation: data.translations?.[i] }))
+  return data.lines.map((line, i) => {
+    const voice = data.speakers?.[i]
+    const speaker = voice ? data.names?.[voice] || t('Voz {n}',{n:voice}) : undefined
+    return { ...line, speaker, voice, translation: data.translations?.[i] }
+  })
 }
 
 export function markdown(data: Content, transcript: boolean) {
   const section = (heading: string, lines: Line[]) => lines.length
     ? ['## ' + heading, [...lines].sort((a,b) => a.at-b.at).map(l => '- **' + clock(l.at) + ' · ' + origin(l) + '** ' + l.text).join('\n')]
     : []
-  return ['# Prosa', data.summary, ...section(t('Notas'), data.notes),
+  const points = Object.entries(categories).flatMap(([kind,label]) => {
+    const rows = data.points?.filter(p=>p.kind===kind && data.lines[p.line])
+    return rows?.length ? ['## '+label,rows.map(p=>'- '+clock(data.lines[p.line].at)+' · '+p.text).join('\n')] : []
+  })
+  return ['# Prosa', data.summary, ...points, ...section(t('Notas'), data.notes),
     ...(transcript ? section(t('Transcrição'), withTranslations(data).map(l => ({
       ...l, text: l.translation ? l.text + '\n  - **' + l.translation.lang + '** ' + l.translation.text : l.text,
     }))) : [])].filter(Boolean).join('\n\n') + '\n'

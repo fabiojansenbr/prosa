@@ -40,6 +40,14 @@ impl Window {
     }
 
     pub fn push(&mut self, block: &[f32], preview: bool) -> Vec<Excerpt> {
+        self.push_at_interval(block, preview, 2 * RATE)
+    }
+
+    pub fn captions(&mut self, block: &[f32], preview: bool) -> Vec<Excerpt> {
+        self.push_at_interval(block, preview, RATE * 9 / 10)
+    }
+
+    fn push_at_interval(&mut self, block: &[f32], preview: bool, interval: usize) -> Vec<Excerpt> {
         let mut out = vec![];
         for frame in block.chunks(FRAME) {
             self.pcm.extend_from_slice(frame);
@@ -53,7 +61,7 @@ impl Window {
         }
         if preview {
             if let Some(span) = self.detector.open() {
-                if self.pcm.len() - self.last_preview.max(span.start) >= 2 * RATE {
+                if self.pcm.len() - self.last_preview.max(span.start) >= interval {
                     out.push(self.excerpt(span, true));
                     self.last_preview = self.pcm.len();
                 }
@@ -70,6 +78,15 @@ impl Window {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn captions_preview_before_one_second() {
+        let mut w = Window::default();
+        assert!(w.captions(&[0.12; RATE], true)[0].provisional);
+        assert!(w
+            .captions(&[0.; RATE], false)
+            .iter()
+            .all(|e| !e.provisional));
+    }
     #[test]
     fn silence_then_speech_then_stop() {
         let mut w = Window::default();

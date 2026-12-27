@@ -215,8 +215,15 @@
   "A IA não respondeu. Confira a configuração em Modelos. A transcrição foi preservada.": "The AI did not respond. Check your settings in Models. Your transcript is intact.",
   "Busca local. Confira os trechos encontrados no projeto.": "Local search. Review the matching project excerpts.",
   "Confira o provedor em Modelos e autorize a sessão novamente.": "Check the provider in Models and authorize the session again.",
-  "Encerre o ditado ou exporte e descarte a sessão antes de sair.": "Stop dictation or export and discard the session before quitting.",
+  "Encerre o ditado ou feche a sessão do Assistente antes de sair.": "Stop dictation or close the Assistant session before quitting.",
   "Sair do Prosa Assistente": "Quit Prosa Assistant",
   "Abra um terminal para instalar o Ollama.": "Open a terminal to install Ollama.",
-  "Tradução indisponível": "Translation unavailable"
+  "Tradução indisponível": "Translation unavailable",
+  "A IA não devolveu uma análise válida. Tente de novo.": "AI did not return a valid analysis. Try again.",
+  "Falha ao salvar. Exporte a sessão antes de fechar.": "Save failed. Export the session before closing.",
+  "Não foi possível acessar a biblioteca do Assistente.": "Could not access the Assistant library.",
+  "Reunião": "Meeting",
+  "Sem áudio neste trecho.": "No audio in this excerpt.",
+  "Trechos encontrados nesta busca local.": "Excerpts found by local search.",
+  "Vídeo ou aula": "Video or lecture"
 }

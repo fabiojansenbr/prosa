@@ -83,6 +83,8 @@ fn main() -> ExitCode {
             assistant::assistant_status,
             assistant::assistant_control,
             assistant::assistant_outputs,
+            assistant::library::assistant_library,
+            assistant::library::assistant_clip,
             assistant::models::assistant_models,
             assistant::models::assistant_check,
             assistant::models::assistant_install,
@@ -299,7 +301,7 @@ fn answer(app: &App, request: Request) -> Result<String, &'static str> {
                     || app.status().state.phase != app::Phase::Idle) =>
         {
             return Err(t!(
-                "Encerre o ditado ou exporte e descarte a sessão antes de sair."
+                "Encerre o ditado ou feche a sessão do Assistente antes de sair."
             ));
         }
         Request::Quit => app.handle.exit(0),

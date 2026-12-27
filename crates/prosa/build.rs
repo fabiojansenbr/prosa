@@ -3,6 +3,8 @@ const COMMANDS: &[&str] = &[
     "assistant_status",
     "assistant_control",
     "assistant_outputs",
+    "assistant_library",
+    "assistant_clip",
     "assistant_models",
     "assistant_check",
     "assistant_install",

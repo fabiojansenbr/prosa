@@ -153,11 +153,21 @@ O código precisa estar entre os idiomas de destino em **Ajustes**; sem ele, val
    Ao escolher outro provedor, autorize o envio da transcrição, do resumo e das perguntas para esta sessão. O envio de trechos e caminhos de arquivos da base exige uma segunda autorização. Com uma pasta selecionada e sem essa autorização, as perguntas mostram apenas resultados da busca local. O provedor pode guardar o texto e cobrar por consulta. Pausar não desfaz envios anteriores.
 4. Avise os participantes e obtenha autorização. Outros aplicativos e notificações podem entrar na transcrição. Em reuniões, o microfone é opcional e independente do botão de mudo da chamada. Use fones. O modo discreto oculta o texto no indicador, mas a janela principal pode aparecer no compartilhamento.
 5. Clique em **Iniciar escuta**. O atalho configurável em **Ajustes** ou `prosa assistant` abre o painel ou alterna pausa e retomada. Pause antes de ditar. Fechar o painel mantém a escuta. Para parar, use **Encerrar** no indicador ou na bandeja.
-6. Revise sugestões e fontes. O assistente não envia mensagens. Exporte as notas em Markdown e marque **Incluir transcrição** se desejar. O Prosa não grava o áudio desta sessão em arquivo. A sessão e o índice ficam em memória até descartar ou sair do aplicativo.
+6. Em **IA por tarefa**, **Resumo e conversa locais** usa o Gemma 3 4B se instalado ou o primeiro modelo local disponível. Ao **Encerrar**, o Assistente analisa a transcrição em partes e reúne o resultado. Em reuniões, confira decisões, tarefas e pendências. Em aulas, revise os conceitos e cartões. Clique nos horários para verificar a fala original. Sem IA, use a transcrição, as notas manuais e a busca local.
+
+### Biblioteca e revisão
+
+**Nova escuta** guarda o texto localmente até você excluir. Também é possível escolher 7, 30 ou 90 dias ou **Sessão temporária**. Os prazos contam desde o início e são aplicados ao acessar a biblioteca ou iniciar outra sessão salva. O banco do Assistente é separado do ditado e não é criptografado. O áudio é opcional e vem desmarcado. **Ouvir trecho** depende dessa escolha. O agrupamento experimental pode confundir vozes e falas sobrepostas. Corrija os rótulos na transcrição. As características acústicas usadas pelo agrupamento ficam em memória.
+
+Em **Biblioteca**, busque título, projeto, notas ou falas. **Abrir** recupera o que foi salvo, inclusive após interrupções, sem retomar a escuta. **Abrir com IA** permite escolher modelos novamente e autorizar uma pasta. Na aba **Conversa**, as fontes apontam para horários ou arquivos e linhas. Marque até quatro outras sessões do mesmo projeto por pergunta. A busca seleciona trechos relevantes e pode omitir contexto. A resposta e as referências ficam na conversa atual mesmo que a outra sessão seja excluída. Confira antes de confiar. O Prosa não envia respostas aos participantes.
+
+Para deixar a tradução para depois, escolha **Resumo e conversa locais** e mantenha **Traduzir legendas para** desligado. Na revisão, abra **Transcrição**, escolha o idioma e use **Traduzir transcrição**. Isso usa a IA de tradução selecionada e pode substituir traduções anteriores. É possível parar e retomar. O original permanece visível.
+
+Exporte em Markdown, TXT, PDF (páginas de imagem) ou SRT (legendas com horários aproximados). O Ollama local pode antecipar traduções provisórias. Só as confirmadas são salvas. Exportações e cópias de outros perfis têm retenção independente.
 
 ### Saída automática, legendas e tradução
 
-No Omarchy, escolha **Automático**. Enquanto o painel está aberto, o Prosa verifica as saídas a cada três segundos. Se houver apenas uma em uso, como **Soundcore P30i (Bluetooth)**, ela tem prioridade. Com várias em uso, a saída padrão ganha se estiver entre elas. Sem reprodução ou sem `pactl`, vale a padrão. Se houver dúvida, escolha a saída manualmente. A fonte fica fixa durante a sessão. Para mudar, encerre, exporte e descarte a sessão antes de iniciar outra.
+No Omarchy, escolha **Automático**. Enquanto o painel está aberto, o Prosa verifica as saídas a cada três segundos. Se houver apenas uma em uso, como **Soundcore P30i (Bluetooth)**, ela tem prioridade. Com várias em uso, a saída padrão ganha se estiver entre elas. Sem reprodução ou sem `pactl`, vale a padrão. Se houver dúvida, escolha a saída manualmente. A fonte fica fixa durante a sessão. Para mudar, encerre e feche a sessão antes de iniciar outra.
 
 A barra mostra a última fala e a prévia da próxima. Clique em **CC** para ocultar ou mostrar o texto e em **Sugestão** para conferir uma resposta. Ative **Modo discreto** antes de compartilhar a tela. A janela principal continua exibindo o conteúdo.
 
@@ -165,7 +175,7 @@ Para traduzir, escolha uma IA de texto e selecione **Traduzir legendas para** an
 
 ### IA por tarefa
 
-Antes de iniciar, escolha separadamente **Tradução**, **Notas e resumos** e **Sugestões**. Cada opção pode ficar desligada. **Só tradução local** escolhe o Gemma 3 4B quando instalado, ou o primeiro modelo local disponível, e desliga as outras duas tarefas. Selecione o idioma e use **Testar** na linha de tradução para traduzir uma frase fictícia e carregar o modelo antes de uma reunião.
+Antes de iniciar, escolha separadamente **Tradução**, **Notas e resumos** e **Sugestões e conversa**. Cada opção pode ficar desligada. **Só tradução local** escolhe o Gemma 3 4B quando instalado, ou o primeiro modelo local disponível, e desliga as outras duas tarefas. Selecione o idioma e use **Testar** na linha de tradução para traduzir uma frase fictícia e carregar o modelo antes de uma reunião.
 
 Para usar Claude, escolha **Claude Code** com o login da assinatura ou **Anthropic** com a chave de API em **Modelos → Revisão**. No Assistente, **Ollama + Sonnet** traduz localmente e usa Sonnet para notas, resumos e sugestões. **Haiku + Sonnet** usa Haiku para as legendas. Confira as escolhas antes de autorizar. Mesmo com tradução local, os resumos remotos enviam a transcrição e as sugestões remotas enviam a pergunta e falas recentes. Compartilhar trechos do projeto exige autorização separada. Uma falha não desvia o texto para outro provedor.
 
@@ -182,7 +192,7 @@ bash atualizar-prosa-omarchy.sh
 
 O menu ganha **Prosa Assistente (teste)**. Você pode reabrir a versão de teste com `~/.local/bin/prosa-assistente`. Ela tem perfil próprio, começa sem IA de texto e inclui o Whisper leve. Os atalhos do Hyprland continuam com o Prosa habitual. As chaves de API digitadas na versão de teste duram até fechar o processo. As assinaturas via CLI usam o login existente da sua conta.
 
-Para voltar, exporte o que quiser guardar e descarte a sessão. Rode `~/.local/bin/prosa-assistente voltar`. Isso fecha o teste e abre o Prosa instalado com as configurações e o histórico originais. O atualizador não troca o pacote do sistema. Quando houver duas versões de teste, `~/.local/bin/prosa-assistente anterior` alterna entre elas e recupera o perfil de cada uma.
+Para voltar, salve e feche a sessão ou exporte a sessão temporária. Rode `~/.local/bin/prosa-assistente voltar`. Isso fecha o teste e abre o Prosa instalado com as configurações e o histórico originais. O atualizador não troca o pacote do sistema. Quando houver duas versões de teste, `~/.local/bin/prosa-assistente anterior` alterna entre elas e recupera o perfil de cada uma.
 
 ## Privacidade
 

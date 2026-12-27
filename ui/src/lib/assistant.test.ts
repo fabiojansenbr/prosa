@@ -55,3 +55,20 @@ it('mantém traduções e falas juntas ao ordenar e só as exporta com a transcr
   expect(markdown(data, false)).not.toContain('Olá')
   expect(markdown(data, true)).toMatch(/Hi.*Olá.*Yes.*Sim/s)
 })
+
+it('liga capítulos, vozes corrigidas e legendas aos índices originais', async () => {
+  const {srt,fold,documentFile} = await import('./assistant-export')
+  const data: Content = {
+    summary:'Resumo', notes:[], warning:'', writing:false,
+    lines:[{kind:'system',at:3601234,text:'Ação'}, {kind:'pause',at:200,text:'pausa'}],
+    names:{2:'Lia'}, speakers:{0:2}, points:[{kind:'task',text:'Revisar',line:0}],
+    translations:{0:{lang:'en',text:'Action',at:3601234}},
+  }
+  expect(fold('  AÇÃO ')).toBe('acao')
+  expect(markdown(data,false)).toContain('1:00:01 · Revisar')
+  expect(markdown(data,true)).toContain('Lia** Ação')
+  expect(srt(data,3603400)).toBe('1\n01:00:01,234 --> 01:00:03,400\nLia · Ação\nAction\n')
+  const file=await documentFile(data,'Aula',3603400,false,'txt')
+  expect(await file.text()).toContain('Aula')
+  expect(await file.text()).not.toContain('Lia')
+})
