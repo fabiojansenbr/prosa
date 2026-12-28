@@ -78,6 +78,7 @@ Use o atalho do modo indicado em cada teste. No Omarchy, pressione a combinaçã
 | Nº | Faça | Deve acontecer |
 |---|---|---|
 | 27 | Em **Ajustes > Aparência e início > Enquanto grava**, teste **Brilho nas bordas**, **Cápsula** e **Faixa** | O brilho segue a voz e é suave; a cápsula fica embaixo; cada modo tem a sua cor |
+| 27a | Em **Lugar da cápsula**, escolha **Livre**. Grave, arraste a cápsula até um canto e grave de novo. Se tiver dois monitores, repita no outro | Ela segue o mouse, reaparece inteira onde foi solta e não tira o foco do app |
 | 28 | Grave com o brilho e clique perto das bordas da tela | O clique funciona normalmente |
 | 29 | Troque o tema do Omarchy com o Prosa aberto | As cores do Prosa mudam junto |
 | 30 | Se usar dois monitores, dite em cada um | O indicador aparece onde você está |

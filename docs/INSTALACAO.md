@@ -134,7 +134,8 @@ Toque uma vez para iniciar e outra para encerrar. No Omarchy, segurar e soltar s
 **AltGr mais rápido no Omarchy (opcional)**. Se o teclado usa AltGr (`ISO_Level3_Shift`), acrescente `dofile("/usr/share/prosa/omarchy/altgr.lua")(180)` ao fim de `~/.config/prosa/shortcuts.lua` e rode `hyprctl reload config-only`. Isso substitui o atalho dessa tecla e desativa a animação da cápsula. Pressionar outra tecla durante os 180 ms cancela o início do ditado. Se o ditado disparar ao digitar símbolos, aumente para 250 ms. Para voltar ao padrão, remova a linha e recarregue. A repetição do teclado permanece igual.
 
 - Em **Perguntar**, selecione um trecho e diga “deixa mais formal” para substituí-lo. Pergunte “o que isso quer dizer?” para receber um cartão. A busca na web depende do provedor e da configuração.
-- **Traduzir** usa o primeiro idioma de destino em **Ajustes**. Use a faixa ou passe o mouse sobre a cápsula para trocar enquanto grava. No Hyprland também dá para usar o brilho nas bordas da tela.
+- **Traduzir** usa o primeiro idioma de destino em **Ajustes**. Use a faixa ou passe o mouse sobre a cápsula para trocar enquanto grava.
+- Para mover a cápsula, escolha **Livre** em **Ajustes > Aparência e início > Lugar da cápsula** e arraste-a enquanto grava. No Wayland sem layer-shell, a cápsula pode ser movida, mas a posição não é salva. No Hyprland também dá para usar o brilho nas bordas da tela.
 - Cadastre nomes em **Dicionário**. Use **Histórico** para recuperar texto ou repetir uma gravação se guardou o áudio. O limite de gravação vem em 15 minutos e pode subir para 60.
 
 **Terminal no Linux**. Use um comando por vez e repita para encerrar.

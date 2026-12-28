@@ -285,7 +285,19 @@ impl App {
 
     pub fn set_config(&self, new: Config) -> Result<()> {
         let _saving = lock(&self.saving);
-        self.apply_config(new)
+        self.apply_config(Config {
+            // A janela pode ter lido as preferências antes do último arraste.
+            pill_spot: self.config().pill_spot,
+            ..new
+        })
+    }
+
+    pub fn set_pill_spot(&self, spot: [i32; 2]) -> Result<()> {
+        let _saving = lock(&self.saving);
+        self.apply_config(Config {
+            pill_spot: Some(spot),
+            ..self.config()
+        })
     }
 
     pub fn set_microphone(&self, id: String) -> Result<()> {

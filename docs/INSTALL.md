@@ -134,7 +134,8 @@ Tap once to start and again to finish. On Omarchy, hold and release works only f
 **Faster AltGr on Omarchy (optional)**. If your layout uses AltGr (`ISO_Level3_Shift`), append `dofile("/usr/share/prosa/omarchy/altgr.lua")(180)` to `~/.config/prosa/shortcuts.lua` and run `hyprctl reload config-only`. This replaces the binding for that key and disables the pill animation. Pressing another key within 180 ms cancels dictation before it starts. Increase the delay to 250 ms if typing symbols triggers dictation. To restore the default, remove the line and reload. The keyboard repeat delay stays the same.
 
 - In **Ask**, select text and say “make this more formal” to replace it. Ask “what does this mean?” to get a card instead. Web search depends on the provider and settings.
-- **Translate** uses the first target language in **Settings**. Use the bar or hover over the pill to switch languages while recording. On Hyprland you can also use a glow around the screen.
+- **Translate** uses the first target language in **Settings**. Use the bar or hover over the pill to switch languages while recording.
+- To move the pill, choose **Free** under **Settings > Appearance and startup > Pill position** and drag it while recording. On Wayland without layer-shell, you can move the pill, but its position is not saved. On Hyprland you can also use a glow around the screen.
 - Add names to **Dictionary**. Use **History** to recover text or retry a recording if you kept the audio. The recording limit defaults to 15 minutes and can be raised to 60.
 
 **Linux commands**. Run one toggle command at a time. Repeat it to finish.

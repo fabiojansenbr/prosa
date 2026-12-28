@@ -40,6 +40,10 @@ Nome Prosa. O que aparece enquanto grava é escolhido em `indicator`: `glow`, `p
   com mais de um idioma de destino. Sem layer-shell, vale a cápsula.
 - `pill` (padrão nos outros): a mesma janela da faixa, transparente, no lado de `pill_edge`. A cápsula inteira
   recebe o mouse, e só com ele por cima mostra os botões. Avisos e erros do `glow` também saem nela.
+  Com `pill_free`, ela é arrastada e reaparece onde foi solta (`pill_spot`). A janela é bem mais larga que a
+  cápsula, então as duas seguem a mesma proporção: a 30% da tela, a janela fica a 30% do espaço que lhe sobra e
+  a página desenha a cápsula a 30% da janela (evento `spot`). Assim ela alcança todas as bordas sem que a janela
+  saia da tela. No Wayland sem layer-shell o app não sabe onde a janela está: arrasta, mas não guarda.
 - `bar`: a faixa larga, descrita a seguir. É a única com o texto parcial e o destino.
 
 As cores de cada modo estão em `glow::colors` e em `modeColors`, de `paleta.ts`; mude as duas juntas.
