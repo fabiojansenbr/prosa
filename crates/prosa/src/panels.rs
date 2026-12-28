@@ -428,8 +428,10 @@ pub fn drag_strip(window: WebviewWindow, origin: [f64; 2], pill: [f64; 4]) -> Re
     #[cfg(not(target_os = "linux"))]
     {
         let _ = origin;
+        // O arraste pode terminar antes da primeira leitura da thread.
+        let start = window.outer_position().ok();
         window.start_dragging()?;
-        native::watch_drop(window, pill);
+        native::watch_drop(window, pill, start);
         Ok(())
     }
 }
@@ -1015,7 +1017,7 @@ mod native {
 mod native {
     use super::*;
     use std::{sync::atomic::AtomicU32, time::Duration};
-    use tauri::{LogicalPosition, LogicalSize, PhysicalPosition, PhysicalSize};
+    use tauri::{LogicalPosition, LogicalSize, PhysicalPosition, PhysicalRect, PhysicalSize};
 
     const CARD_MARGIN: f64 = 64.0;
     /// Conta as vezes em que a faixa apareceu ou foi arrastada: cada uma encerra a espera anterior.
@@ -1044,12 +1046,34 @@ mod native {
         ));
     }
 
+    // A unidade de pill_spot é a de monitor_from_point: pontos no macOS e pixels físicos no
+    // Windows. A escala da janela ao soltar pode ser diferente da do monitor ao restaurar.
+    fn dropped_pill(at: PhysicalPosition<i32>, scale: f64, pill: [f64; 4]) -> Area {
+        let (left, top, scale) = if cfg!(target_os = "macos") {
+            let at = at.to_logical::<i32>(scale);
+            (at.x, at.y, 1.0)
+        } else {
+            (at.x, at.y, scale)
+        };
+        let [x, y, width, height] = pill.map(|v| (v * scale).round() as i32);
+        [left + x, top + y, width, height]
+    }
+
+    /// Área livre e fator para converter o tamanho da página à unidade do desktop.
+    fn desktop_area(area: &PhysicalRect<i32, u32>, scale: f64) -> (Area, f64) {
+        if cfg!(target_os = "macos") {
+            let at = area.position.to_logical::<i32>(scale);
+            let size = area.size.to_logical::<i32>(scale);
+            ([at.x, at.y, size.width, size.height], 1.0)
+        } else {
+            let (at, size) = (area.position, area.size);
+            ([at.x, at.y, size.width as i32, size.height as i32], scale)
+        }
+    }
+
     fn work_area(window: &WebviewWindow, [x, y]: [i32; 2]) -> Option<(Area, f64)> {
         let monitor = window.monitor_from_point(x.into(), y.into()).ok()??;
-        let area = monitor.work_area();
-        let (at, size) = (area.position, area.size);
-        let area = [at.x, at.y, size.width as i32, size.height as i32];
-        Some((area, monitor.scale_factor()))
+        Some(desktop_area(monitor.work_area(), monitor.scale_factor()))
     }
 
     /// Põe a cápsula onde ela foi solta. `None` se o monitor em que ela estava foi desligado.
@@ -1060,18 +1084,23 @@ mod native {
         let shares = shares(area, spot);
         let [x, y] = corner(area, size, shares);
         // Primeiro a posição: numa tela de outra escala, o sistema refaz o tamanho ao chegar.
-        let _ = window.set_position(PhysicalPosition::new(x, y));
-        let _ = window.set_size(PhysicalSize::new(size[0] as u32, size[1] as u32));
+        if cfg!(target_os = "macos") {
+            let _ = window.set_position(LogicalPosition::new(x, y));
+            let _ = window.set_size(LogicalSize::new(size[0], size[1]));
+        } else {
+            let _ = window.set_position(PhysicalPosition::new(x, y));
+            let _ = window.set_size(PhysicalSize::new(size[0] as u32, size[1] as u32));
+        }
         Some(shares)
     }
 
     /// O sistema move a janela e não avisa quando ela foi solta: guarda cada lugar em que ela parar,
     /// até sumir ou aparecer de novo.
-    pub fn watch_drop(window: WebviewWindow, pill: [f64; 4]) {
+    pub fn watch_drop(window: WebviewWindow, pill: [f64; 4], start: Option<PhysicalPosition<i32>>) {
         const STEP: Duration = Duration::from_millis(150);
         let round = MOVES.fetch_add(1, Ordering::Relaxed) + 1;
         thread::spawn(move || {
-            let mut saved = window.outer_position().ok();
+            let mut saved = start;
             let mut last = saved;
             loop {
                 thread::sleep(STEP);
@@ -1085,16 +1114,40 @@ mod native {
                 let Some(at) = here.filter(|_| still && here != saved) else {
                     continue;
                 };
-                saved = here;
-                let scale = window.scale_factor().unwrap_or(1.0);
-                let [x, y, width, height] = pill.map(|v| (v * scale).round() as i32);
-                let pill = [at.x + x, at.y + y, width, height];
-                let middle = [pill[0] + width / 2, pill[1] + height / 2];
+                let Ok(scale) = window.scale_factor() else {
+                    continue;
+                };
+                let pill = dropped_pill(at, scale, pill);
+                let middle = [pill[0] + pill[2] / 2, pill[1] + pill[3] / 2];
                 if let Some((area, _)) = work_area(&window, middle) {
+                    saved = here;
                     save_spot(window.app_handle(), anchor(area, pill));
                 }
             }
         });
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn retina_drop_and_restore_use_screen_points() {
+        // O centro em pixels (2400, 1400) estaria fora da tela de 1824 × 1026 pontos.
+        let pill = dropped_pill(PhysicalPosition::new(2040, 1352), 2.0, [80., 6., 200., 36.]);
+        assert_eq!(pill, [1100, 682, 200, 36]);
+        let screen = PhysicalRect {
+            position: PhysicalPosition::new(0, 48),
+            size: PhysicalSize::new(3648, 2004),
+        };
+        let (area, scale) = desktop_area(&screen, 2.0);
+        assert_eq!(area, [0, 24, 1824, 1002]);
+        assert_eq!(scale, 1.0);
+        let spot = anchor(area, pill);
+        assert!(spot[0] < 1824 && spot[1] < 1026);
+        let part = shares(area, spot);
+        let at = corner(area, [360, 48], part);
+        for i in 0..2 {
+            let drawn = f64::from(at[i]) + part[i] * [160., 12.][i];
+            assert!((drawn - f64::from(pill[i])).abs() <= 1.0);
+        }
     }
 
     pub fn show_strip(window: &WebviewWindow, kind: Strip, at: Place) {
