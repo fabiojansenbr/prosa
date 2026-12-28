@@ -21,6 +21,7 @@
   const detected = $derived(autoOutput(devices))
   const output = $derived(selection ? devices.find(d => d.id === selection)?.id : detected?.id)
   let target = $state('')
+  let knowledgeOpen = $state(false)
   let preview = $state<Preview | null>(null)
   let indexing = $state(false)
   let question = $state('')
@@ -31,6 +32,7 @@
     try {
       const result = await invoke<Preview | null>('assistant_project', { action })
       if (action !== 'select' || result) preview = result
+      if (result) knowledgeOpen = true
     } catch (e) { session.failure = String(e); preview = null }
     finally { indexing = false }
   }
@@ -287,7 +289,7 @@
     <p class="fraco miudo">{t('O modo discreto oculta o texto do indicador. A janela principal ainda pode aparecer ao compartilhar a tela.')}</p>
     </article>
     {/if}
-    <details class="base" open={!!preview || !!s.project}>
+    <details class="base" bind:open={knowledgeOpen}>
       <summary>{t('Base de conhecimento')} · {t('Opcional')}</summary>
       <div class="pilha">
       <div class="linha">
