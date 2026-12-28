@@ -633,9 +633,10 @@ fn dictionary_does_not_change_the_detected_language() {
     let model = std::env::var_os("PROSA_TEST_MODEL").unwrap();
     let mut whisper = Whisper::open(Path::new(&model), None, 4, None).unwrap();
     let wav = include_bytes!("../tests/audio/fala4.wav");
-    let pcm: Vec<_> = wav[44..]
-        .chunks_exact(2)
-        .map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0)
+    let (samples, _) = wav[44..].as_chunks();
+    let pcm: Vec<_> = samples
+        .iter()
+        .map(|&b| i16::from_le_bytes(b) as f32 / 32768.0)
         .collect();
     let pt = crate::ffi::language_id("pt").unwrap();
     let en = crate::ffi::language_id("en").unwrap();
