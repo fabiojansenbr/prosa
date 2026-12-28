@@ -327,11 +327,40 @@ pub fn show_card(app: &AppHandle) {
 const ASSISTANT_SIZE: (i32, i32) = (680, 146);
 pub fn show_assistant(app: &AppHandle) -> Result<()> {
     let window = match app.get_webview_window("escuta") {
+        // Retomar a escuta não deve recentralizar a janela que a pessoa moveu.
+        Some(w) if w.is_visible()? => return Ok(()),
         Some(w) => w,
         None => panel(app, "escuta", t!("Assistente"), ASSISTANT_SIZE)?,
     };
     app.run_on_main_thread(move || native::show_card(&window))
 }
+
+pub fn drag_assistant(window: WebviewWindow, origin: [f64; 2]) -> Result<()> {
+    #[cfg(target_os = "linux")]
+    {
+        let panel = window.clone();
+        window.run_on_main_thread(move || {
+            if layered() {
+                native::start_drag(&panel, origin);
+            } else {
+                let _ = panel.start_dragging();
+            }
+        })
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = origin;
+        window.start_dragging()
+    }
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn drag_margin(current: i32, delta: f64, available: i32, size: i32) -> i32 {
+    current
+        .saturating_add(delta.round() as i32)
+        .clamp(0, (available - size).max(0))
+}
+
 pub fn hide_assistant(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("escuta") {
         let _ = window.hide();
@@ -471,6 +500,8 @@ mod native {
         fn gtk_layer_set_namespace(window: *mut GtkWindow, name: *const c_char);
         fn gtk_layer_set_layer(window: *mut GtkWindow, layer: c_int);
         fn gtk_layer_set_anchor(window: *mut GtkWindow, edge: c_int, on: c_int);
+        fn gtk_layer_get_anchor(window: *mut GtkWindow, edge: c_int) -> c_int;
+        fn gtk_layer_get_margin(window: *mut GtkWindow, edge: c_int) -> c_int;
         fn gtk_layer_set_margin(window: *mut GtkWindow, edge: c_int, margin: c_int);
         fn gtk_layer_set_exclusive_zone(window: *mut GtkWindow, zone: c_int);
         fn gtk_layer_set_keyboard_mode(window: *mut GtkWindow, mode: c_int);
@@ -492,6 +523,51 @@ mod native {
     thread_local! {
         /// O que a faixa mostrou por último; `None` antes da primeira de verdade.
         static SHOWN: Cell<Option<Strip>> = const { Cell::new(None) };
+    }
+
+    // O layer-shell não aceita o arraste de uma janela normal. Durante a captura
+    // do ponteiro, o deslocamento é relativo ao local onde começou o gesto.
+    pub fn start_drag(panel: &WebviewWindow, origin: [f64; 2]) {
+        let Ok(window) = panel.gtk_window() else {
+            return;
+        };
+        let Some(surface) = window.window() else {
+            return;
+        };
+        let display = WidgetExt::display(&window);
+        let Some(monitor) = display.monitor_at_window(&surface) else {
+            return;
+        };
+        let Some(pointer) = display.default_seat().and_then(|seat| seat.pointer()) else {
+            return;
+        };
+        let area = monitor.workarea();
+        let (width, height) = (window.allocated_width(), window.allocated_height());
+        let layer = raw(&window);
+        let (left, top) = unsafe {
+            let left = if gtk_layer_get_anchor(layer, EDGE_LEFT) == 0 {
+                (area.width() - width) / 2
+            } else {
+                gtk_layer_get_margin(layer, EDGE_LEFT)
+            };
+            (left, gtk_layer_get_margin(layer, EDGE_TOP))
+        };
+        // O WebKit deixa de receber movimentos ao sair da área original da janela.
+        window.add_tick_callback(move |window, _| {
+            let (_, px, py, mask) = surface.device_position_double(&pointer);
+            if !mask.contains(gtk::gdk::ModifierType::BUTTON1_MASK) {
+                return glib::ControlFlow::Break;
+            }
+            let x = drag_margin(left, px - origin[0], area.width(), width);
+            let y = drag_margin(top, py - origin[1], area.height(), height);
+            let layer = raw(window);
+            unsafe {
+                gtk_layer_set_anchor(layer, EDGE_LEFT, 1);
+                gtk_layer_set_margin(layer, EDGE_LEFT, x);
+                gtk_layer_set_margin(layer, EDGE_TOP, y);
+            }
+            glib::ControlFlow::Continue
+        });
     }
 
     pub fn layered() -> bool {
@@ -846,6 +922,14 @@ mod native {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dragging_follows_the_pointer_and_keeps_controls_visible() {
+        assert_eq!(drag_margin(300, 90., 1280, 680), 390);
+        assert_eq!(drag_margin(390, -500., 1280, 680), 0);
+        assert_eq!(drag_margin(64, 900., 800, 146), 654);
+        assert_eq!(drag_margin(64, 25., 600, 680), 0);
+    }
 
     #[test]
     fn glow_shows_the_picker_or_the_countdown() {

@@ -37,7 +37,7 @@ type Status = {
   models: Record<Role, ModelLabel>
   can_suggest: boolean
 }
-type Action = {refine:{speech:Speech}} | 'cancel_refine' | {correct:{line:number;text:string}} | {speaker:{line:number;voice:number}} | {name:{voice:number;name:string}} | { ask: { question:string; sessions:number[] } } | { translate: { target: string } } | { mic: { enabled: boolean } } | { automatic: { enabled: boolean } } | { discreet: { enabled: boolean } } | { suggest: { question: string } } | 'pause' | 'resume' | 'stop' | 'open' | 'close' | 'discard' | 'summarize' | { mark: { text: string } } | { start: { speech:Speech; archive: Archive; intelligence: Intelligence; target: string; output: string; meeting: boolean; mic: boolean; automatic: boolean; discreet: boolean } }
+type Action = { drag: { origin: [number, number] } } | {refine:{speech:Speech}} | 'cancel_refine' | {correct:{line:number;text:string}} | {speaker:{line:number;voice:number}} | {name:{voice:number;name:string}} | { ask: { question:string; sessions:number[] } } | { translate: { target: string } } | { mic: { enabled: boolean } } | { automatic: { enabled: boolean } } | { discreet: { enabled: boolean } } | { suggest: { question: string } } | 'pause' | 'resume' | 'stop' | 'open' | 'close' | 'discard' | 'summarize' | { mark: { text: string } } | { start: { speech:Speech; archive: Archive; intelligence: Intelligence; target: string; output: string; meeting: boolean; mic: boolean; automatic: boolean; discreet: boolean } }
 
 export class Assistant {
   status = $state<Status>()

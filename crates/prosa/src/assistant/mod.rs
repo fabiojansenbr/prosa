@@ -195,6 +195,9 @@ pub enum Action {
     Stop,
     Close,
     Discard,
+    Drag {
+        origin: [f64; 2],
+    },
     Open,
 }
 
@@ -331,6 +334,12 @@ pub fn assistant_control(
     window: tauri::WebviewWindow,
     action: Action,
 ) -> Result<(), String> {
+    if let Action::Drag { origin } = action {
+        if window.label() != "escuta" {
+            return Err(t!("Assistente indisponível.").into());
+        }
+        return panels::drag_assistant(window, origin).map_err(|e| e.to_string());
+    }
     if window.label() != "main"
         && !matches!(
             action,
