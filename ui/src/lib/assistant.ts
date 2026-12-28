@@ -1,6 +1,7 @@
 import type { Config } from './api'
 import { isLoopback } from './address'
 import { clock } from './format'
+import { LANGS } from './langs'
 import { t } from './texto'
 
 export type Line = { speaker?:string; at: number; text: string; kind: 'mark' | 'pause' | 'note' | 'system' | 'mic' }
@@ -55,6 +56,8 @@ export type Intelligence = Record<Role, ReturnType<typeof choice>> & {
   expected: Config['llm'] | null; share_project: boolean
 }
 
+export const isClaude = (cfg: Config['llm']) => cfg.kind === 'anthropic' || cfg.kind === 'claude_cli'
+
 export function localOllama(cfg: Config['llm']) {
   return cfg.kind === 'ollama' && (!cfg.base_url.trim() || isLoopback(cfg.base_url)) && !cfg.model.toLowerCase().includes('cloud')
 }
@@ -65,6 +68,41 @@ export function sessionAI(modes: Choices, cfg: Config['llm'], consent: boolean, 
   return {
     translation: choice(modes.translation), summary: choice(modes.summary), suggestions: choice(modes.suggestions),
     expected: remote ? { ...cfg } : null, share_project: external(modes.suggestions) && share,
+  }
+}
+
+export type Options = {
+  meeting: boolean; mic: boolean; automatic: boolean; discreet: boolean; voices: boolean; audio: boolean
+  days: number; output: string; language: string; target: string; modes: Choices
+}
+const KEY = 'assistant.options'
+
+/** As opções da última escuta. O título, os termos e as autorizações de envio valem para uma sessão só e não entram. */
+export function remember(options: Options) {
+  localStorage.setItem(KEY, JSON.stringify(options))
+}
+
+/** O que não existe mais, como um modelo do provedor anterior, volta ao padrão. */
+export function recall(cfg: Config['llm']): Options | null {
+  let last: Partial<Options> | null
+  try { last = JSON.parse(localStorage.getItem(KEY) ?? 'null') } catch { return null }
+  if (!last || typeof last !== 'object') return null
+  const lang = (code: unknown) => LANGS.find(l => l.code === code)?.code ?? ''
+  const mode = (role: Role): Mode => {
+    const saved: unknown = last.modes?.[role]
+    if (typeof saved !== 'string') return 'off'
+    if (saved.startsWith('local:')) return saved as Mode
+    if (saved === 'configured') return localOllama(cfg) || cfg.kind === 'antigravity_cli' ? 'off' : saved
+    if (saved === 'haiku' || saved === 'sonnet') return isClaude(cfg) ? saved : 'off'
+    return 'off'
+  }
+  return {
+    meeting: last.meeting === true, mic: last.mic === true, automatic: last.automatic === true,
+    discreet: last.discreet === true, voices: last.voices === true, audio: last.audio === true,
+    days: [-1, 7, 30, 90].find(n => n === last.days) ?? 0,
+    output: typeof last.output === 'string' ? last.output : '',
+    language: lang(last.language), target: lang(last.target),
+    modes: { translation: mode('translation'), summary: mode('summary'), suggestions: mode('suggestions') },
   }
 }
 

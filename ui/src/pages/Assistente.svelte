@@ -6,7 +6,7 @@
   import AssistantReview from '../components/AssistantReview.svelte'
   import AssistantLibrary from '../components/AssistantLibrary.svelte'
   import { Assistant, type Saved } from '../lib/assistente.svelte'
-  import { origin, localOllama, sessionAI, external, roles, choice, type Choices, type Mode, type Role, autoOutput, outputLabel, withTranslations, type Device, type Preview } from '../lib/assistant'
+  import { remember, recall, isClaude, origin, localOllama, sessionAI, external, roles, choice, type Choices, type Mode, type Role, autoOutput, outputLabel, withTranslations, type Device, type Preview } from '../lib/assistant'
   import { isExposed, parseServer } from '../lib/address'
   import { LLM, needsKey, providerName } from '../lib/providers'
   import { app } from '../lib/app.svelte'
@@ -49,6 +49,7 @@
   let library = $state(false)
   let reopening = $state<Saved>()
   function navigate(saved:boolean) {
+    if (reopening) restore()
     reopening=undefined
     library=saved
     resetConsent()
@@ -81,10 +82,21 @@
   let discreet = $state(false)
   let note = $state('')
   let confirmDiscard = $state(false)
+  let recalled = false
+  // A saída da última escuta pode ter sido desconectada. Nesse caso, volta ao automático.
+  let checkOutput = false
+  function restore() {
+    const last = recall(config.llm)
+    if (!last) { voices = audio = mic = automatic = false; return }
+    recalled = checkOutput = true
+    ;({ meeting, mic, automatic, discreet, voices, audio, days, target, modes } = last)
+    selection = last.output
+    speech.language = last.language
+  }
   const local = $derived(localOllama(config.llm))
   const provider = $derived(LLM.find(p => p.kind === config.llm.kind))
   const model = $derived(config.llm.model.trim() || provider?.model)
-  const claude = $derived(config.llm.kind === 'anthropic' || config.llm.kind === 'claude_cli')
+  const claude = $derived(isClaude(config.llm))
   const server = $derived(['custom', 'ollama'].includes(config.llm.kind) ? config.llm.base_url : '')
   const names = { translation: t('Tradução'), summary: t('Notas e resumos'), suggestions: t('Sugestões e conversa') }
   let modes = $state<Choices>({ translation: 'off', summary: 'off', suggestions: 'off' })
@@ -142,7 +154,7 @@
     try {
       installed = await invoke<string[]>('assistant_models')
       unavailable = false
-      if (!reopening && !loadedModels && local && roles.every(role => modes[role] === 'off')) {
+      if (!reopening && !loadedModels && !recalled && local && roles.every(role => modes[role] === 'off')) {
         const found = installed.find(m => m === model || m === model + ':latest')
         if (found) modes = {translation: `local:${found}`, summary: `local:${found}`, suggestions: `local:${found}`}
       }
@@ -182,10 +194,13 @@
       if (before === destination) { result = names[role] + ' · ' + String(e); failed = true }
     } finally { testing = null }
   }
-  function start() {
+  async function start() {
     if (!intelligence || !output || unavailableModel || missingKey) return
-    void session.act({ start: { speech, archive: {title, group, days, audio, voices}, intelligence, target: modes.translation === 'off' ? '' : target, output, meeting, mic, automatic, discreet } })
+    const options = { meeting, mic, automatic, discreet, voices, audio, days, output: selection, language: speech.language, target, modes: { ...modes } }
+    const started = session.act({ start: { speech, archive: {title, group, days, audio, voices}, intelligence, target: modes.translation === 'off' ? '' : target, output, meeting, mic, automatic, discreet } })
     resetConsent()
+    await started
+    if (!session.failure) remember(options)
   }
   async function leave(remove: boolean) {
     await session.act(remove ? 'discard' : 'close')
@@ -194,7 +209,7 @@
     confirmDiscard = false
     speech.terms = ''
     note = question = title = ''
-    voices = audio = mic = automatic = false
+    restore()
     resetConsent()
   }
   const data = $derived(session.content)
@@ -209,10 +224,15 @@
     try {
       devices = await invoke<Device[]>('assistant_outputs')
       loaded = true
+      if (checkOutput && devices.length) {
+        checkOutput = false
+        if (!devices.some(d => d.id === selection)) selection = ''
+      }
     } catch (e) { session.failure = String(e) }
     finally { refreshing = false }
   }
   onMount(() => {
+    restore()
     if (inTauri) { void refresh(); void refreshModels() }
     const stop = session.watch(true)
     const timer = window.setInterval(() => {
@@ -374,7 +394,7 @@
       {/if}
       </div>
       </details>
-      {#if unavailableModel}<p class="erro">{t('Modelo indisponível')}</p>{/if}
+      {#if unavailableModel && loadedModels}<p class="erro">{t('Modelo indisponível')}</p>{/if}
       {#if remote}
         {#if server}<small>{parseServer(server)?.origin}</small>{/if}
         {#if isExposed(server)}<p class="erro">{t('Este servidor recebe o texto sem criptografia.')}</p>{/if}

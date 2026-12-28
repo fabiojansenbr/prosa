@@ -162,9 +162,11 @@ The code must be one of the target languages in **Settings**. Omit it to use the
 
 To transcribe again, enable audio retention before starting. Under **Transcription**, choose **Transcribe again from saved audio**. The new copy keeps notes and the original retention period. Audio, summary and chat stay in the previous session. Without audio, use **Edit text**. Run the analysis again to include corrections.
 
+The next session starts with the options from the last one: type, output, languages, models, microphone, voices, discreet mode, suggestions, retention and audio. Check the microphone before starting. The title, expected terms and permission to send text apply to one session only. If the output was disconnected, **Automatic** is used.
+
 ### Library and review
 
-**New session** saves text locally until deleted. You can also choose 7, 30 or 90 days or a **Temporary session**. Expiration runs from the start and is checked on library access or when starting a new saved session. The Assistant database is separate from dictation and unencrypted. Audio is opt-in and required for excerpt playback. Experimental voice grouping can confuse speakers and overlapping speech. Correct labels in the transcript. Grouping features stay in memory.
+**New session** saves text locally until deleted. You can also choose 7, 30 or 90 days or a **Temporary session**. Expiration runs from the start and is checked on library access or when starting a new saved session. The Assistant database is separate from dictation and unencrypted. Audio starts unchecked and is required for excerpt playback. Experimental voice grouping can confuse speakers and overlapping speech. Correct labels in the transcript. Grouping features stay in memory.
 
 In **Library**, search titles, projects, notes or speech. **Open** restores saved content after interruptions without starting capture. **Open with AI** lets you select models again and approve a folder. In **Chat**, references point to timestamps or file paths and lines. Check up to four other sessions from the same project per question. Retrieval selects relevant excerpts and may omit context. Replies and citations remain in the current chat even if another session is deleted. Verify the sources. Prosa does not send replies to participants.
 

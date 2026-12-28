@@ -1,5 +1,5 @@
-import { expect, it } from 'vitest'
-import { autoOutput, outputLabel, localOllama, sessionAI, markdown, type Content } from './assistant'
+import { expect, it, vi } from 'vitest'
+import { recall, remember, type Options, autoOutput, outputLabel, localOllama, sessionAI, markdown, type Content } from './assistant'
 
 it('exporta só as notas até a pessoa pedir a transcrição', () => {
   const data: Content = {
@@ -84,4 +84,27 @@ it('exporta a correção sem o texto substituído e sinaliza resumos antigos', (
   expect(text).not.toContain('Web artes')
   expect(text).toContain('Refaça a análise')
   expect(markdown({ ...data, outdated: false }, true)).not.toContain('Refaça a análise')
+})
+
+it('traz as opções da última escuta e descarta o que não existe mais', () => {
+  const guardado = new Map<string, string>()
+  vi.stubGlobal('localStorage', { getItem: (k: string) => guardado.get(k) ?? null, setItem: (k: string, v: string) => guardado.set(k, v) })
+  try {
+    const claude = {kind: 'claude_cli' as const, model: '', base_url: '', web_search: true}
+    expect(recall(claude)).toBeNull()
+    const options: Options = {
+      meeting: true, mic: true, automatic: true, discreet: true, voices: true, audio: true, days: 30,
+      output: 'fone', language: 'pt', target: 'en', modes: {translation: 'local:gemma3:4b', summary: 'sonnet', suggestions: 'configured'},
+    }
+    remember(options)
+    expect(recall(claude)).toEqual(options)
+    // Trocar de provedor desliga só os modelos que eram dele.
+    expect(recall({...claude, kind: 'open_ai'})?.modes).toEqual({...options.modes, summary: 'off'})
+    expect(recall({...claude, kind: 'ollama'})?.modes).toEqual({translation: 'local:gemma3:4b', summary: 'off', suggestions: 'off'})
+    expect(recall({...claude, kind: 'antigravity_cli'})?.modes.suggestions).toBe('off')
+    guardado.set('assistant.options', '{"days":5,"language":"xx","mic":"sim"}')
+    expect(recall(claude)).toMatchObject({days: 0, language: '', mic: false, modes: {translation: 'off'}})
+    guardado.set('assistant.options', '{')
+    expect(recall(claude)).toBeNull()
+  } finally { vi.unstubAllGlobals() }
 })
