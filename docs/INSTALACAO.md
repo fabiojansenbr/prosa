@@ -25,12 +25,12 @@
 
 ## Instalar no Omarchy
 
-Confira com `omarchy version` se a versão é 4.5 ou mais recente. O Prosa ainda não está no AUR. Baixe `prosa-0.3.0-1-x86_64.pkg.tar.zst` somente da [página de versões do Prosa](https://github.com/fabiojansenbr/prosa/releases/latest) ou [compile um](#compilar-a-partir-do-código). Baixe também `SHA256SUMS`. Ele lista os pacotes de todos os sistemas. Na pasta do download, rode `sha256sum --ignore-missing -c SHA256SUMS`. Antes de instalar, confira se aparece `OK` ao lado do pacote que você baixou.
+Confira com `omarchy version` se a versão é 4.5 ou mais recente. O Prosa ainda não está no AUR. Baixe `prosa-0.3.1-1-x86_64.pkg.tar.zst` somente da [página de versões do Prosa](https://github.com/fabiojansenbr/prosa/releases/latest) ou [compile um](#compilar-a-partir-do-código). Baixe também `SHA256SUMS`. Ele lista os pacotes de todos os sistemas. Na pasta do download, rode `sha256sum --ignore-missing -c SHA256SUMS`. Antes de instalar, confira se aparece `OK` ao lado do pacote que você baixou.
 
 Na pasta do pacote x86_64, rode os comandos abaixo. Só o primeiro usa `sudo`.
 
 ```bash
-sudo pacman -U ./prosa-0.3.0-1-x86_64.pkg.tar.zst
+sudo pacman -U ./prosa-0.3.1-1-x86_64.pkg.tar.zst
 omarchy-install-dictation-prosa
 prosa
 ```
@@ -49,13 +49,13 @@ Baixe o instalador e `SHA256SUMS` somente da [página de versões do Prosa](http
 
 ### Windows (x64)
 
-1. Baixe `Prosa_0.3.0_x64-setup.exe`. Na pasta do download, rode `(Get-FileHash .\Prosa_0.3.0_x64-setup.exe -Algorithm SHA256).Hash` no PowerShell. Se a soma conferir, abra o instalador.
+1. Baixe `Prosa_0.3.1_x64-setup.exe`. Na pasta do download, rode `(Get-FileHash .\Prosa_0.3.1_x64-setup.exe -Algorithm SHA256).Hash` no PowerShell. Se a soma conferir, abra o instalador.
 2. O instalador não tem assinatura digital. Se o SmartScreen mostrar “O Windows protegeu o computador”, confira a origem do arquivo e clique em **Mais informações > Executar assim mesmo**.
 3. Instale o [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) se faltar. Conclua a instalação e permita que os aplicativos da área de trabalho usem o microfone. Teste num editor aberto sem privilégios de administrador.
 
 ### macOS 13 ou posterior
 
-1. Baixe `Prosa_0.3.0_aarch64.dmg` para Apple Silicon ou `Prosa_0.3.0_x64.dmg` para Intel. No Terminal, entre na pasta do download e rode `shasum -a 256 Prosa_0.3.0_aarch64.dmg`. No Intel, troque `aarch64` por `x64`.
+1. Baixe `Prosa_0.3.1_aarch64.dmg` para Apple Silicon ou `Prosa_0.3.1_x64.dmg` para Intel. No Terminal, entre na pasta do download e rode `shasum -a 256 Prosa_0.3.1_aarch64.dmg`. No Intel, troque `aarch64` por `x64`.
 2. Abra o DMG, arraste o Prosa para **Aplicativos** e tente abri-lo uma vez.
 3. O Prosa não tem certificado pago de desenvolvedor nem notarização da Apple. Se o macOS não conseguir verificar o desenvolvedor, confira a origem do arquivo. Em **Ajustes do Sistema > Privacidade e Segurança**, clique em **Abrir Mesmo Assim** e confirme.
 4. Autorize **Microfone** para gravar e **Acessibilidade** para usar os atalhos e colar o texto.
@@ -238,7 +238,7 @@ Para atualizar à mão, feche o Prosa e baixe a [versão mais recente](https://g
 
 ```bash
 prosa quit
-sudo pacman -U ./prosa-0.3.0-1-x86_64.pkg.tar.zst
+sudo pacman -U ./prosa-0.3.1-1-x86_64.pkg.tar.zst
 prosa
 ```
 
