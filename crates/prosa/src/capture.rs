@@ -28,7 +28,7 @@ const TEST_WAV: &str = "PROSA_TEST_WAV";
 /// Blocos de 50 ms: curtos para o texto acompanhar a fala, longos para não falhar com a máquina cheia.
 const BLOCKS_PER_SECOND: u32 = 20;
 
-/// O microfone que demora mais que isto para abrir continua abrindo, mas não segura o motor.
+/// Prazo do teste em Ajustes e limiar para avisar sobre áudio perdido ao abrir.
 const OPENING: Duration = Duration::from_millis(500);
 /// Sem nenhum som depois disto, o microfone não vai responder.
 const SILENT: Duration = Duration::from_secs(5);
@@ -384,9 +384,18 @@ pub struct Capture {
 }
 
 impl Capture {
-    /// Vazio usa o microfone padrão, e também o usa se o escolhido não estiver conectado. Um
-    /// microfone lento continua abrindo depois da volta; `refused` conta se ele falhar.
+    /// O atalho não espera pelo serviço de áudio para mostrar a cápsula. O motor
+    /// consulta `opened` e `refused` a cada batida, inclusive durante a abertura.
     pub fn start(microphone: &str) -> Result<Self> {
+        Self::start_with_timeout(microphone, Duration::ZERO)
+    }
+
+    /// Em Ajustes, devolve erros de abertura ao próprio botão de teste.
+    pub fn test(microphone: &str) -> Result<Self> {
+        Self::start_with_timeout(microphone, OPENING)
+    }
+
+    fn start_with_timeout(microphone: &str, patience: Duration) -> Result<Self> {
         let shared = Arc::<Shared>::default();
         let started = Instant::now();
         let source = match env::var_os(TEST_WAV) {
@@ -399,7 +408,7 @@ impl Capture {
             }
             None => {
                 let (id, heard) = (microphone.to_owned(), Arc::clone(&shared));
-                Source::Microphone(connect(&shared, OPENING, move || open(&id, &heard))?)
+                Source::Microphone(connect(&shared, patience, move || open(&id, &heard))?)
             }
         };
         Ok(Self {
@@ -503,6 +512,9 @@ fn connect(
         }
         let _ = tell.send(result);
     });
+    if patience.is_zero() {
+        return Ok(slot);
+    }
     match opened.recv_timeout(patience) {
         Ok(Err(e)) => Err(e),
         _ => Ok(slot),
@@ -953,12 +965,12 @@ mod tests {
         let shared = Arc::<Shared>::default();
         let (release, wait) = mpsc::channel::<()>();
         let since = Instant::now();
-        let slot = connect(&shared, ms(20), move || {
-            let _ = wait.recv();
+        let slot = connect(&shared, Duration::ZERO, move || {
+            let _ = wait.recv_timeout(Duration::from_secs(2));
             Err(ErrorKind::DeviceBusy.into())
         })
         .unwrap();
-        assert!(since.elapsed() < Duration::from_secs(1));
+        assert!(since.elapsed() < ms(500));
         drop(Source::Microphone(slot));
         assert!(matches!(
             take(Arc::clone(&shared)).refused,
@@ -967,7 +979,9 @@ mod tests {
         // A resposta que chega tarde ainda é contada a quem estiver ouvindo.
         drop(release);
         shared.settle(Duration::from_secs(5));
+        let deadline = Instant::now() + Duration::from_secs(2);
         while lock(&shared.refused).is_none() {
+            assert!(Instant::now() < deadline);
             thread::sleep(ms(1));
         }
 

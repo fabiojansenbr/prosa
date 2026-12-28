@@ -739,6 +739,14 @@ await flow('faixa: só chama a pessoa para falar quando o microfone abre', 'faix
   await p.waitForTimeout(300)
   assert.equal(await p.getByText('Abrindo o microfone').count(), 0)
 })
+await flow('cápsula: aparece enquanto o microfone abre', 'faixa.html?cena=abrindo', async (p) => {
+  await p.locator('.capsula canvas').waitFor()
+  await p.getByText('Abrindo o microfone', { exact: true }).waitFor({ state: 'attached' })
+  await p.getByText('Espere para falar', { exact: true }).waitFor()
+  await p.goto(url(base + 'faixa.html?cena=gravando'))
+  await p.locator('.capsula canvas').waitFor()
+  await gone(p.getByText('Abrindo o microfone', { exact: true }))
+})
 await flow('cápsula: pequena, sobre fundo transparente, e a faixa larga só quando escolhida', 'faixa.html?cena=traduzindo', async (p) => {
   const box = () => p.locator('div.faixa').evaluate((e) => e.getBoundingClientRect().width)
   const back = () => p.evaluate(() => getComputedStyle(document.documentElement).backgroundColor)
