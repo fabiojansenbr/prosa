@@ -24,6 +24,13 @@ pub struct Excerpt {
     pub ago_ms: u64,
 }
 impl Window {
+    pub fn for_review() -> Self {
+        Self {
+            detector: Segmenter::for_review(),
+            ..Self::default()
+        }
+    }
+
     fn excerpt(&self, span: Span, provisional: bool) -> Excerpt {
         Excerpt {
             pcm: self.pcm[span.start..span.end.min(self.pcm.len())].to_vec(),
@@ -34,7 +41,7 @@ impl Window {
 
     fn retain(&mut self, from: usize) {
         self.pcm.drain(..from);
-        self.detector = Segmenter::new();
+        self.detector.reset();
         self.detector.push(&self.pcm);
         self.last_preview = 0;
     }
@@ -78,6 +85,18 @@ impl Window {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn review_keeps_context_across_short_pauses_and_after_reset() {
+        let mut w = Window::for_review();
+        for _ in 0..2 {
+            assert!(w.push(&[0.15; RATE * 4], false).is_empty());
+            assert!(w.push(&[0.; RATE], false).is_empty());
+            assert!(w.push(&[0.15; RATE * 3], false).is_empty());
+            let out = w.push(&[0.; RATE * 2], false);
+            assert_eq!(out.len(), 1);
+            assert!(out[0].pcm.len() >= RATE * 8);
+        }
+    }
     #[test]
     fn captions_preview_before_one_second() {
         let mut w = Window::default();

@@ -49,6 +49,7 @@ pub enum Phase {
     Pausing,
     Paused,
     Stopping,
+    Refining,
     Review,
 }
 
@@ -78,6 +79,7 @@ pub struct Status {
     record: library::Meta,
     save_error: bool,
     can_suggest: bool,
+    refined_ms: u64,
 }
 
 #[derive(Default)]
@@ -86,6 +88,7 @@ pub struct Session {
     content: notes::Content,
     models: Models,
     voices: speaker::Voices,
+    speech: transcribe::Speech,
     writer: Option<library::Writer>,
     translator: translate::Worker,
     selection: Option<Selection>,
@@ -104,7 +107,7 @@ impl Session {
     pub fn busy(&self) -> bool {
         matches!(
             self.view.phase,
-            Phase::Starting | Phase::Listening | Phase::Pausing | Phase::Stopping
+            Phase::Starting | Phase::Listening | Phase::Pausing | Phase::Stopping | Phase::Refining
         )
     }
     fn pause(&mut self) {
@@ -137,6 +140,8 @@ pub enum Action {
         #[serde(default)]
         archive: library::Options,
         #[serde(default)]
+        speech: transcribe::Speech,
+        #[serde(default)]
         target: String,
         output: String,
         meeting: bool,
@@ -160,6 +165,14 @@ pub enum Action {
         text: String,
     },
     Summarize,
+    Refine {
+        speech: transcribe::Speech,
+    },
+    CancelRefine,
+    Correct {
+        line: usize,
+        text: String,
+    },
     Speaker {
         line: usize,
         voice: usize,
@@ -208,7 +221,13 @@ pub fn take_assistant() -> bool {
 }
 
 #[tauri::command(async)]
-pub fn assistant_outputs() -> Vec<input::Output> {
+pub fn assistant_outputs(app: Shared) -> Vec<input::Output> {
+    // O ditado pode estar fixado na CPU. Descubra as opções próprias da escuta.
+    let mut cfg = app.config().stt;
+    if cfg.kind == SttKind::Local {
+        cfg.local_device.clear();
+        local::request_devices(&cfg);
+    }
     input::outputs()
 }
 
@@ -344,10 +363,27 @@ pub fn control(app: &Arc<App>, action: Action, free: bool) -> Result<(), String>
     let phase = state.view.phase;
     let mut new_record = None;
     match action {
-        Action::Start { .. } | Action::Resume if !free => {
+        Action::Start { .. } | Action::Resume | Action::Refine { .. } if !free => {
             return Err(t!("Encerre o ditado ou o teste do microfone primeiro.").into())
         }
-        Action::Mark { text } if phase != Phase::Idle => {
+        Action::CancelRefine if phase == Phase::Refining => {
+            state.cancel.store(true, Ordering::Release);
+            return Ok(());
+        }
+        Action::Refine { speech } if phase == Phase::Review => {
+            return transcribe::refine(app, &mut state, speech);
+        }
+        Action::Correct { line, text }
+            if phase == Phase::Review
+                && !state.view.translating
+                && !state.content.writing
+                && !state.content.card.pending =>
+        {
+            state.content.correct(line, text)?;
+            state.changed();
+            return Ok(());
+        }
+        Action::Mark { text } if !matches!(phase, Phase::Idle | Phase::Refining) => {
             let at = state.view.elapsed;
             let text = text.trim().chars().take(2000).collect();
             state.content.notes.push(notes::Line {
@@ -413,6 +449,7 @@ pub fn control(app: &Arc<App>, action: Action, free: bool) -> Result<(), String>
         Action::Start {
             intelligence,
             archive,
+            speech,
             target,
             output,
             meeting,
@@ -425,6 +462,7 @@ pub fn control(app: &Arc<App>, action: Action, free: bool) -> Result<(), String>
             let can_suggest = models.suggestions.is_some();
             state.models = models;
             state.set_translation(target)?;
+            state.speech = speech;
             new_record = Some((archive, meeting));
             state.selection = None;
             state.view.meeting = meeting;
@@ -471,13 +509,15 @@ pub fn control(app: &Arc<App>, action: Action, free: bool) -> Result<(), String>
         }
         _ => return Err(t!("Assistente indisponível.").into()),
     }
-    let (cfg, reservation) = app.speech_config();
+    let (mut cfg, reservation) = app.speech_config();
+    state.speech.apply(&mut cfg.stt)?;
     if cfg.stt.kind != SttKind::Local
         || (cfg.stt.local_model_path.trim().is_empty() && local::chosen(&cfg.stt).is_none())
     {
         return Err(t!("Escolha e instale um modelo local do Whisper em Modelos.").into());
     }
     if let Some((archive, meeting)) = new_record {
+        state.content.recognition = transcribe::description(&cfg.stt);
         state.prepare_record(archive, meeting)?;
     }
     state.cancel = Arc::default();
@@ -490,6 +530,7 @@ pub fn control(app: &Arc<App>, action: Action, free: bool) -> Result<(), String>
     thread::spawn(move || {
         let result = listen(&app, &token, &output, cfg.stt);
         drop(reservation);
+        app.open_local();
         let mut state = lock(&app.assistant);
         if !state.current(&token) {
             return;
@@ -608,6 +649,12 @@ fn listen(
             )
         })
         .transpose()?;
+    // A gravação opcional não pode perder blocos quando o Whisper fica atrasado.
+    let mut tape = lock(&app.assistant)
+        .view
+        .record
+        .audio
+        .then(library::Tape::default);
     let (send, work) = mpsc::sync_channel(256);
     let worker = {
         let app = app.clone();
@@ -637,10 +684,14 @@ fn listen(
                 continue;
             }
             level = level.max(audio::rms(&pcm));
+            let at = offset + start.elapsed().as_millis() as u64;
+            if let Some(tape) = &mut tape {
+                tape.push(app, is_mic, at, &pcm);
+            }
             if send
                 .try_send(transcribe::Block {
                     mic: is_mic,
-                    at: offset + start.elapsed().as_millis() as u64,
+                    at,
                     pcm,
                 })
                 .is_err()
@@ -687,6 +738,10 @@ fn listen(
     drop(mic);
     drop(source);
     drop(send);
+    if let Some(tape) = &mut tape {
+        tape.write(app, false);
+        tape.write(app, true);
+    }
     worker
         .join()
         .map_err(|_| t!("Assistente indisponível."))??;

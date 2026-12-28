@@ -153,7 +153,11 @@ The code must be one of the target languages in **Settings**. Omit it to use the
    When choosing another provider, authorize sending the transcript, summary and questions for this session. Sharing project excerpts and file paths requires separate permission. With a folder selected and no such permission, questions show local search results only. Providers may retain text and charge per request. Pausing cannot undo previous sends.
 4. Inform participants and obtain permission. Other apps and notifications can be heard. The optional meeting microphone is independent of call mute. Use headphones. Discreet mode hides text in the indicator, but screen sharing may reveal the main window.
 5. Click **Start listening**. The configurable shortcut in Settings or `prosa assistant` opens the panel or toggles pause and resume. Pause before dictating. Closing the panel keeps the assistant listening. Stop from the indicator or tray.
-6. Under **AI by task**, **Local summary and chat** uses Gemma 3 4B when installed or the first available local model. When you stop, the Assistant analyzes consecutive sections and combines the results. Review decisions, tasks and open questions for meetings or concepts and flashcards for lectures. Click a timestamp to check the original speech. Without AI you can use transcripts, manual notes and local search.
+6. Under **Summary and chat**, **Local summary and chat** uses Gemma 3 4B when installed or the first available local model. When you stop, the Assistant analyzes consecutive sections and combines the results. Review decisions, tasks and open questions for meetings or concepts and flashcards for lectures. Click a timestamp to check the original speech. Without AI you can use transcripts, manual notes and local search.
+
+**Improve accuracy** downloads a Whisper model for the Assistant. GPU selection is automatic and independent of dictation and Ollama. Check the device used under **Transcription** after the first utterance. Use **Advanced options** to specify the spoken language and expected names. For translation, open **Translation and suggestions**.
+
+To transcribe again, enable audio retention before starting. Under **Transcription**, choose **Transcribe again from saved audio**. The new copy keeps notes and the original retention period. Audio, summary and chat stay in the previous session. Without audio, use **Edit text**. Run the analysis again to include corrections.
 
 ### Library and review
 

@@ -225,5 +225,8 @@
   "Reunião": "Reunión",
   "Sem áudio neste trecho.": "No hay audio en este fragmento.",
   "Trechos encontrados nesta busca local.": "Fragmentos encontrados en la búsqueda local.",
-  "Vídeo ou aula": "Vídeo o clase"
+  "Vídeo ou aula": "Vídeo o clase",
+  "Dispositivo indisponível. Escolha Automático ou outro dispositivo.": "Dispositivo no disponible. Elige Automático u otro dispositivo.",
+  "Nova transcrição": "Nueva transcripción",
+  "Não foi possível reconhecer falas no áudio salvo.": "No se pudo reconocer la voz en el audio guardado."
 }

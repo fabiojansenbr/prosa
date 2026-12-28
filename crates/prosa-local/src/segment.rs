@@ -76,6 +76,25 @@ impl Segmenter {
         }
     }
 
+    pub(super) fn for_review() -> Self {
+        // Na revisão do Assistente a fala inteira já está disponível. Reunir frases
+        // próximas permite que o Whisper releia o conjunto na janela de 28 s.
+        Self {
+            policy: Policy {
+                steps: [(0, 95), (250, 75), (500, 55), (750, 30), (950, 16)],
+                limit: 1100,
+            },
+            ..Self::new()
+        }
+    }
+
+    pub(super) fn reset(&mut self) {
+        *self = Self {
+            policy: self.policy,
+            ..Self::new()
+        };
+    }
+
     /// Recebe áudio e devolve os trechos que ele fechou.
     pub fn push(&mut self, mut pcm: &[f32]) -> Vec<Span> {
         let mut closed = vec![];

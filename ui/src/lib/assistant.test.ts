@@ -72,3 +72,16 @@ it('liga capítulos, vozes corrigidas e legendas aos índices originais', async 
   expect(await file.text()).toContain('Aula')
   expect(await file.text()).not.toContain('Lia')
 })
+
+it('exporta a correção sem o texto substituído e sinaliza resumos antigos', () => {
+  const data: Content = {
+    summary: 'Resumo anterior', notes: [], writing: false, warning: '',
+    lines: [{ kind: 'system', at: 4000, text: 'WebRTC' }],
+    originals: { 0: 'Web artes' }, outdated: true,
+  }
+  const text = markdown(data, true)
+  expect(text).toContain('WebRTC')
+  expect(text).not.toContain('Web artes')
+  expect(text).toContain('Refaça a análise')
+  expect(markdown({ ...data, outdated: false }, true)).not.toContain('Refaça a análise')
+})

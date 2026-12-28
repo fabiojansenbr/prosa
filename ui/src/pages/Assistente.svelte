@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { invoke } from '@tauri-apps/api/core'
+  import AssistantSpeech from '../components/AssistantSpeech.svelte'
+  import { motor } from '../lib/motor.svelte'
   import AssistantReview from '../components/AssistantReview.svelte'
   import AssistantLibrary from '../components/AssistantLibrary.svelte'
   import { Assistant, type Saved } from '../lib/assistente.svelte'
@@ -21,6 +23,14 @@
   const detected = $derived(autoOutput(devices))
   const output = $derived(selection ? devices.find(d => d.id === selection)?.id : detected?.id)
   let target = $state('')
+  let speech = $state({model:localStorage.getItem('assistant.whisper.model') || '',device:localStorage.getItem('assistant.whisper.device') || 'auto',language:'',terms:''})
+  $effect(()=>{
+    localStorage.setItem('assistant.whisper.model',speech.model)
+    localStorage.setItem('assistant.whisper.device',speech.device)
+  })
+  let saveOpen = $state(false)
+  let extrasOpen = $state(false)
+  let aiOpen = $state(false)
   let knowledgeOpen = $state(false)
   let preview = $state<Preview | null>(null)
   let indexing = $state(false)
@@ -99,6 +109,17 @@
     shareProject = false
     result = ''
   }
+  const simpleAI = $derived(roles.every(role=>modes[role]==='off') ? 'off'
+    : preferred && roles.every(role=>modes[role]==='local:'+preferred) && !target ? 'local'
+    : modes.summary==='configured' && modes.suggestions==='configured' && modes.translation==='off' ? 'configured' : 'custom')
+  function changeAI(value:string) {
+    if (value==='local') return afterSession()
+    if (value==='custom') { aiOpen=true; return }
+    const mode = value==='configured' ? 'configured' : 'off'
+    modes={translation:'off',summary:mode,suggestions:mode}
+    target=''
+    resetConsent()
+  }
   function afterSession() {
     modes={translation:`local:${preferred}`,summary:`local:${preferred}`,suggestions:`local:${preferred}`}
     target=''
@@ -163,7 +184,7 @@
   }
   function start() {
     if (!intelligence || !output || unavailableModel || missingKey) return
-    void session.act({ start: { archive: {title, group, days, audio, voices}, intelligence, target: modes.translation === 'off' ? '' : target, output, meeting, mic, automatic, discreet } })
+    void session.act({ start: { speech, archive: {title, group, days, audio, voices}, intelligence, target: modes.translation === 'off' ? '' : target, output, meeting, mic, automatic, discreet } })
     resetConsent()
   }
   async function leave(remove: boolean) {
@@ -171,6 +192,7 @@
     if (session.failure) return
     navigate(!!s?.record.id || library)
     confirmDiscard = false
+    speech.terms = ''
     note = question = title = ''
     voices = audio = mic = automatic = false
     resetConsent()
@@ -248,24 +270,6 @@
     </div>
     <article class="pilha">
     <div class="linha">
-      <label class="campo cresce">{t('Título da sessão')}<input bind:value={title} maxlength="140" placeholder={meeting ? t('Reunião') : t('Vídeo ou aula')} /></label>
-      <label class="campo cresce">{t('Projeto')}<input bind:value={group} maxlength="90" placeholder={s.project || t('Opcional')} /></label>
-    </div>
-    <div class="linha">
-      <label for="prazo">{t('Salvar neste computador')}</label>
-      <select id="prazo" class="cresce" bind:value={days}>
-        <option value={-1}>{t('Sessão temporária')}</option>
-        {#each [7,30,90] as n}<option value={n}>{t('{n} dias',{n})}</option>{/each}
-        <option value={0}>{t('Até eu excluir')}</option>
-      </select>
-    </div>
-    {#if days >= 0}
-      <label class="linha"><input type="checkbox" bind:checked={audio} />{t('Guardar também o áudio para ouvir os trechos')}</label>
-      <small>{t('Salvamento automático local, sem criptografia. A exclusão vale para esta cópia do perfil.')}</small>
-    {/if}
-    </article>
-    <article class="pilha">
-    <div class="linha">
       <label for="output">{t('Saída de áudio')}</label>
       <select id="output" bind:value={selection} disabled={!devices.length} class="cresce">
         <option value="">{t('Automático')} · {detected ? outputLabel(detected) : t('Escolha uma saída')}</option>
@@ -283,46 +287,41 @@
       <label class="linha"><input type="checkbox" bind:checked={mic} />{t('Incluir meu microfone')}</label>
       {#if mic}<p class="erro miudo">{t('Silenciar a chamada não silencia o Prosa. Use fones e desligue o microfone aqui quando necessário.')}</p>{/if}
     {/if}
+    <details class="rotas" bind:open={extrasOpen}>
+      <summary>{t('Vozes e privacidade')}{discreet ? ' · '+t('Modo discreto') : ''}</summary>
+      <div class="pilha">
     <label class="linha"><input type="checkbox" bind:checked={voices} />{t('Agrupar vozes do sistema (experimental)')}</label>
     {#if voices}<small>{t('Pode confundir pessoas e falas simultâneas. Confira e corrija os rótulos na transcrição.')}</small>{/if}
     <label class="linha"><input type="checkbox" bind:checked={discreet} />{t('Modo discreto')}</label>
     <p class="fraco miudo">{t('O modo discreto oculta o texto do indicador. A janela principal ainda pode aparecer ao compartilhar a tela.')}</p>
+      </div>
+    </details>
     </article>
     {/if}
-    <details class="base" bind:open={knowledgeOpen}>
-      <summary>{t('Base de conhecimento')} · {t('Opcional')}</summary>
-      <div class="pilha">
-      <div class="linha">
-        <button class="botao" disabled={indexing} onclick={() => project('select')}>{indexing ? t('Preparando') : t('Escolher pasta')}</button>
-      </div>
-      <small>{t('Opcional. Confira os arquivos antes de incluir o projeto. Evite pastas com dados sensíveis.')}</small>
-      {#if preview}
-        <strong>{preview.name}</strong>
-        <details><summary>{t('Arquivos selecionados')} ({preview.files.length})</summary>
-          <pre>{preview.files.join('\n')}</pre>
-        </details>
-        {#if preview.skipped.length}
-          <details><summary>{t('Exemplos de arquivos ignorados')}</summary><pre>{preview.skipped.join('\n')}</pre></details>
-        {/if}
-        {#if preview.limited}<p>{t('A pasta excedeu o limite. Escolha uma subpasta para incluir outros arquivos.')}</p>{/if}
-        <div class="linha">
-          <button class="botao" disabled={indexing || !preview.files.length} onclick={() => project('build')}>{t('Usar estes arquivos')}</button>
-          <button class="texto" disabled={indexing} onclick={() => project('clear')}>{t('Cancelar')}</button>
-        </div>
-      {/if}
-    </div></details>
+    {#if !reopening && config.stt.kind==='local'}
+      <article class="pilha">
+        <h2>{t('Transcrição')}</h2>
+        <AssistantSpeech bind:speech />
+      </article>
+    {/if}
     {#if !reopening && config.stt.kind !== 'local'}
       <button class="texto" onclick={() => app.page = 'modelos'}>{t('Selecione o Whisper local em Modelos para começar.')}</button>
     {/if}
     <article class="pilha">
       <div class="linha">
-        <h2 class="cresce">{t('IA por tarefa')}</h2>
-        <button class="texto" onclick={() => app.page = 'modelos'}>{t('Modelos')}</button>
+        <label for="summary-mode">{t('Resumo e conversa')}</label>
+        <select class="cresce" id="summary-mode" value={simpleAI} onchange={e=>changeAI(e.currentTarget.value)}>
+          <option value="off">{t('Sem IA de texto')}</option>
+          {#if preferred}<option value="local">{t('Resumo e conversa locais')} · {preferred}</option>{/if}
+          {#if !local && config.llm.kind!=='antigravity_cli'}<option value="configured">{provider?.name} · {model}</option>{/if}
+          {#if simpleAI==='custom'}<option value="custom">{t('IA por tarefa')}</option>{/if}
+        </select>
       </div>
+      <details class="rotas" bind:open={aiOpen}>
+      <summary>{t('Tradução e sugestões')}{target && modes.translation!=='off' ? ' · '+target : ''} · {t('IA por tarefa')}</summary>
+      <div class="pilha">
       <div class="linha atalhos">
-        {#if preferred}
-          <button class="botao" onclick={afterSession}>{t('Resumo e conversa locais')}</button>
-        {/if}
+        <button class="texto" onclick={() => app.page = 'modelos'}>{t('Modelos')}</button>
         {#if preferred && !reopening}<button class="botao" onclick={localOnly}>{t('Só tradução local')}</button>{/if}
         {#if claude && !reopening}
           {#if preferred}<button class="botao" onclick={() => preset(`local:${preferred}`)}>{'Ollama + Sonnet'}</button>{/if}
@@ -362,6 +361,20 @@
       </div>
       {#if unavailable}<small>{t('Ollama local indisponível. Você pode continuar com outra IA.')}</small>
       {:else if loadedModels && !installed.length}<small>{t('Ollama conectado, sem modelos locais.')}</small>{/if}
+      {#if !reopening}
+      <div class="linha">
+        <label for="translation">{t('Traduzir legendas para')}</label>
+        <select id="translation" disabled={modes.translation === 'off'} value={modes.translation === 'off' ? '' : target} onchange={e => target = e.currentTarget.value}>{@render languages()}</select>
+      </div>
+      <small>{modes.translation === 'off' ? t('Escolha uma IA de texto para ativar a tradução.') : t('Cada fala confirmada será traduzida pela IA da sessão. O original continua visível.')}</small>
+      {#if searchOnly && s.project}<small>{t('As perguntas mostram apenas os trechos encontrados localmente.')}</small>{/if}
+      {#if meeting && (!searchOnly || s.project)}
+        <label class="linha"><input type="checkbox" bind:checked={automatic} />{searchOnly ? t('Buscar na base ao detectar perguntas') : t('Sugerir respostas ao detectar perguntas')}</label>
+      {/if}
+      {/if}
+      </div>
+      </details>
+      {#if unavailableModel}<p class="erro">{t('Modelo indisponível')}</p>{/if}
       {#if remote}
         {#if server}<small>{parseServer(server)?.origin}</small>{/if}
         {#if isExposed(server)}<p class="erro">{t('Este servidor recebe o texto sem criptografia.')}</p>{/if}
@@ -386,27 +399,73 @@
       {#if config.llm.kind === 'antigravity_cli'}
         <small>{t('Escolha outra IA em Modelos. O Antigravity não permite desativar a busca na web.')}</small>
       {/if}
-      {#if !reopening}
-      <div class="linha">
-        <label for="translation">{t('Traduzir legendas para')}</label>
-        <select id="translation" disabled={modes.translation === 'off'} value={modes.translation === 'off' ? '' : target} onchange={e => target = e.currentTarget.value}>{@render languages()}</select>
-      </div>
-      <small>{modes.translation === 'off' ? t('Escolha uma IA de texto para ativar a tradução.') : t('Cada fala confirmada será traduzida pela IA da sessão. O original continua visível.')}</small>
-      {#if searchOnly && s.project}<small>{t('As perguntas mostram apenas os trechos encontrados localmente.')}</small>{/if}
-      {#if meeting && (!searchOnly || s.project)}
-        <label class="linha"><input type="checkbox" bind:checked={automatic} />{searchOnly ? t('Buscar na base ao detectar perguntas') : t('Sugerir respostas ao detectar perguntas')}</label>
-      {/if}
-      {/if}
     </article>
+    {#if !reopening}
+    <details class="base" bind:open={saveOpen}>
+      <summary>{t('Salvar neste computador')} · {days < 0 ? t('Sessão temporária') : days===0 ? t('Até eu excluir') : t('{n} dias',{n:days})}{audio && days>=0 ? ' · '+t('Áudio') : ''}</summary>
+      <div class="pilha">
+    <div class="linha">
+      <label class="campo cresce">{t('Título da sessão')}<input bind:value={title} maxlength="140" placeholder={meeting ? t('Reunião') : t('Vídeo ou aula')} /></label>
+      <label class="campo cresce">{t('Projeto')}<input bind:value={group} maxlength="90" placeholder={s.project || t('Opcional')} /></label>
+    </div>
+    <div class="linha">
+      <label for="prazo">{t('Salvar neste computador')}</label>
+      <select id="prazo" class="cresce" bind:value={days}>
+        <option value={-1}>{t('Sessão temporária')}</option>
+        {#each [7,30,90] as n}<option value={n}>{t('{n} dias',{n})}</option>{/each}
+        <option value={0}>{t('Até eu excluir')}</option>
+      </select>
+    </div>
+    {#if days >= 0}
+      <label class="linha"><input type="checkbox" bind:checked={audio} />{t('Guardar também o áudio para ouvir os trechos')}</label>
+      <small>{t('Salvamento automático local, sem criptografia. A exclusão vale para esta cópia do perfil.')}</small>
+    {/if}
+      </div>
+    </details>
+    {/if}
+    <details class="base" bind:open={knowledgeOpen}>
+      <summary>{t('Base de conhecimento')} · {t('Opcional')}</summary>
+      <div class="pilha">
+      <div class="linha">
+        <button class="botao" disabled={indexing} onclick={() => project('select')}>{indexing ? t('Preparando') : t('Escolher pasta')}</button>
+      </div>
+      <small>{t('Opcional. Confira os arquivos antes de incluir o projeto. Evite pastas com dados sensíveis.')}</small>
+      {#if preview}
+        <strong>{preview.name}</strong>
+        <details><summary>{t('Arquivos selecionados')} ({preview.files.length})</summary>
+          <pre>{preview.files.join('\n')}</pre>
+        </details>
+        {#if preview.skipped.length}
+          <details><summary>{t('Exemplos de arquivos ignorados')}</summary><pre>{preview.skipped.join('\n')}</pre></details>
+        {/if}
+        {#if preview.limited}<p>{t('A pasta excedeu o limite. Escolha uma subpasta para incluir outros arquivos.')}</p>{/if}
+        <div class="linha">
+          <button class="botao" disabled={indexing || !preview.files.length} onclick={() => project('build')}>{t('Usar estes arquivos')}</button>
+          <button class="texto" disabled={indexing} onclick={() => project('clear')}>{t('Cancelar')}</button>
+        </div>
+      {/if}
+    </div></details>
     {#if reopening}
       <div class="rodape linha">
         <button class="texto" onclick={()=>navigate(true)}>{t('Cancelar')}</button>
         <button class="botao cheio" disabled={indexing || !!preview || !!testing || unavailableModel || missingKey || !intelligence} onclick={()=>reopening && review(reopening.id,intelligence)}>{t('Abrir revisão')}</button>
       </div>
     {:else}
-    <div class="rodape linha"><small class="cresce">{t('Resumo')} · {modes.summary==='off' ? t('Desligado') : modes.summary.startsWith('local:') ? t('Ollama local') : provider?.name}<br/>{days < 0 ? t('Sessão temporária') : t('Salvamento automático')} · {meeting && mic ? t('Microfone') : t('Sem microfone')}</small><button class="botao cheio" disabled={indexing || !!preview || !!testing || unavailableModel || missingKey || !output || config.stt.kind !== 'local' || !intelligence} onclick={start}>{t('Iniciar escuta')}</button></div>
+    <div class="rodape linha"><small class="cresce">{t('Resumo')} · {modes.summary==='off' ? t('Desligado') : modes.summary.startsWith('local:') ? t('Ollama local') : provider?.name}<br/>{days < 0 ? t('Sessão temporária') : t('Salvamento automático')} · {meeting && mic ? t('Microfone') : t('Sem microfone')}</small><button class="botao cheio" disabled={indexing || !!preview || !!testing || unavailableModel || missingKey || !!motor.progress || !output || config.stt.kind !== 'local' || !intelligence} onclick={start}>{t('Iniciar escuta')}</button></div>
   {/if}{/if}
+  {:else if s?.phase==='refining'}
+    <article class="pilha">
+      <h2>{t('Refazendo transcrição…')}</h2>
+      <progress max={Math.max(s.elapsed,1)} value={s.refined_ms} aria-label={t('Transcrição')}></progress>
+      <div class="linha">
+        <small class="cresce">{clock(s.refined_ms)} / {clock(s.elapsed)}</small>
+        <button class="botao" onclick={()=>session.act('cancel_refine')}>{t('Cancelar')}</button>
+      </div>
+    </article>
   {:else if s}
+    {#if data.recognition}
+      <small>{t('Transcrição')} · {motor.status?.models.find(m=>m.id===data.recognition?.split(' · ')[0])?.name || 'Whisper'}{data.device ? ' · ' + (data.device==='cpu' ? t('Processador') : data.device.replace(/^[a-z]+:/,'')) : ''}</small>
+    {/if}
     <details class="rotas"><summary>{t('IA por tarefa')}</summary>
     {#each roles as role}
       {const label = $derived(s.models[role])}
@@ -460,7 +519,7 @@
       {#if s.phase === 'review'}<button class="texto" onclick={() => session.act('summarize')}>{t('Tentar de novo')}</button>{/if}
     {/if}
     {#if s.phase === 'review'}
-      <AssistantReview {session} />
+      <AssistantReview {session} bind:speech />
       {#if !s.record.id}<p class="fraco miudo">{t('A sessão fica na memória até você descartá-la ou sair do Prosa.')}</p>{/if}
       {#if s.record.interrupted}<p class="erro">{t('Sessão interrompida. Os trechos já salvos foram recuperados.')}</p>{/if}
     {:else}

@@ -15,7 +15,7 @@ export const categories = {
 export type Point = { kind: keyof typeof categories; text: string; line: number }
 export type Source = { kind:'file'; path:string; first:number; last:number } | { kind:'speech'; session:number; title:string; line:number; at:number }
 type Turn = { question:string; answer:string; sources:Source[] }
-export type Content = { speakers?:Record<number,number>; names?:Record<number,string>; chat?: Turn[]; points?: Point[]; translations?: Record<number, Translation>; card?: Card; lines: Line[]; notes: Line[]; summary: string; writing: boolean; warning: string }
+export type Content = { recognition?:string; device?:string; outdated?:boolean; originals?:Record<number,string>; speakers?:Record<number,number>; names?:Record<number,string>; chat?: Turn[]; points?: Point[]; translations?: Record<number, Translation>; card?: Card; lines: Line[]; notes: Line[]; summary: string; writing: boolean; warning: string }
 export const origin = (line: Line) => line.speaker || ({
   mark: t('Destaque'), pause: t('Pausa'), note: t('Nota'), system: t('Sistema'), mic: t('Microfone'),
 })[line.kind]
@@ -36,7 +36,7 @@ export function markdown(data: Content, transcript: boolean) {
     const rows = data.points?.filter(p=>p.kind===kind && data.lines[p.line])
     return rows?.length ? ['## '+label,rows.map(p=>'- '+clock(data.lines[p.line].at)+' · '+p.text).join('\n')] : []
   })
-  return ['# Prosa', data.summary, ...points, ...section(t('Notas'), data.notes),
+  return ['# Prosa', data.outdated ? t('A transcrição foi corrigida. Refaça a análise para atualizar o resumo. As respostas anteriores foram preservadas.') : '', data.summary, ...points, ...section(t('Notas'), data.notes),
     ...(transcript ? section(t('Transcrição'), withTranslations(data).map(l => ({
       ...l, text: l.translation ? l.text + '\n  - **' + l.translation.lang + '** ' + l.translation.text : l.text,
     }))) : [])].filter(Boolean).join('\n\n') + '\n'

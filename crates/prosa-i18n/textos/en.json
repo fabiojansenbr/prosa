@@ -225,5 +225,8 @@
   "Reunião": "Meeting",
   "Sem áudio neste trecho.": "No audio in this excerpt.",
   "Trechos encontrados nesta busca local.": "Excerpts found by local search.",
-  "Vídeo ou aula": "Video or lecture"
+  "Vídeo ou aula": "Video or lecture",
+  "Dispositivo indisponível. Escolha Automático ou outro dispositivo.": "Device unavailable. Choose Automatic or another device.",
+  "Nova transcrição": "New transcript",
+  "Não foi possível reconhecer falas no áudio salvo.": "Could not recognize speech in the saved audio."
 }

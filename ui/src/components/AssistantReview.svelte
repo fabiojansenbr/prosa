@@ -1,7 +1,9 @@
 <script lang="ts">
   import { onDestroy, tick } from 'svelte'
   import { invoke } from '@tauri-apps/api/core'
-  import type { Assistant, Saved } from '../lib/assistente.svelte'
+  import AssistantSpeech from './AssistantSpeech.svelte'
+  import { motor } from '../lib/motor.svelte'
+  import type { Assistant, Saved, Speech } from '../lib/assistente.svelte'
   import { categories, origin, withTranslations } from '../lib/assistant'
   import { fold, documentFile } from '../lib/assistant-export'
   import { LANGS } from '../lib/langs'
@@ -9,15 +11,23 @@
   import { saveFile } from '../lib/api'
   import { t } from '../lib/texto'
 
-  let { session }: { session: Assistant } = $props()
+  let { session, speech = $bindable() }: { session: Assistant; speech: Speech } = $props()
+  let editing = $state(-1)
+  let draft = $state('')
+  async function correct(line:number, text:string){
+    await session.act({correct:{line,text}})
+    if(!session.failure) editing=-1
+  }
   const s = $derived(session.status!)
   const data = $derived(session.content)
+  const busy = $derived(data.writing || s.translating || !!data.card?.pending)
   let tab = $state('overview')
   let related = $state<Saved[]>([])
   let sessions = $state<number[]>([])
   let citations = $state<Record<string,string>>({})
+  const group=$derived(s.record.group)
   $effect(()=>{
-    if (s.record.group) void invoke<Saved[]>('assistant_library',{request:'related'}).then(rows=>related=rows).catch(e=>session.failure=String(e))
+    if (group) void invoke<Saved[]>('assistant_library',{request:'related'}).then(rows=>related=rows).catch(e=>session.failure=String(e))
   })
   async function excerpt(id:number,line:number){
     try {
@@ -87,7 +97,8 @@
   }
 </script>
 
-<nav class="linha" aria-label={t('Revisão')}>
+{#if data.outdated}<p class="erro">{t('A transcrição foi corrigida. Refaça a análise para atualizar o resumo. As respostas anteriores foram preservadas.')}</p>{/if}
+<nav class="linha"  aria-label={t('Revisão')}>
   <button aria-pressed={tab==='overview'} onclick={()=> tab='overview'}>{t('Resumo')}</button>
   <button aria-pressed={tab==='text'} onclick={()=> tab='text'}>{t('Transcrição')} · {lines.length}</button>
   <button aria-pressed={tab==='notes'} onclick={()=> tab='notes'}>{t('Notas')} · {data.notes.length}</button>
@@ -102,7 +113,7 @@
     {#if data.writing}<small role="status">{t('Analisando a transcrição…')}</small>{/if}
     {#if data.summary}<p class="lead">{data.summary}</p>
     {:else if !data.writing}
-      <p>{lines.length ? t('Transcrição disponível. Para gerar um resumo com IA, selecione Notas e resumos antes de abrir a sessão.') : t('Ainda não há falas confirmadas.')}</p>
+      {#if !lines.length || !s.models.summary}<p>{lines.length ? t('Transcrição disponível. Para gerar um resumo com IA, selecione Notas e resumos antes de abrir a sessão.') : t('Ainda não há falas confirmadas.')}</p>{/if}
       <button class="texto" onclick={()=>tab='text'}>{t('Ler transcrição')}</button>
     {/if}
   </article>
@@ -160,6 +171,16 @@
     </article>
   {/each}
 {:else if tab==='text'}
+  {#if s.record.audio}
+    <details class="refazer">
+      <summary>{t('Refazer transcrição com o áudio salvo')}</summary>
+      <div class="pilha">
+        <AssistantSpeech bind:speech />
+        <small>{t('A nova cópia mantém as notas e o prazo original. O áudio, o resumo e a conversa continuam na sessão anterior. Gere uma nova análise quando quiser.')}</small>
+        <button class="botao" disabled={busy || !!motor.progress || s.save_error} onclick={()=>{stop();void session.act({refine:{speech}})}}>{t('Criar nova transcrição')}</button>
+      </div>
+    </details>
+  {/if}
   {#if s.models.translation && lines.length}
     <div class="linha">
       <select disabled={s.translating} aria-label={t('Traduzir legendas para')} bind:value={language}>
@@ -174,7 +195,24 @@
     {#each visible as line (line.id)}
       <div class={['fala',{destaque:selected===line.id}]} id={'utterance-'+line.id}>
         <button class="tempo" onclick={()=>jump(line.id)}>{clock(line.at)}</button>
-        <div><small>{origin(line)}</small><p>{line.text}</p>
+        <div><small>{origin(line)}</small>
+          {#if editing===line.id}
+            <form class="pilha" onsubmit={e=>{e.preventDefault();void correct(line.id,draft)}}>
+              <textarea rows="4" aria-label={t('Corrigir texto')} bind:value={draft} maxlength="5000"></textarea>
+              <div class="linha">
+                <button class="botao" disabled={!draft.trim() || busy}>{t('Salvar')}</button>
+                <button type="button" class="texto" onclick={()=>editing=-1}>{t('Cancelar')}</button>
+              </div>
+            </form>
+          {:else}
+            <p>{line.text}</p>
+            {#if line.kind!=='pause'}
+              <button class="texto miudo" disabled={busy} onclick={()=>{editing=line.id;draft=line.text}}>{t('Corrigir texto')}</button>
+              {#if data.originals?.[line.id]}
+                <button class="texto miudo" disabled={busy} onclick={()=>correct(line.id,data.originals![line.id])}>{t('Restaurar original')}</button>
+              {/if}
+            {/if}
+          {/if}
           {#if line.kind==='system' && s.record.voices}
             <details>
               <summary>{t('Corrigir voz')}</summary>
@@ -234,6 +272,9 @@
   .falas { padding:0; max-height:55vh; overflow:auto; }
   summary { cursor:pointer; color:var(--tinta-3); }
   .fala summary { font-size:.85rem; margin:.25rem 0; }
+  .refazer { padding:1rem; background:var(--folha); border:1px solid var(--pauta); border-radius:14px; }
+  .refazer[open] summary { margin-bottom:.8rem; }
+  .fala button { margin-right:.6rem; }
   .item { display:grid; grid-template-columns:auto 1fr; align-items:start; gap:.85rem; overflow-wrap:anywhere; }
   .fala { padding:1rem; display:grid; grid-template-columns:auto minmax(0,1fr); gap:1rem; align-items:start; }
   .fala+.fala { border-top:1px solid var(--pauta); }

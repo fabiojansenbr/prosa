@@ -87,6 +87,59 @@ pub(super) fn delete(id: i64) -> Result<(), String> {
     Ok(())
 }
 
+pub(super) fn each_block(
+    id: i64,
+    mut consume: impl FnMut(bool, u64, &[f32]) -> Result<(), String>,
+) -> Result<(), String> {
+    let db = database()?;
+    let mut stmt = db
+        .prepare("SELECT mic,at,pcm FROM audio WHERE id=? ORDER BY rowid")
+        .map_err(failure)?;
+    let mut rows = stmt.query([id]).map_err(failure)?;
+    while let Some(row) = rows.next().map_err(failure)? {
+        let pcm: Vec<u8> = row.get(2).map_err(failure)?;
+        let samples: Vec<_> = pcm
+            .chunks_exact(2)
+            .map(|p| i16::from_le_bytes([p[0], p[1]]) as f32 / 32768.)
+            .collect();
+        consume(
+            row.get(0).map_err(failure)?,
+            u64::try_from(row.get::<_, i64>(1).map_err(failure)?).map_err(failure)?,
+            &samples,
+        )?;
+    }
+    Ok(())
+}
+
+pub(super) fn save_copy(original: &Meta, copy: &notes::Content) -> Result<(Meta, Writer), String> {
+    let db = database()?;
+    let meta = insert_copy(&db, original, copy)?;
+    Ok((meta.clone(), Writer::new(db, meta.id)))
+}
+
+fn insert_copy(db: &Connection, original: &Meta, copy: &notes::Content) -> Result<Meta, String> {
+    // Mesma data e retenção. Nenhuma cópia do áudio ou de respostas antigas.
+    let mut meta = original.clone();
+    meta.audio = false;
+    meta.voices = false;
+    meta.interrupted = false;
+    meta.title = format!(
+        "{} · {}",
+        original.title.chars().take(115).collect::<String>(),
+        t!("Nova transcrição")
+    );
+    db.execute(
+        "INSERT INTO sessions(meta,content) VALUES(?,?)",
+        params![
+            serde_json::to_string(&meta).map_err(failure)?,
+            serde_json::to_string(copy).map_err(failure)?
+        ],
+    )
+    .map_err(failure)?;
+    meta.id = db.last_insert_rowid();
+    Ok(meta)
+}
+
 enum Job {
     Save(Meta, Box<notes::Content>),
     Audio(bool, u64, Vec<u8>),
@@ -462,6 +515,55 @@ mod tests {
         b.group.clear();
         assert!(!same_group(&a, &b));
     }
+    #[test]
+    fn new_transcript_preserves_source_and_retention_without_copying_audio() {
+        let db = open(Path::new(":memory:")).unwrap();
+        let mut source = Meta {
+            title: "Reunião".into(),
+            group: "Prosa".into(),
+            created: 55,
+            days: 7,
+            audio: true,
+            voices: true,
+            ..Default::default()
+        };
+        create(&db, &mut source).unwrap();
+        db.execute(
+            "INSERT INTO audio VALUES (?,0,500,zeroblob(10))",
+            [source.id],
+        )
+        .unwrap();
+        db.execute(
+            "UPDATE sessions SET content=? WHERE id=?",
+            params![r#"{"summary":"Original"}"#, source.id],
+        )
+        .unwrap();
+        let data = notes::Content {
+            recognition: "small-q8_0 · en-US".into(),
+            ..Default::default()
+        };
+        let copy = insert_copy(&db, &source, &data).unwrap();
+        assert_ne!(source.id, copy.id);
+        let (meta, saved) = read(&db, copy.id).unwrap();
+        assert_eq!(meta.id, copy.id);
+        assert_eq!(
+            (meta.created, meta.days, meta.group),
+            (55, 7, "Prosa".into())
+        );
+        assert!(!meta.audio && !meta.voices && saved.summary.is_empty());
+        assert_eq!(saved.recognition, data.recognition);
+        let (old, saved) = read(&db, source.id).unwrap();
+        assert!(old.audio && old.voices);
+        assert_eq!(saved.summary, "Original");
+        db.execute("DELETE FROM sessions WHERE id=?", [copy.id])
+            .unwrap();
+        assert_eq!(
+            db.query_row("SELECT id FROM audio", [], |r| r.get::<_, i64>(0))
+                .unwrap(),
+            source.id
+        );
+    }
+
     #[test]
     fn recovery_retention_and_audio_are_isolated() {
         let dir = tempfile::tempdir().unwrap();
