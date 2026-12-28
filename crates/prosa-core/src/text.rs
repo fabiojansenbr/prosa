@@ -1575,7 +1575,7 @@ fn levenshtein(a: &[char], b: &[char]) -> usize {
 }
 
 /// Minúsculas sem os acentos das línguas latinas.
-fn fold(text: &str) -> String {
+pub(crate) fn fold(text: &str) -> String {
     text.to_lowercase()
         .chars()
         .filter(|c| !('\u{300}'..='\u{36F}').contains(c))

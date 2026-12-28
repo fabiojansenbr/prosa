@@ -10,6 +10,7 @@ use std::sync::Mutex;
 use tauri_plugin_dialog::DialogExt;
 pub mod models;
 mod notes;
+mod question;
 mod speaker;
 use models::{Labels, Models, Routing};
 mod transcribe;
