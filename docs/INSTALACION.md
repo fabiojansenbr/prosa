@@ -131,6 +131,8 @@ Para guardar claves en Linux, instala y desbloquea un gestor compatible con Secr
 
 Pulsa una vez para empezar y otra para terminar. En Omarchy, mantener pulsado y soltar solo funciona para dictar. Si usas AltGr, mantenlo pulsado solo un instante. Cambia las teclas en **Ajustes > Atajos**. Omarchy controla los dos atajos predeterminados de dictado.
 
+**AltGr más rápido en Omarchy (opcional)**. Si tu teclado usa AltGr (`ISO_Level3_Shift`), añade `dofile("/usr/share/prosa/omarchy/altgr.lua")(180)` al final de `~/.config/prosa/shortcuts.lua` y ejecuta `hyprctl reload config-only`. Esto sustituye el atajo de esa tecla y desactiva la animación de la cápsula. Pulsar otra tecla durante los 180 ms cancela el inicio del dictado. Si el dictado se activa al escribir símbolos, aumenta el tiempo a 250 ms. Para volver al ajuste inicial, quita la línea y vuelve a cargar la configuración. El retardo de repetición del teclado se mantiene.
+
 - En **Preguntar**, selecciona texto y di «hazlo más formal» para sustituirlo. Pregunta «¿qué significa esto?» para recibir una tarjeta. La búsqueda web depende del proveedor y de la configuración.
 - **Traducir** usa el primer idioma de destino de **Ajustes**. Usa la barra o pasa el cursor sobre la cápsula para cambiarlo mientras grabas. En Hyprland también puedes usar el brillo en los bordes de la pantalla.
 - Añade nombres al **Diccionario**. Usa el **Historial** para recuperar texto o repetir una grabación si conservaste el audio. El límite de grabación predeterminado es de 15 minutos y puedes ampliarlo a 60.
