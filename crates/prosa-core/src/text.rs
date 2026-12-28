@@ -371,12 +371,8 @@ const CUES: &str = " hum | hm | hmm | uh | uhm | ahn | eh | ne | tipo | digo | a
 /// Letras que nem o português, nem o inglês, nem o espanhol usam.
 const FOREIGN: &str = "äöåæøœèùëïîûßčšžřěůłąęśżźćńőűğışđ";
 
-/// Um ditado curto e limpo, que a IA devolveria igual: dá para entregar sem esperar por ela.
+/// O limite vale em todos os apps. Tom e instruções só entram quando há revisão.
 pub fn ready_as_spoken(raw: &str, ctx: &Context) -> bool {
-    let rule = ctx.cfg.rule_for(&ctx.target.app);
-    if rule.is_some_and(|r| r.tone != Tone::Auto || !r.note.trim().is_empty()) {
-        return false;
-    }
     let spoken: Vec<&str> = raw
         .split_whitespace()
         .filter(|w| w.contains(char::is_alphanumeric))
@@ -1845,17 +1841,24 @@ mod tests {
     }
 
     #[test]
-    fn the_short_limit_and_the_app_rule_are_respected() {
+    fn short_dictations_take_precedence_over_app_tone_and_instructions() {
         let t = target("slack", None);
-        let ready = |cfg: &Config| ready_as_spoken("Bom dia.", &ctx(&t, cfg));
-        assert!(ready(&with_rule(None, Tone::Auto, " ")));
-        assert!(!ready(&with_rule(None, Tone::Formal, "")));
-        assert!(!ready(&with_rule(None, Tone::Auto, "Sem ponto final")));
-        let off = Config {
-            short_words: 0,
-            ..Default::default()
-        };
-        assert!(!ready(&off));
+        let mut cfg = with_rule(None, Tone::Auto, "manter termos técnicos");
+        cfg.short_words = 12;
+        let raw = "Pode enviar a correção.";
+        assert!(ready_as_spoken(raw, &ctx(&t, &cfg)));
+        cfg.app_rules[0].tone = Tone::Formal;
+        let c = ctx(&t, &cfg);
+        let twelve = "Pode enviar a correção para toda a equipe ainda hoje de manhã";
+        assert!(ready_as_spoken(twelve, &c));
+        let longer = format!("{twelve} cedo.");
+        assert!(!ready_as_spoken(&longer, &c));
+        let prompt = dictate_prompt(&longer, &c).unwrap();
+        assert!(prompt.system.contains("Tone: formal"));
+        assert!(prompt.system.contains("manter termos técnicos"));
+        assert!(!ready_as_spoken("Envie hoje, quer dizer, amanhã.", &c));
+        cfg.short_words = 0;
+        assert!(!ready_as_spoken(raw, &ctx(&t, &cfg)));
     }
 
     #[test]

@@ -575,13 +575,17 @@ fn compose(app: &Arc<App>, cfg: &Config, entry: &mut Entry, mut r: Request) -> R
         cfg,
     };
     let outcome = match entry.mode {
+        // Repetir no histórico continua pedindo revisão, mesmo em ditados curtos.
+        Mode::Dictate
+            if r.job.is_some()
+                && entry.cleanup != Some(Cleanup::Verbatim)
+                && text::ready_as_spoken(&entry.raw, &ctx) =>
+        {
+            // Sem revisão, também não serve para a IA aprender o estilo.
+            entry.cleanup = Some(Cleanup::Verbatim);
+            Outcome::Write(text::as_spoken(&entry.raw, cfg))
+        }
         Mode::Dictate => Outcome::Write(match text::dictate_prompt(&entry.raw, &ctx) {
-            // Quem pede para repetir não gostou do que saiu: aí a IA revisa, mesmo curto.
-            Some(_) if r.job.is_some() && text::ready_as_spoken(&entry.raw, &ctx) => {
-                // Sem revisão, também não serve para a IA aprender o estilo.
-                entry.cleanup = Some(Cleanup::Verbatim);
-                text::as_spoken(&entry.raw, cfg)
-            }
             Some(prompt) => text::tidy(&think(app, cfg, &prompt, &r)?.text, cfg),
             None => text::clean(entry.raw.trim()),
         }),

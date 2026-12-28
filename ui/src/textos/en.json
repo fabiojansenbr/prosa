@@ -478,7 +478,7 @@
   "Entregar sem a IA": "Skip AI for",
   "nenhum ditado": "no dictations",
   "ditados de até {total} palavras": "dictations up to {total} words",
-  "Texto curto sai mais rápido, como foi transcrito. A IA ainda revisa se houver hesitação, correção no meio da fala ou um nome quase igual a um do dicionário, e nos apps com tom ou instrução próprios. No Histórico, {repetir} sempre passa por ela.": "Short dictations arrive faster as originally transcribed. AI still checks them if you hesitate, correct yourself, or say a name close to one in your dictionary. It also checks them in apps with a custom tone or instructions. In History, {repetir} always uses AI.",
+  "Até esse limite, ditados claros saem como foram transcritos, mesmo em apps com tom ou instruções próprias. A IA ainda revisa hesitações, correções e nomes parecidos com os do dicionário. No Histórico, {repetir} sempre pede revisão.": "Up to this limit, clear dictations are delivered as transcribed, even in apps with a custom tone or instructions. AI still checks hesitations, self-corrections and names similar to dictionary entries. In History, {repetir} always requests a review.",
   "Por aplicativo": "By app",
   "Vale quando o nome aparece no app em foco. A regra mais específica ganha.": "Applies when the name matches the active app. The most specific rule wins.",
   "a geral": "default",
