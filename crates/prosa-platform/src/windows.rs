@@ -1145,6 +1145,7 @@ mod tests {
             dictate: vec!["AltRight".into()],
             ask: vec!["AltRight+Space".into()],
             translate: vec!["AltRight+Shift".into()],
+            assistant: vec![],
             cancel: vec!["Escape".into()],
         };
         let (tx, rx) = mpsc::channel();
@@ -1185,6 +1186,7 @@ mod tests {
             dictate: vec!["AltRight".into()],
             ask: vec!["AltRight+Space".into()],
             translate: vec!["AltRight+Shift".into()],
+            assistant: vec![],
             cancel: vec!["Escape".into()],
         });
         let mut h = Hooks::new(feed, |k| k != VIRTUAL_KEY(0x20));

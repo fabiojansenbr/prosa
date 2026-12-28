@@ -11,3 +11,4 @@ pub mod stt;
 pub mod text;
 
 pub use error::{Error, Result};
+pub mod assistant;

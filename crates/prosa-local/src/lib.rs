@@ -29,3 +29,4 @@ pub use device::{devices, Backend, Device, DeviceChoice};
 pub use download::{download, verify};
 pub use engine::{Dictation, Engine, Feeder, OnPartial, Options, Speed, Stream};
 pub use error::{Error, Result};
+pub mod window;

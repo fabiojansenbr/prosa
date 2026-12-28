@@ -1273,6 +1273,7 @@ mod tests {
             dictate: vec!["Fn".into(), "Mouse4".into()],
             ask: vec!["Fn+Space".into()],
             translate: vec!["Fn+Shift".into()],
+            assistant: vec![],
             cancel: vec!["Escape".into()],
         };
         let (tx, rx) = mpsc::channel();
@@ -1337,6 +1338,7 @@ mod tests {
             dictate: vec!["Fn".into()],
             ask: vec!["Fn+Space".into()],
             translate: vec!["Fn+Shift".into()],
+            assistant: vec![],
             cancel: vec!["Escape".into()],
         });
         let mut send = |kind, code: u16, flags, after: u64| {

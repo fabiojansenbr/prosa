@@ -26,6 +26,10 @@ use std::{
 const BEAT: Duration = Duration::from_millis(50);
 
 pub enum Msg {
+    Assistant(
+        crate::assistant::Action,
+        Sender<std::result::Result<(), String>>,
+    ),
     Event(Event, Instant, Option<String>),
     /// Idioma escolhido na faixa, só para a gravação atual.
     Language(String),
@@ -122,6 +126,20 @@ impl Engine {
 
     fn receive(&mut self, msg: Msg) {
         match msg {
+            Msg::Assistant(action, reply) => {
+                let free = self.session.state == State::Idle && self.mic_test.is_none();
+                let _ = reply.send(crate::assistant::control(&self.app, action, free));
+            }
+            Msg::Event(Event::Assistant, ..) => {
+                let free = self.session.state == State::Idle && self.mic_test.is_none();
+                crate::assistant::shortcut(&self.app, free);
+            }
+            Msg::Event(..) if crate::app::lock(&self.app.assistant).busy() => {}
+            Msg::MicTest(true, reply) if crate::app::lock(&self.app.assistant).busy() => {
+                let _ = reply.send(Err(Error::Microphone(
+                    t!("Pause o assistente primeiro.").into(),
+                )));
+            }
             Msg::Event(event, at, language) => self.event(event, at, language),
             Msg::Language(lang) => {
                 if let Some(recording) = &mut self.recording {

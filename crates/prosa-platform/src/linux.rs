@@ -160,6 +160,12 @@ fn query(program: &str, args: &[&str]) -> io::Result<Output> {
     run(Command::new(program).args(args), None, true)
 }
 
+pub(crate) fn hyprland_locked() -> bool {
+    env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some()
+        && query("hyprctl", &["-j", "locked"])
+            .is_ok_and(|out| out.ok && out.text().contains("true"))
+}
+
 fn insert_error(e: io::Error) -> Error {
     Error::Insert(e.to_string())
 }

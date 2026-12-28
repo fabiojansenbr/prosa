@@ -555,7 +555,7 @@ impl Sound {
     }
 }
 
-static INPUT: Sound = Sound::new();
+pub(crate) static INPUT: Sound = Sound::new();
 
 fn open(microphone: &str, shared: &Arc<Shared>) -> std::result::Result<cpal::Stream, cpal::Error> {
     let host = INPUT.host();

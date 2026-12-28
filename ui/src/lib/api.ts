@@ -14,7 +14,7 @@ export type Tone = 'auto' | 'casual' | 'neutral' | 'formal' | 'technical'
 export type Retention = 'forever' | 'year' | 'month' | 'week' | 'day' | 'never'
 
 export interface AppRule { app: string; cleanup: Cleanup | null; tone: Tone; note: string }
-export interface Shortcuts { dictate: string[]; ask: string[]; translate: string[]; cancel: string[] }
+export interface Shortcuts { assistant: string[]; dictate: string[]; ask: string[]; translate: string[]; cancel: string[] }
 export interface Site { name: string; url: string }
 
 export interface Config {
@@ -174,6 +174,7 @@ export interface Commands {
   /** Dá certo e o Prosa fecha: só responde se algo falhar. */
   update_install(): void
   about(): import('./sobre').About
+  take_assistant(): boolean
   take_settings(): boolean
   local_status(): LocalStatus
   local_download(a: { id: string }): void

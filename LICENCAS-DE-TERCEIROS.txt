@@ -42,6 +42,7 @@ block2 0.6.2 · MIT · https://github.com/madsmtm/objc2
 blocking 1.7.0 · Apache-2.0 OR MIT · https://github.com/smol-rs/blocking
 brotli 9.1.6 · BSD-3-Clause AND MIT · https://github.com/dropbox/rust-brotli
 brotli-decompressor 6.4.2 · BSD-3-Clause/MIT · https://github.com/dropbox/rust-brotli-decompressor
+bstr 1.13.1 · MIT OR Apache-2.0 · https://github.com/BurntSushi/bstr
 bumpalo 3.20.4 · MIT OR Apache-2.0 · https://github.com/fitzgen/bumpalo
 bytemuck 1.25.2 · Zlib OR Apache-2.0 OR MIT · https://github.com/Lokathor/bytemuck
 byteorder 1.5.1 · Unlicense OR MIT · https://github.com/BurntSushi/byteorder
@@ -74,6 +75,8 @@ cpufeatures 0.2.17 · MIT OR Apache-2.0 · https://github.com/RustCrypto/utils
 cpufeatures 0.3.2 · MIT OR Apache-2.0 · https://github.com/RustCrypto/utils
 crc32fast 1.5.6 · MIT OR Apache-2.0 · https://github.com/srijs/rust-crc32fast
 crossbeam-channel 0.5.17 · MIT OR Apache-2.0 · https://github.com/crossbeam-rs/crossbeam
+crossbeam-deque 0.8.8 · MIT OR Apache-2.0 · https://github.com/crossbeam-rs/crossbeam
+crossbeam-epoch 0.9.21 · MIT OR Apache-2.0 · https://github.com/crossbeam-rs/crossbeam
 crossbeam-utils 0.8.23 · MIT OR Apache-2.0 · https://github.com/crossbeam-rs/crossbeam
 crypto-common 0.1.7 · MIT OR Apache-2.0 · https://github.com/RustCrypto/traits
 crypto-common 0.2.2 · MIT OR Apache-2.0 · https://github.com/RustCrypto/traits
@@ -164,6 +167,7 @@ glib 0.22.11 · MIT · https://github.com/gtk-rs/gtk-rs-core
 glib-macros 0.22.11 · MIT · https://github.com/gtk-rs/gtk-rs-core
 glib-sys 0.22.11 · MIT · https://github.com/gtk-rs/gtk-rs-core
 glob 0.3.4 · MIT OR Apache-2.0 · https://github.com/rust-lang/glob
+globset 0.4.20 · Unlicense OR MIT · https://github.com/BurntSushi/ripgrep/tree/master/crates/globset
 gobject-sys 0.22.9 · MIT · https://github.com/gtk-rs/gtk-rs-core
 gtk 0.19.0 · MIT · https://github.com/gtk-rs/gtk3-rs
 gtk-sys 0.19.0 · MIT · https://github.com/gtk-rs/gtk3-rs
@@ -199,6 +203,7 @@ icu_provider 2.4.0 · Unicode-3.0 · https://github.com/unicode-org/icu4x
 ident_case 1.0.1 · MIT/Apache-2.0 · https://github.com/TedDriggs/ident_case
 idna 1.1.0 · MIT OR Apache-2.0 · https://github.com/servo/rust-url/
 idna_adapter 1.2.2 · Apache-2.0 OR MIT · https://github.com/hsivonen/idna_adapter
+ignore 0.4.33 · Unlicense OR MIT · https://github.com/BurntSushi/ripgrep/tree/master/crates/ignore
 image 0.25.10 · MIT OR Apache-2.0 · https://github.com/image-rs/image
 indexmap 1.9.3 · Apache-2.0 OR MIT · https://github.com/bluss/indexmap
 indexmap 2.15.0 · Apache-2.0 OR MIT · https://github.com/indexmap-rs/indexmap
@@ -1489,7 +1494,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-aho-corasick 1.1.5, byteorder 1.5.1, csv 1.4.0, csv-core 0.1.13, memchr 2.8.4, same-file 1.0.6, walkdir 2.5.1, winapi-util 0.1.11
+aho-corasick 1.1.5, byteorder 1.5.1, csv 1.4.0, csv-core 0.1.13, globset 0.4.20, ignore 0.4.33, memchr 2.8.4, same-file 1.0.6, walkdir 2.5.1, winapi-util 0.1.11
 ================================================================================
 
 This project is dual-licensed under the Unlicense and MIT licenses.
@@ -1497,7 +1502,7 @@ This project is dual-licensed under the Unlicense and MIT licenses.
 You may use this code under the terms of either license.
 
 ================================================================================
-aho-corasick 1.1.5, byteorder 1.5.1, byteorder-lite 0.1.0, csv 1.4.0, csv-core 0.1.13, memchr 2.8.4, walkdir 2.5.1
+aho-corasick 1.1.5, byteorder 1.5.1, byteorder-lite 0.1.0, csv 1.4.0, csv-core 0.1.13, globset 0.4.20, ignore 0.4.33, memchr 2.8.4, walkdir 2.5.1
 ================================================================================
 
 The MIT License (MIT)
@@ -1523,7 +1528,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ================================================================================
-aho-corasick 1.1.5, byteorder 1.5.1, byteorder-lite 0.1.0, csv 1.4.0, csv-core 0.1.13, memchr 2.8.4, same-file 1.0.6, walkdir 2.5.1, winapi-util 0.1.11
+aho-corasick 1.1.5, byteorder 1.5.1, byteorder-lite 0.1.0, csv 1.4.0, csv-core 0.1.13, globset 0.4.20, ignore 0.4.33, memchr 2.8.4, same-file 1.0.6, walkdir 2.5.1, winapi-util 0.1.11
 ================================================================================
 
 This is free and unencumbered software released into the public domain.
@@ -2066,7 +2071,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-async-channel 2.5.0, async-io 2.7.0, async-lock 3.5.0, async-process 2.6.0, async-recursion 1.2.0, async-signal 0.2.15, async-task 4.8.0, atomic-waker 1.1.2, base64 0.21.7, base64 0.23.1, bitflags 2.13.2, blocking 1.7.0, bumpalo 3.20.4, camino 1.2.6, cfg-if 1.0.5, concurrent-queue 2.5.0, core-foundation 0.10.1, core-foundation 0.9.4, core-foundation-sys 0.8.7, core-graphics 0.25.0, core-graphics-types 0.2.0, coreaudio-rs 0.14.2, crossbeam-channel 0.5.17, crossbeam-utils 0.8.23, dbus-secret-service 4.2.1, displaydoc 0.2.7, equivalent 1.0.3, errno 0.3.15, event-listener 5.4.2, event-listener-strategy 0.5.4, fastrand 2.5.0, filetime 0.2.30, fixedbitset 0.5.9, flate2 1.1.11, fnv 1.0.7, form_urlencoded 1.2.3, futures-lite 2.7.0, glob 0.3.4, hashbrown 0.12.3, hashbrown 0.15.5, hashbrown 0.17.2, heck 0.5.0, hermit-abi 0.5.3, html5ever 0.40.1, httparse 1.10.1, hyper-rustls 0.27.11, idna 1.1.0, idna_adapter 1.2.2, indexmap 1.9.3, indexmap 2.15.0, jni 0.21.1, js-sys 0.3.108, keyboard-types 0.8.3, libappindicator 0.10.0, linux-raw-sys 0.12.1, lock_api 0.4.14, log 0.4.35, markup5ever 0.40.0, mime 0.3.18, muda 0.22.3, num 0.4.3, num-bigint 0.4.8, num-complex 0.4.6, num-derive 0.4.2, num-integer 0.1.47, num-iter 0.1.46, num-rational 0.4.2, num-traits 0.2.19, once_cell 1.21.4, openssl-probe 0.2.2, ordered-stream 0.2.1, parking 2.2.1, parking_lot 0.12.5, parking_lot_core 0.9.12, percent-encoding 2.3.2, petgraph 0.8.3, piper 0.2.5, png 0.18.1, polling 3.12.0, regex 1.13.2, regex-automata 0.4.19, regex-syntax 0.8.12, rustix 1.1.7, rustls 0.23.49, rustls-native-certs 0.8.5, scopeguard 1.2.0, secret-service 4.0.0, security-framework 2.11.1, security-framework 3.7.0, security-framework-sys 2.17.0, serde_with 3.25.0, serde_with_macros 3.25.0, servo_arc 0.5.0, signal-hook 0.3.18, signal-hook-registry 1.4.9, simd_cesu8 1.2.1, smallvec 1.16.7, socket2 0.6.7, stable_deref_trait 1.2.1, string_cache 0.11.0, system-configuration 0.8.0, system-configuration-sys 0.6.0, tao-macros 0.1.4, tar 0.4.47, tempfile 3.27.0, tendril 0.5.1, tray-icon 0.27.0, unicode-normalization 0.1.26, unicode-segmentation 1.14.0, url 2.5.9, uuid 1.30.0, wasi 0.11.1+wasi-snapshot-preview1, wasip2 1.0.4+wasi-0.2.12, wasm-bindgen 0.2.131, wasm-bindgen-futures 0.4.81, wasm-bindgen-macro 0.2.131, wasm-bindgen-macro-support 0.2.131, wasm-bindgen-shared 0.2.131, web-sys 0.3.108, web_atoms 0.3.0, window-vibrancy 0.8.1, wit-bindgen 0.57.1, wl-clipboard-rs 0.9.5, wry 0.58.2, xattr 1.7.0
+async-channel 2.5.0, async-io 2.7.0, async-lock 3.5.0, async-process 2.6.0, async-recursion 1.2.0, async-signal 0.2.15, async-task 4.8.0, atomic-waker 1.1.2, base64 0.21.7, base64 0.23.1, bitflags 2.13.2, blocking 1.7.0, bstr 1.13.1, bumpalo 3.20.4, camino 1.2.6, cfg-if 1.0.5, concurrent-queue 2.5.0, core-foundation 0.10.1, core-foundation 0.9.4, core-foundation-sys 0.8.7, core-graphics 0.25.0, core-graphics-types 0.2.0, coreaudio-rs 0.14.2, crossbeam-channel 0.5.17, crossbeam-deque 0.8.8, crossbeam-epoch 0.9.21, crossbeam-utils 0.8.23, dbus-secret-service 4.2.1, displaydoc 0.2.7, equivalent 1.0.3, errno 0.3.15, event-listener 5.4.2, event-listener-strategy 0.5.4, fastrand 2.5.0, filetime 0.2.30, fixedbitset 0.5.9, flate2 1.1.11, fnv 1.0.7, form_urlencoded 1.2.3, futures-lite 2.7.0, glob 0.3.4, hashbrown 0.12.3, hashbrown 0.15.5, hashbrown 0.17.2, heck 0.5.0, hermit-abi 0.5.3, html5ever 0.40.1, httparse 1.10.1, hyper-rustls 0.27.11, idna 1.1.0, idna_adapter 1.2.2, indexmap 1.9.3, indexmap 2.15.0, jni 0.21.1, js-sys 0.3.108, keyboard-types 0.8.3, libappindicator 0.10.0, linux-raw-sys 0.12.1, lock_api 0.4.14, log 0.4.35, markup5ever 0.40.0, mime 0.3.18, muda 0.22.3, num 0.4.3, num-bigint 0.4.8, num-complex 0.4.6, num-derive 0.4.2, num-integer 0.1.47, num-iter 0.1.46, num-rational 0.4.2, num-traits 0.2.19, once_cell 1.21.4, openssl-probe 0.2.2, ordered-stream 0.2.1, parking 2.2.1, parking_lot 0.12.5, parking_lot_core 0.9.12, percent-encoding 2.3.2, petgraph 0.8.3, piper 0.2.5, png 0.18.1, polling 3.12.0, regex 1.13.2, regex-automata 0.4.19, regex-syntax 0.8.12, rustix 1.1.7, rustls 0.23.49, rustls-native-certs 0.8.5, scopeguard 1.2.0, secret-service 4.0.0, security-framework 2.11.1, security-framework 3.7.0, security-framework-sys 2.17.0, serde_with 3.25.0, serde_with_macros 3.25.0, servo_arc 0.5.0, signal-hook 0.3.18, signal-hook-registry 1.4.9, simd_cesu8 1.2.1, smallvec 1.16.7, socket2 0.6.7, stable_deref_trait 1.2.1, string_cache 0.11.0, system-configuration 0.8.0, system-configuration-sys 0.6.0, tao-macros 0.1.4, tar 0.4.47, tempfile 3.27.0, tendril 0.5.1, tray-icon 0.27.0, unicode-normalization 0.1.26, unicode-segmentation 1.14.0, url 2.5.9, uuid 1.30.0, wasi 0.11.1+wasi-snapshot-preview1, wasip2 1.0.4+wasi-0.2.12, wasm-bindgen 0.2.131, wasm-bindgen-futures 0.4.81, wasm-bindgen-macro 0.2.131, wasm-bindgen-macro-support 0.2.131, wasm-bindgen-shared 0.2.131, web-sys 0.3.108, web_atoms 0.3.0, window-vibrancy 0.8.1, wit-bindgen 0.57.1, wl-clipboard-rs 0.9.5, wry 0.58.2, xattr 1.7.0
 ================================================================================
 
 Apache License
@@ -3287,6 +3292,45 @@ all copies or substantial portions of the Software.
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
 FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+================================================================================
+bstr 1.13.1
+================================================================================
+
+This project is licensed under either of
+
+ * Apache License, Version 2.0, ([LICENSE-APACHE](LICENSE-APACHE) or
+   https://www.apache.org/licenses/LICENSE-2.0)
+ * MIT license ([LICENSE-MIT](LICENSE-MIT) or
+   https://opensource.org/licenses/MIT)
+
+at your option.
+
+================================================================================
+bstr 1.13.1
+================================================================================
+
+The MIT License (MIT)
+
+Copyright (c) 2018-2019 Andrew Gallant
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
 AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
@@ -5214,7 +5258,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-crossbeam-channel 0.5.17, crossbeam-utils 0.8.23
+crossbeam-channel 0.5.17, crossbeam-deque 0.8.8, crossbeam-epoch 0.9.21, crossbeam-utils 0.8.23
 ================================================================================
 
 The MIT License (MIT)

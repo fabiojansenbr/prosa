@@ -27,7 +27,7 @@ const config: Config = {
     { app: 'slack', cleanup: 'light', tone: 'casual', note: '' },
     { app: 'code', cleanup: null, tone: 'technical', note: 'Manter nomes de função em inglês' },
   ],
-  shortcuts: { dictate: scenario === 'sem-atalho' ? [] : ['AltRight', 'Mouse4'], ask: ['AltRight+Space'], translate: ['AltRight+Shift'], cancel: ['Escape'] },
+  shortcuts: { dictate: scenario === 'sem-atalho' ? [] : ['AltRight', 'Mouse4'], ask: ['AltRight+Space'], translate: ['AltRight+Shift'], assistant: [], cancel: ['Escape'] },
   translate_targets: ['en', 'es', 'ja'],
   microphone: '',
   sounds: true,
@@ -364,6 +364,7 @@ export function create() {
     },
     stats,
     about: () => ({ version: '0.2.0 (abc1234)', os: scenario === 'mac' ? 'macos' : 'linux', desktop: scenario === 'mac' ? '' : 'Hyprland' }),
+    take_assistant: () => false,
     take_settings: () => false,
     style_get: () => ({
       remaining: { chat: 5, email: 5, code: 1, docs: 0, other: 3 },

@@ -226,6 +226,9 @@ fn updater(handle: &AppHandle) -> std::result::Result<Updater, Failure> {
 
 /// `Ok` também quando já há uma procura ou uma instalação em andamento.
 pub async fn check(app: &App) -> Result<()> {
+    if paths::PREVIEW {
+        return Err(Error::Internal);
+    }
     let Some(_work) = Work::begin(app, Phase::Checking) else {
         return Ok(());
     };
@@ -278,7 +281,7 @@ pub async fn install(app: &Arc<App>) -> Result<()> {
     tell(app);
     let app = Arc::clone(app);
     async_runtime::spawn_blocking(move || {
-        while app.status().state.phase != Engine::Idle {
+        while app.status().state.phase != Engine::Idle || lock(&app.assistant).has_session() {
             thread::sleep(Duration::from_millis(300));
         }
         let replaced = replace(&app, &update, &bytes);

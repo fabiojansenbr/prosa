@@ -107,6 +107,7 @@ struct Live {
 }
 
 pub struct App {
+    pub assistant: Mutex<crate::assistant::Session>,
     pub handle: AppHandle,
     pub platform: Arc<dyn Platform>,
     pub store: Store,
@@ -228,6 +229,7 @@ impl App {
         let config = load_config();
         let store = Store::open(&paths::data_dir().join("prosa.db"))?;
         let app = Self {
+            assistant: Mutex::default(),
             handle,
             platform,
             store,
@@ -312,6 +314,9 @@ impl App {
             }
         }
         if new.autostart != old.autostart {
+            if paths::PREVIEW {
+                return Err(Error::Internal);
+            }
             self.platform.set_autostart(new.autostart)?;
         }
         let (before, lang) = (prosa_i18n::current(), new.lang());
@@ -476,6 +481,9 @@ impl App {
 
     /// Falha sem a permissão do sistema; `housekeeping` tenta de novo até ela ser dada.
     pub fn listen(&self) -> bool {
+        if paths::PREVIEW {
+            return true;
+        }
         let mut listener = lock(&self.listener);
         *listener = None;
         let engine = self.to_engine.clone();
@@ -532,6 +540,9 @@ impl App {
 
     /// Ninguém perceberia o Prosa fechar e abrir: sem janela nem cartão, e há tempo sem ditar.
     pub fn unattended(&self) -> bool {
+        if lock(&self.assistant).has_session() {
+            return false;
+        }
         let live = lock(&self.live);
         live.phase == Phase::Idle
             && live.card.is_none()
@@ -721,6 +732,7 @@ impl App {
 
     /// Solta os atalhos, guarda o que estiver em andamento e devolve o sistema como estava.
     pub fn shutdown(&self) {
+        lock(&self.assistant).cancel();
         local::closing();
         *lock(&self.listener) = None;
         let (done, wait) = mpsc::channel();

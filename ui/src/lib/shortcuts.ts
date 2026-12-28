@@ -49,8 +49,8 @@ export function check(text: string, slot: Slot, all: Shortcuts): { combo: string
   return { combo }
 }
 
-export const verb: Record<Slot, string> = { dictate: t('ditar'), ask: t('perguntar'), translate: t('traduzir'), cancel: t('cancelar') }
-export const SLOT: Record<Slot, string> = { dictate: t('Ditar'), ask: t('Perguntar'), translate: t('Traduzir'), cancel: t('Cancelar') }
+export const verb: Record<Slot, string> = { assistant: t('Assistente'), dictate: t('ditar'), ask: t('perguntar'), translate: t('traduzir'), cancel: t('cancelar') }
+export const SLOT: Record<Slot, string> = { assistant: t('Assistente'), dictate: t('Ditar'), ask: t('Perguntar'), translate: t('Traduzir'), cancel: t('Cancelar') }
 
 /** 0 é o botão esquerdo e 2 o direito: não servem de atalho. */
 export const mouseKey = (button: number) => ({ 1: 'Mouse3', 3: 'Mouse4', 4: 'Mouse5' })[button]

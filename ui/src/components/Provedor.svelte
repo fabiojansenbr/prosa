@@ -1,4 +1,5 @@
 <script lang="ts" generics="K extends SttKind | LlmKind">
+  import { previewBuild } from '../lib/tema.svelte'
   import { locale, t } from '../lib/texto'
   import Frase from './Frase.svelte'
   import type { Snippet } from 'svelte'
@@ -161,7 +162,7 @@
             {:else if hasKey(p.kind)}
               {#if keys[p.kind] && !changing}
                 <div class="linha">
-                  <span>{t('A chave está no cofre do sistema.')}</span>
+                  <span>{previewBuild ? t('As chaves de API desta versão ficam na memória até sair do aplicativo.') : t('A chave está no cofre do sistema.')}</span>
                   <button class="texto" onclick={() => (changing = true)}>{t('Trocar')}</button>
                   <button class="texto perigo" disabled={saving} onclick={() => saveKey(p.kind, '')}>{t('Apagar')}</button>
                 </div>
@@ -173,7 +174,7 @@
                   {#if changing}<button type="button" class="texto" onclick={() => { changing = false; key = '' }}>{t('Manter a atual')}</button>{/if}
                 </form>
                 <p class="miudo fraco">
-                  {#if p.keys}<button class="texto" onclick={() => app.open(p.keys!)}>{t('Criar uma chave')}</button>&ensp;{/if}{t('Vai para o cofre do sistema e não aparece mais aqui.')}{#if p.kind === 'custom'} {t('Se o endereço mudar, ela é pedida de novo.')}{/if}
+                  {#if p.keys}<button class="texto" onclick={() => app.open(p.keys!)}>{t('Criar uma chave')}</button>&ensp;{/if}{previewBuild ? t('As chaves de API desta versão ficam na memória até sair do aplicativo.') : t('Vai para o cofre do sistema e não aparece mais aqui.')}{#if p.kind === 'custom'} {t('Se o endereço mudar, ela é pedida de novo.')}{/if}
                 </p>
               {/if}
             {/if}

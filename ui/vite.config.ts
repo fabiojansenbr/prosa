@@ -12,7 +12,7 @@ export default defineConfig({
     // Fontes sempre em arquivo: a CSP do app não precisa liberar data:.
     assetsInlineLimit: 0,
     rolldownOptions: {
-      input: { index: entry('index.html'), faixa: entry('faixa.html'), cartao: entry('cartao.html') },
+      input: { escuta: entry('escuta.html'), index: entry('index.html'), faixa: entry('faixa.html'), cartao: entry('cartao.html') },
     },
   },
 })

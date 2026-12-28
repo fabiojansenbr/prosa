@@ -34,6 +34,7 @@ pub enum State {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Event {
+    Assistant,
     Press(Mode),
     Release(Mode),
     /// Início e fim pelo mesmo comando (interface, Waybar ou CLI).

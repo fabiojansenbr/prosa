@@ -3,6 +3,30 @@
 use interprocess::local_socket::{prelude::*, Name};
 use std::{env, fs, io, path::PathBuf};
 
+/// Somente o binário de teste do Omarchy. Definir uma variável ao abrir o
+/// Prosa instalado não muda a identidade dele.
+pub const PREVIEW: bool = cfg!(target_os = "linux") && option_env!("PROSA_OMARCHY_TESTE").is_some();
+
+pub const TITLE: &str = if PREVIEW { "Prosa Assistente" } else { "Prosa" };
+
+/// O perfil acompanha a versão física, inclusive quando o lançador muda de destino.
+/// Não usar PROSA_HOME herdado nem recorrer às pastas da instalação principal.
+pub fn init_preview() -> io::Result<()> {
+    let dir = env::current_exe()?
+        .parent()
+        .ok_or(io::ErrorKind::InvalidInput)?
+        .to_owned();
+    let profile = dir.join("perfil");
+    if !dir.join(".prosa-assistente").is_file() || profile.canonicalize()? != profile {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    // Antes de iniciar qualquer thread. A plataforma também usa PROSA_HOME para áudio.
+    unsafe {
+        env::set_var("PROSA_HOME", profile);
+    }
+    Ok(())
+}
+
 fn portable() -> Option<PathBuf> {
     env::var_os("PROSA_HOME")
         .map(PathBuf::from)

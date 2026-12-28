@@ -28,6 +28,7 @@ Dictado por voz de código abierto para Linux, Windows y macOS. Dicta sin conexi
 - **Añadir nombres y términos** al diccionario para que Prosa sepa cómo escribirlos.
 - **Elegir el estilo por aplicación.** Usa un tono informal en el chat y otro más formal en el correo.
 - **Consultar el mapa de actividad.** Cada cuadrado representa un día. Cuanto más intenso sea el color, más palabras dictaste.
+- **[Asistente](docs/INSTALACION.md#modo-asistente)** (experimental). Transcribe vídeos o reuniones, genera un resumen al terminar y contrasta las respuestas de la IA con la transcripción original.
 
 ## Capturas de pantalla
 
@@ -41,24 +42,24 @@ Dictado por voz de código abierto para Linux, Windows y macOS. Dicta sin conexi
 
 ## Instalación
 
-Descarga los archivos solo desde la [página de versiones de Prosa](https://github.com/fabiojansenbr/prosa/releases/latest). Los nombres corresponden a la versión 0.2.1. [Consulta qué se ha probado](#pruebas).
+Descarga los archivos solo desde la [página de versiones de Prosa](https://github.com/fabiojansenbr/prosa/releases/latest). Los nombres corresponden a la versión 0.3.0. [Consulta qué se ha probado](#pruebas).
 
 ### Linux (Omarchy y Arch)
 
-1. Descarga `prosa-0.2.1-1-x86_64.pkg.tar.zst`. En Omarchy, comprueba con `omarchy version` que tienes la versión 4.5 o posterior.
-2. En la carpeta de descarga, ejecuta `sudo pacman -U ./prosa-0.2.1-1-x86_64.pkg.tar.zst`.
+1. Descarga `prosa-0.3.0-1-x86_64.pkg.tar.zst`. En Omarchy, comprueba con `omarchy version` que tienes la versión 4.5 o posterior.
+2. En la carpeta de descarga, ejecuta `sudo pacman -U ./prosa-0.3.0-1-x86_64.pkg.tar.zst`.
 3. En Omarchy, ejecuta `omarchy-install-dictation-prosa` para configurar los atajos. En Arch sin Omarchy, sigue la [guía para otros escritorios](docs/INSTALACION.md#otros-escritorios-linux).
 4. Ejecuta `prosa`.
 
 ### Windows (x64)
 
-1. Descarga y abre `Prosa_0.2.1_x64-setup.exe`.
+1. Descarga y abre `Prosa_0.3.0_x64-setup.exe`.
 2. El instalador no tiene firma digital. Si SmartScreen muestra «Windows protegió su PC», comprueba el origen del archivo y selecciona **Más información > Ejecutar de todas formas**.
 3. Termina la instalación y permite que las aplicaciones de escritorio usen el micrófono.
 
 ### macOS 13 o posterior
 
-1. Descarga `Prosa_0.2.1_aarch64.dmg` para Apple Silicon o `Prosa_0.2.1_x64.dmg` para Intel.
+1. Descarga `Prosa_0.3.0_aarch64.dmg` para Apple Silicon o `Prosa_0.3.0_x64.dmg` para Intel.
 2. Abre el DMG, arrastra Prosa a **Aplicaciones** e intenta abrirlo una vez.
 3. Prosa no tiene un certificado de desarrollador de pago. Si macOS no puede verificar al desarrollador, comprueba el origen del archivo. En **Ajustes del Sistema > Privacidad y seguridad**, pulsa **Abrir igualmente** y confirma.
 4. Concede los permisos de **Micrófono** para grabar y **Accesibilidad** para usar los atajos y pegar el texto.
@@ -97,7 +98,7 @@ De forma predeterminada, Prosa **te avisa** cuando sale una versión nueva. Mien
 - **Windows**: haz clic en **Actualizar** o elige **Instalar automáticamente**.
 - **macOS**: haz clic en **Actualizar**. Después, macOS puede volver a pedir los permisos de Micrófono y Accesibilidad.
 
-Para actualizar a mano, cierra Prosa e instala la [última versión](https://github.com/fabiojansenbr/prosa/releases/latest). En Arch, ejecuta `sudo pacman -U ./prosa-0.2.1-1-x86_64.pkg.tar.zst` con el nuevo nombre del archivo y vuelve a abrir Prosa.
+Para actualizar a mano, cierra Prosa e instala la [última versión](https://github.com/fabiojansenbr/prosa/releases/latest). En Arch, ejecuta `sudo pacman -U ./prosa-0.3.0-1-x86_64.pkg.tar.zst` con el nuevo nombre del archivo y vuelve a abrir Prosa.
 
 ## Privacidad
 

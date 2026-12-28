@@ -22,6 +22,9 @@ cli = []
 # Sem isto o Tauri procura a interface no servidor de desenvolvimento.
 custom-protocol = ["tauri/custom-protocol"]
 
+[target.'cfg(target_os = "macos")'.build-dependencies]
+cc = "1"
+
 [build-dependencies]
 tauri-build = { version = "2.8", features = [] }
 
@@ -35,6 +38,7 @@ prosa-core.workspace = true
 prosa-i18n.workspace = true
 prosa-local.workspace = true
 prosa-platform.workspace = true
+rusqlite = { version = "0.44.0", features = ["bundled"] }
 serde.workspace = true
 serde_json.workspace = true
 tauri = { version = "2.13", features = ["image-png", "macos-private-api", "tray-icon"] }

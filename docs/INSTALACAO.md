@@ -25,12 +25,12 @@
 
 ## Instalar no Omarchy
 
-Confira com `omarchy version` se a versão é 4.5 ou mais recente. O Prosa ainda não está no AUR. Baixe `prosa-0.2.1-1-x86_64.pkg.tar.zst` somente da [página de versões do Prosa](https://github.com/fabiojansenbr/prosa/releases/latest) ou [compile um](#compilar-a-partir-do-código). Baixe também `SHA256SUMS`. Ele lista os pacotes de todos os sistemas. Na pasta do download, rode `sha256sum --ignore-missing -c SHA256SUMS`. Antes de instalar, confira se aparece `OK` ao lado do pacote que você baixou.
+Confira com `omarchy version` se a versão é 4.5 ou mais recente. O Prosa ainda não está no AUR. Baixe `prosa-0.3.0-1-x86_64.pkg.tar.zst` somente da [página de versões do Prosa](https://github.com/fabiojansenbr/prosa/releases/latest) ou [compile um](#compilar-a-partir-do-código). Baixe também `SHA256SUMS`. Ele lista os pacotes de todos os sistemas. Na pasta do download, rode `sha256sum --ignore-missing -c SHA256SUMS`. Antes de instalar, confira se aparece `OK` ao lado do pacote que você baixou.
 
 Na pasta do pacote x86_64, rode os comandos abaixo. Só o primeiro usa `sudo`.
 
 ```bash
-sudo pacman -U ./prosa-0.2.1-1-x86_64.pkg.tar.zst
+sudo pacman -U ./prosa-0.3.0-1-x86_64.pkg.tar.zst
 omarchy-install-dictation-prosa
 prosa
 ```
@@ -49,13 +49,13 @@ Baixe o instalador e `SHA256SUMS` somente da [página de versões do Prosa](http
 
 ### Windows (x64)
 
-1. Baixe `Prosa_0.2.1_x64-setup.exe`. Na pasta do download, rode `(Get-FileHash .\Prosa_0.2.1_x64-setup.exe -Algorithm SHA256).Hash` no PowerShell. Se a soma conferir, abra o instalador.
+1. Baixe `Prosa_0.3.0_x64-setup.exe`. Na pasta do download, rode `(Get-FileHash .\Prosa_0.3.0_x64-setup.exe -Algorithm SHA256).Hash` no PowerShell. Se a soma conferir, abra o instalador.
 2. O instalador não tem assinatura digital. Se o SmartScreen mostrar “O Windows protegeu o computador”, confira a origem do arquivo e clique em **Mais informações > Executar assim mesmo**.
 3. Instale o [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) se faltar. Conclua a instalação e permita que os aplicativos da área de trabalho usem o microfone. Teste num editor aberto sem privilégios de administrador.
 
 ### macOS 13 ou posterior
 
-1. Baixe `Prosa_0.2.1_aarch64.dmg` para Apple Silicon ou `Prosa_0.2.1_x64.dmg` para Intel. No Terminal, entre na pasta do download e rode `shasum -a 256 Prosa_0.2.1_aarch64.dmg`. No Intel, troque `aarch64` por `x64`.
+1. Baixe `Prosa_0.3.0_aarch64.dmg` para Apple Silicon ou `Prosa_0.3.0_x64.dmg` para Intel. No Terminal, entre na pasta do download e rode `shasum -a 256 Prosa_0.3.0_aarch64.dmg`. No Intel, troque `aarch64` por `x64`.
 2. Abra o DMG, arraste o Prosa para **Aplicativos** e tente abri-lo uma vez.
 3. O Prosa não tem certificado pago de desenvolvedor nem notarização da Apple. Se o macOS não conseguir verificar o desenvolvedor, confira a origem do arquivo. Em **Ajustes do Sistema > Privacidade e Segurança**, clique em **Abrir Mesmo Assim** e confirme.
 4. Autorize **Microfone** para gravar e **Acessibilidade** para usar os atalhos e colar o texto.
@@ -145,6 +145,59 @@ prosa toggle traduzir en
 
 O código precisa estar entre os idiomas de destino em **Ajustes**; sem ele, vale o primeiro. Trocar o idioma do Prosa também troca os idiomas de destino, a não ser que você já os tenha mudado. Use `prosa stop` para encerrar a gravação, `prosa cancel` para descartar, `prosa status --json` para ver o estado e `prosa show` para abrir a janela.
 
+## Modo Assistente
+
+1. Escolha Whisper local em **Modelos** e instale um modelo. Para notas, resumos e sugestões, escolha **Ollama local** ou a IA configurada em **Modelos**. Selecione **Sem IA de texto** para usar só transcrição, marcações e busca local.
+2. Abra **Assistente** na janela ou na bandeja. Escolha **Vídeo ou aula** ou **Reunião** e a saída que reproduz o som. Linux usa o monitor do PipeWire/PulseAudio, Windows usa WASAPI em modo compartilhado e macOS 13+ pede permissão para áudio do sistema pelo ScreenCaptureKit. No Mac, a origem abrange o sistema. Não há seleção de aba.
+3. Para consultar um projeto, use **Escolher pasta**, confira a lista e clique em **Usar estes arquivos**. Evite dados sigilosos. A filtragem não identifica todo segredo. Para refletir mudanças nos arquivos, selecione a pasta novamente antes da sessão.
+   Ao escolher outro provedor, autorize o envio da transcrição, do resumo e das perguntas para esta sessão. O envio de trechos e caminhos de arquivos da base exige uma segunda autorização. Com uma pasta selecionada e sem essa autorização, as perguntas mostram apenas resultados da busca local. O provedor pode guardar o texto e cobrar por consulta. Pausar não desfaz envios anteriores.
+4. Avise os participantes e obtenha autorização. Outros aplicativos e notificações podem entrar na transcrição. Em reuniões, o microfone é opcional e independente do botão de mudo da chamada. Use fones. O modo discreto oculta o texto no indicador, mas a janela principal pode aparecer no compartilhamento.
+5. Clique em **Iniciar escuta**. O atalho configurável em **Ajustes** ou `prosa assistant` abre o painel ou alterna pausa e retomada. Pause antes de ditar. Fechar o painel mantém a escuta. Para parar, use **Encerrar** no indicador ou na bandeja.
+6. Em **Resumo e conversa**, **Resumo e conversa locais** usa o Gemma 3 4B se instalado ou o primeiro modelo local disponível. Ao **Encerrar**, o Assistente analisa a transcrição em partes e reúne o resultado. Em reuniões, confira decisões, tarefas e pendências. Em aulas, revise os conceitos e cartões. Clique nos horários para verificar a fala original. Sem IA, use a transcrição, as notas manuais e a busca local.
+
+**Melhorar precisão** baixa um modelo do Whisper para o Assistente. A escolha da placa é automática e independente do ditado e do Ollama. Depois da primeira fala, confira o dispositivo usado na linha **Transcrição**. Em **Opções avançadas**, você pode indicar o idioma original e os nomes que espera ouvir. Para traduzir, abra **Tradução e sugestões**.
+
+Se quiser refazer a transcrição, abra **Salvar neste computador** e marque a opção de guardar o áudio antes de iniciar. Em **Transcrição**, escolha **Refazer transcrição com o áudio salvo**. A cópia mantém as notas e o prazo original. O áudio, o resumo e a conversa ficam na sessão anterior. Sem áudio, use **Corrigir texto**. Gere a análise de novo para incluir as correções.
+
+### Biblioteca e revisão
+
+**Nova escuta** guarda o texto localmente até você excluir. Também é possível escolher 7, 30 ou 90 dias ou **Sessão temporária**. Os prazos contam desde o início e são aplicados ao acessar a biblioteca ou iniciar outra sessão salva. O banco do Assistente é separado do ditado e não é criptografado. O áudio é opcional e vem desmarcado. **Ouvir trecho** depende dessa escolha. O agrupamento experimental pode confundir vozes e falas sobrepostas. Corrija os rótulos na transcrição. As características acústicas usadas pelo agrupamento ficam em memória.
+
+Em **Biblioteca**, busque título, projeto, notas ou falas. **Abrir** recupera o que foi salvo, inclusive após interrupções, sem retomar a escuta. **Abrir com IA** permite escolher modelos novamente e autorizar uma pasta. Na aba **Conversa**, as fontes apontam para horários ou arquivos e linhas. Marque até quatro outras sessões do mesmo projeto por pergunta. A busca seleciona trechos relevantes e pode omitir contexto. A resposta e as referências ficam na conversa atual mesmo que a outra sessão seja excluída. Confira antes de confiar. O Prosa não envia respostas aos participantes.
+
+Para deixar a tradução para depois, escolha **Resumo e conversa locais** e mantenha **Traduzir legendas para** desligado. Na revisão, abra **Transcrição**, escolha o idioma e use **Traduzir transcrição**. Isso usa a IA de tradução selecionada e pode substituir traduções anteriores. É possível parar e retomar. O original permanece visível.
+
+Exporte em Markdown, TXT, PDF (páginas de imagem) ou SRT (legendas com horários aproximados). O Ollama local pode antecipar traduções provisórias. Só as confirmadas são salvas. Exportações e cópias de outros perfis têm retenção independente.
+
+### Saída automática, legendas e tradução
+
+No Omarchy, escolha **Automático**. Enquanto o painel está aberto, o Prosa verifica as saídas a cada três segundos. Se houver apenas uma em uso, como **Soundcore P30i (Bluetooth)**, ela tem prioridade. Com várias em uso, a saída padrão ganha se estiver entre elas. Sem reprodução ou sem `pactl`, vale a padrão. Se houver dúvida, escolha a saída manualmente. A fonte fica fixa durante a sessão. Para mudar, encerre e feche a sessão antes de iniciar outra.
+
+A barra mostra a última fala e a prévia da próxima. Clique em **CC** para ocultar ou mostrar o texto e em **Sugestão** para conferir uma resposta. Ative **Modo discreto** antes de compartilhar a tela. A janela principal continua exibindo o conteúdo.
+
+Para traduzir, escolha uma IA de texto e selecione **Traduzir legendas para** antes ou durante a sessão. O Whisper detecta o idioma falado e a IA traduz cada fala confirmada. A segunda linha mostra o texto traduzido e o horário da fala de origem. A latência e o custo dependem do modelo. Ao exportar, **Incluir transcrição** inclui também as traduções concluídas.
+
+### IA por tarefa
+
+Antes de iniciar, escolha separadamente **Tradução**, **Notas e resumos** e **Sugestões e conversa**. Cada opção pode ficar desligada. **Só tradução local** escolhe o Gemma 3 4B quando instalado, ou o primeiro modelo local disponível, e desliga as outras duas tarefas. Selecione o idioma e use **Testar** na linha de tradução para traduzir uma frase fictícia e carregar o modelo antes de uma reunião.
+
+Para usar Claude, escolha **Claude Code** com o login da assinatura ou **Anthropic** com a chave de API em **Modelos → Revisão**. No Assistente, **Ollama + Sonnet** traduz localmente e usa Sonnet para notas, resumos e sugestões. **Haiku + Sonnet** usa Haiku para as legendas. Confira as escolhas antes de autorizar. Mesmo com tradução local, os resumos remotos enviam a transcrição e as sugestões remotas enviam a pergunta e falas recentes. Compartilhar trechos do projeto exige autorização separada. Uma falha não desvia o texto para outro provedor.
+
+No Omarchy, **Instalar ou iniciar Ollama** abre o terminal. Se o programa estiver ausente, o atalho pede confirmação para usar o pacman e escolhe o pacote CUDA se detectar NVIDIA com o driver em funcionamento. Confirme separadamente a inicialização do serviço e o download de vários GB do Gemma 3 4B. Se já houver serviço, use **Baixar Gemma 3 4B**. Depois clique em **Atualizar modelos**.
+
+### Teste separado no Omarchy x86_64
+
+Se recebeu o atualizador experimental, execute os comandos na pasta do download, sem `sudo`. O primeiro confere o arquivo usando a soma que acompanha a entrega.
+
+```bash
+sha256sum -c atualizar-prosa-omarchy.sh.sha256 &&
+bash atualizar-prosa-omarchy.sh
+```
+
+O menu ganha **Prosa Assistente (teste)**. Você pode reabrir a versão de teste com `~/.local/bin/prosa-assistente`. Ela tem perfil próprio, começa sem IA de texto e inclui o Whisper leve. Os atalhos do Hyprland continuam com o Prosa habitual. As chaves de API digitadas na versão de teste duram até fechar o processo. As assinaturas via CLI usam o login existente da sua conta.
+
+Para voltar, salve e feche a sessão ou exporte a sessão temporária. Rode `~/.local/bin/prosa-assistente voltar`. Isso fecha o teste e abre o Prosa instalado com as configurações e o histórico originais. O atualizador não troca o pacote do sistema. Quando houver duas versões de teste, `~/.local/bin/prosa-assistente anterior` alterna entre elas e recupera o perfil de cada uma.
+
 ## Privacidade
 
 O Prosa não tem conta, servidor intermediário nem coleta de uso. Serviços remotos seguem suas próprias regras de retenção.
@@ -185,7 +238,7 @@ Para atualizar à mão, feche o Prosa e baixe a [versão mais recente](https://g
 
 ```bash
 prosa quit
-sudo pacman -U ./prosa-0.2.1-1-x86_64.pkg.tar.zst
+sudo pacman -U ./prosa-0.3.0-1-x86_64.pkg.tar.zst
 prosa
 ```
 

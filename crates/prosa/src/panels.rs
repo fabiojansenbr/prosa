@@ -1,5 +1,5 @@
-//! As três janelas: a principal, a faixa de gravação e o cartão. As duas últimas aparecem
-//! sobre tudo, em todas as áreas de trabalho, e nunca tiram o foco do campo do usuário.
+//! Janela principal, faixa de gravação, cartão e indicador do assistente. Os painéis
+//! aparecem sobre as janelas sem tirar o foco do campo do usuário.
 use crate::{app::App, engine::Msg};
 use prosa_core::{
     config::{Edge, Indicator},
@@ -98,6 +98,7 @@ fn look(app: &AppHandle) -> Value {
         "theme": theme,
         "system": prosa_platform::omarchy_theme::read(),
         "glow": GLOWS.load(Ordering::Relaxed),
+        "preview": crate::paths::PREVIEW,
     })
 }
 
@@ -151,6 +152,7 @@ pub fn retheme(app: &AppHandle) {
 
 fn panel(app: &AppHandle, label: &str, title: &str, size: (i32, i32)) -> Result<WebviewWindow> {
     let strip = label == STRIP;
+    let card = label == CARD;
     let look = look(app);
     let clear = strip && see_through(app);
     let window =
@@ -173,7 +175,7 @@ fn panel(app: &AppHandle, label: &str, title: &str, size: (i32, i32)) -> Result<
             .initialization_script(first_look(&look))
             .on_page_load(move |window, load| {
                 let finished = load.event() == PageLoadEvent::Finished;
-                if finished && !strip && CARD_WANTED.load(Ordering::Relaxed) {
+                if finished && card && CARD_WANTED.load(Ordering::Relaxed) {
                     native::show_card(&window);
                 }
             })
@@ -322,6 +324,20 @@ pub fn show_card(app: &AppHandle) {
     }
 }
 
+const ASSISTANT_SIZE: (i32, i32) = (680, 146);
+pub fn show_assistant(app: &AppHandle) -> Result<()> {
+    let window = match app.get_webview_window("escuta") {
+        Some(w) => w,
+        None => panel(app, "escuta", t!("Assistente"), ASSISTANT_SIZE)?,
+    };
+    app.run_on_main_thread(move || native::show_card(&window))
+}
+pub fn hide_assistant(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("escuta") {
+        let _ = window.hide();
+    }
+}
+
 pub fn hide_card(app: &AppHandle) {
     CARD_WANTED.store(false, Ordering::Relaxed);
     if let Some(window) = app.get_webview_window(CARD) {
@@ -388,7 +404,7 @@ pub fn show_main(app: &AppHandle) {
         let built = WebviewWindowBuilder::new(&app, MAIN, WebviewUrl::App("index.html".into()))
             .initialization_script(first_look(&look))
             .background_color(ground(&look, Theme::Light))
-            .title("Prosa")
+            .title(crate::paths::TITLE)
             .inner_size(1080.0, 720.0)
             .min_inner_size(420.0, 420.0)
             .visible(false)
@@ -503,7 +519,7 @@ mod native {
             window.set_accept_focus(false);
             return;
         }
-        if !strip {
+        if webview.label() == CARD {
             // Aceitar o teclado antes do clique tiraria o foco de quem está digitando: no
             // Hyprland basta o cartão nascer sob o mouse.
             let _ = webview.with_webview(|view| {
@@ -518,6 +534,8 @@ mod native {
         let window = raw(&window);
         let name = if strip {
             namespace(Strip::Recording)
+        } else if webview.label() == "escuta" {
+            c"prosa-escuta"
         } else {
             c"prosa-cartao"
         };
@@ -763,7 +781,16 @@ mod native {
     }
 
     pub fn show_card(window: &WebviewWindow) {
-        place(window, CARD_SIZE, Edge::Top, CARD_MARGIN);
+        place(
+            window,
+            if window.label() == "escuta" {
+                ASSISTANT_SIZE
+            } else {
+                CARD_SIZE
+            },
+            Edge::Top,
+            CARD_MARGIN,
+        );
         present(window);
     }
 
