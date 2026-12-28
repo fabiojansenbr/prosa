@@ -19,6 +19,8 @@ const NOISE_WINDOW: usize = 500;
 /// contexto ao Whisper e trecho longo atrasa o texto final.
 #[derive(Debug, Clone, Copy)]
 pub struct Policy {
+    /// Duração mínima entre o primeiro e o último quadro de fala, sem as margens.
+    min_speech: usize,
     /// (tamanho mínimo do trecho em quadros, pausa em quadros), do menor ao maior.
     pub steps: [(usize, usize); 5],
     /// Sem pausa nenhuma, corta no ponto mais baixo ao chegar aqui.
@@ -28,6 +30,7 @@ pub struct Policy {
 impl Default for Policy {
     fn default() -> Self {
         Self {
+            min_speech: 0,
             steps: [(0, 60), (150, 35), (250, 20), (400, 12), (700, 8)],
             limit: 400,
         }
@@ -52,6 +55,8 @@ pub struct Span {
 pub struct Segmenter {
     policy: Policy,
     levels: Vec<f32>,
+    /// Níveis anteriores ao áudio da janela, usados só para estimar o ruído.
+    history: usize,
     /// Amostras do quadro que ainda não encheu.
     pending: Vec<f32>,
     /// Primeiro quadro que o próximo trecho pode usar.
@@ -68,6 +73,7 @@ impl Segmenter {
         Self {
             policy: Policy::default(),
             levels: vec![],
+            history: 0,
             pending: Vec::with_capacity(FRAME),
             from: 0,
             first: None,
@@ -76,11 +82,25 @@ impl Segmenter {
         }
     }
 
+    pub(super) fn for_meeting() -> Self {
+        // Cada trecho da reunião começa uma transcrição independente. Dar tempo para
+        // completar a frase e não enviar estalos isolados de menos de 120 ms ao Whisper.
+        Self {
+            policy: Policy {
+                min_speech: 6,
+                steps: [(0, 80), (150, 60), (250, 45), (400, 30), (500, 18)],
+                limit: 600,
+            },
+            ..Self::new()
+        }
+    }
+
     pub(super) fn for_review() -> Self {
         // Na revisão do Assistente a fala inteira já está disponível. Reunir frases
         // próximas permite que o Whisper releia o conjunto na janela de 28 s.
         Self {
             policy: Policy {
+                min_speech: 0,
                 steps: [(0, 95), (250, 75), (500, 55), (750, 30), (950, 16)],
                 limit: 1100,
             },
@@ -88,8 +108,15 @@ impl Segmenter {
         }
     }
 
-    pub(super) fn reset(&mut self) {
+    /// A cauda após o corte será processada de novo. Sem o histórico, um ruído
+    /// antes ignorado pode virar uma nova fala quando o limiar volta ao inicial.
+    pub(super) fn restart_at(&mut self, samples: usize) {
+        self.levels.truncate(self.history + samples / FRAME);
+        self.levels
+            .drain(..self.levels.len().saturating_sub(NOISE_WINDOW));
         *self = Self {
+            history: self.levels.len(),
+            levels: std::mem::take(&mut self.levels),
             policy: self.policy,
             ..Self::new()
         };
@@ -112,8 +139,8 @@ impl Segmenter {
     }
 
     fn step(&mut self) -> Option<Span> {
-        let now = self.levels.len();
-        if self.levels[now - 1] >= self.threshold() {
+        let now = self.levels.len() - self.history;
+        if self.levels[self.levels.len() - 1] >= self.threshold() {
             self.run += 1;
             if self.run >= ONSET {
                 self.first.get_or_insert(now - self.run);
@@ -135,15 +162,15 @@ impl Segmenter {
 
     /// Fecha o trecho na pausa atual. O próximo começa do meio dela em diante.
     fn close(&mut self, now: usize) -> Option<Span> {
-        let span = self.open()?;
+        let span = self.open();
         self.from = self.last + (now - self.last) / 2;
         self.first = None;
-        Some(span)
+        span
     }
 
     /// Fala sem pausa: corta no ponto mais baixo da segunda metade, com folga dos dois lados.
     fn split(&mut self) -> Option<Span> {
-        let now = self.levels.len();
+        let now = self.levels.len() - self.history;
         let first = self.first?;
         let middle = first + (now - first) / 2;
         let cut = (middle..now - 10)
@@ -161,6 +188,7 @@ impl Segmenter {
 
     /// Volume médio de 100 ms em volta do quadro.
     fn around(&self, i: usize) -> f32 {
+        let i = self.history + i;
         let w = &self.levels[i.saturating_sub(2)..(i + 3).min(self.levels.len())];
         w.iter().sum::<f32>() / w.len() as f32
     }
@@ -168,6 +196,9 @@ impl Segmenter {
     /// Trecho em aberto, do começo da fala ao fim do que já se ouviu dela.
     pub fn open(&self) -> Option<Span> {
         let first = self.first?;
+        if self.last - first < self.policy.min_speech {
+            return None;
+        }
         Some(Span {
             start: first.saturating_sub(HEAD).max(self.from) * FRAME,
             end: (self.last + TAIL) * FRAME,
@@ -176,7 +207,7 @@ impl Segmenter {
 
     /// Há quanto tempo, em quadros, ninguém fala.
     pub fn quiet(&self) -> usize {
-        self.levels.len() - self.last
+        self.levels.len() - self.history - self.last
     }
 
     /// Volume que separa fala de fundo: acompanha o ruído do ambiente, e num ambiente quieto a

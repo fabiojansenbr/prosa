@@ -60,7 +60,17 @@ pub fn transcribe(
     req: &Request,
     cancel: &AtomicBool,
 ) -> Result<String> {
-    transcribe_at(cfg, key, req, cancel, None)
+    transcribe_at(cfg, key, req, cancel, None, false)
+}
+
+/// Repetir pelo Histórico permite uma leitura local mais demorada.
+pub fn retranscribe(
+    cfg: &SttConfig,
+    key: Option<&str>,
+    req: &Request,
+    cancel: &AtomicBool,
+) -> Result<String> {
+    transcribe_at(cfg, key, req, cancel, None, true)
 }
 
 fn transcribe_at(
@@ -69,6 +79,7 @@ fn transcribe_at(
     req: &Request,
     cancel: &AtomicBool,
     base: Option<&str>,
+    replay: bool,
 ) -> Result<String> {
     if req.wav.len() <= WAV_HEADER {
         return Err(Error::NoSpeech);
@@ -80,7 +91,10 @@ fn transcribe_at(
         req.languages
     });
     if cfg.kind == SttKind::Local {
-        return local(cfg, req.wav, &hints, &languages, cancel);
+        check(cancel)?;
+        let pcm = audio::decode_wav(req.wav).ok_or(Error::Internal)?;
+        let text = local::transcribe(cfg, &pcm, &hints, &languages, cancel, replay)?;
+        return finish(&text, &hints);
     }
 
     let name = provider_name(cfg.kind);
@@ -803,19 +817,6 @@ fn is_silence_artifact(text: &str) -> bool {
 
 // ---------------------------------------------------------------- neste computador
 
-fn local(
-    cfg: &SttConfig,
-    wav: &[u8],
-    hints: &[String],
-    languages: &[String],
-    cancel: &AtomicBool,
-) -> Result<String> {
-    check(cancel)?;
-    let pcm = audio::decode_wav(wav).ok_or(Error::Internal)?;
-    let text = local::transcribe(cfg, &pcm, hints, languages, cancel)?;
-    finish(&text, hints)
-}
-
 /// O texto que já veio pronto da gravação, com as mesmas conferências de `transcribe`.
 pub fn finish_live(live: local::Live, words: &[String], cancel: &AtomicBool) -> Result<String> {
     finish(&live.finish(cancel)?, &clean_hints(words))
@@ -912,7 +913,7 @@ mod tests {
             languages: &languages,
         };
         let cancel = AtomicBool::new(false);
-        transcribe_at(cfg, Some("chave-secreta"), &req, &cancel, Some(base))
+        transcribe_at(cfg, Some("chave-secreta"), &req, &cancel, Some(base), false)
     }
 
     fn one(
@@ -1209,7 +1210,7 @@ mod tests {
         };
         let cancel = AtomicBool::new(false);
         let cfg = config(SttKind::Groq);
-        let out = transcribe_at(&cfg, Some("k"), &req, &cancel, Some(&base));
+        let out = transcribe_at(&cfg, Some("k"), &req, &cancel, Some(&base), false);
         assert_eq!(out.unwrap(), "primeira parte fim");
         assert!(server
             .join()

@@ -25,12 +25,12 @@
 
 ## Install on Omarchy
 
-Check `omarchy version` for 4.5 or later. Prosa is not in the AUR. Download `prosa-0.3.0-1-x86_64.pkg.tar.zst` only from [Prosa releases](https://github.com/fabiojansenbr/prosa/releases/latest) or [build one](#build-from-source). Download `SHA256SUMS` too. It lists packages for all systems. In the download folder, run `sha256sum --ignore-missing -c SHA256SUMS`. Look for `OK` next to the package you downloaded before installing it.
+Check `omarchy version` for 4.5 or later. Prosa is not in the AUR. Download `prosa-0.3.1-1-x86_64.pkg.tar.zst` only from [Prosa releases](https://github.com/fabiojansenbr/prosa/releases/latest) or [build one](#build-from-source). Download `SHA256SUMS` too. It lists packages for all systems. In the download folder, run `sha256sum --ignore-missing -c SHA256SUMS`. Look for `OK` next to the package you downloaded before installing it.
 
 From the folder containing the x86_64 package, run these commands. Only the first needs `sudo`.
 
 ```bash
-sudo pacman -U ./prosa-0.3.0-1-x86_64.pkg.tar.zst
+sudo pacman -U ./prosa-0.3.1-1-x86_64.pkg.tar.zst
 omarchy-install-dictation-prosa
 prosa
 ```
@@ -49,13 +49,13 @@ Download the installer and `SHA256SUMS` only from [Prosa releases](https://githu
 
 ### Windows (x64)
 
-1. Download `Prosa_0.3.0_x64-setup.exe`. In PowerShell, go to the download folder and run `(Get-FileHash .\Prosa_0.3.0_x64-setup.exe -Algorithm SHA256).Hash`. If the checksum matches, open the installer.
+1. Download `Prosa_0.3.1_x64-setup.exe`. In PowerShell, go to the download folder and run `(Get-FileHash .\Prosa_0.3.1_x64-setup.exe -Algorithm SHA256).Hash`. If the checksum matches, open the installer.
 2. The installer is unsigned. If SmartScreen says “Windows protected your PC”, check the download source, then choose **More info > Run anyway**.
 3. Install [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) if missing. Finish setup and allow desktop apps to use the microphone. Test in an editor running without administrator privileges.
 
 ### macOS 13 or later
 
-1. Download `Prosa_0.3.0_aarch64.dmg` for Apple Silicon or `Prosa_0.3.0_x64.dmg` for Intel. In Terminal, go to the download folder and run `shasum -a 256 Prosa_0.3.0_aarch64.dmg`. On Intel, replace `aarch64` with `x64`.
+1. Download `Prosa_0.3.1_aarch64.dmg` for Apple Silicon or `Prosa_0.3.1_x64.dmg` for Intel. In Terminal, go to the download folder and run `shasum -a 256 Prosa_0.3.1_aarch64.dmg`. On Intel, replace `aarch64` with `x64`.
 2. Open the disk image, drag Prosa to **Applications** and try to open it once.
 3. Prosa has no paid developer certificate or Apple notarization. If macOS can’t verify the developer, check the download source, then go to **System Settings > Privacy & Security > Open Anyway** and confirm.
 4. Allow **Microphone** for recording and **Accessibility** for shortcuts and pasting.
@@ -131,6 +131,8 @@ On Linux, saving keys requires an installed and unlocked Secret Service provider
 
 Tap once to start and again to finish. On Omarchy, hold and release works only for dictation. Hold AltGr alone briefly on layouts that use it. Change shortcuts in **Settings > Shortcuts**. Omarchy controls both default dictation shortcuts.
 
+**Faster AltGr on Omarchy (optional)**. If your layout uses AltGr (`ISO_Level3_Shift`), append `dofile("/usr/share/prosa/omarchy/altgr.lua")(180)` to `~/.config/prosa/shortcuts.lua` and run `hyprctl reload config-only`. This replaces the binding for that key and disables the pill animation. Pressing another key within 180 ms cancels dictation before it starts. Increase the delay to 250 ms if typing symbols triggers dictation. To restore the default, remove the line and reload. The keyboard repeat delay stays the same.
+
 - In **Ask**, select text and say “make this more formal” to replace it. Ask “what does this mean?” to get a card instead. Web search depends on the provider and settings.
 - **Translate** uses the first target language in **Settings**. Use the bar or hover over the pill to switch languages while recording. On Hyprland you can also use a glow around the screen.
 - Add names to **Dictionary**. Use **History** to recover text or retry a recording if you kept the audio. The recording limit defaults to 15 minutes and can be raised to 60.
@@ -150,7 +152,7 @@ The code must be one of the target languages in **Settings**. Omit it to use the
 1. Choose local Whisper in **Models** and install a model. For notes, summaries and suggestions, choose **Local Ollama** or the AI configured in **Models**. Select **No text AI** to use only transcription, bookmarks and local search.
 2. Open **Assistant** in the main window or tray. Pick **Video or lecture** or **Meeting** and the output playing the audio. Linux uses a PipeWire/PulseAudio monitor, Windows uses shared-mode WASAPI, and macOS 13+ asks for ScreenCaptureKit permission to capture system audio. Mac capture covers system sound. There is no tab picker.
 3. To consult a project, choose a folder, review the list and confirm the files. Avoid sensitive data. Filtering cannot detect every secret. Select the folder again before a session to refresh changed files.
-   When choosing another provider, authorize sending the transcript, summary and questions for this session. Sharing project excerpts and file paths requires separate permission. With a folder selected and no such permission, questions show local search results only. Providers may retain text and charge per request. Pausing cannot undo previous sends.
+   When choosing another provider, authorize sending the transcript, summary and questions for this session. Sharing project excerpts and file paths requires separate permission. Without that permission, project searches stay on this computer. While listening, if text AI is unavailable for the project, Prosa looks for a direct answer in documentation and code comments. Open **View sources** to check the excerpts. Providers may retain text and charge per request. Pausing cannot undo previous sends.
 4. Inform participants and obtain permission. Other apps and notifications can be heard. The optional meeting microphone is independent of call mute. Use headphones. Discreet mode hides text in the indicator, but screen sharing may reveal the main window.
 5. Click **Start listening**. The configurable shortcut in Settings or `prosa assistant` opens the panel or toggles pause and resume. Pause before dictating. Closing the panel keeps the assistant listening. Stop from the indicator or tray.
 6. Under **Summary and chat**, **Local summary and chat** uses Gemma 3 4B when installed or the first available local model. When you stop, the Assistant analyzes consecutive sections and combines the results. Review decisions, tasks and open questions for meetings or concepts and flashcards for lectures. Click a timestamp to check the original speech. Without AI you can use transcripts, manual notes and local search.
@@ -238,7 +240,7 @@ For a manual update, quit Prosa and download the [latest release](https://github
 
 ```bash
 prosa quit
-sudo pacman -U ./prosa-0.3.0-1-x86_64.pkg.tar.zst
+sudo pacman -U ./prosa-0.3.1-1-x86_64.pkg.tar.zst
 prosa
 ```
 

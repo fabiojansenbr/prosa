@@ -446,7 +446,7 @@ impl Engine {
                 t!("já há uma gravação em andamento").into(),
             ));
         }
-        self.mic_test = Some(Capture::start(&self.app.config().microphone)?);
+        self.mic_test = Some(Capture::test(&self.app.config().microphone)?);
         Ok(())
     }
 

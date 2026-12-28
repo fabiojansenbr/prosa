@@ -25,12 +25,12 @@
 
 ## Instalar no Omarchy
 
-Confira com `omarchy version` se a versão é 4.5 ou mais recente. O Prosa ainda não está no AUR. Baixe `prosa-0.3.0-1-x86_64.pkg.tar.zst` somente da [página de versões do Prosa](https://github.com/fabiojansenbr/prosa/releases/latest) ou [compile um](#compilar-a-partir-do-código). Baixe também `SHA256SUMS`. Ele lista os pacotes de todos os sistemas. Na pasta do download, rode `sha256sum --ignore-missing -c SHA256SUMS`. Antes de instalar, confira se aparece `OK` ao lado do pacote que você baixou.
+Confira com `omarchy version` se a versão é 4.5 ou mais recente. O Prosa ainda não está no AUR. Baixe `prosa-0.3.1-1-x86_64.pkg.tar.zst` somente da [página de versões do Prosa](https://github.com/fabiojansenbr/prosa/releases/latest) ou [compile um](#compilar-a-partir-do-código). Baixe também `SHA256SUMS`. Ele lista os pacotes de todos os sistemas. Na pasta do download, rode `sha256sum --ignore-missing -c SHA256SUMS`. Antes de instalar, confira se aparece `OK` ao lado do pacote que você baixou.
 
 Na pasta do pacote x86_64, rode os comandos abaixo. Só o primeiro usa `sudo`.
 
 ```bash
-sudo pacman -U ./prosa-0.3.0-1-x86_64.pkg.tar.zst
+sudo pacman -U ./prosa-0.3.1-1-x86_64.pkg.tar.zst
 omarchy-install-dictation-prosa
 prosa
 ```
@@ -49,13 +49,13 @@ Baixe o instalador e `SHA256SUMS` somente da [página de versões do Prosa](http
 
 ### Windows (x64)
 
-1. Baixe `Prosa_0.3.0_x64-setup.exe`. Na pasta do download, rode `(Get-FileHash .\Prosa_0.3.0_x64-setup.exe -Algorithm SHA256).Hash` no PowerShell. Se a soma conferir, abra o instalador.
+1. Baixe `Prosa_0.3.1_x64-setup.exe`. Na pasta do download, rode `(Get-FileHash .\Prosa_0.3.1_x64-setup.exe -Algorithm SHA256).Hash` no PowerShell. Se a soma conferir, abra o instalador.
 2. O instalador não tem assinatura digital. Se o SmartScreen mostrar “O Windows protegeu o computador”, confira a origem do arquivo e clique em **Mais informações > Executar assim mesmo**.
 3. Instale o [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) se faltar. Conclua a instalação e permita que os aplicativos da área de trabalho usem o microfone. Teste num editor aberto sem privilégios de administrador.
 
 ### macOS 13 ou posterior
 
-1. Baixe `Prosa_0.3.0_aarch64.dmg` para Apple Silicon ou `Prosa_0.3.0_x64.dmg` para Intel. No Terminal, entre na pasta do download e rode `shasum -a 256 Prosa_0.3.0_aarch64.dmg`. No Intel, troque `aarch64` por `x64`.
+1. Baixe `Prosa_0.3.1_aarch64.dmg` para Apple Silicon ou `Prosa_0.3.1_x64.dmg` para Intel. No Terminal, entre na pasta do download e rode `shasum -a 256 Prosa_0.3.1_aarch64.dmg`. No Intel, troque `aarch64` por `x64`.
 2. Abra o DMG, arraste o Prosa para **Aplicativos** e tente abri-lo uma vez.
 3. O Prosa não tem certificado pago de desenvolvedor nem notarização da Apple. Se o macOS não conseguir verificar o desenvolvedor, confira a origem do arquivo. Em **Ajustes do Sistema > Privacidade e Segurança**, clique em **Abrir Mesmo Assim** e confirme.
 4. Autorize **Microfone** para gravar e **Acessibilidade** para usar os atalhos e colar o texto.
@@ -131,6 +131,8 @@ Para guardar chaves no Linux, instale e desbloqueie um cofre compatível com Sec
 
 Toque uma vez para iniciar e outra para encerrar. No Omarchy, segurar e soltar só vale para ditar. Em teclados com AltGr, segure essa tecla sozinha por um instante. Mude as teclas em **Ajustes > Atalhos**. O Omarchy controla os dois atalhos de fábrica de ditado.
 
+**AltGr mais rápido no Omarchy (opcional)**. Se o teclado usa AltGr (`ISO_Level3_Shift`), acrescente `dofile("/usr/share/prosa/omarchy/altgr.lua")(180)` ao fim de `~/.config/prosa/shortcuts.lua` e rode `hyprctl reload config-only`. Isso substitui o atalho dessa tecla e desativa a animação da cápsula. Pressionar outra tecla durante os 180 ms cancela o início do ditado. Se o ditado disparar ao digitar símbolos, aumente para 250 ms. Para voltar ao padrão, remova a linha e recarregue. A repetição do teclado permanece igual.
+
 - Em **Perguntar**, selecione um trecho e diga “deixa mais formal” para substituí-lo. Pergunte “o que isso quer dizer?” para receber um cartão. A busca na web depende do provedor e da configuração.
 - **Traduzir** usa o primeiro idioma de destino em **Ajustes**. Use a faixa ou passe o mouse sobre a cápsula para trocar enquanto grava. No Hyprland também dá para usar o brilho nas bordas da tela.
 - Cadastre nomes em **Dicionário**. Use **Histórico** para recuperar texto ou repetir uma gravação se guardou o áudio. O limite de gravação vem em 15 minutos e pode subir para 60.
@@ -150,7 +152,7 @@ O código precisa estar entre os idiomas de destino em **Ajustes**; sem ele, val
 1. Escolha Whisper local em **Modelos** e instale um modelo. Para notas, resumos e sugestões, escolha **Ollama local** ou a IA configurada em **Modelos**. Selecione **Sem IA de texto** para usar só transcrição, marcações e busca local.
 2. Abra **Assistente** na janela ou na bandeja. Escolha **Vídeo ou aula** ou **Reunião** e a saída que reproduz o som. Linux usa o monitor do PipeWire/PulseAudio, Windows usa WASAPI em modo compartilhado e macOS 13+ pede permissão para áudio do sistema pelo ScreenCaptureKit. No Mac, a origem abrange o sistema. Não há seleção de aba.
 3. Para consultar um projeto, use **Escolher pasta**, confira a lista e clique em **Usar estes arquivos**. Evite dados sigilosos. A filtragem não identifica todo segredo. Para refletir mudanças nos arquivos, selecione a pasta novamente antes da sessão.
-   Ao escolher outro provedor, autorize o envio da transcrição, do resumo e das perguntas para esta sessão. O envio de trechos e caminhos de arquivos da base exige uma segunda autorização. Com uma pasta selecionada e sem essa autorização, as perguntas mostram apenas resultados da busca local. O provedor pode guardar o texto e cobrar por consulta. Pausar não desfaz envios anteriores.
+   Ao escolher outro provedor, autorize o envio da transcrição, do resumo e das perguntas para esta sessão. O envio de trechos e caminhos de arquivos da base exige uma segunda autorização. Sem essa autorização, a consulta ao projeto fica neste computador. Durante a escuta, se a IA de texto não estiver habilitada para a base, o Prosa procura uma resposta direta na documentação e nos comentários do código. Abra **Ver fontes** para conferir os trechos. O provedor pode guardar o texto e cobrar por consulta. Pausar não desfaz envios anteriores.
 4. Avise os participantes e obtenha autorização. Outros aplicativos e notificações podem entrar na transcrição. Em reuniões, o microfone é opcional e independente do botão de mudo da chamada. Use fones. O modo discreto oculta o texto no indicador, mas a janela principal pode aparecer no compartilhamento.
 5. Clique em **Iniciar escuta**. O atalho configurável em **Ajustes** ou `prosa assistant` abre o painel ou alterna pausa e retomada. Pause antes de ditar. Fechar o painel mantém a escuta. Para parar, use **Encerrar** no indicador ou na bandeja.
 6. Em **Resumo e conversa**, **Resumo e conversa locais** usa o Gemma 3 4B se instalado ou o primeiro modelo local disponível. Ao **Encerrar**, o Assistente analisa a transcrição em partes e reúne o resultado. Em reuniões, confira decisões, tarefas e pendências. Em aulas, revise os conceitos e cartões. Clique nos horários para verificar a fala original. Sem IA, use a transcrição, as notas manuais e a busca local.
@@ -238,7 +240,7 @@ Para atualizar à mão, feche o Prosa e baixe a [versão mais recente](https://g
 
 ```bash
 prosa quit
-sudo pacman -U ./prosa-0.3.0-1-x86_64.pkg.tar.zst
+sudo pacman -U ./prosa-0.3.1-1-x86_64.pkg.tar.zst
 prosa
 ```
 

@@ -24,6 +24,13 @@ pub struct Excerpt {
     pub ago_ms: u64,
 }
 impl Window {
+    pub fn for_meeting() -> Self {
+        Self {
+            detector: Segmenter::for_meeting(),
+            ..Self::default()
+        }
+    }
+
     pub fn for_review() -> Self {
         Self {
             detector: Segmenter::for_review(),
@@ -41,7 +48,7 @@ impl Window {
 
     fn retain(&mut self, from: usize) {
         self.pcm.drain(..from);
-        self.detector.reset();
+        self.detector.restart_at(from);
         self.detector.push(&self.pcm);
         self.last_preview = 0;
     }
@@ -85,6 +92,57 @@ impl Window {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn meeting_keeps_a_paused_question_together() {
+        let mut w = Window::for_meeting();
+        for _ in 0..2 {
+            assert!(w.push(&[0.15; RATE * 3], false).is_empty());
+            assert!(w.push(&[0.; RATE], false).is_empty());
+            assert!(w.push(&[0.12; RATE], false).is_empty());
+            let out = w.push(&[0.; RATE * 2], false);
+            assert_eq!(out.len(), 1);
+            assert!(out[0].pcm.len() >= RATE * 5);
+            assert!(w.finish().is_none());
+        }
+    }
+
+    #[test]
+    fn meeting_ignores_an_isolated_bump_but_keeps_a_short_reply() {
+        let mut w = Window::for_meeting();
+        assert!(w.push(&[0.15; FRAME * 4], true).is_empty());
+        assert!(w.finish().is_none());
+        assert!(w.push(&[0.; RATE * 2], true).is_empty());
+        w.push(&[0.12; RATE / 4], false);
+        assert!(w.finish().is_some());
+    }
+
+    #[test]
+    fn a_pause_does_not_turn_background_noise_into_a_new_utterance() {
+        // Com o limiar reiniciado, o ruído no fim de fala2.wav virava uma quinta fala.
+        let mut w = Window::for_meeting();
+        let mut clips = vec![];
+        for wav in [
+            &include_bytes!("../tests/audio/fala1.wav")[..],
+            &include_bytes!("../tests/audio/fala2.wav")[..],
+            &include_bytes!("../tests/audio/fala3.wav")[..],
+            &include_bytes!("../tests/audio/fala4.wav")[..],
+        ] {
+            let pcm: Vec<_> = wav[44..]
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|&b| i16::from_le_bytes(b) as f32 / 32768.)
+                .collect();
+            for block in pcm.chunks(800) {
+                clips.extend(w.push(block, false));
+            }
+            clips.extend(w.push(&[0.; RATE * 4 / 5], false));
+        }
+        clips.extend(w.finish());
+        assert_eq!(clips.len(), 4);
+        assert!(clips.iter().all(|clip| clip.pcm.len() > RATE * 2));
+    }
+
     #[test]
     fn review_keeps_context_across_short_pauses_and_after_reset() {
         let mut w = Window::for_review();

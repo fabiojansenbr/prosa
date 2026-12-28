@@ -238,45 +238,92 @@ pub struct Hit {
     pub body: String,
 }
 
+fn keyword(word: &str) -> bool {
+    const COMMON: &[&str] = &[
+        "que", "qual", "como", "tem", "com", "sem", "isso", "para", "uma", "por", "das", "dos",
+        "nos", "esta", "pode", "ele", "the", "and", "how", "what", "does", "los", "las", "del",
+        "con",
+    ];
+    word.chars().count() >= 3 && !COMMON.contains(&word)
+}
+
+/// Palavras que identificam o assunto, tanto na pergunta falada quanto na resposta local.
+pub fn topics(question: &str) -> Vec<String> {
+    const QUESTION_WORDS: &[&str] = &[
+        "onde", "quando", "quais", "quem", "quanto", "quantos", "quanta", "quantas", "nas",
+        "sobre", "isto", "aqui", "agora", "assim", "voce", "voces", "gente", "pessoal", "entao",
+        "sao", "fica", "funciona", "faz", "posso", "devo", "existe", "can", "are", "you", "this",
+        "that", "why", "when", "where", "who", "which", "work", "works", "for", "donde", "cuando",
+        "cual", "cuales", "quien", "cuanto", "puedo",
+    ];
+    crate::text::fold(question)
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| keyword(w) && !QUESTION_WORDS.contains(w))
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Sem modelo, citar uma explicação escrita no projeto. Uma ocorrência no nome de
+/// arquivo, num identificador ou no meio de uma palavra não é uma resposta.
+pub fn local_answer(question: &str, hits: &[Hit]) -> Option<(String, usize)> {
+    let terms = topics(question);
+    if terms.is_empty() {
+        return None;
+    }
+    for (id, hit) in hits.iter().enumerate() {
+        let doc =
+            hit.path.ends_with(".md") || hit.path.ends_with(".txt") || hit.path.ends_with(".rst");
+        let mut fenced = false;
+        let mut heading = false;
+        for line in hit.body.lines().map(str::trim).filter(|s| !s.is_empty()) {
+            if line.starts_with("```") || line.starts_with("~~~") {
+                fenced = !fenced;
+                heading = false;
+                continue;
+            }
+            if fenced {
+                continue;
+            }
+            let prose = if doc {
+                line.trim_start_matches(['#', '-', '*', ' '])
+            } else if let Some(comment) =
+                line.strip_prefix("//").or_else(|| line.strip_prefix("# "))
+            {
+                comment.trim_start_matches(['/', '!', ' '])
+            } else {
+                heading = false;
+                continue;
+            };
+            let lower = crate::text::fold(prose);
+            let words: Vec<_> = lower.split(|c: char| !c.is_alphanumeric()).collect();
+            let matches = terms.iter().all(|w| words.contains(&w.as_str()));
+            if (doc && line.starts_with('#')) || prose.ends_with('?') {
+                heading = matches;
+                continue;
+            }
+            let relevant = heading || matches;
+            heading = false;
+            if relevant
+                && (3..=70).contains(&prose.split_whitespace().count())
+                && !prose.contains(['{', '}', ';', '|', '<', '>', '?'])
+                && !prose.ends_with(':')
+                && !prose.starts_with(['[', '`'])
+            {
+                return Some((prose.to_owned(), id));
+            }
+        }
+    }
+    None
+}
+
 impl Index {
     pub fn search(&self, question: &str) -> rusqlite::Result<Vec<Hit>> {
         let mut words = vec![];
-        let query = question.to_lowercase();
-        for word in query.split(|c: char| !c.is_alphanumeric()) {
-            if word.chars().count() < 3
-                || matches!(
-                    word,
-                    "que"
-                        | "qual"
-                        | "como"
-                        | "tem"
-                        | "com"
-                        | "sem"
-                        | "isso"
-                        | "para"
-                        | "uma"
-                        | "por"
-                        | "das"
-                        | "dos"
-                        | "nos"
-                        | "está"
-                        | "pode"
-                        | "ele"
-                        | "the"
-                        | "and"
-                        | "how"
-                        | "what"
-                        | "does"
-                        | "los"
-                        | "las"
-                        | "del"
-                        | "con"
-                        | "qué"
-                        | "cómo"
-                )
-            {
-                continue;
-            }
+        let query = crate::text::fold(question);
+        for word in query
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|w| keyword(w))
+        {
             let term = format!("\"{word}\"*");
             if !words.contains(&term) {
                 words.push(term)
@@ -304,6 +351,25 @@ impl Index {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn local_answers_require_prose_about_the_whole_subject() {
+        let mut hits = [Hit {
+            path: "prazo.ts".into(),
+            body: "const prazo = 30;\n// O prazo de pagamento é de 30 dias.".into(),
+            first: 1,
+            last: 2,
+        }];
+        assert_eq!(
+            local_answer("Qual é o prazo de pagamento?", &hits),
+            Some(("O prazo de pagamento é de 30 dias.".into(), 0))
+        );
+        assert_eq!(local_answer("Qual o prazo de entrega?", &hits), None);
+        hits[0].path = "manual.md".into();
+        hits[0].body = "```ts\nconst prazo = 30\n```\nA paisagem mudou ontem.".into();
+        assert_eq!(local_answer("Qual o prazo?", &hits), None);
+        assert_eq!(local_answer("Qual o país?", &hits), None);
+    }
+
     #[test]
     fn preview_excludes_ignored_hidden_and_generated_files() {
         let tmp = tempfile::tempdir().unwrap();

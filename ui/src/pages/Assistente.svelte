@@ -367,7 +367,7 @@
         <select id="translation" disabled={modes.translation === 'off'} value={modes.translation === 'off' ? '' : target} onchange={e => target = e.currentTarget.value}>{@render languages()}</select>
       </div>
       <small>{modes.translation === 'off' ? t('Escolha uma IA de texto para ativar a tradução.') : t('Cada fala confirmada será traduzida pela IA da sessão. O original continua visível.')}</small>
-      {#if searchOnly && s.project}<small>{t('As perguntas mostram apenas os trechos encontrados localmente.')}</small>{/if}
+      {#if searchOnly && s.project}<small>{t('Sem IA de texto para a base, o Prosa procura a resposta na documentação e nos comentários do código.')}</small>{/if}
       {#if meeting && (!searchOnly || s.project)}
         <label class="linha"><input type="checkbox" bind:checked={automatic} />{searchOnly ? t('Buscar na base ao detectar perguntas') : t('Sugerir respostas ao detectar perguntas')}</label>
       {/if}
@@ -536,11 +536,17 @@
       <article class="resposta">
         <h2>{card.question}</h2>
         <p aria-live="polite">{card.pending ? t('Consultando fontes…') : card.answer}</p>
-        {#each card.hits as hit}
-          <details><summary>{hit.path} · {s.project ? hit.first + '–' + hit.last : clock(hit.first * 1000)}</summary>
-            <pre>{hit.body}</pre>
-          </details>
-        {/each}
+        {#if card.hits.length}
+          {#key card.question}
+            <details>
+              <summary>{t('Ver fontes')} ({card.hits.length})</summary>
+              {#each card.hits as hit}
+                <small>{hit.path} · {s.project ? hit.first + '–' + hit.last : clock(hit.first * 1000)}</small>
+                <pre>{hit.body}</pre>
+              {/each}
+            </details>
+          {/key}
+        {/if}
         {#if card.answer}
           <div class="linha">
             <button class="texto" onclick={() => app.copy(card.answer)}>{t('Copiar')}</button>

@@ -8,6 +8,12 @@
   const s = $derived(session.status)
   const captions = $derived(s?.phase === 'listening' && !s.discreet)
   const toggleLabel = $derived(s?.discreet ? t('Mostrar legendas') : t('Ocultar legendas'))
+  function drag(event: PointerEvent) {
+    if (!event.isPrimary || event.button !== 0) return
+    event.preventDefault()
+    void session.act({ drag: { origin: [event.clientX, event.clientY] } })
+  }
+
   onMount(() => session.watch())
 </script>
 
@@ -16,6 +22,12 @@
     <i class={{ live: s?.phase === 'listening' }} style:transform={'scale(' + (1 + Math.min(1, (s?.level ?? 0) * 6)) + ')'}></i>
     <strong>{session.label}</strong> <span class="numeros">{clock(s?.elapsed ?? 0)}</span>
   </button>
+  <div class="mover" role="presentation" title={t('Arraste para mover a janela')} onpointerdown={drag}>
+    <svg width="20" height="14" viewBox="0 0 20 14" fill="currentColor" aria-hidden="true">
+      <circle cx="4" cy="4" r="1.6"/><circle cx="10" cy="4" r="1.6"/><circle cx="16" cy="4" r="1.6"/>
+      <circle cx="4" cy="10" r="1.6"/><circle cx="10" cy="10" r="1.6"/><circle cx="16" cy="10" r="1.6"/>
+    </svg>
+  </div>
   {#if s?.mic && s.phase === 'listening'}
     <button class="mic" title={t('Desligar microfone')} onclick={() => session.act({ mic: { enabled: false } })}>{t('Microfone')} ×</button>
   {:else if s?.phase === 'listening'}
@@ -59,7 +71,10 @@
   .capsula { display: flex; align-items: center; gap: 6px; height: 46px; padding: 0 12px; }
   button { background: #262632; color: inherit; border: 0; border-radius: 2rem; padding: 5px 10px; font-size: 14px; white-space: nowrap; }
   button:hover { background: #373746; }
-  .abrir { background: none; display: flex; align-items: center; gap: 10px; flex: 1; }
+  .abrir { background: none; display: flex; align-items: center; gap: 10px; }
+  .mover { display: grid; place-items: center; flex: 1; min-width: 26px; height: 100%; color: #9999aa; cursor: grab; touch-action: none; user-select: none; }
+  .mover:hover { color: #f8f9f6; }
+  .mover:active { cursor: grabbing; }
   .cc { display: grid; place-items: center; }
   .cc[aria-pressed=true] { color: #ffd777; background: #41331a; }
   small, .parcial, .espera { color: #c7c7d1; }
@@ -74,7 +89,7 @@
   .traducao { display: flex; align-items: center; gap: 10px; flex: none; height: 42px; color: #ffdf94; font-weight: 600; }
   .traducao small { white-space: nowrap; font-size: 12px; }
   .traducao .fala { max-height: 42px; }
-  @media (max-width: 590px) {
+  @media (max-width: 640px) {
     .capsula { gap: 3px; padding: 0 4px; }
     .capsula small, .numeros { display: none; }
     button { padding: 5px 6px; font-size: 13px; }

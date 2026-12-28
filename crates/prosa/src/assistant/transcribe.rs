@@ -15,9 +15,17 @@ pub(super) fn work(
     token: &Arc<AtomicBool>,
     rx: mpsc::Receiver<Block>,
 ) -> Result<(), String> {
-    let terms = lock(&app.assistant).speech.hints();
-    let voices = lock(&app.assistant).view.record.voices;
-    let mut windows = [Window::default(), Window::default()];
+    let (terms, voices, meeting) = {
+        let s = lock(&app.assistant);
+        (s.speech.hints(), s.view.record.voices, s.view.meeting)
+    };
+    let mut windows = [(); 2].map(|_| {
+        if meeting {
+            Window::for_meeting()
+        } else {
+            Window::default()
+        }
+    });
     let mut last = [0; 2];
     let preview = std::cell::Cell::new(true);
     let read = |excerpt: Excerpt, now: u64, mic: bool| -> Result<(), String> {
@@ -58,11 +66,11 @@ pub(super) fn work(
         }) {
             return Ok(());
         }
-        let question = (!mic
-            && s.view.automatic
-            && s.view.phase == Phase::Listening
-            && answer::question(&text, at, &mut s.last_question))
-        .then(|| text.clone());
+        let question = if !mic && s.view.automatic && s.view.phase == Phase::Listening {
+            question::detect(&text, at, &mut s.last_question)
+        } else {
+            None
+        };
         if let Some(id) = fingerprint.and_then(|f| s.voices.assign(f)) {
             let line = s.content.lines.len();
             s.content.speakers.insert(line, id);

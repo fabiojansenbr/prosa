@@ -41,6 +41,23 @@ describe('diferenças', () => {
     expect(diff('a - b', 'a + b')).toContainEqual({ kind: 'in', text: '+' })
     expect(diff('a b c', 'a c')).toEqual([{ kind: 'same', text: 'a' }, { kind: 'out', text: 'b' }, { kind: 'same', text: 'c' }])
   })
+  it('distingue grafias de nomes mesmo quando só muda uma letra', () => {
+    const raw = 'send it to sara, not sarah'
+    const edits = (after: string) => diff(raw, after).filter((p) => p.kind === 'in' || p.kind === 'out')
+    expect(edits('Send it to Sara, not Sarah.')).toEqual([])
+    expect(edits('Send it to Sara, not Sara.')).toEqual([
+      { kind: 'out', text: 'sarah' }, { kind: 'in', text: 'Sara.' },
+    ])
+  })
+  it('mostra os zeros à esquerda e as mudanças de homófonos', () => {
+    expect(diff('order zero zero four two', 'Order 0042.')).toEqual([
+      { kind: 'touch', text: 'Order' }, { kind: 'out', text: 'zero zero four two' }, { kind: 'in', text: '0042.' },
+    ])
+    expect(diff('0042', '42')).toEqual([{ kind: 'out', text: '0042' }, { kind: 'in', text: '42' }])
+    expect(diff('there going', "they're going")).toEqual([
+      { kind: 'out', text: 'there' }, { kind: 'in', text: "they're" }, { kind: 'same', text: 'going' },
+    ])
+  })
   it('sempre permite reconstruir os dois textos', () => {
     for (const [a, b] of [['', 'x y'], ['x y', ''], ['a b a b', 'b a b a c'], ['um dois três', 'três dois um'], ['', '']]) {
       expect(rebuild('in', a, b)).toBe(a)

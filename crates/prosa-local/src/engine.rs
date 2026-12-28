@@ -121,6 +121,7 @@ enum Audio {
 }
 
 struct Settings {
+    full_window: bool,
     languages: Vec<usize>,
     words: String,
 }
@@ -140,6 +141,7 @@ impl Settings {
         let words: Vec<_> = d.words.iter().map(|w| w.trim()).collect();
         let words: Vec<_> = words.into_iter().filter(|w| !w.is_empty()).collect();
         Self {
+            full_window: false,
             languages,
             words: words.join(", "),
         }
@@ -213,18 +215,28 @@ impl Engine {
 
     /// Começa um ditado. Volta na hora, mesmo que o modelo ainda precise ser carregado.
     pub fn start_stream(&self, d: &Dictation, partial: Option<OnPartial>) -> Result<Stream> {
-        self.start(d, partial, false)
+        self.start(Settings::new(d), partial, false)
     }
 
     /// Transcreve um áudio inteiro, de 16 kHz mono e qualquer duração. Bloqueia.
     pub fn transcribe(&self, pcm: &[f32], d: &Dictation, cancel: &AtomicBool) -> Result<String> {
-        let stream = self.start(d, None, true)?;
+        let stream = self.start(Settings::new(d), None, true)?;
         stream.push(pcm);
         stream.finish(cancel)
     }
 
-    fn start(&self, d: &Dictation, partial: Option<OnPartial>, whole: bool) -> Result<Stream> {
-        let settings = Settings::new(d);
+    /// Releitura manual do áudio salvo com a janela completa do Whisper.
+    pub fn retranscribe(&self, pcm: &[f32], d: &Dictation, cancel: &AtomicBool) -> Result<String> {
+        let settings = Settings {
+            full_window: true,
+            ..Settings::new(d)
+        };
+        let stream = self.start(settings, None, true)?;
+        stream.push(pcm);
+        stream.finish(cancel)
+    }
+
+    fn start(&self, settings: Settings, partial: Option<OnPartial>, whole: bool) -> Result<Stream> {
         let (audio, inbox) = mpsc::channel();
         let (reply, answer) = mpsc::channel();
         let cancel = Arc::<AtomicBool>::default();
@@ -686,6 +698,7 @@ impl Worker {
         let mut pcm = live.audio[span.start.min(end)..end].to_vec();
         pcm.resize(span.end - span.start, 0.0);
         let hint = Hint {
+            full_window: out.settings.full_window,
             words: &out.settings.words,
             before: &reading.before,
             languages: &out.settings.languages,

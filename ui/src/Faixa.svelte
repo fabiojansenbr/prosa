@@ -17,7 +17,7 @@
   let now = $state(0)
   let partial = $state('')
   let level = $state(0)
-  let open = $state(true)
+  let open = $state(false)
   let target = $derived(status.language ?? config?.translate_targets[0] ?? 'en')
   let error = $state('')
   let notice = $state.raw<Notice | null>(null)
@@ -49,7 +49,8 @@
     // Trocar de modo logo no começo é outra gravação, com as preferências de agora.
     const fresh = started || s.mode !== status.mode
     // A cápsula nova nasce sem botões, mesmo que a anterior tenha sumido debaixo do mouse.
-    if (started) (open = true), (over = false)
+    if (fresh && s.phase === 'recording') (open = false), (level = 0)
+    if (started) over = false
     got = now = performance.now()
     status = s
     // O erro ou o aviso de uma gravação chega logo depois do fim dela.
@@ -171,7 +172,11 @@
     const offs = [
       on('state', set),
       on('partial', ({ text }) => {
-        if (recording && status.where === 'local' && config?.live_text) partial = text
+        if (recording && status.where === 'local' && config?.live_text) {
+          // A prévia também confirma a captura se a página perdeu o primeiro nível.
+          if (text) open = true
+          partial = text
+        }
       }),
       on('level', (l) => ((level = loudness(l.rms)), (open = l.open))),
       on('language', () => ((stale = true), renew())),
@@ -203,7 +208,7 @@
 
 {#snippet spoken()}
   <span class="so-leitor" role="status">
-    {opening ? t('Abrindo o microfone') : recording ? t('{modo}, gravando', { modo: MODE[status.mode] }) : status.phase === 'processing' ? t('Escrevendo o texto') : status.phase === 'searching' ? t('Pesquisando na web') : ''}
+    {recording && !open ? t('Abrindo o microfone') : recording ? t('{modo}, gravando', { modo: MODE[status.mode] }) : status.phase === 'processing' ? t('Escrevendo o texto') : status.phase === 'searching' ? t('Pesquisando na web') : ''}
   </span>
 {/snippet}
 

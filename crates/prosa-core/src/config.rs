@@ -182,7 +182,7 @@ pub struct Config {
     pub stt: SttConfig,
     pub llm: LlmConfig,
     pub cleanup: Cleanup,
-    /// Ditados de até tantas palavras saem sem passar pela IA, se não houver o que revisar neles.
+    /// Até esse limite de palavras, o ditado sai sem revisão em todos os aplicativos.
     /// Zero manda todos.
     pub short_words: u32,
     pub app_rules: Vec<AppRule>,

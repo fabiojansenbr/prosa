@@ -1,7 +1,7 @@
 # Compila a cópia do projeto em que este arquivo está, com ou sem commit:
 #   cd packaging/aur && makepkg -si
 pkgname=prosa
-pkgver=0.3.0
+pkgver=0.3.1
 pkgrel=1
 pkgdesc='Voice dictation with clean-up, translation and questions, for Omarchy and Hyprland'
 arch=(x86_64 aarch64)
@@ -64,7 +64,7 @@ package() {
   install -Dm755 target/release/prosa-cli "$pkgdir/usr/bin/prosa"
   install -Dm755 target/release/prosa "$startdir/instalar-pacote" -t "$pkgdir/usr/lib/prosa"
   install -Dm755 packaging/omarchy/omarchy-{dictation,install-dictation}-prosa -t "$pkgdir/usr/bin"
-  install -Dm644 packaging/omarchy/{shortcuts.lua,hyprland.lua,menu.jsonc} -t "$pkgdir/usr/share/prosa/omarchy"
+  install -Dm644 packaging/omarchy/{shortcuts.lua,hyprland.lua,altgr.lua,menu.jsonc} -t "$pkgdir/usr/share/prosa/omarchy"
   install -Dm644 "$startdir/prosa.desktop" -t "$pkgdir/usr/share/applications"
   install -Dm644 LICENSE LICENCAS-DE-TERCEIROS.txt -t "$pkgdir/usr/share/licenses/$pkgname"
   install -Dm644 crates/prosa-local/vendor/whisper.cpp/LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE-whisper.cpp"
