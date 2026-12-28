@@ -87,6 +87,13 @@ pub(super) fn delete(id: i64) -> Result<(), String> {
     Ok(())
 }
 
+fn pcm_samples(pcm: &[u8]) -> impl Iterator<Item = f32> + '_ {
+    pcm.as_chunks::<2>()
+        .0
+        .iter()
+        .map(|pair| i16::from_le_bytes(*pair) as f32 / 32_768.0)
+}
+
 pub(super) fn each_block(
     id: i64,
     mut consume: impl FnMut(bool, u64, &[f32]) -> Result<(), String>,
@@ -98,10 +105,7 @@ pub(super) fn each_block(
     let mut rows = stmt.query([id]).map_err(failure)?;
     while let Some(row) = rows.next().map_err(failure)? {
         let pcm: Vec<u8> = row.get(2).map_err(failure)?;
-        let samples: Vec<_> = pcm
-            .chunks_exact(2)
-            .map(|p| i16::from_le_bytes([p[0], p[1]]) as f32 / 32768.)
-            .collect();
+        let samples: Vec<_> = pcm_samples(&pcm).collect();
         consume(
             row.get(0).map_err(failure)?,
             u64::try_from(row.get::<_, i64>(1).map_err(failure)?).map_err(failure)?,
@@ -317,9 +321,7 @@ pub fn assistant_clip(app: Shared, at: u64, mic: bool) -> Result<tauri::ipc::Res
         .map_err(failure)?;
     let mut samples = vec![];
     for row in rows {
-        for pair in row.map_err(failure)?.chunks_exact(2) {
-            samples.push(i16::from_le_bytes([pair[0], pair[1]]) as f32 / 32768.);
-        }
+        samples.extend(pcm_samples(&row.map_err(failure)?));
     }
     if samples.is_empty() {
         return Err(t!("Sem áudio neste trecho.").into());
@@ -496,6 +498,16 @@ pub fn assistant_library(app: Shared, request: Request) -> Result<serde_json::Va
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pcm_reads_complete_signed_little_endian_samples() {
+        let pcm = [0, 128, 0, 0, 0, 64, 255, 127, 1];
+        assert_eq!(
+            pcm_samples(&pcm).collect::<Vec<_>>(),
+            [-1.0, 0.0, 0.5, 32_767.0 / 32_768.0]
+        );
+    }
+
     #[test]
     fn project_selection_must_be_explicit_and_scoped() {
         let db = open(Path::new(":memory:")).unwrap();

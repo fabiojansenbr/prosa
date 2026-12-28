@@ -22,12 +22,12 @@ pub(super) fn features(samples: &[f32]) -> Option<Features> {
     let mut pitches = vec![];
     let mut colour = [0.; 6];
     // 40 ms a 8 kHz. No máximo 24 quadros distribuídos pela fala.
-    let frames = samples.chunks_exact(640);
+    let (frames, _) = samples.as_chunks::<640>();
     let step = frames.len().div_ceil(24).max(1);
-    for chunk in frames.step_by(step) {
+    for chunk in frames.iter().step_by(step) {
         let mut frame = [0.; 320];
-        for (x, p) in frame.iter_mut().zip(chunk.chunks_exact(2)) {
-            *x = (p[0] + p[1]) * 0.5
+        for (x, [a, b]) in frame.iter_mut().zip(chunk.as_chunks::<2>().0) {
+            *x = (a + b) * 0.5
         }
         let mean = frame.iter().sum::<f32>() / 320.;
         for v in &mut frame {
