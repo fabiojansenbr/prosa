@@ -27,6 +27,15 @@
   let siteError = $state('')
   const shown = $derived(config.indicator === 'glow' && !glows ? 'pill' : config.indicator)
   const edges: ['top' | 'bottom', string][] = [['top', t('No alto da tela')], ['bottom', t('No pé da tela')]]
+  const place = {
+    get value() {
+      return config.pill_free ? 'free' : config.pill_edge
+    },
+    set value(v: 'top' | 'bottom' | 'free') {
+      config.pill_free = v === 'free'
+      if (v !== 'free') config.pill_edge = v
+    },
+  }
   const looks = {
     glow: t('As bordas da tela se acendem e seguem a sua voz, com uma cor para cada modo. A cápsula mostra os idiomas, o tempo que falta no último minuto e os avisos e erros.'),
     pill: t('Uma cápsula pequena com a sua voz, numa cor para cada modo. Passe o mouse para encerrar, cancelar ou trocar o idioma.'),
@@ -107,8 +116,9 @@
   <div class="linha">
     <span>{shown !== 'bar' ? t('Lugar da cápsula') : t('Lugar da faixa')}</span>
     {#if shown === 'bar'}<Escolha bind:value={config.strip_edge} label={t('Lugar da faixa')} options={edges} />
-    {:else}<Escolha bind:value={config.pill_edge} label={t('Lugar da cápsula')} options={edges} />{/if}
+    {:else}<Escolha bind:value={place.value} label={t('Lugar da cápsula')} options={[...edges, ['free', t('Livre')]]} />{/if}
   </div>
+  {#if shown !== 'bar' && config.pill_free}<p class="miudo fraco">{t('Arraste a cápsula enquanto grava. Ela volta a aparecer onde você a soltar.')}</p>{/if}
   {#if !previewBuild}<Chave bind:checked={config.autostart} label={t('Abrir o Prosa ao entrar no sistema')} />{/if}
   <button class="texto fim" onclick={() => (config.onboarded = false)}>{t('Rever as boas-vindas')}</button>
 </Secao>

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { t } from './lib/texto'
-  import { onMount } from 'svelte'
+  import { onMount, tick as painted } from 'svelte'
   import Barras from './components/Barras.svelte'
   import Traco from './components/Traco.svelte'
   import { call, hideWindow, listening, on, type AppError, type Config, type Notice, type State } from './lib/api'
@@ -28,6 +28,9 @@
   let over = $state(false)
   // Com barras de rolagem que somem, o WebKit do macOS só conta o mouse da janela ativa, e esta nunca é.
   const buttons = $derived(over || /Mac/.test(navigator.userAgent))
+  /** Durante o arraste o mouse sai da página, e a cápsula não pode encolher debaixo dele. */
+  let moving = false
+  let spot = $state.raw<[number, number] | null>(null)
   let timer = 0
   let strip: HTMLElement
   let sent = ''
@@ -40,6 +43,8 @@
   const opening = $derived(recording && !open && status.elapsed_ms + drift > 400)
   const ending = $derived(recording && left <= 60_000)
   const wide = $derived(config?.indicator === 'bar')
+  const free = $derived(!wide && !!config?.pill_free)
+  const loose = $derived(free ? spot : null)
   $effect(() => void document.body.classList.toggle('larga', wide))
 
   function set(s: State) {
@@ -50,7 +55,7 @@
     const fresh = started || s.mode !== status.mode
     // A cápsula nova nasce sem botões, mesmo que a anterior tenha sumido debaixo do mouse.
     if (fresh && s.phase === 'recording') (open = false), (level = 0)
-    if (started) over = false
+    if (started) (over = false), (moving = false)
     got = now = performance.now()
     status = s
     // O erro ou o aviso de uma gravação chega logo depois do fim dela.
@@ -179,6 +184,8 @@
         }
       }),
       on('level', (l) => ((level = loudness(l.rms)), (open = l.open))),
+      // Mudar só de lugar não passa pelo ResizeObserver.
+      on('spot', (s) => ((spot = s), void painted().then(report))),
       on('language', () => ((stale = true), renew())),
       on('error', (e) => (e.kind === 'cancelled' ? undefined : (told(), fail(e)))),
       on('notice', (n) => {
@@ -195,6 +202,17 @@
   })
   // A faixa nunca toma o foco do campo que vai receber o texto.
   const still = (e: MouseEvent) => e.preventDefault()
+  function press(e: MouseEvent) {
+    still(e)
+    if (!free || e.button || (e.target as Element).closest('button')) return
+    const r = strip.getBoundingClientRect()
+    moving = true
+    void call('strip_drag', { origin: [e.clientX, e.clientY], pill: [r.x, r.y, r.width, r.height] }).catch(() => (moving = false))
+  }
+  function hover(e: MouseEvent) {
+    if (!e.buttons) moving = false
+    over = true
+  }
 </script>
 
 <svelte:window onresize={report} />
@@ -222,8 +240,9 @@
 {/snippet}
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class={['faixa', { baixo: (wide ? config?.strip_edge : (config?.pill_edge ?? 'bottom')) === 'bottom', capsula: !wide, vazia: !wide && status.phase === 'idle' && !error && !notice }]} bind:this={strip}
-  onmousedown={still} onmousemove={() => (over = true)} onmouseleave={() => (over = false)}>
+<div class={['faixa', { baixo: (wide ? config?.strip_edge : (config?.pill_edge ?? 'bottom')) === 'bottom', capsula: !wide, livre: free, solta: loose, vazia: !wide && status.phase === 'idle' && !error && !notice }]} bind:this={strip}
+  style:--x={loose?.[0]} style:--y={loose?.[1]} title={free && buttons ? t('Arraste para mover a cápsula') : undefined}
+  onmousedown={press} onmousemove={hover} onmouseleave={() => moving || (over = false)}>
   {#if error}
     <p class="recado" role="alert"><strong class="erro">{error}.</strong> {after}</p>
     {#if retryId}<button class="botao" disabled={busy} onclick={retry}>{busy ? t('Repetindo…') : t('Repetir')}</button>{/if}
@@ -297,6 +316,13 @@
     border: 1px solid var(--borda); border-radius: 999px; color: var(--tinta); font-size: 0.87rem; container-type: normal;
   }
   .capsula.baixo { margin-top: calc(100vh - 40px); border: 1px solid var(--borda); }
+  .livre { cursor: grab; }
+  .livre:active { cursor: grabbing; }
+  /* A janela e a cápsula dentro dela seguem a mesma proporção: assim ela alcança todas as bordas da tela. */
+  .capsula.solta {
+    position: absolute; left: calc(var(--x) * 100%); top: calc(var(--y) * 100%); width: max-content; margin: 0;
+    transform: translate(calc(var(--x) * -100%), calc(var(--y) * -100%));
+  }
   .capsula .tempo { min-width: 0; color: var(--tinta); font-weight: 650; }
   .vazia, .vago { visibility: hidden; }
   .capsula .alvos { flex: 0 1 auto; min-width: 0; }

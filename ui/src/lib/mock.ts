@@ -51,6 +51,8 @@ const config: Config = {
   theme: url.get('tema') ?? 'system',
   strip_edge: url.get('borda') === 'bottom' ? 'bottom' : 'top',
   pill_edge: url.get('borda') === 'top' ? 'top' : 'bottom',
+  pill_free: url.has('livre'),
+  pill_spot: null,
   indicator: (url.get('indicador') ?? 'pill') as Config['indicator'],
   autostart: false,
   updates: 'notify',
@@ -166,7 +168,7 @@ type Listeners = { [K in keyof Events]: Set<(p: Events[K]) => void> }
 export function create() {
   let forgotten = false
   let authorized = false
-  const listeners: Listeners = { update: new Set(), settings: new Set(), language: new Set(), devices: new Set(), microphone: new Set(), local: new Set(), history: new Set(), download: new Set(), partial: new Set(), state: new Set(), finished: new Set(), level: new Set(), card: new Set(), notice: new Set(), error: new Set(), system_theme: new Set() }
+  const listeners: Listeners = { update: new Set(), settings: new Set(), language: new Set(), devices: new Set(), microphone: new Set(), local: new Set(), history: new Set(), download: new Set(), partial: new Set(), state: new Set(), finished: new Set(), level: new Set(), spot: new Set(), card: new Set(), notice: new Set(), error: new Set(), system_theme: new Set() }
   const emit = <K extends keyof Events>(event: K, payload: Events[K]) => listeners[event].forEach((f) => f(payload))
   let update: UpdateStatus = {
     way: (url.get('via') ?? 'package') as UpdateStatus['way'], auto: url.get('via') === 'app', phase: 'idle',
@@ -323,6 +325,7 @@ export function create() {
     },
     set_translate_target: ({ lang }) => set({ language: lang }),
     strip_controls: () => {},
+    strip_drag: () => {},
     strip_ready: () => true,
     strip_painted: () => {},
     strip_reload: () => location.reload(),

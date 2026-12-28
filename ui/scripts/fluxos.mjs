@@ -775,6 +775,50 @@ await flow('ajustes: o brilho só é oferecido onde existe, e sem ele vale a cá
   assert.ok(await glow.isChecked())
   await p.getByText('As bordas da tela se acendem').waitFor()
 })
+await flow('cápsula livre: arrasta fora dos botões e fica onde foi solta', '', async (p) => {
+  await p.addInitScript(() => {
+    window.instead = ({ get_config }) => ({ get_config: { ...get_config, indicator: 'pill', pill_free: true }, strip_ready: false })
+  })
+  await p.setViewportSize({ width: 960, height: 48 })
+  const calls = await tauri(p, 'faixa.html')
+  const pill = p.locator('div.faixa')
+  const drags = () => calls('strip_drag')
+  await p.evaluate(() => window.fire('state', { phase: 'recording', mode: 'dictate', elapsed_ms: 0, remaining_ms: 9e5, where: 'local', text_where: '' }))
+  await pill.hover()
+  await button(p, 'Encerrar').hover()
+  await p.mouse.down({ button: 'right' })
+  await p.mouse.up({ button: 'right' })
+  assert.equal((await drags()).length, 0)
+  const from = await pill.boundingBox()
+  const at = [Math.round(from.x) + 8, Math.round(from.y) + 18]
+  await p.mouse.move(...at)
+  await p.mouse.down()
+  const [{ origin, pill: area }] = await drags()
+  assert.deepEqual(origin, at)
+  assert.deepEqual(area, [from.x, from.y, from.width, from.height])
+  // O mouse sai da página enquanto o sistema move a janela: os botões não podem sumir no meio.
+  await p.mouse.move(5, 5)
+  await button(p, 'Encerrar').waitFor()
+  await p.mouse.up()
+  for (const [x, y] of [[0, 0], [1, 1], [0.25, 0.5]]) {
+    await p.evaluate((spot) => window.fire('spot', spot), [x, y])
+    const at = await pill.boundingBox()
+    assert.ok(Math.abs(at.x - x * (960 - at.width)) < 1 && Math.abs(at.y - y * (48 - at.height)) < 1, JSON.stringify(at))
+    // A área que recebe o mouse acompanha.
+    await p.waitForFunction((x) => Math.abs(window.calls.filter(([c]) => c === 'strip_controls').at(-1)[1].controls[0][0] - x) < 1, at.x)
+  }
+  await p.evaluate(() => window.fire('spot', null))
+  const back = await pill.boundingBox()
+  assert.ok(Math.abs(back.x + back.width / 2 - 480) < 1)
+})
+await flow('ajustes: a cápsula pode ficar livre e voltar para a borda', '?pagina=ajustes', async (p) => {
+  const hint = p.getByText('Arraste a cápsula enquanto grava.')
+  assert.equal(await hint.count(), 0)
+  await p.getByText('Livre', { exact: true }).click()
+  await hint.waitFor()
+  await p.getByRole('radiogroup', { name: 'Lugar da cápsula' }).getByText('No alto da tela').click()
+  await gone(hint)
+})
 await flow('cápsula: some em repouso, e clicar duas vezes em Encerrar não cancela', '', async (p) => {
   await p.addInitScript(() => {
     window.instead = ({ get_config }) => ({ get_config: { ...get_config, indicator: 'pill' }, strip_ready: false })

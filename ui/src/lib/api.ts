@@ -51,6 +51,10 @@ export interface Config {
   /** O que aparece durante a gravação. O brilho só existe no Linux. */
   /** Borda da cápsula e dos avisos. */
   pill_edge: 'top' | 'bottom'
+  /** A cápsula pode ser arrastada e reaparece onde foi solta. */
+  pill_free: boolean
+  /** Escrito pelo arraste; o que os Ajustes mandam aqui é ignorado. */
+  pill_spot: [number, number] | null
   indicator: 'glow' | 'pill' | 'bar'
   live_text: boolean
   autostart: boolean
@@ -195,6 +199,8 @@ export interface Commands {
   system_theme(): SystemTheme | null
   /** Retângulos [x, y, largura, altura] dos botões da faixa; o resto dela deixa o clique passar. */
   strip_controls(a: { controls: number[][] }): void
+  /** `origin` é o mouse e `pill` a área da cápsula, ambos dentro da janela. */
+  strip_drag(a: { origin: [number, number]; pill: [number, number, number, number] }): void
   /** Os ouvintes estão registrados. Devolve se é para ensaiar o desenho, com a faixa fora da vista. */
   strip_ready(): boolean
   strip_painted(): void
@@ -255,6 +261,8 @@ export interface Events {
   /** Um pedido terminou bem; falha e cancelamento não passam por aqui. */
   finished: { mode: Mode }
   level: { rms: number; open: boolean }
+  /** Em que proporção da janela, de 0 a 1, fica a cápsula solta; `null` na borda. */
+  spot: [number, number] | null
   /** `null` quando o cartão fechou. */
   card: Card | null
   notice: Notice

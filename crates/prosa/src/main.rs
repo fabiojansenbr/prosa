@@ -101,6 +101,7 @@ fn main() -> ExitCode {
             commands::cancel,
             commands::set_translate_target,
             commands::strip_controls,
+            commands::strip_drag,
             commands::strip_ready,
             commands::strip_reload,
             commands::strip_painted,
