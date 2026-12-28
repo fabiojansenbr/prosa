@@ -128,8 +128,10 @@ mod tests {
             &include_bytes!("../tests/audio/fala4.wav")[..],
         ] {
             let pcm: Vec<_> = wav[44..]
-                .chunks_exact(2)
-                .map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.)
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|&b| i16::from_le_bytes(b) as f32 / 32768.)
                 .collect();
             for block in pcm.chunks(800) {
                 clips.extend(w.push(block, false));
