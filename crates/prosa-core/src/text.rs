@@ -359,108 +359,9 @@ pub fn dictate_prompt(raw: &str, ctx: &Context) -> Option<Prompt> {
     ))
 }
 
-/// Hesitação, correção no meio da fala ou pontuação ditada, já sem acentos: nada disso pode sair
-/// como veio. Um engano aqui só custa a espera da IA.
-const CUES: &str = " hum | hm | hmm | uh | uhm | ahn | eh | ne | tipo | digo | alias | quer dizer \
-| ou melhor | corrigindo | na verdade | i mean | wait | actually | you know | sorry | rather | scratch that \
-| make that | euh | perdon | mejor dicho | quiero decir | este | o sea | virgula | ponto | pontos | linha | paragrafo | aspas | parenteses | parentese \
-| interrogacao | exclamacao | travessao | hifen | barra | arroba | emoji | comma | period | colon \
-| line | paragraph | quote | quotes | question mark | coma | punto | puntos | linea | parrafo | comillas \
-| bracket | brackets | parenthesis | parentheses | paren | parens | open brace | close brace | curly brace \
-| exclamation point | exclamation mark | dash | hyphen | slash | backslash | semicolon | full stop | dot \
-| ellipsis | apostrophe | asterisk | underscore | at sign | hash sign | ampersand | percent sign \
-| colchete | colchetes | abre chave | fecha chave | asterisco | apostrofo | reticencias | sublinhado \
-| corchete | corchetes | abre llave | cierra llave | guion | interrogacion | exclamacion | admiracion \
-| parentesis | abre chaves | fecha chaves | abre llaves | cierra llaves ";
-
-/// Letras que nem o português, nem o inglês, nem o espanhol usam.
-const FOREIGN: &str = "äöåæøœèùëïîûßčšžřěůłąęśżźćńőűğışđ";
-
-/// O limite vale em todos os apps. Tom e instruções só entram quando há revisão.
+/// O Histórico e a decisão de revisar usam a mesma contagem da transcrição.
 pub fn ready_as_spoken(raw: &str, ctx: &Context) -> bool {
-    let spoken: Vec<&str> = raw
-        .split_whitespace()
-        .filter(|w| w.contains(char::is_alphanumeric))
-        .collect();
-    if spoken.is_empty()
-        || spoken.len() > ctx.cfg.short_words as usize
-        || raw.chars().any(|c| c.is_alphabetic() && !is_latin(c))
-    {
-        return false;
-    }
-    // Um telefone ou documento pode precisar de reagrupamento.
-    if raw.contains("...")
-        || raw.contains('…')
-        || raw.chars().filter(char::is_ascii_digit).count() > 4
-    {
-        return false;
-    }
-    let words: Vec<&str> = spoken
-        .iter()
-        .map(|w| w.trim_matches(|c: char| !c.is_alphanumeric()))
-        .collect();
-    let folded: Vec<String> = words.iter().map(|w| fold(w)).collect();
-    let line = format!(" {} ", folded.join(" "));
-    let chosen = &ctx.cfg.stt.languages;
-    let heard = spoken_in(raw, ctx.cfg);
-    if heard.is_none() {
-        // No automático, na dúvida vale a pressa, a não ser que a escrita seja de outro idioma.
-        let other = match chosen.is_empty() {
-            true => raw
-                .chars()
-                .flat_map(char::to_lowercase)
-                .any(|c| FOREIGN.contains(c)),
-            false => chosen.iter().any(|code| Lang::parse(code).is_none()),
-        };
-        if other {
-            return false;
-        }
-    }
-    let stutter = folded.windows(2).any(|w| w[0] == w[1]);
-    // "Terça, não, quarta": a negação depois de uma pausa costuma desfazer o que veio antes.
-    let took_back = folded.iter().skip(1).zip(&spoken).any(|(word, before)| {
-        matches!(word.as_str(), "nao" | "no" | "non" | "nein" | "nee")
-            && !before.ends_with(char::is_alphanumeric)
-    });
-    // Hesitação em inglês, artigo em português.
-    let portuguese = match chosen.is_empty() {
-        true => ctx.cfg.lang() == Lang::Pt,
-        false => chosen.iter().any(|l| Lang::parse(l) == Some(Lang::Pt)),
-    };
-    let paused = |cue| {
-        folded
-            .iter()
-            .zip(&spoken)
-            .any(|(word, said)| word == cue && said.ends_with(','))
-    };
-    let um = line.contains(" um ")
-        && (!portuguese
-            || match heard {
-                Some(lang) => lang == Lang::En,
-                None => paused("um"),
-            });
-    let cue = um || paused("like") || CUES.split('|').any(|cue| line.contains(cue));
-    !(stutter || took_back || cue || misspells(&words, ctx.words))
-}
-
-/// Algum trecho parece um termo do dicionário, mas não está escrito como ele.
-fn misspells(spoken: &[&str], dictionary: &[String]) -> bool {
-    let key = |s: &str| -> Vec<char> { fold(s).chars().filter(|c| c.is_alphanumeric()).collect() };
-    // Um nome pode ter sido ouvido em mais pedaços ou em menos.
-    let heard: Vec<(String, Vec<char>)> = (1..=spoken.len())
-        .flat_map(|n| spoken.windows(n))
-        .map(|w| (w.join(" "), key(&w.concat())))
-        .collect();
-    dictionary.iter().map(|word| word.trim()).any(|word| {
-        let wanted = key(word);
-        wanted.len() > 1
-            && !heard.iter().any(|(text, _)| text == word)
-            && heard.iter().any(|(_, k)| {
-                let longest = k.len().max(wanted.len());
-                k.len().abs_diff(wanted.len()) * 3 <= longest
-                    && levenshtein(k, &wanted) * 3 <= longest
-            })
-    })
+    ctx.cfg.short_words > 0 && crate::store::count_words(raw) <= ctx.cfg.short_words
 }
 
 pub fn translate_prompt(raw: &str, lang: &str, ctx: &Context) -> Prompt {
@@ -1656,123 +1557,32 @@ mod tests {
     }
 
     #[test]
-    fn only_short_and_clean_speech_skips_the_model() {
+    fn short_dictation_limit_uses_history_word_count_in_every_language() {
         let t = target("firefox", None);
-        let cfg = Config::default();
-        let words = ["Kauê".to_string(), "Supabase".into(), "Hyprland".into()];
-        let ready = |raw: &str| {
-            let ctx = Context {
-                words: &words,
-                ..ctx(&t, &cfg)
-            };
-            ready_as_spoken(raw, &ctx)
+        let mut cfg = Config {
+            short_words: 3,
+            ..Default::default()
         };
-        for raw in [
-            "Sim.",
-            "Tá bom, obrigado!",
-            "E aí?",
-            "Eu não vou hoje.",
-            "Fala com o Kauê.",
-            "Chego em 10 minutos.",
-            "Bom dia!",
-            "Até logo.",
-            "Pode deixar.",
-            "Thanks!",
-            "Talk soon.",
-            "No problem.",
-            "See you tomorrow.",
-            "Hola, gracias.",
-            "Hasta mañana.",
-            "Nos vemos.",
-            "De acuerdo.",
-            "I like that.",
-            "Reunião cancelada.",
-            "Confirma pra mim.",
-            "Relatório enviado ontem.",
-            "Guten Morgen.",
-        ] {
-            assert!(ready(raw), "{raw}");
+        for lang in ["pt", "en", "es", "fr", "ja"] {
+            cfg.stt.languages = vec![lang.into()];
+            let c = ctx(&t, &cfg);
+            for raw in [
+                "Envie   o e-mail.",
+                "A — B C",
+                "21 98765 4321",
+                "Hum, pode ser.",
+                "O o relatório.",
+                "Oi, né?",
+                "Um, thanks.",
+                "Mardi, non, mercredi.",
+                "はい。",
+            ] {
+                assert!(ready_as_spoken(raw, &c), "{raw}");
+            }
+            for raw in ["Hoje é segunda feira.", "明日の会議"] {
+                assert!(!ready_as_spoken(raw, &c), "{raw}");
+            }
         }
-        for raw in [
-            "",
-            "...",
-            "Vamos marcar a reunião para quinta.",
-            "Terça, não, quarta.",
-            "Quinta, quer dizer, sexta.",
-            "O o relatório.",
-            "Hum, pode ser.",
-            "Eu acho que...",
-            "Oi vírgula tudo bem",
-            "Fala com o Cauê.",
-            "Abre o super base.",
-            "Reinicia o hyprland.",
-            "21 98765 4321",
-            "明日の会議は三時に変更になりました。",
-            "はい、わかりました。",
-            "Äh, bis morgen.",
-            "Mardi, non, mercredi.",
-            "Euh, à demain.",
-            "Dienstag, nein, Mittwoch.",
-            "Like, see you tomorrow.",
-        ] {
-            assert!(!ready(raw), "{raw}");
-        }
-    }
-
-    #[test]
-    fn short_speech_needs_a_language_with_known_cues() {
-        let t = target("slack", None);
-        let ready = |raw: &str, codes: &[&str]| {
-            let mut cfg = Config::default();
-            cfg.stt.languages = codes.iter().map(|c| c.to_string()).collect();
-            ready_as_spoken(raw, &ctx(&t, &cfg))
-        };
-        assert!(!ready("OK.", &["de"]));
-        assert!(!ready("Mardi, non, mercredi.", &["fr-CA", "en"]));
-        assert!(!ready("はい。", &["en"]));
-        assert!(ready("Talk soon.", &["en-GB"]));
-        assert!(ready("Almorzamos juntos.", &["pt", "es-MX"]));
-        assert!(ready("A chave chegou.", &["pt-BR"]));
-        assert!(ready("I like coffee.", &["en"]));
-        for raw in [
-            "Monday, make that Tuesday.",
-            "open bracket foo close bracket",
-            "hello exclamation point",
-            "hello exclamation mark",
-            "open parenthesis foo",
-            "close parentheses",
-            "one dash two",
-            "foo slash bar",
-            "new paragraph",
-            "abre colchete oi fecha colchete",
-            "abre chave",
-            "oi ponto de exclamação",
-            "abre corchete hola cierra corchete",
-            "hola signo de exclamación",
-            "uno guión dos",
-            "cierra paréntesis",
-            "barra invertida",
-        ] {
-            assert!(!ready(raw, &["pt", "en", "es"]), "{raw}");
-        }
-    }
-
-    #[test]
-    fn um_is_a_word_in_portuguese_and_a_hesitation_in_english() {
-        let t = target("slack", None);
-        let ready = |raw: &str, interface: &str, codes: &[&str]| {
-            let mut cfg = Config {
-                interface: interface.into(),
-                ..Default::default()
-            };
-            cfg.stt.languages = codes.iter().map(|c| c.to_string()).collect();
-            ready_as_spoken(raw, &ctx(&t, &cfg))
-        };
-        assert!(ready("Quero um café.", "pt", &[]));
-        assert!(ready("Quero um café.", "en", &["pt-BR", "en"]));
-        assert!(!ready("Um, see you tomorrow.", "en", &[]));
-        assert!(!ready("Um, are you there?", "pt", &["pt-BR", "en"]));
-        assert!(!ready("Um, thanks.", "pt", &["pt-BR", "en"]));
     }
 
     #[test]
@@ -1846,48 +1656,39 @@ mod tests {
     }
 
     #[test]
-    fn short_dictations_take_precedence_over_app_tone_and_instructions() {
-        let t = target("slack", None);
-        let mut cfg = with_rule(None, Tone::Auto, "manter termos técnicos");
+    fn short_dictations_skip_review_in_all_apps_even_with_dictionary_matches() {
+        let mut cfg = with_rule(Some(Cleanup::Full), Tone::Formal, "manter termos técnicos");
         cfg.short_words = 12;
-        let raw = "Pode enviar a correção.";
-        assert!(ready_as_spoken(raw, &ctx(&t, &cfg)));
-        cfg.app_rules[0].tone = Tone::Formal;
-        let c = ctx(&t, &cfg);
+        let words = ["TI".to_string(), "Prosa".into(), "Kauê".into()];
         let twelve = "Pode enviar a correção para toda a equipe ainda hoje de manhã";
-        assert!(ready_as_spoken(twelve, &c));
         let longer = format!("{twelve} cedo.");
-        assert!(!ready_as_spoken(&longer, &c));
-        let prompt = dictate_prompt(&longer, &c).unwrap();
+        for app in ["slack", "google-chrome", "microsoft-edge", ""] {
+            let t = target(app, None);
+            let c = Context {
+                words: &words,
+                ..ctx(&t, &cfg)
+            };
+            for raw in [
+                "Pode enviar a correção.",
+                twelve,
+                "Envie hoje, quer dizer, amanhã.",
+                "Meu tio chegou hoje cedo.",
+                "Fala com o Cauê.",
+                "Eu acho que...",
+                "order zero zero four two",
+                "use pin 0 0 4 2",
+                "review the prose before sending",
+            ] {
+                assert!(ready_as_spoken(raw, &c), "{app}: {raw}");
+            }
+            assert!(!ready_as_spoken(&longer, &c));
+        }
+        let t = target("slack", None);
+        let prompt = dictate_prompt(&longer, &ctx(&t, &cfg)).unwrap();
         assert!(prompt.system.contains("Tone: formal"));
         assert!(prompt.system.contains("manter termos técnicos"));
-        assert!(!ready_as_spoken("Envie hoje, quer dizer, amanhã.", &c));
         cfg.short_words = 0;
-        assert!(!ready_as_spoken(raw, &ctx(&t, &cfg)));
-    }
-
-    #[test]
-    fn short_codes_and_possible_dictionary_matches_still_get_reviewed() {
-        let cfg = Config::default();
-        let t = target("slack", None);
-        let words = ["Prosa".to_string()];
-        let c = Context {
-            words: &words,
-            ..ctx(&t, &cfg)
-        };
-        for raw in [
-            "order zero zero four two",
-            "use pin 0 0 4 2",
-            "review the prose before sending",
-        ] {
-            assert!(!ready_as_spoken(raw, &c), "{raw}");
-            let p = dictate_prompt(raw, &c).unwrap();
-            assert_eq!(block(&p, "speech").trim(), raw);
-        }
-        assert!(ready_as_spoken(
-            "review the prose before sending",
-            &ctx(&t, &cfg)
-        ));
+        assert!(!ready_as_spoken("Sim.", &ctx(&t, &cfg)));
     }
 
     #[test]

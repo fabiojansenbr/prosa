@@ -478,7 +478,7 @@
   "Entregar sem a IA": "Entregar sin IA",
   "nenhum ditado": "ningún dictado",
   "ditados de até {total} palavras": "dictados de hasta {total} palabras",
-  "Até esse limite, ditados claros saem como foram transcritos, mesmo em apps com tom ou instruções próprias. A IA ainda revisa hesitações, correções e nomes parecidos com os do dicionário. No Histórico, {repetir} sempre pede revisão.": "Hasta este límite, los dictados claros se entregan tal como se transcribieron, incluso en aplicaciones con tono o instrucciones propios. La IA aún revisa vacilaciones, correcciones y nombres similares a los del diccionario. En el historial, {repetir} siempre solicita una revisión.",
+  "Até esse limite, o ditado sai como foi transcrito, sem revisão em nenhum aplicativo. A regra também vale ao usar {repetir} no Histórico. Perguntar e Traduzir continuam usando a IA.": "Hasta este límite, el dictado se entrega tal como se transcribió, sin revisión en ninguna aplicación. La regla también se aplica al usar {repetir} en el historial. Preguntar y Traducir siguen usando la IA.",
   "Por aplicativo": "Por aplicación",
   "Vale quando o nome aparece no app em foco. A regra mais específica ganha.": "Se aplica cuando el nombre aparece en la aplicación activa. Tiene prioridad la regla más específica.",
   "a geral": "la general",

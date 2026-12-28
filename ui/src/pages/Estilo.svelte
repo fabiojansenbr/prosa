@@ -89,7 +89,7 @@
     </label>
     <p class="miudo medio">
       {#snippet repetir()}<strong>{t('Repetir')}</strong>{/snippet}
-      <Frase texto={'Até esse limite, ditados claros saem como foram transcritos, mesmo em apps com tom ou instruções próprias. A IA ainda revisa hesitações, correções e nomes parecidos com os do dicionário. No Histórico, {repetir} sempre pede revisão.'} partes={{ repetir }} />
+      <Frase texto={'Até esse limite, o ditado sai como foi transcrito, sem revisão em nenhum aplicativo. A regra também vale ao usar {repetir} no Histórico. Perguntar e Traduzir continuam usando a IA.'} partes={{ repetir }} />
     </p>
   {/if}
 </Secao>

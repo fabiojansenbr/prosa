@@ -40,6 +40,8 @@ const STOCK: f32 = 3.7;
 
 /// O que o Whisper precisa saber além do áudio.
 pub struct Hint<'a> {
+    /// Releitura manual pelo Histórico, sem a pressa do ditado ao vivo.
+    pub full_window: bool,
     /// Termos do dicionário, já separados por vírgula.
     pub words: &'a str,
     /// Fim do texto já reconhecido, de antes deste áudio.
@@ -182,11 +184,19 @@ impl Whisper {
             languages: &languages,
             ..*hint
         };
-        let (ctx, full) = (self.frames(pcm.len()), self.model.special.audio_ctx);
+        let full = self.model.special.audio_ctx;
+        let ctx = if hint.full_window {
+            full
+        } else {
+            self.frames(pcm.len())
+        };
         let started = Instant::now();
         self.encode(pcm, ctx, stop)?;
         let mut best = self.attempt(pcm.len(), hint, draft, stop)?;
-        self.learn(ctx, started.elapsed());
+        // A leitura manual não deve alterar a estimativa de tempo do ditado ao vivo.
+        if !hint.full_window {
+            self.learn(ctx, started.elapsed());
+        }
         let bare = Hint {
             words: "",
             before: "",
@@ -297,9 +307,18 @@ impl Whisper {
             tokens.extend(prompt);
         }
         tokens.push(s.start);
-        self.decode(&tokens, 0, 1)?;
-        let start = tokens.len();
-        tokens.clear();
+        // O idioma vem do áudio. Um dicionário com termos em inglês pode levar o
+        // Whisper a traduzir uma fala curta. Nesse caso, deixe o contexto para
+        // a primeira leitura do texto, que recomeça na posição zero.
+        let past = if s.multilingual && hint.languages.len() != 1 && tokens.len() > 1 {
+            self.decode(&[s.start], 0, 1)?;
+            0
+        } else {
+            self.decode(&tokens, 0, 1)?;
+            let n = tokens.len();
+            tokens.clear();
+            n
+        };
         if s.multilingual {
             let logits = self.model.row(0);
             let language = pick_language(logits, &self.languages, hint);
@@ -314,7 +333,7 @@ impl Whisper {
         }
         tokens.push(s.no_timestamps);
         // Posição do primeiro token do texto.
-        let start = start + tokens.len();
+        let start = past + tokens.len();
 
         // Quem fala muito rápido passa pouco de oito tokens por segundo.
         let cap = (20 + samples * 12 / RATE).min(s.text_ctx - start - 8);
@@ -606,4 +625,42 @@ fn louder(pcm: &[f32]) -> Vec<f32> {
         .min(0.95 / peak)
         .max(1.0);
     pcm.iter().map(|s| s * gain).collect()
+}
+
+#[test]
+#[ignore = "precisa de modelo"]
+fn dictionary_does_not_change_the_detected_language() {
+    let model = std::env::var_os("PROSA_TEST_MODEL").unwrap();
+    let mut whisper = Whisper::open(Path::new(&model), None, 4, None).unwrap();
+    let wav = include_bytes!("../tests/audio/fala4.wav");
+    let pcm: Vec<_> = wav[44..]
+        .chunks_exact(2)
+        .map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0)
+        .collect();
+    let pt = crate::ffi::language_id("pt").unwrap();
+    let en = crate::ffi::language_id("en").unwrap();
+    whisper
+        .encode(&pcm, whisper.frames(pcm.len()), &mut || false)
+        .unwrap();
+    for languages in [&[][..], &[pt, en][..]] {
+        let mut read = |words| {
+            let hint = Hint {
+                full_window: false,
+                words,
+                before: "",
+                languages,
+                language: None,
+                patience: Duration::MAX,
+            };
+            whisper
+                .attempt(pcm.len(), &hint, &[], &mut || false)
+                .unwrap()
+        };
+        let plain = read("");
+        let technical =
+            read("Pull Request, Code Review, GitHub, Windows, User Interface, Release Notes");
+        assert_eq!(plain.language, Some(pt), "{}", plain.text);
+        assert_eq!(technical.language, plain.language, "{}", technical.text);
+        assert_eq!(technical.familiar, plain.familiar);
+    }
 }

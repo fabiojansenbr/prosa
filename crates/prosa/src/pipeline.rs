@@ -224,6 +224,7 @@ fn finish_config(mut cfg: Config, now: &Config, app: &str) -> Config {
         cfg.retention = now.retention;
     }
     cfg.learn_style &= now.learn_style;
+    cfg.short_words = cfg.short_words.max(now.short_words);
     cfg.learn_words &= now.learn_words;
     cfg.send_app_context &= now.send_app_context;
     cfg.keep_audio &= now.keep_audio;
@@ -547,7 +548,11 @@ fn compose(app: &Arc<App>, cfg: &Config, entry: &mut Entry, mut r: Request) -> R
             .filter(|_| r.heard)
             .map(|l| stt::finish_live(l, &words, r.cancel));
         entry.raw = transcript(ready, r.cancel, || {
-            stt::transcribe(&cfg.stt, key.as_deref(), &request, r.cancel)
+            if r.job.is_none() {
+                stt::retranscribe(&cfg.stt, key.as_deref(), &request, r.cancel)
+            } else {
+                stt::transcribe(&cfg.stt, key.as_deref(), &request, r.cancel)
+            }
         })?;
         if r.job.is_some() {
             save(&app.store, entry)?;
@@ -575,10 +580,9 @@ fn compose(app: &Arc<App>, cfg: &Config, entry: &mut Entry, mut r: Request) -> R
         cfg,
     };
     let outcome = match entry.mode {
-        // Repetir no histórico continua pedindo revisão, mesmo em ditados curtos.
+        // O limite também vale ao repetir pelo Histórico.
         Mode::Dictate
-            if r.job.is_some()
-                && entry.cleanup != Some(Cleanup::Verbatim)
+            if entry.cleanup != Some(Cleanup::Verbatim)
                 && text::ready_as_spoken(&entry.raw, &ctx) =>
         {
             // Sem revisão, também não serve para a IA aprender o estilo.
@@ -882,6 +886,9 @@ mod tests {
         };
         let mut now = start.clone();
         (now.send_app_context, now.learn_style) = (false, false);
+        now.short_words = 12;
+        assert_eq!(finish_config(start.clone(), &now, "slack").short_words, 12);
+        assert_eq!(finish_config(now.clone(), &start, "slack").short_words, 12);
         now.cleanup = Cleanup::Verbatim;
         let cfg = finish_config(start.clone(), &now, "slack");
         assert!(!cfg.send_app_context && !cfg.learn_style);

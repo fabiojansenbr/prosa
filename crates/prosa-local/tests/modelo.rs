@@ -197,6 +197,18 @@ fn what_is_not_speech_gives_no_text() {
 
 #[test]
 #[ignore = "precisa de modelo"]
+fn replay_uses_the_saved_audio_without_changing_the_next_dictation() {
+    let engine = engine();
+    let pcm = phrase(4);
+    let d = portuguese();
+    let first = engine.transcribe(&pcm, &d, &never()).unwrap();
+    let replay = engine.retranscribe(&pcm, &d, &never()).unwrap();
+    assert!(errors(SAID[3], &replay) <= 2, "{replay}");
+    assert_eq!(engine.transcribe(&pcm, &d, &never()).unwrap(), first);
+}
+
+#[test]
+#[ignore = "precisa de modelo"]
 fn the_dictionary_does_not_leak() {
     let engine = engine();
     let d = Dictation {

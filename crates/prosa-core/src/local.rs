@@ -428,10 +428,16 @@ pub(crate) fn transcribe(
     words: &[String],
     languages: &[String],
     cancel: &AtomicBool,
+    replay: bool,
 ) -> Result<String> {
     let engine = engine(cfg, cancel)?;
     let _guard = guard::protect(engine.device().id != "cpu")?;
-    Ok(engine.transcribe(pcm, &dictation(languages, words), cancel)?)
+    let d = dictation(languages, words);
+    Ok(if replay {
+        engine.retranscribe(pcm, &d, cancel)?
+    } else {
+        engine.transcribe(pcm, &d, cancel)?
+    })
 }
 
 #[cfg(test)]
