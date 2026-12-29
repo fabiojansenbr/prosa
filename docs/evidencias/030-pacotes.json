@@ -1,0 +1,86 @@
+{
+  "revisao": "R12",
+  "data": "2026-12-29",
+  "artefatos": {
+    "Prosa_0.3.1-desenvolvimento_aarch64.app.tar.gz": "dcabdf022985046ce9d0e3746493c6225884d8e3c99299256cc47ecfee344938",
+    "Prosa_0.3.1-desenvolvimento_aarch64.dmg": "bbe09d5ac2d553ea0deaae82bf6c2ec98b1d3b542435ee5e9476a5205dbfb583",
+    "Prosa_0.3.1-desenvolvimento_x64.app.tar.gz": "ededdb413a79d2449c69335e8ebd277e9b24028f969a3060d394680b89c72b2a",
+    "Prosa_0.3.1-desenvolvimento_x64.dmg": "99fbd72765d78340ca5e78f5c4ebd00c7e77fa6b6170cd2ef35b9208e430c8b8",
+    "arch-aarch64/prosa-0.3.1-1-aarch64.pkg.tar.xz": "3b781e561f626b7e67cc33ba806856882aa2cf50d7a92cc6717a29297c724582",
+    "arch-x86_64/prosa-0.3.1-1-x86_64.pkg.tar.zst": "53ee431cfd26ce006945ed44965987f96ab7e0fbe548eb4f5fdb2a8340a3db75",
+    "diagnostico-windows-x64/WebView2Loader.dll": "86545b66cdb0603bc26b626fb9ad610cb6e71f28d468f5ea66df23b03dda96d5",
+    "diagnostico-windows-x64/editor.exe": "b0035bd7a035fcd28cb567db0caf2fbe240e1e7d428cf8c748f3e6d3f097bac4",
+    "diagnostico-windows-x64/prosa.exe": "243a7f1512290b7d9ab2cc3f6eee8fb0a97ef6046ecc75e2f8a43dc00a50fd8e",
+    "microfones/validar-prosa-omarchy.sh": "c289d3bb42e099d66ee418fa9a2bf9a8c1ed6c5afa6324d76dc91052e4a7b82f"
+  },
+  "sway_arch_x86_64": {
+    "essencial": {
+      "aprovados": [
+        "gtk",
+        "foot",
+        "tecla",
+        "troca-janela",
+        "atalho",
+        "cancelar",
+        "silencio",
+        "ruido",
+        "cauda",
+        "restaurar",
+        "sem-placa"
+      ],
+      "sha256_registro": "8c1457fdc68fc7643baab3dc186fc9f256c121470b6f0509589d17e3caee6914"
+    },
+    "regressao-eintr": {
+      "aprovados": [
+        "regressao-eintr"
+      ],
+      "sha256_registro": "799b6d8f842f92f50ff1c0841e2f6861d095f1f4308724ecbd3a8ccb94f952e1"
+    },
+    "comandos": {
+      "aprovados": [
+        "editar",
+        "desfazer",
+        "troca-selecao",
+        "troca-janela",
+        "troca-campo",
+        "atalho-terminal",
+        "atalho-texto"
+      ],
+      "sha256_registro": "5b69b91a0709ae90f195480c6c2f430db2fede713bcb71d38a8fc39428bcd51f"
+    },
+    "protecao": {
+      "aprovados": [
+        "f8-atalho-desfazer",
+        "troca-para-senha",
+        "inicio-em-senha",
+        "detector-de-alteracao"
+      ],
+      "sha256_registro": "9d87afd2a21707c526838301c24a6d416f6a673e8c95a1c7771c09ad7cc91306"
+    },
+    "bandeja": {
+      "aprovados": [
+        "sem-observador",
+        "com-observador"
+      ],
+      "sha256_registro": "62bcb44ff3639603a8f36a2acf33b179ad2e9e89c8081b13a0b026c19c20e197"
+    }
+  },
+  "x86": {
+    "makepkg": {
+      "aprovados": 540,
+      "falhas": 0,
+      "ignorados": 57,
+      "medidos": 0,
+      "filtrados": 1
+    }
+  },
+  "arm": {
+    "makepkg": {
+      "aprovados": 541,
+      "falhas": 0,
+      "ignorados": 57,
+      "medidos": 0,
+      "filtrados": 0
+    }
+  }
+}

@@ -1,0 +1,184 @@
+{
+  "revisao": "R11",
+  "data": "2026-12-29",
+  "windows_x64": {
+    "compilacao": "x86_64-pc-windows-gnu",
+    "execucao_nativa": false,
+    "arquivos": {
+      "editor.exe": {
+        "sha256": "b0035bd7a035fcd28cb567db0caf2fbe240e1e7d428cf8c748f3e6d3f097bac4",
+        "bytes": 52733440,
+        "pe": "x86_64",
+        "subsistema": 3,
+        "dependencias": [
+          "advapi32.dll",
+          "api-ms-win-core-synch-l1-2-0.dll",
+          "api-ms-win-core-winrt-error-l1-1-0.dll",
+          "api-ms-win-crt-convert-l1-1-0.dll",
+          "api-ms-win-crt-environment-l1-1-0.dll",
+          "api-ms-win-crt-filesystem-l1-1-0.dll",
+          "api-ms-win-crt-heap-l1-1-0.dll",
+          "api-ms-win-crt-locale-l1-1-0.dll",
+          "api-ms-win-crt-math-l1-1-0.dll",
+          "api-ms-win-crt-multibyte-l1-1-0.dll",
+          "api-ms-win-crt-private-l1-1-0.dll",
+          "api-ms-win-crt-runtime-l1-1-0.dll",
+          "api-ms-win-crt-stdio-l1-1-0.dll",
+          "api-ms-win-crt-string-l1-1-0.dll",
+          "api-ms-win-crt-time-l1-1-0.dll",
+          "api-ms-win-crt-utility-l1-1-0.dll",
+          "bcryptprimitives.dll",
+          "combase.dll",
+          "kernel32.dll",
+          "ntdll.dll",
+          "ole32.dll",
+          "oleaut32.dll",
+          "shell32.dll",
+          "user32.dll",
+          "userenv.dll",
+          "ws2_32.dll"
+        ]
+      },
+      "prosa.exe": {
+        "sha256": "7febdf6c3cec973b5bc572e08b4d0af8ca93adcfc815e4a7d8982dedd5f7a07b",
+        "bytes": 76240896,
+        "pe": "x86_64",
+        "subsistema": 2,
+        "dependencias": [
+          "advapi32.dll",
+          "api-ms-win-core-synch-l1-2-0.dll",
+          "api-ms-win-core-winrt-error-l1-1-0.dll",
+          "api-ms-win-crt-convert-l1-1-0.dll",
+          "api-ms-win-crt-environment-l1-1-0.dll",
+          "api-ms-win-crt-filesystem-l1-1-0.dll",
+          "api-ms-win-crt-heap-l1-1-0.dll",
+          "api-ms-win-crt-locale-l1-1-0.dll",
+          "api-ms-win-crt-math-l1-1-0.dll",
+          "api-ms-win-crt-multibyte-l1-1-0.dll",
+          "api-ms-win-crt-private-l1-1-0.dll",
+          "api-ms-win-crt-runtime-l1-1-0.dll",
+          "api-ms-win-crt-stdio-l1-1-0.dll",
+          "api-ms-win-crt-string-l1-1-0.dll",
+          "api-ms-win-crt-time-l1-1-0.dll",
+          "api-ms-win-crt-utility-l1-1-0.dll",
+          "bcrypt.dll",
+          "bcryptprimitives.dll",
+          "combase.dll",
+          "comctl32.dll",
+          "crypt32.dll",
+          "dwmapi.dll",
+          "gdi32.dll",
+          "imm32.dll",
+          "kernel32.dll",
+          "ktmw32.dll",
+          "mmdevapi.dll",
+          "msimg32.dll",
+          "ntdll.dll",
+          "ole32.dll",
+          "oleaut32.dll",
+          "propsys.dll",
+          "psapi.dll",
+          "shell32.dll",
+          "shlwapi.dll",
+          "user32.dll",
+          "userenv.dll",
+          "webview2loader.dll",
+          "ws2_32.dll"
+        ]
+      },
+      "WebView2Loader.dll": {
+        "sha256": "86545b66cdb0603bc26b626fb9ad610cb6e71f28d468f5ea66df23b03dda96d5",
+        "bytes": 160880,
+        "pe": "x86_64",
+        "subsistema": 3,
+        "dependencias": [
+          "advapi32.dll",
+          "kernel32.dll",
+          "ole32.dll"
+        ]
+      }
+    },
+    "cpu_controle": "39616e0cc302f2566548bb4f1075ba2a64ff5e4fa0225d78a63d702a34fa29fe",
+    "bibliotecas": {
+      "libggml-base.a": "bf9240f008500a8b514d754a554c97276e9525c2d046f7801248e05c9a9c80a0",
+      "libggml-cpu.a": "67b083c00b64a78160a47547437497963af6686736f3a0db8020e4c7074068c2",
+      "libggml-vulkan.a": "e1e41de8bd3d9d740a34d626afb3f4fab5ff8173d8832d2b321ab37c79c7714d",
+      "libggml.a": "5de06a7676b10e0d4c35748ca9412a9933801279fc4eacb3d6b851ebdf800686",
+      "libprosa_whisper.a": "8c624d736d5bc8a1c63b725f3a8660f34db146d853caf30199352ca81fce396b"
+    },
+    "simulacao_area_transferencia": {
+      "aprovados": 6,
+      "falhas": 0,
+      "falhas_em_copias_alteradas": {
+        "sem_janela": 6,
+        "sem_verificar_proprietario": 1,
+        "sem_conferir_apos_reabrir": 1,
+        "sem_conferir_antes_da_colagem": 2
+      }
+    },
+    "simulacao_nsis": {
+      "versoes": [
+        "0.3.0",
+        "0.3.1",
+        "0.3.0"
+      ],
+      "marcadores": [
+        0,
+        6,
+        6
+      ],
+      "alteracoes_recusadas": 43
+    },
+    "shaders_spirv": {
+      "modulos_biblioteca": 1580,
+      "bytes_biblioteca": 40821944,
+      "modulos_encontrados_no_exe": 1577,
+      "sem_referencias": [
+        "add1_f16_f16",
+        "add1_f16_f32",
+        "add1_f32_f32"
+      ]
+    },
+    "gerador_sandbox": {
+      "modos": 2,
+      "entradas_invalidas_recusadas": 10
+    }
+  },
+  "omarchy": {
+    "sha256_comparador": "5f87319e46211dfb1a32c6413a437c7350cfedc0cca7c1af1f1d0892f90484dd",
+    "testes_prosa": {
+      "aprovados": 193,
+      "ignorados": 6,
+      "falhas": 0
+    }
+  },
+  "audio_virtual": [
+    {
+      "entrada": "Mesa",
+      "fixa_ms": 6814.9,
+      "adaptada_ms": 6814.9,
+      "diferenca_ms": 0.0
+    },
+    {
+      "entrada": "Fone",
+      "fixa_ms": 6203.6,
+      "adaptada_ms": 6157.7,
+      "diferenca_ms": -45.9
+    },
+    {
+      "entrada": "Mesa",
+      "fixa_ms": 6190.2,
+      "adaptada_ms": 6225.2,
+      "diferenca_ms": 35.0
+    }
+  ],
+  "fontes_alterados": {
+    "crates/prosa/src/capture/ensaio.rs": "7f5ce943384d9b825493d70b1b795cc4dd763d00ced8df9b97116aa4db5fda64",
+    "scripts/ensaio-pacotes-windows-controles.ps1": "d532d65d649f81c9085e32f2b68bbce1724d7aab3f014335b544a2c2a0f83183",
+    "scripts/ensaio-pacotes-windows.ps1": "005d91e5feddb1328f4fd57ee4cf3c7c459f407703c09db10201438b1565c84f",
+    "scripts/testes-windows/editor.rs": "0868e9d2a435546273912e01ab99b64183304198e87270427d565c4da57aa24e",
+    "scripts/testes-windows/preparar.ps1": "1a3c5b969aa9ce3467a602aa359e30c002cbe4204e7f56bf4adccbdbd88f9e32",
+    "scripts/testes-windows/testar-preparo.ps1": "25afec173aa5783e385d77896a12e371bbcc1bcc48573b4d1b7c61d4327e0d4f",
+    "crates/prosa-platform/src/windows.rs": "c7c5620aed608dd8491a61d2d7234e7f48b3716cfa4d59ce535929a620972c82"
+  }
+}

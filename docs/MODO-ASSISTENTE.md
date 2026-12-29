@@ -1,6 +1,6 @@
 # Modo Assistente do Prosa
 
-Este guia descreve o código em desenvolvimento. Veja [como iniciar e encerrar uma escuta](INSTALACAO.md#modo-assistente) e as [notas de desenvolvimento](novidades/em-desenvolvimento.md). A disponibilidade nos pacotes e a validação em cada plataforma ainda precisam ser conferidas.
+Este guia descreve o Assistente na versão 0.4.0. Veja [como iniciar e encerrar uma escuta](INSTALACAO.md#modo-assistente) e as [novidades da versão](novidades/0.4.0.md).
 
 ## Antes da escuta
 
@@ -9,7 +9,7 @@ Avise os participantes e obtenha autorização. O indicador é local. Fechar a j
 - **Saída de áudio**. Linux (PipeWire/PulseAudio) e Windows (WASAPI) capturam toda a saída escolhida, inclusive notificações. No macOS 13 ou posterior, a captura pelo ScreenCaptureKit pode exigir permissão. Para limitar a origem, marque **Ouvir apenas um aplicativo** e selecione o app aberto. A escuta inclui todas as abas e janelas dele. Se o app fechar ou reiniciar, o Prosa interrompe a captura sem mudar para a saída completa. Selecione o app novamente antes de iniciar outra escuta.
 - **Reunião → Incluir meu microfone**. Silenciar a chamada não silencia o Prosa. O filtro local usa a saída como referência para reduzir o eco na transcrição ao vivo e na releitura. Sem referência confiável, mantém o sinal do microfone. A gravação opcional conserva o áudio original. Use fones e confira falas sobrepostas ou muito curtas.
 - **Vozes e privacidade → Agrupar vozes do sistema (experimental)**. O agrupamento local pode atribuir até oito rótulos por sessão. Não identifica pessoas nem separa falas misturadas. As características acústicas ficam em memória. Em **Transcrição → Corrigir voz**, corrija uma fala ou escolha **Sem rótulo (sistema)**. Já **Nome para esta voz** muda o nome do grupo inteiro na sessão. Para removê-lo, salve o campo vazio.
-- **Salvar neste computador**. A biblioteca local guarda o texto sem criptografia até a exclusão ou pelo prazo escolhido. O áudio é opcional. Use **Sessão temporária** para dispensar o salvamento na biblioteca. Exportações e [cópias de segurança](INSTALACAO.md#cópia-de-segurança-antes-de-testar) têm retenção própria.
+- **Salvar neste computador**. A biblioteca local guarda o texto sem criptografia até a exclusão ou pelo prazo escolhido. O áudio é opcional. Use **Sessão temporária** para dispensar o salvamento na biblioteca. Exportações e [cópias de segurança](INSTALACAO.md#cópia-de-segurança-antes-de-atualizar) têm retenção própria.
 
 ## Perguntas e fontes
 

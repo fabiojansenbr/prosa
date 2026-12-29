@@ -1,0 +1,127 @@
+{
+  "referencia": {
+    "hashes": {
+      "antes": {
+        "fonte": "4fb1d001c1891c216c509e1351b5d02c0716a074e668f41b20363bfbdf73a229",
+        "saidas_pcm_f32le": "f03cb72eb584988c8ee0d0fd804581076f2e0f5e3815275b10c80fe9d1f2b25d"
+      },
+      "depois": {
+        "fonte": "fe177b85bc1a3f70f3d64ea199f2f9c37c9813196c8a0a4dacd45784b605674f",
+        "saidas_pcm_f32le": "f03cb72eb584988c8ee0d0fd804581076f2e0f5e3815275b10c80fe9d1f2b25d"
+      }
+    },
+    "rodadas": 16,
+    "aprovados_por_rodada": {
+      "320_sem_eco": 12,
+      "320_sobreposicao": 36,
+      "800_sem_eco": 12,
+      "800_sobreposicao": 36
+    }
+  },
+  "vinte_falantes": [
+    {
+      "reserva": false,
+      "resultados_identicos_r16_r17": {
+        "sem_eco": {
+          "total": 80,
+          "intactos": 80
+        },
+        "direto": {
+          "total": 80,
+          "meta_db": 6,
+          "aprovados": 63,
+          "mediana_db": 12.139,
+          "minimo_db": 1.466
+        },
+        "invertido": {
+          "total": 80,
+          "meta_db": 6,
+          "aprovados": 65,
+          "mediana_db": 14.027,
+          "minimo_db": 2.891
+        },
+        "reflexao": {
+          "total": 80,
+          "meta_db": 6,
+          "aprovados": 59,
+          "mediana_db": 9.753,
+          "minimo_db": 0.484
+        },
+        "so_eco": {
+          "total": 80,
+          "meta_db": 15,
+          "aprovados": 78,
+          "mediana_db": 33.594,
+          "minimo_db": 13.353
+        },
+        "recorte": "central",
+        "sha256_pcm": "d7374a61e99bfe88c251d26bafe3ccd5ef8a44f5158a6102a7f9fec9228469f2",
+        "sha256_saidas_f32le": "170ccccecaa9caed482e9df03fc5c671ca0c2425931ec3414d01a54065d35fb7"
+      }
+    },
+    {
+      "reserva": false,
+      "resultados_identicos_r16_r17": {
+        "sem_eco": {
+          "total": 80,
+          "intactos": 80
+        },
+        "direto": {
+          "total": 80,
+          "meta_db": 6,
+          "aprovados": 57,
+          "mediana_db": 13.86,
+          "minimo_db": 0.741
+        },
+        "invertido": {
+          "total": 80,
+          "meta_db": 6,
+          "aprovados": 64,
+          "mediana_db": 14.469,
+          "minimo_db": 0.741
+        },
+        "reflexao": {
+          "total": 80,
+          "meta_db": 6,
+          "aprovados": 55,
+          "mediana_db": 10.288,
+          "minimo_db": 0.0
+        },
+        "so_eco": {
+          "total": 80,
+          "meta_db": 15,
+          "aprovados": 73,
+          "mediana_db": 42.7,
+          "minimo_db": 12.257
+        },
+        "recorte": "antecipado",
+        "sha256_pcm": "2b04f8241051b1ec5cc80002485020606dd56a5f8501fc4fd9976b6ffd45506c",
+        "sha256_saidas_f32le": "93b41e533c5a3174df64fe5df5cf02ca546148852fd35557d68d42de9b442e88"
+      }
+    },
+    {
+      "reserva": true,
+      "resultados_identicos_r16_r17": {
+        "sem_eco": {
+          "total": 300,
+          "intactos": 300
+        },
+        "recorte": "central",
+        "sha256_pcm": "d7374a61e99bfe88c251d26bafe3ccd5ef8a44f5158a6102a7f9fec9228469f2",
+        "sha256_saidas_f32le": "a2e83eb01a732858367ebd43cc523704ee7fbcfc0a11d326552724f23d7f17aa"
+      }
+    },
+    {
+      "reserva": true,
+      "resultados_identicos_r16_r17": {
+        "sem_eco": {
+          "total": 300,
+          "intactos": 300
+        },
+        "recorte": "antecipado",
+        "sha256_pcm": "2b04f8241051b1ec5cc80002485020606dd56a5f8501fc4fd9976b6ffd45506c",
+        "sha256_saidas_f32le": "5902e3eba709dd3aed5a11821056166a1795cc877fbc9ba8b97a1296b2cc5f1b"
+      }
+    }
+  ]
+}

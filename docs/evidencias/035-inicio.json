@@ -1,0 +1,390 @@
+{
+  "data": "2026-12-29",
+  "ambiente": "macOS 26.5.2, M2, CPU com 2 threads",
+  "sha256": {
+    "fontes_r15": "4cc2fb71a258afe32f13ce692707f38849ecca4bfa0dec35604eb29ea887fe85",
+    "engine_antes": "303632886dea8d61e91258f8715e92aa8d6438e3633595aa28e98c45870e88be",
+    "engine_depois": "5a5c3b64b4391258f448da428cede46aa3656d7a9653f00d8f9d41d964d6cca8",
+    "fala3": "88c48629bdb0b92ab5590c22e919e1a877866262b5111a58d140fba9e8dfd111"
+  },
+  "base": {
+    "sha256": {
+      "A": "56564e699e3bf7fa009ef9fc2bb5334cecc8fa504ced2b647f370f52ea359d87",
+      "B": "8d9e904ff4f30dabc7c34d5a137ce03ee3520bf8d2e5206b025903000c9a39c5"
+    },
+    "modelo": "ggml-base-q8_0.bin",
+    "rodadas": [
+      {
+        "rodada": 1,
+        "modo": "A",
+        "abertura_ms": 1244.719,
+        "primeiro_texto_ms": 1774.964,
+        "cpu_processo_ms": 2671.834,
+        "texto": "A cicilha é a maior ilha do mar Mediterrâneo.",
+        "referencia_exata_sem_pontuacao": false
+      },
+      {
+        "rodada": 2,
+        "modo": "B",
+        "abertura_ms": 990.845,
+        "primeiro_texto_ms": 1278.096,
+        "cpu_processo_ms": 2239.321,
+        "texto": "A cicilha é a maior ilha do mar Mediterrâneo.",
+        "referencia_exata_sem_pontuacao": false
+      },
+      {
+        "rodada": 3,
+        "modo": "B",
+        "abertura_ms": 875.859,
+        "primeiro_texto_ms": 1034.531,
+        "cpu_processo_ms": 2034.893,
+        "texto": "A cicilha é a maior ilha do mar Mediterrâneo.",
+        "referencia_exata_sem_pontuacao": false
+      },
+      {
+        "rodada": 4,
+        "modo": "A",
+        "abertura_ms": 1383.299,
+        "primeiro_texto_ms": 1624.829,
+        "cpu_processo_ms": 2579.259,
+        "texto": "A cicilha é a maior ilha do mar Mediterrâneo.",
+        "referencia_exata_sem_pontuacao": false
+      },
+      {
+        "rodada": 5,
+        "modo": "B",
+        "abertura_ms": 1199.422,
+        "primeiro_texto_ms": 1620.927,
+        "cpu_processo_ms": 2626.158,
+        "texto": "A cicilha é a maior ilha do mar Mediterrâneo.",
+        "referencia_exata_sem_pontuacao": false
+      },
+      {
+        "rodada": 6,
+        "modo": "A",
+        "abertura_ms": 2589.969,
+        "primeiro_texto_ms": 3034.632,
+        "cpu_processo_ms": 3387.385,
+        "texto": "A cicilha é a maior ilha do mar Mediterrâneo.",
+        "referencia_exata_sem_pontuacao": false
+      },
+      {
+        "rodada": 7,
+        "modo": "A",
+        "abertura_ms": 2160.286,
+        "primeiro_texto_ms": 2386.463,
+        "cpu_processo_ms": 2853.93,
+        "texto": "A cicilha é a maior ilha do mar Mediterrâneo.",
+        "referencia_exata_sem_pontuacao": false
+      },
+      {
+        "rodada": 8,
+        "modo": "B",
+        "abertura_ms": 995.429,
+        "primeiro_texto_ms": 1174.831,
+        "cpu_processo_ms": 2043.892,
+        "texto": "A cicilha é a maior ilha do mar Mediterrâneo.",
+        "referencia_exata_sem_pontuacao": false
+      }
+    ],
+    "medianas_ms": {
+      "A": {
+        "abertura_ms": 1771.7925,
+        "primeiro_texto_ms": 2080.7135,
+        "cpu_processo_ms": 2762.8819999999996
+      },
+      "B": {
+        "abertura_ms": 993.137,
+        "primeiro_texto_ms": 1226.4634999999998,
+        "cpu_processo_ms": 2141.6065
+      }
+    },
+    "textos_identicos": true,
+    "sha256_modelo": "c577b9a86e7e048a0b7eada054f4dd79a56bbfa911fbdacf900ac5b567cbb7d9"
+  },
+  "small": {
+    "sha256": {
+      "A": "56564e699e3bf7fa009ef9fc2bb5334cecc8fa504ced2b647f370f52ea359d87",
+      "B": "8d9e904ff4f30dabc7c34d5a137ce03ee3520bf8d2e5206b025903000c9a39c5"
+    },
+    "modelo": "ggml-small-q8_0.bin",
+    "rodadas": [
+      {
+        "rodada": 1,
+        "modo": "A",
+        "abertura_ms": 9267.806,
+        "primeiro_texto_ms": 9808.098,
+        "cpu_processo_ms": 6177.414,
+        "texto": "A Sicília é a maior ilha do mar Mediterrâneo.",
+        "referencia_exata_sem_pontuacao": true
+      },
+      {
+        "rodada": 2,
+        "modo": "B",
+        "abertura_ms": 3375.552,
+        "primeiro_texto_ms": 4366.29,
+        "cpu_processo_ms": 6967.684,
+        "texto": "A Sicília é a maior ilha do mar Mediterrâneo.",
+        "referencia_exata_sem_pontuacao": true
+      },
+      {
+        "rodada": 3,
+        "modo": "B",
+        "abertura_ms": 4857.536,
+        "primeiro_texto_ms": 5398.358,
+        "cpu_processo_ms": 6864.299,
+        "texto": "A Sicília é a maior ilha do mar Mediterrâneo.",
+        "referencia_exata_sem_pontuacao": true
+      },
+      {
+        "rodada": 4,
+        "modo": "A",
+        "abertura_ms": 5381.035,
+        "primeiro_texto_ms": 6450.7,
+        "cpu_processo_ms": 8555.781,
+        "texto": "A Sicília é a maior ilha do mar Mediterrâneo.",
+        "referencia_exata_sem_pontuacao": true
+      },
+      {
+        "rodada": 5,
+        "modo": "B",
+        "abertura_ms": 4994.226,
+        "primeiro_texto_ms": 5874.675,
+        "cpu_processo_ms": 7620.361,
+        "texto": "A Sicília é a maior ilha do mar Mediterrâneo.",
+        "referencia_exata_sem_pontuacao": true
+      },
+      {
+        "rodada": 6,
+        "modo": "A",
+        "abertura_ms": 5064.898,
+        "primeiro_texto_ms": 5615.039,
+        "cpu_processo_ms": 7806.401,
+        "texto": "A Sicília é a maior ilha do mar Mediterrâneo.",
+        "referencia_exata_sem_pontuacao": true
+      },
+      {
+        "rodada": 7,
+        "modo": "A",
+        "abertura_ms": 11942.151,
+        "primeiro_texto_ms": 12513.534,
+        "cpu_processo_ms": 8084.659,
+        "texto": "A Sicília é a maior ilha do mar Mediterrâneo.",
+        "referencia_exata_sem_pontuacao": true
+      },
+      {
+        "rodada": 8,
+        "modo": "B",
+        "abertura_ms": 3920.185,
+        "primeiro_texto_ms": 4487.419,
+        "cpu_processo_ms": 6687.209,
+        "texto": "A Sicília é a maior ilha do mar Mediterrâneo.",
+        "referencia_exata_sem_pontuacao": true
+      }
+    ],
+    "medianas_ms": {
+      "A": {
+        "abertura_ms": 7324.4205,
+        "primeiro_texto_ms": 8129.398999999999,
+        "cpu_processo_ms": 7945.53
+      },
+      "B": {
+        "abertura_ms": 4388.8605,
+        "primeiro_texto_ms": 4942.8885,
+        "cpu_processo_ms": 6915.9915
+      }
+    },
+    "textos_identicos": true,
+    "sha256_modelo": "49c8fb02b65e6049d5fa6c04f81f53b867b5ec9540406812c643f177317f779f"
+  },
+  "sem_compilacao": {
+    "small": {
+      "sha256": {
+        "A": "56564e699e3bf7fa009ef9fc2bb5334cecc8fa504ced2b647f370f52ea359d87",
+        "B": "8d9e904ff4f30dabc7c34d5a137ce03ee3520bf8d2e5206b025903000c9a39c5"
+      },
+      "modelo": "ggml-small-q8_0.bin",
+      "rodadas": [
+        {
+          "rodada": 1,
+          "modo": "A",
+          "abertura_ms": 2295.524,
+          "primeiro_texto_ms": 2564.04,
+          "cpu_processo_ms": 4865.425,
+          "texto": "A Sicília é a maior ilha do mar Mediterrâneo.",
+          "referencia_exata_sem_pontuacao": true
+        },
+        {
+          "rodada": 2,
+          "modo": "B",
+          "abertura_ms": 1775.84,
+          "primeiro_texto_ms": 2042.307,
+          "cpu_processo_ms": 4257.457,
+          "texto": "A Sicília é a maior ilha do mar Mediterrâneo.",
+          "referencia_exata_sem_pontuacao": true
+        },
+        {
+          "rodada": 3,
+          "modo": "B",
+          "abertura_ms": 1993.537,
+          "primeiro_texto_ms": 2258.618,
+          "cpu_processo_ms": 4473.309,
+          "texto": "A Sicília é a maior ilha do mar Mediterrâneo.",
+          "referencia_exata_sem_pontuacao": true
+        },
+        {
+          "rodada": 4,
+          "modo": "A",
+          "abertura_ms": 2016.5,
+          "primeiro_texto_ms": 2283.594,
+          "cpu_processo_ms": 4767.547,
+          "texto": "A Sicília é a maior ilha do mar Mediterrâneo.",
+          "referencia_exata_sem_pontuacao": true
+        },
+        {
+          "rodada": 5,
+          "modo": "B",
+          "abertura_ms": 1736.583,
+          "primeiro_texto_ms": 2006.863,
+          "cpu_processo_ms": 4216.94,
+          "texto": "A Sicília é a maior ilha do mar Mediterrâneo.",
+          "referencia_exata_sem_pontuacao": true
+        },
+        {
+          "rodada": 6,
+          "modo": "A",
+          "abertura_ms": 2018.247,
+          "primeiro_texto_ms": 2285.052,
+          "cpu_processo_ms": 4765.62,
+          "texto": "A Sicília é a maior ilha do mar Mediterrâneo.",
+          "referencia_exata_sem_pontuacao": true
+        },
+        {
+          "rodada": 7,
+          "modo": "A",
+          "abertura_ms": 1984.574,
+          "primeiro_texto_ms": 2250.137,
+          "cpu_processo_ms": 4702.377,
+          "texto": "A Sicília é a maior ilha do mar Mediterrâneo.",
+          "referencia_exata_sem_pontuacao": true
+        },
+        {
+          "rodada": 8,
+          "modo": "B",
+          "abertura_ms": 1771.8,
+          "primeiro_texto_ms": 2037.104,
+          "cpu_processo_ms": 4279.601,
+          "texto": "A Sicília é a maior ilha do mar Mediterrâneo.",
+          "referencia_exata_sem_pontuacao": true
+        }
+      ],
+      "medianas_ms": {
+        "A": {
+          "abertura_ms": 2017.3735000000001,
+          "primeiro_texto_ms": 2284.3230000000003,
+          "cpu_processo_ms": 4766.5835
+        },
+        "B": {
+          "abertura_ms": 1773.82,
+          "primeiro_texto_ms": 2039.7055,
+          "cpu_processo_ms": 4268.529
+        }
+      },
+      "textos_identicos": true
+    },
+    "base": {
+      "sha256": {
+        "A": "56564e699e3bf7fa009ef9fc2bb5334cecc8fa504ced2b647f370f52ea359d87",
+        "B": "8d9e904ff4f30dabc7c34d5a137ce03ee3520bf8d2e5206b025903000c9a39c5"
+      },
+      "modelo": "ggml-base-q8_0.bin",
+      "rodadas": [
+        {
+          "rodada": 1,
+          "modo": "A",
+          "abertura_ms": 626.836,
+          "primeiro_texto_ms": 717.295,
+          "cpu_processo_ms": 1478.67,
+          "texto": "A cicilha é a maior ilha do mar Mediterrâneo.",
+          "referencia_exata_sem_pontuacao": false
+        },
+        {
+          "rodada": 2,
+          "modo": "B",
+          "abertura_ms": 551.36,
+          "primeiro_texto_ms": 645.762,
+          "cpu_processo_ms": 1340.961,
+          "texto": "A cicilha é a maior ilha do mar Mediterrâneo.",
+          "referencia_exata_sem_pontuacao": false
+        },
+        {
+          "rodada": 3,
+          "modo": "B",
+          "abertura_ms": 557.213,
+          "primeiro_texto_ms": 647.219,
+          "cpu_processo_ms": 1328.869,
+          "texto": "A cicilha é a maior ilha do mar Mediterrâneo.",
+          "referencia_exata_sem_pontuacao": false
+        },
+        {
+          "rodada": 4,
+          "modo": "A",
+          "abertura_ms": 623.752,
+          "primeiro_texto_ms": 713.185,
+          "cpu_processo_ms": 1480.732,
+          "texto": "A cicilha é a maior ilha do mar Mediterrâneo.",
+          "referencia_exata_sem_pontuacao": false
+        },
+        {
+          "rodada": 5,
+          "modo": "B",
+          "abertura_ms": 580.685,
+          "primeiro_texto_ms": 673.566,
+          "cpu_processo_ms": 1371.978,
+          "texto": "A cicilha é a maior ilha do mar Mediterrâneo.",
+          "referencia_exata_sem_pontuacao": false
+        },
+        {
+          "rodada": 6,
+          "modo": "A",
+          "abertura_ms": 631.258,
+          "primeiro_texto_ms": 721.223,
+          "cpu_processo_ms": 1482.314,
+          "texto": "A cicilha é a maior ilha do mar Mediterrâneo.",
+          "referencia_exata_sem_pontuacao": false
+        },
+        {
+          "rodada": 7,
+          "modo": "A",
+          "abertura_ms": 624.775,
+          "primeiro_texto_ms": 714.156,
+          "cpu_processo_ms": 1474.117,
+          "texto": "A cicilha é a maior ilha do mar Mediterrâneo.",
+          "referencia_exata_sem_pontuacao": false
+        },
+        {
+          "rodada": 8,
+          "modo": "B",
+          "abertura_ms": 544.8,
+          "primeiro_texto_ms": 634.862,
+          "cpu_processo_ms": 1314.101,
+          "texto": "A cicilha é a maior ilha do mar Mediterrâneo.",
+          "referencia_exata_sem_pontuacao": false
+        }
+      ],
+      "medianas_ms": {
+        "A": {
+          "abertura_ms": 625.8054999999999,
+          "primeiro_texto_ms": 715.7255,
+          "cpu_processo_ms": 1479.701
+        },
+        "B": {
+          "abertura_ms": 554.2864999999999,
+          "primeiro_texto_ms": 646.4905,
+          "cpu_processo_ms": 1334.915
+        }
+      },
+      "textos_identicos": true
+    }
+  }
+}

@@ -18,8 +18,8 @@
 - [Chaves de API](#chaves-de-api)
 - [Assinaturas](#assinaturas)
 - [Atalhos e uso diário](#atalhos-e-uso-diário)
-- [Cópia de segurança antes de testar](#cópia-de-segurança-antes-de-testar)
-- [Ditado e edição em desenvolvimento](#ditado-e-edição-em-desenvolvimento)
+- [Cópia de segurança antes de atualizar](#cópia-de-segurança-antes-de-atualizar)
+- [Ditado e edição](#ditado-e-edição)
 - [Modo Assistente](#modo-assistente)
 - [Privacidade](#privacidade)
 - [Resolver problemas](#resolver-problemas)
@@ -28,12 +28,12 @@
 
 ## Instalar no Omarchy
 
-Confira com `omarchy version` se a versão é 4.5 ou mais recente. O Prosa ainda não está no AUR. Baixe `prosa-0.3.1-1-x86_64.pkg.tar.zst` somente da [página de versões do Prosa](https://github.com/fabiojansenbr/prosa/releases/latest) ou [compile um](#compilar-a-partir-do-código). Baixe também `SHA256SUMS`. Ele lista os pacotes de todos os sistemas. Na pasta do download, rode `sha256sum --ignore-missing -c SHA256SUMS`. Antes de instalar, confira se aparece `OK` ao lado do pacote que você baixou.
+Confira com `omarchy version` se a versão é 4.5 ou mais recente. O Prosa ainda não está no AUR. Baixe `prosa-0.4.0-1-x86_64.pkg.tar.zst` somente da [página de versões do Prosa](https://github.com/fabiojansenbr/prosa/releases/latest) ou [compile um](#compilar-a-partir-do-código). Baixe também `SHA256SUMS`. Ele lista os pacotes de todos os sistemas. Na pasta do download, rode `sha256sum --ignore-missing -c SHA256SUMS`. Antes de instalar, confira se aparece `OK` ao lado do pacote que você baixou.
 
 Na pasta do pacote x86_64, rode os comandos abaixo. Só o primeiro usa `sudo`.
 
 ```bash
-sudo pacman -U ./prosa-0.3.1-1-x86_64.pkg.tar.zst
+sudo pacman -U ./prosa-0.4.0-1-x86_64.pkg.tar.zst
 omarchy-install-dictation-prosa
 prosa
 ```
@@ -52,13 +52,13 @@ Baixe o instalador e `SHA256SUMS` somente da [página de versões do Prosa](http
 
 ### Windows (x64)
 
-1. Baixe `Prosa_0.3.1_x64-setup.exe`. Na pasta do download, rode `(Get-FileHash .\Prosa_0.3.1_x64-setup.exe -Algorithm SHA256).Hash` no PowerShell. Se a soma conferir, abra o instalador.
+1. Baixe `Prosa_0.4.0_x64-setup.exe`. Na pasta do download, rode `(Get-FileHash .\Prosa_0.4.0_x64-setup.exe -Algorithm SHA256).Hash` no PowerShell. Se a soma conferir, abra o instalador.
 2. O instalador não tem assinatura digital. Se o SmartScreen mostrar “O Windows protegeu o computador”, confira a origem do arquivo e clique em **Mais informações > Executar assim mesmo**.
 3. Instale o [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) se faltar. Conclua a instalação e permita que os aplicativos da área de trabalho usem o microfone. Teste num editor aberto sem privilégios de administrador.
 
 ### macOS 13 ou posterior
 
-1. Baixe `Prosa_0.3.1_aarch64.dmg` para Apple Silicon ou `Prosa_0.3.1_x64.dmg` para Intel. No Terminal, entre na pasta do download e rode `shasum -a 256 Prosa_0.3.1_aarch64.dmg`. No Intel, troque `aarch64` por `x64`.
+1. Baixe `Prosa_0.4.0_aarch64.dmg` para Apple Silicon ou `Prosa_0.4.0_x64.dmg` para Intel. No Terminal, entre na pasta do download e rode `shasum -a 256 Prosa_0.4.0_aarch64.dmg`. No Intel, troque `aarch64` por `x64`.
 2. Abra o DMG, arraste o Prosa para **Aplicativos** e tente abri-lo uma vez.
 3. O Prosa não tem certificado pago de desenvolvedor nem notarização da Apple. Se o macOS não conseguir verificar o desenvolvedor, confira a origem do arquivo. Em **Ajustes do Sistema > Privacidade e Segurança**, clique em **Abrir Mesmo Assim** e confirme.
 4. Autorize **Microfone** para gravar e **Acessibilidade** para usar os atalhos e colar o texto.
@@ -77,7 +77,7 @@ No Arch com Hyprland 0.57+ **sem Omarchy**, instale o pacote e acrescente esta l
 dofile("/usr/share/prosa/omarchy/hyprland.lua")
 ```
 
-No Sway ou X11, associe teclas aos [comandos](#atalhos-e-uso-diário), inclusive para cancelar. A colagem requer `wtype` no Sway ou `xclip` e `xdotool` no X11. Ao usar a versão 0.3.1 no X11, **Perguntar** ignora a seleção e mostra as respostas num cartão. Os comandos para abrir sites continuam funcionando. No GNOME e no KDE com Wayland, copie o texto do cartão.
+No Sway ou X11, associe teclas aos [comandos](#atalhos-e-uso-diário), inclusive para cancelar. A colagem requer `wtype` no Sway ou `xclip` e `xdotool` no X11. No X11, **Perguntar** ignora a seleção e mostra as respostas num cartão. Os comandos para abrir sites continuam funcionando. No GNOME e no KDE com Wayland, copie o texto do cartão.
 
 ## Ditado local
 
@@ -151,11 +151,15 @@ prosa toggle traduzir en
 
 O código precisa estar entre os idiomas de destino em **Ajustes**; sem ele, vale o primeiro. Trocar o idioma do Prosa também troca os idiomas de destino, a não ser que você já os tenha mudado. Use `prosa stop` para encerrar a gravação, `prosa cancel` para descartar, `prosa status --json` para ver o estado e `prosa show` para abrir a janela.
 
-## Cópia de segurança antes de testar
+<a id="cópia-de-segurança-antes-de-testar"></a>
 
-Antes de testar a [versão em desenvolvimento](novidades/em-desenvolvimento.md), encerre o Prosa e copie as pastas de preferências e dados indicadas em [Privacidade](#privacidade). Proteja a cópia, que pode incluir áudio, transcrições, atalhos e a biblioteca do Assistente. A migração é automática. Para voltar à 0.3.1, encerre o app, guarde o perfil de teste à parte e restaure a cópia anterior à migração.
+## Cópia de segurança antes de atualizar
 
-## Correções por aplicativo na versão em desenvolvimento
+Antes de instalar a [versão 0.4.0](novidades/0.4.0.md), encerre o Prosa e copie as pastas de preferências e dados indicadas em [Privacidade](#privacidade). Proteja a cópia, que pode incluir áudio, transcrições, atalhos e a biblioteca do Assistente. A migração é automática. Para voltar à 0.3.1, encerre o app, guarde o perfil da 0.4.0 à parte e restaure a cópia anterior à migração.
+
+<a id="correções-por-aplicativo-na-versão-em-desenvolvimento"></a>
+
+## Correções por aplicativo
 
 O Prosa prioriza no dicionário os termos presentes no título da janela, quando o contexto está habilitado, e os corrigidos com frequência no aplicativo. Somente palavras já cadastradas entram nessa lista. Se o sistema não identificar a janela a tempo, a transcrição ao vivo usa o dicionário geral.
 
@@ -163,7 +167,7 @@ Com **Aprender com as minhas correções** e o histórico ativos, o dicionário 
 
 Desligar o aprendizado ou escolher **Nunca** para o histórico suspende a criação e o uso dessas associações. Os termos do dicionário continuam disponíveis. As associações pertencem ao dicionário e não expiram com o histórico. Edite ou exclua uma palavra para apagar suas associações. O aviso de palavra nova permite desfazer a inclusão. Em terminais e em aplicativos sem acesso ao campo, use a inclusão manual.
 
-## Desempenho do ditado na versão em desenvolvimento
+## Desempenho do ditado
 
 Em **Início → Diagnóstico**, confira os tempos dos últimos 100 ditados colados na sessão. A mediana representa o meio da amostra. O p95 é o tempo que pelo menos 95% das medições não ultrapassaram. O total começa ao soltar o atalho e termina quando a colagem retorna. A revisão só aparece quando usada. As correções dependem do aprendizado e da possibilidade de observar a edição. Apagar as medidas preserva o histórico e o dicionário.
 
@@ -173,7 +177,9 @@ Use **Calibrar** com o motor livre. O teste compara os modelos instalados ou seu
 
 Em **Estilo**, **Pular a IA em frases prontas** vale para revisão leve de frases simples já pontuadas. Em **Ajustes**, **Adaptar à minha voz** usa ritmo e pausas e só reforça o volume se o reforço estiver ligado. Selecione cada microfone pelo nome para separar os perfis. A entrada padrão conta como uma só. Redefinir, desativar ou encerrar o Prosa apaga as medidas de voz. As duas opções começam desligadas.
 
-## Vocabulário do projeto na versão em desenvolvimento
+<a id="vocabulário-do-projeto-na-versão-em-desenvolvimento"></a>
+
+## Vocabulário do projeto
 
 1. Em **Dicionário → Vocabulário do projeto**, clique em **Escolher pasta**. O Prosa lê a pasta uma vez neste computador, sem manter vínculo nem salvar o nome ou o caminho no banco.
 2. Busque sugestões ou filtre por identificadores e bibliotecas. Marque cada termo ou use **Selecionar termos visíveis**. Confira também os itens selecionados que os filtros ocultaram.
@@ -181,7 +187,9 @@ Em **Estilo**, **Pular a IA em frases prontas** vale para revisão leve de frase
 
 Para editar, filtre por **De projetos** e clique na palavra. Para desfazer uma importação, abra a lista de importações de pastas, clique em **Remover** e confirme. O Prosa mantém as palavras anteriores e as que você editou.
 
-## Modo desenvolvedor na versão em desenvolvimento
+<a id="modo-desenvolvedor-na-versão-em-desenvolvimento"></a>
+
+## Modo desenvolvedor
 
 Ative **Estilo → Código → Modo desenvolvedor** e dite um trecho por vez. A opção começa desligada. Com revisão Leve ou Completa, diga “código camel case nome do cliente” para escrever `nomeDoCliente`. O modo Literal e as exceções por aplicativo continuam valendo. O limite de **Entregar sem a IA** preserva ditados curtos como vieram, inclusive os comandos. Para testar todos os exemplos, escolha **nenhum ditado**. Isso também permite a revisão normal por IA de frases curtas comuns.
 
@@ -198,7 +206,9 @@ Também pode dizer “camelo”, “sublinhado” e “classe” no lugar de “
 
 O Prosa insere texto. Não abre URLs, não consulta pastas e não executa o código. A formatação acontece no aparelho depois da transcrição, inclusive em **Repetir**. Com prefixo e categoria reconhecidos, a revisão por IA é dispensada mesmo quando falta conteúdo. Uma instrução não reconhecida segue o fluxo normal de revisão. A escolha do provedor de transcrição de áudio permanece a mesma.
 
-## Ditado e edição em desenvolvimento
+<a id="ditado-e-edição-em-desenvolvimento"></a>
+
+## Ditado e edição
 
 **Dicionário → Pacotes de vocabulário**. Escolha português, inglês ou espanhol, independentemente da interface. Abra Tecnologia, Medicina, Direito ou Engenharia para conferir os termos antes de clicar em **Instalar**. Os pacotes começam desligados. Os termos ativos podem chegar aos provedores de transcrição e revisão. **Desinstalar** preserva suas palavras e correções. O CSV não inclui os pacotes.
 
@@ -215,7 +225,7 @@ No Linux, Windows e macOS, os recursos de acessibilidade precisam identificar o 
 ## Modo Assistente
 
 1. Escolha Whisper local em **Modelos** e instale um modelo. Para notas, resumos e sugestões, escolha **Ollama local** ou a IA configurada em **Modelos**. Selecione **Sem IA de texto** para usar só transcrição, marcações e busca local.
-2. Abra **Assistente** na janela ou na bandeja. Escolha **Vídeo ou aula** ou **Reunião** e a saída que reproduz o som. Linux usa o monitor do PipeWire/PulseAudio, Windows usa WASAPI em modo compartilhado e macOS 13+ pede permissão para áudio do sistema pelo ScreenCaptureKit. A seleção por aplicativo está [em desenvolvimento](#captura-e-fontes-em-desenvolvimento).
+2. Abra **Assistente** na janela ou na bandeja. Escolha **Vídeo ou aula** ou **Reunião** e a saída que reproduz o som. Linux usa o monitor do PipeWire/PulseAudio, Windows usa WASAPI em modo compartilhado e macOS 13+ pede permissão para áudio do sistema pelo ScreenCaptureKit. No Mac, você pode [selecionar um aplicativo](#captura-e-fontes).
 3. Para consultar um projeto, use **Escolher pasta**, confira a lista e clique em **Usar estes arquivos**. Evite dados sigilosos. A filtragem não identifica todo segredo. Para refletir mudanças nos arquivos, selecione a pasta novamente antes da sessão.
    Ao escolher outro provedor, autorize o envio da transcrição, do resumo e das perguntas para esta sessão. O envio de trechos e caminhos de arquivos da base exige uma segunda autorização. Sem essa autorização, a consulta ao projeto fica neste computador. Durante a escuta, se a IA de texto não estiver habilitada para a base, o Prosa procura uma resposta direta na documentação e nos comentários do código. Abra **Ver fontes** para conferir os trechos. O provedor pode guardar o texto e cobrar por consulta. Pausar não desfaz envios anteriores.
 4. Avise os participantes e obtenha autorização. Outros aplicativos e notificações podem entrar na transcrição. Em reuniões, o microfone é opcional e independente do botão de mudo da chamada. Use fones. O modo discreto oculta o texto no indicador, mas a janela principal pode aparecer no compartilhamento.
@@ -226,7 +236,7 @@ No Linux, Windows e macOS, os recursos de acessibilidade precisam identificar o 
 
 Se quiser refazer a transcrição, abra **Salvar neste computador** e marque a opção de guardar o áudio antes de iniciar. Em **Transcrição**, escolha **Refazer transcrição com o áudio salvo**. A cópia mantém as notas e o prazo original. O áudio, o resumo e a conversa ficam na sessão anterior. Sem áudio, use **Corrigir texto**. Gere a análise de novo para incluir as correções.
 
-### Captura e fontes em desenvolvimento
+### Captura e fontes
 
 - No macOS 13+, marque **Ouvir apenas um aplicativo** e escolha o app aberto antes de iniciar. A escuta inclui todas as abas e janelas desse app. Se ele fechar ou reiniciar, selecione-o de novo. O Prosa interrompe a escuta sem mudar para o sistema inteiro. Linux e Windows capturam toda a saída escolhida.
 - Em **Reunião**, **Incluir meu microfone** ativa a redução local de eco com o som da saída como referência. Ainda pode haver eco ou perda de falas simultâneas. A gravação opcional preserva o áudio original.
@@ -242,7 +252,7 @@ Para deixar a tradução para depois, escolha **Resumo e conversa locais** e man
 
 Exporte em Markdown, TXT, PDF (páginas de imagem) ou SRT (legendas com horários aproximados). O Ollama local pode antecipar traduções provisórias. Só as confirmadas são salvas. Exportações e cópias de outros perfis têm retenção independente.
 
-### Revisão em desenvolvimento
+### Revisão
 
 - Antes da escuta, marque **Vozes e privacidade → Agrupar vozes do sistema (experimental)**. Em **Transcrição → Corrigir voz**, troque ou remova o rótulo de uma fala. **Nome para esta voz** vale para todo o grupo na sessão. Salve o campo vazio para retirar o nome. Os grupos não identificam pessoas.
 - Salve sessões com o mesmo **Projeto**. Em **Conversa → Comparar com outras sessões**, marque até quatro e use **Comparar decisões neste dispositivo** para conferir possíveis divergências. **Guardar seleção** memoriza só referências por 7, 30 ou 90 dias, respeitando o vencimento de cada sessão. Use **Marcar sessões da memória** para reutilizá-las. Ao perguntar, a IA escolhida pode receber trechos dessas sessões. **Excluir memória do projeto** preserva sessões e conversas.
@@ -309,7 +319,11 @@ No Linux, rode `prosa quit`, depois `prosa 2>&1 | tee ~/prosa.log` e reproduza o
 
 ## Atualizar e desinstalar
 
+Antes de atualizar, [faça uma cópia do perfil](#cópia-de-segurança-antes-de-atualizar). A versão 0.4.0 migra os bancos locais. Para instalar pelo aplicativo, abra **Ajustes → Atualizações → Procurar agora** e clique em **Atualizar**.
+
 Por padrão, o Prosa **avisa** quando sai uma versão nova. Enquanto está aberto, ele consulta o GitHub uma vez por dia, sem enviar nada sobre você. Mude em **Ajustes > Atualizações**, inclusive para **Não procurar**.
+
+O Prosa verifica a assinatura do projeto antes de instalar a atualização. Use o pacote do pacman no Arch ou Omarchy, o instalador NSIS no Windows ou o Prosa em Aplicativos no Mac. Se aparecer **Baixar**, siga as instruções de instalação manual abaixo.
 
 - **Arch e Omarchy**: clique em **Atualizar**. O Prosa baixa o pacote, confere a assinatura do projeto e usa o polkit para pedir a senha do sistema. Depois da instalação, o Prosa reabre. Se a janela de senha não aparecer, rode no terminal o comando que o Prosa mostra e abra o app de novo.
 - **Windows**: clique em **Atualizar** ou escolha **Instalar sozinho**.
@@ -319,7 +333,7 @@ Para atualizar à mão, feche o Prosa e baixe a [versão mais recente](https://g
 
 ```bash
 prosa quit
-sudo pacman -U ./prosa-0.3.1-1-x86_64.pkg.tar.zst
+sudo pacman -U ./prosa-0.4.0-1-x86_64.pkg.tar.zst
 prosa
 ```
 

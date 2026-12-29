@@ -1,0 +1,137 @@
+{
+  "ambiente": "Apple M2, Metal, Q8_0, idioma pt",
+  "sha256_lote": "45a94718b14b6d15aba9159ee7461be9d06170bc12f47792955c885a2ab240b0",
+  "sha256_adicionais": "852a796bc1c170edb576395cd24844fe91e90b0045bf89e14b20a8ca2bf26eab",
+  "condicoes": {
+    "preciso-neutro": {
+      "controles_com_texto": 0,
+      "original": {
+        "audios": 52,
+        "palavras": 257,
+        "erros": 51,
+        "vazios": 2,
+        "indevidos": 0,
+        "nomes": 9,
+        "técnicos": 3
+      },
+      "ruído": {
+        "audios": 52,
+        "palavras": 257,
+        "erros": 87,
+        "vazios": 2,
+        "indevidos": 0,
+        "nomes": 8,
+        "técnicos": 3
+      },
+      "sha256_textos": "3885b329e5a964219908ebfa2125ead4e75d83264a12f00de4d9181c5d5316e1",
+      "adicionais": {
+        "erros": 17,
+        "palavras": 53
+      }
+    },
+    "preciso-frase": {
+      "controles_com_texto": 0,
+      "original": {
+        "audios": 52,
+        "palavras": 257,
+        "erros": 47,
+        "vazios": 2,
+        "indevidos": 0,
+        "nomes": 11,
+        "técnicos": 5
+      },
+      "ruído": {
+        "audios": 52,
+        "palavras": 257,
+        "erros": 88,
+        "vazios": 2,
+        "indevidos": 0,
+        "nomes": 8,
+        "técnicos": 4
+      },
+      "sha256_textos": "6aaf30d9fe75967d044d867c13faaae77bd7ea07a28b457a0210c0fbfe093468",
+      "adicionais": {
+        "erros": 16,
+        "palavras": 53
+      }
+    },
+    "preciso-dicas": {
+      "controles_com_texto": 0,
+      "original": {
+        "audios": 52,
+        "palavras": 257,
+        "erros": 45,
+        "vazios": 2,
+        "indevidos": 0,
+        "nomes": 10,
+        "técnicos": 5
+      },
+      "ruído": {
+        "audios": 52,
+        "palavras": 257,
+        "erros": 87,
+        "vazios": 2,
+        "indevidos": 0,
+        "nomes": 7,
+        "técnicos": 4
+      },
+      "sha256_textos": "8599ccda27c3cc14f81d9508b27400c852f0c7d6963d44bcdf47aad78d2d4f12",
+      "adicionais": {
+        "erros": 18,
+        "palavras": 53
+      }
+    },
+    "small-frase": {
+      "controles_com_texto": 0,
+      "original": {
+        "audios": 52,
+        "palavras": 257,
+        "erros": 63,
+        "vazios": 1,
+        "indevidos": 1,
+        "nomes": 10,
+        "técnicos": 5
+      },
+      "ruído": {
+        "audios": 52,
+        "palavras": 257,
+        "erros": 112,
+        "vazios": 4,
+        "indevidos": 0,
+        "nomes": 9,
+        "técnicos": 5
+      },
+      "sha256_textos": "2b0931a48addb24fe4eb490ab8b116f826c767470d655e18f19f37b870a75b16",
+      "adicionais": {
+        "erros": 20,
+        "palavras": 53
+      }
+    },
+    "small-dicas": {
+      "controles_com_texto": 0,
+      "original": {
+        "audios": 52,
+        "palavras": 257,
+        "erros": 62,
+        "vazios": 1,
+        "indevidos": 1,
+        "nomes": 10,
+        "técnicos": 4
+      },
+      "ruído": {
+        "audios": 52,
+        "palavras": 257,
+        "erros": 109,
+        "vazios": 5,
+        "indevidos": 0,
+        "nomes": 9,
+        "técnicos": 5
+      },
+      "sha256_textos": "05f92e36ac9665db8b7bd2206dfa03fb15d35a25c089d88c2f54b23bba1fac63",
+      "adicionais": {
+        "erros": 18,
+        "palavras": 53
+      }
+    }
+  }
+}

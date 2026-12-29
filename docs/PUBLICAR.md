@@ -6,7 +6,7 @@ O Prosa instalado procura versões novas em `releases/latest/download/latest.jso
 2. Escreva `docs/novidades/X.Y.Z.md`. Ele vira o texto da página da versão.
 3. Com os testes verdes em `main`, crie a tag: `git tag vX.Y.Z && git push origin vX.Y.Z`.
 
-O fluxo [Pacotes](../.github/workflows/pacotes.yml) compila nos três sistemas, assina e publica. Se algo falhar, nada aparece para ninguém.
+O fluxo [Pacotes](../.github/workflows/pacotes.yml) compila nos três sistemas e assina os quatro arquivos do atualizador. Antes de publicar, confere as assinaturas com a chave pública do Prosa, a versão, as URLs e as somas. Também compara os seis pacotes de distribuição com os arquivos recebidos das compilações. Se uma dessas verificações falhar, a versão anterior continua disponível no aplicativo.
 
 Mudou só o empacotamento? Publique com uma versão nova mesmo assim: o app compara a versão, não o `pkgrel`.
 
@@ -23,6 +23,7 @@ A chave pública fica em `crates/prosa/tauri.conf.json`. A privada fica fora do 
 ```bash
 export TAURI_SIGNING_PRIVATE_KEY_PATH=CAMINHO/DA/CHAVE TAURI_SIGNING_PRIVATE_KEY_PASSWORD=
 scripts/assinar X.Y.Z PASTA_DOS_PACOTES PASTA_NOVA
+python3 scripts/ensaio-pacotes atualizacao --conferir X.Y.Z PASTA_DOS_PACOTES PASTA_NOVA
 gh release create vX.Y.Z --notes-file docs/novidades/X.Y.Z.md PASTA_NOVA/*
 ```
 

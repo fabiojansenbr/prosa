@@ -1,0 +1,341 @@
+{
+  "pacotes_sha256": {
+    "anterior": "c6feede98488e2971faf063e27047c09c843fd288cec3ff63e058bf9d360a2ce",
+    "x86_64": "b0a521c5dfcd00af1fbf2da597d6ef3993669a79e68ec8a51dce4a44152bb6eb",
+    "aarch64": "d5417395b3d8a0ee9f33c2513fe1d95e3ed0ed4fba267e543db4e4abf0d023db"
+  },
+  "ambiente": "Docker no Mac M2 com Linux ARM e x86_64 emulado",
+  "rodadas": [
+    {
+      "pacote": "anterior",
+      "servidor": "PipeWire",
+      "etapa": "regressao-eintr",
+      "modelo": "base-q8_0",
+      "rodada": "controle negativo",
+      "sha256_jsonl": "e36b9189248119140b69bd50ba5556b671ab8649fe8b672734d1b10fd88a6d39",
+      "aprovados": [],
+      "falhas": {
+        "regressao-eintr": "a thread de áudio não retomou a espera após EINTR"
+      },
+      "interrupcoes": [
+        [
+          "378",
+          "33"
+        ]
+      ],
+      "retomadas": [],
+      "entrega_ms": null
+    },
+    {
+      "pacote": "x86_64",
+      "servidor": "PipeWire",
+      "etapa": "regressao-eintr",
+      "modelo": "base-q8_0",
+      "rodada": "interrupção única",
+      "sha256_jsonl": "b17046821a68d5c6102b2d9e122b3e3847840187a5347360c9c5f2fa76834190",
+      "aprovados": [
+        "regressao-eintr"
+      ],
+      "falhas": {},
+      "interrupcoes": [
+        [
+          "338",
+          "34"
+        ]
+      ],
+      "retomadas": [
+        [
+          "338",
+          "34"
+        ]
+      ],
+      "entrega_ms": 9400
+    },
+    {
+      "pacote": "x86_64",
+      "servidor": "PipeWire",
+      "etapa": "essencial",
+      "modelo": "base-q8_0",
+      "rodada": "consulta inicial a 230 ms",
+      "sha256_jsonl": "3a0927710529dba87f4d4b1a03df07d454e10bcfd513677468508c327a83bb13",
+      "aprovados": [
+        "gtk",
+        "foot",
+        "tecla",
+        "troca-janela",
+        "atalho",
+        "cancelar",
+        "silencio",
+        "ruido",
+        "cauda",
+        "restaurar",
+        "sem-placa"
+      ],
+      "falhas": {},
+      "wav_normal_s": 3.64,
+      "wav_pausa_s": 3.62,
+      "durante": {
+        "tocador": true
+      },
+      "depois": {
+        "tocador": false
+      },
+      "clipboard": "anterior"
+    },
+    {
+      "pacote": "x86_64",
+      "servidor": "PipeWire",
+      "etapa": "essencial",
+      "modelo": "base-q8_0",
+      "rodada": "tocador a 40 ms",
+      "sha256_jsonl": "b53f244d78bf645a9911f5b44a6c37c0848e3f8d49034335a6374633399c39c0",
+      "aprovados": [
+        "gtk",
+        "foot",
+        "tecla",
+        "troca-janela",
+        "atalho",
+        "cancelar",
+        "silencio",
+        "ruido",
+        "cauda",
+        "restaurar",
+        "sem-placa"
+      ],
+      "falhas": {},
+      "wav_normal_s": 3.78,
+      "wav_pausa_s": 3.78,
+      "antes_do_audio": {
+        "tocador": false
+      },
+      "consulta_ms": 327,
+      "mudo_observado_ms": 529,
+      "durante": {
+        "tocador": true
+      },
+      "depois": {
+        "tocador": false
+      },
+      "clipboard": "anterior"
+    },
+    {
+      "pacote": "anterior",
+      "servidor": "PulseAudio",
+      "etapa": "regressao-eintr",
+      "modelo": "base-q8_0",
+      "rodada": "controle negativo",
+      "sha256_jsonl": "bf0a54e95659dc818242979c4927db3bc91cbd586c2be02cf4a2dbae2cd054c8",
+      "aprovados": [],
+      "falhas": {
+        "regressao-eintr": "a thread de áudio não retomou a espera após EINTR"
+      },
+      "interrupcoes": [
+        [
+          "310",
+          "33"
+        ]
+      ],
+      "retomadas": [],
+      "entrega_ms": null
+    },
+    {
+      "pacote": "x86_64",
+      "servidor": "PulseAudio",
+      "etapa": "regressao-eintr",
+      "modelo": "base-q8_0",
+      "rodada": "interrupção única",
+      "sha256_jsonl": "5d97eb48f29f6f5d799da9ffea542db580c5a2370b725364febb1398362e539a",
+      "aprovados": [
+        "regressao-eintr"
+      ],
+      "falhas": {},
+      "interrupcoes": [
+        [
+          "332",
+          "33"
+        ]
+      ],
+      "retomadas": [
+        [
+          "332",
+          "33"
+        ]
+      ],
+      "entrega_ms": 9578
+    },
+    {
+      "pacote": "x86_64",
+      "servidor": "PulseAudio",
+      "etapa": "essencial",
+      "modelo": "base-q8_0",
+      "rodada": "consulta inicial a 230 ms",
+      "sha256_jsonl": "934f85523fa6fd9504422330733717e3a2418b71e7ac4ad53598f8edd98d0510",
+      "aprovados": [
+        "gtk",
+        "foot",
+        "tecla",
+        "troca-janela",
+        "atalho",
+        "cancelar",
+        "silencio",
+        "ruido",
+        "cauda",
+        "sem-placa"
+      ],
+      "falhas": {
+        "restaurar": "não silenciou"
+      },
+      "wav_normal_s": 3.66,
+      "wav_pausa_s": 3.64,
+      "durante": {
+        "tocador": false
+      }
+    },
+    {
+      "pacote": "x86_64",
+      "servidor": "PulseAudio",
+      "etapa": "essencial",
+      "modelo": "base-q8_0",
+      "rodada": "tocador a 40 ms",
+      "sha256_jsonl": "d089781baa68b7ae8cf8a12c5f6bc6ae3adee039c2e1809afcece8656550f9bf",
+      "aprovados": [
+        "gtk",
+        "foot",
+        "tecla",
+        "troca-janela",
+        "atalho",
+        "cancelar",
+        "silencio",
+        "ruido",
+        "cauda",
+        "restaurar",
+        "sem-placa"
+      ],
+      "falhas": {},
+      "wav_normal_s": 3.64,
+      "wav_pausa_s": 3.64,
+      "antes_do_audio": {
+        "tocador": false
+      },
+      "consulta_ms": 385,
+      "mudo_observado_ms": 1207,
+      "durante": {
+        "tocador": true
+      },
+      "depois": {
+        "tocador": false
+      },
+      "clipboard": "anterior"
+    },
+    {
+      "pacote": "x86_64",
+      "servidor": "PulseAudio",
+      "etapa": "essencial",
+      "modelo": "base-q8_0",
+      "rodada": "aguardar confirmação do mudo",
+      "sha256_jsonl": "c0f8929d6e730c4523c621ba7fe3c62d19c08185adecf41ab4e5ceb05d2881ed",
+      "aprovados": [
+        "gtk",
+        "foot",
+        "tecla",
+        "troca-janela",
+        "atalho",
+        "cancelar",
+        "silencio",
+        "ruido",
+        "cauda",
+        "restaurar",
+        "sem-placa"
+      ],
+      "falhas": {},
+      "wav_normal_s": 3.64,
+      "wav_pausa_s": 3.64,
+      "antes_do_audio": {
+        "tocador": false
+      },
+      "consulta_ms": 348,
+      "mudo_observado_ms": 2145,
+      "durante": {
+        "tocador": true
+      },
+      "depois": {
+        "tocador": false
+      },
+      "clipboard": "anterior"
+    },
+    {
+      "pacote": "x86_64",
+      "servidor": "PipeWire",
+      "etapa": "comandos",
+      "modelo": "small-q8_0",
+      "rodada": "WAV direto",
+      "sha256_jsonl": "9865621f25e4a6453ed35224c6f5b123cd4bce8adb204e7a2cf6fe7f2f581583",
+      "aprovados": [
+        "editar",
+        "desfazer",
+        "troca-selecao",
+        "troca-janela",
+        "troca-campo",
+        "atalho-terminal",
+        "atalho-texto"
+      ],
+      "falhas": {}
+    },
+    {
+      "pacote": "aarch64",
+      "servidor": "PipeWire",
+      "etapa": "regressao-eintr",
+      "modelo": "base-q8_0",
+      "rodada": "interrupção única",
+      "sha256_jsonl": "e2ad3c301ffdee609290d539b51a506f66515a6fd56a5cb62a17d76a5f63b70a",
+      "aprovados": [
+        "regressao-eintr"
+      ],
+      "falhas": {},
+      "interrupcoes": [
+        [
+          "27026",
+          "35"
+        ]
+      ],
+      "retomadas": [
+        [
+          "27026",
+          "35"
+        ]
+      ],
+      "entrega_ms": 298
+    },
+    {
+      "pacote": "aarch64",
+      "servidor": "PipeWire",
+      "etapa": "essencial",
+      "modelo": "base-q8_0",
+      "rodada": "consulta inicial a 230 ms",
+      "sha256_jsonl": "6433e97487a4d1b9a20e81d95604ae0af0c6293ef67e07514fa318dcba169fe2",
+      "aprovados": [
+        "gtk",
+        "foot",
+        "tecla",
+        "troca-janela",
+        "atalho",
+        "cancelar",
+        "silencio",
+        "ruido",
+        "cauda",
+        "restaurar",
+        "sem-placa"
+      ],
+      "falhas": {},
+      "wav_normal_s": 3.62,
+      "wav_pausa_s": 3.62,
+      "durante": {
+        "tocador": true
+      },
+      "depois": {
+        "tocador": false
+      },
+      "clipboard": "anterior"
+    }
+  ]
+}

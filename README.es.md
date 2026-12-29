@@ -42,24 +42,24 @@ Dictado por voz de código abierto para Linux, Windows y macOS. Dicta sin conexi
 
 ## Instalación
 
-Descarga los archivos solo desde la [página de versiones de Prosa](https://github.com/fabiojansenbr/prosa/releases/latest). Los nombres corresponden a la versión 0.3.1. [Consulta qué se ha probado](#pruebas).
+Descarga los archivos solo desde la [página de versiones de Prosa](https://github.com/fabiojansenbr/prosa/releases/latest). Los nombres corresponden a la versión 0.4.0. [Consulta qué se ha probado](#pruebas). [Novedades de la versión 0.4.0](docs/novidades/0.4.0.md).
 
 ### Linux (Omarchy y Arch)
 
-1. Descarga `prosa-0.3.1-1-x86_64.pkg.tar.zst`. En Omarchy, comprueba con `omarchy version` que tienes la versión 4.5 o posterior.
-2. En la carpeta de descarga, ejecuta `sudo pacman -U ./prosa-0.3.1-1-x86_64.pkg.tar.zst`.
+1. Descarga `prosa-0.4.0-1-x86_64.pkg.tar.zst`. En Omarchy, comprueba con `omarchy version` que tienes la versión 4.5 o posterior.
+2. En la carpeta de descarga, ejecuta `sudo pacman -U ./prosa-0.4.0-1-x86_64.pkg.tar.zst`.
 3. En Omarchy, ejecuta `omarchy-install-dictation-prosa` para configurar los atajos. En Arch sin Omarchy, sigue la [guía para otros escritorios](docs/INSTALACION.md#otros-escritorios-linux).
 4. Ejecuta `prosa`.
 
 ### Windows (x64)
 
-1. Descarga y abre `Prosa_0.3.1_x64-setup.exe`.
+1. Descarga y abre `Prosa_0.4.0_x64-setup.exe`.
 2. El instalador no tiene firma digital. Si SmartScreen muestra «Windows protegió su PC», comprueba el origen del archivo y selecciona **Más información > Ejecutar de todas formas**.
 3. Termina la instalación y permite que las aplicaciones de escritorio usen el micrófono.
 
 ### macOS 13 o posterior
 
-1. Descarga `Prosa_0.3.1_aarch64.dmg` para Apple Silicon o `Prosa_0.3.1_x64.dmg` para Intel.
+1. Descarga `Prosa_0.4.0_aarch64.dmg` para Apple Silicon o `Prosa_0.4.0_x64.dmg` para Intel.
 2. Abre el DMG, arrastra Prosa a **Aplicaciones** e intenta abrirlo una vez.
 3. Prosa no tiene un certificado de desarrollador de pago. Si macOS no puede verificar al desarrollador, comprueba el origen del archivo. En **Ajustes del Sistema > Privacidad y seguridad**, pulsa **Abrir igualmente** y confirma.
 4. Concede los permisos de **Micrófono** para grabar y **Accesibilidad** para usar los atajos y pegar el texto.
@@ -92,13 +92,17 @@ La suscripción solo sirve para texto, a través de la aplicación de terminal d
 
 ## Actualizaciones
 
+Antes de actualizar, [haz una copia del perfil](docs/INSTALACION.md#copia-de-seguridad-antes-de-actualizar). La versión 0.4.0 migra las bases de datos locales. Abre **Ajustes → Actualizaciones → Buscar ahora** y pulsa **Actualizar**.
+
 De forma predeterminada, Prosa **te avisa** cuando sale una versión nueva. Mientras está abierto, consulta GitHub una vez al día sin enviar nada sobre ti. Cámbialo en **Ajustes > Actualizaciones**, donde también puedes elegir **No buscar**.
+
+Prosa verifica la firma del proyecto antes de instalar la actualización. Usa el paquete de pacman en Arch u Omarchy, el instalador NSIS en Windows o Prosa en Aplicaciones en Mac. Si aparece **Descargar**, sigue las instrucciones de instalación manual que se indican a continuación.
 
 - **Arch y Omarchy**: haz clic en **Actualizar**. Prosa descarga el paquete, comprueba la firma del proyecto, pide la contraseña del sistema y se vuelve a abrir en la versión nueva.
 - **Windows**: haz clic en **Actualizar** o elige **Instalar automáticamente**.
 - **macOS**: haz clic en **Actualizar**. Después, macOS puede volver a pedir los permisos de Micrófono y Accesibilidad.
 
-Para actualizar a mano, cierra Prosa e instala la [última versión](https://github.com/fabiojansenbr/prosa/releases/latest). En Arch, ejecuta `sudo pacman -U ./prosa-0.3.1-1-x86_64.pkg.tar.zst` con el nuevo nombre del archivo y vuelve a abrir Prosa.
+Para actualizar a mano, cierra Prosa e instala la [última versión](https://github.com/fabiojansenbr/prosa/releases/latest). En Arch, ejecuta `sudo pacman -U ./prosa-0.4.0-1-x86_64.pkg.tar.zst` con el nuevo nombre del archivo y vuelve a abrir Prosa.
 
 ## Privacidad
 

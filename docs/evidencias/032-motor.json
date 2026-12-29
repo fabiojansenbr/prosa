@@ -1,0 +1,143 @@
+{
+  "ambiente": "macOS 26.5.2, Apple M2, PowerShell 7.6.5",
+  "motor_windows_executado": false,
+  "comparador_com_medidor_macos": {
+    "referencia": "a sicília é a maior ilha do mar mediterrâneo",
+    "arquivos": {
+      "medir.exe": "C86F20F59F6A89B333D81A6991075A948C172E7778C0789968E11DA17BA59C09",
+      "ggml-small-q8_0.bin": "49C8FB02B65E6049D5FA6C04F81F53B867B5EC9540406812C643F177317F779F",
+      "fala3.wav": "88C48629BDB0B92AB5590C22E919E1A877866262B5111A58D140FBA9E8DFD111"
+    },
+    "dispositivos": [
+      "cpu",
+      "metal:Apple M2"
+    ],
+    "medidas": [
+      {
+        "aparelho": "cpu",
+        "tentativa": 1,
+        "ms": 173.947875,
+        "texto": "A Sicília é a maior ilha do mar Mediterrâneo.",
+        "igual_referencia": true,
+        "igual_cpu": null
+      },
+      {
+        "aparelho": "cpu",
+        "tentativa": 2,
+        "ms": 212.63675,
+        "texto": "A Sicília é a maior ilha do mar Mediterrâneo.",
+        "igual_referencia": true,
+        "igual_cpu": null
+      },
+      {
+        "aparelho": "metal:Apple M2",
+        "tentativa": 1,
+        "ms": 96.522708,
+        "texto": "A Sicília é a maior ilha do mar Mediterrâneo.",
+        "igual_referencia": true,
+        "igual_cpu": true
+      },
+      {
+        "aparelho": "metal:Apple M2",
+        "tentativa": 2,
+        "ms": 133.13679100000002,
+        "texto": "A Sicília é a maior ilha do mar Mediterrâneo.",
+        "igual_referencia": true,
+        "igual_cpu": true
+      }
+    ],
+    "erros": []
+  },
+  "medidas_diretas_macos": [
+    {
+      "aparelho": "metal:Apple M2",
+      "arquivo": "fala3.wav",
+      "carga": 4.61279296875,
+      "fala_s": 3.92,
+      "modelo": "ggml-small-q8_0.bin",
+      "ms": 132.038875,
+      "soltar_ms": 0,
+      "texto": "A Sicília é a maior ilha do mar Mediterrâneo."
+    },
+    {
+      "aparelho": "metal:Apple M2",
+      "arquivo": "fala3.wav",
+      "carga": 4.61279296875,
+      "fala_s": 3.92,
+      "modelo": "ggml-small-q8_0.bin",
+      "ms": 204.927458,
+      "soltar_ms": 0,
+      "texto": "A Sicília é a maior ilha do mar Mediterrâneo."
+    },
+    {
+      "aparelho": "cpu",
+      "arquivo": "fala3.wav",
+      "carga": 8.22705078125,
+      "fala_s": 3.92,
+      "modelo": "ggml-small-q8_0.bin",
+      "ms": 479.293541,
+      "soltar_ms": 0,
+      "texto": "A Sicília é a maior ilha do mar Mediterrâneo."
+    },
+    {
+      "aparelho": "cpu",
+      "arquivo": "fala3.wav",
+      "carga": 13.25341796875,
+      "fala_s": 3.92,
+      "modelo": "ggml-small-q8_0.bin",
+      "ms": 2757.321625,
+      "soltar_ms": 0,
+      "texto": "A Sicília é a maior ilha do mar Mediterrâneo."
+    }
+  ],
+  "medidor_windows_x64": {
+    "sha256": "2ac5e4ef71b112c2231c8f64a0de5722e411079d37d390b2d0d1b1167c4b1bf3",
+    "bytes": 50537472,
+    "subsistema": "console",
+    "importacoes": [
+      "advapi32.dll",
+      "api-ms-win-core-synch-l1-2-0.dll",
+      "api-ms-win-crt-convert-l1-1-0.dll",
+      "api-ms-win-crt-environment-l1-1-0.dll",
+      "api-ms-win-crt-filesystem-l1-1-0.dll",
+      "api-ms-win-crt-heap-l1-1-0.dll",
+      "api-ms-win-crt-locale-l1-1-0.dll",
+      "api-ms-win-crt-math-l1-1-0.dll",
+      "api-ms-win-crt-multibyte-l1-1-0.dll",
+      "api-ms-win-crt-private-l1-1-0.dll",
+      "api-ms-win-crt-runtime-l1-1-0.dll",
+      "api-ms-win-crt-stdio-l1-1-0.dll",
+      "api-ms-win-crt-string-l1-1-0.dll",
+      "api-ms-win-crt-time-l1-1-0.dll",
+      "api-ms-win-crt-utility-l1-1-0.dll",
+      "bcryptprimitives.dll",
+      "kernel32.dll",
+      "ntdll.dll",
+      "userenv.dll",
+      "ws2_32.dll"
+    ],
+    "spirv_identicos": 1577
+  },
+  "testes_simulados_comparador": [
+    "duas",
+    "cpu",
+    "lista",
+    "semcpu",
+    "repetido",
+    "fallback",
+    "falha",
+    "tempo",
+    "tipo",
+    "texto",
+    "erro",
+    "modelo",
+    "arquivo",
+    "json",
+    "extra",
+    "incompleto",
+    "alterado medir.exe",
+    "alterado fala3.wav",
+    "alterado ggml-small-q8_0.bin",
+    "soma repetida"
+  ]
+}

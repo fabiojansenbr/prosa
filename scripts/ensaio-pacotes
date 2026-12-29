@@ -87,7 +87,7 @@ def sums(files):
                    for name, data in sorted(files.items()))
 
 
-def validate_manifest(out, originals, version, names, public, env):
+def validate_manifest(out, originals, version, names, public, env, *, prefix=OFFLINE):
     # As referências vêm de antes da assinatura, inclusive para os DMGs.
     if {p.name for p in out.iterdir()} != {*originals, "latest.json", "SHA256SUMS"}:
         raise ValueError("Conjunto de arquivos inesperado")
@@ -121,7 +121,7 @@ def validate_manifest(out, originals, version, names, public, env):
             (hashlib.blake2b(originals[name]).digest(), signature[10:]),
             (signature[10:] + comment, base64.b64decode(lines[3], validate=True)),
         ])
-    result = subprocess.run([*OFFLINE, "node", "-e", """
+    result = subprocess.run([*prefix, "node", "-e", """
         const { createPublicKey, verify } = require("node:crypto");
         const { x, checks } = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
         const key = createPublicKey({format: "jwk", key: {kty: "OKP", crv: "Ed25519", x}});
@@ -149,7 +149,7 @@ def package_names(version):
 def manifesto(base):
     # Os arquivos são marcadores, inclusive o .exe. Só o contrato de distribuição é exercitado.
     env = tauri_env(base)
-    version = "0.3.1"
+    version = json.loads((ROOT / "ui/package.json").read_text())["version"]
     inputs, out = base / "entradas", base / "saida"
     inputs.mkdir()
     names = package_names(version)
@@ -322,11 +322,34 @@ def macos(base):
         print(f"macOS {cpu} OK — instalação, arquivo truncado, troca e restauração.")
 
 
+def updater_key():
+    config = json.loads((ROOT / "crates/prosa/tauri.conf.json").read_text())
+    public = base64.b64decode(config["plugins"]["updater"]["pubkey"], validate=True).splitlines()
+    key = base64.b64decode(public[1], validate=True)
+    if len(key) != 42 or key[:2] != b"Ed":
+        raise ValueError("Formato de chave pública inesperado")
+    return key
+
+
+def verify_update(version, source, out):
+    """Confere os arquivos assinados com a chave do app antes de publicar."""
+    names = package_names(version)
+    expected = {*names.values(), f"Prosa_{version}_x64.dmg", f"Prosa_{version}_aarch64.dmg"}
+    originals = {}
+    for path in source.rglob("*"):
+        if path.is_file() and path.name in expected:
+            if path.name in originals or not path.stat().st_size:
+                raise ValueError(f"Pacote duplicado ou vazio: {path.name}")
+            originals[path.name] = path.read_bytes()
+    if originals.keys() != expected:
+        raise ValueError(f"Faltam pacotes: {sorted(expected - originals.keys())}")
+    validate_manifest(out, originals, version, names, updater_key(), {"PATH": os.environ["PATH"]}, prefix=[])
+    print(f"{version} OK — seis pacotes, quatro assinaturas e sete somas.")
+
+
 def released(source, work, version):
     """Cópia privada, verificada com a chave de atualização do repositório."""
-    config = json.loads((ROOT / "crates/prosa/tauri.conf.json").read_text())
-    public = base64.b64decode(config["plugins"]["updater"]["pubkey"]).splitlines()
-    key = base64.b64decode(public[1], validate=True)
+    key = updater_key()
     names = package_names(version)
     files = [*names.values(), f"Prosa_{version}_x64.dmg", f"Prosa_{version}_aarch64.dmg"]
     originals = {name: (source / name).read_bytes() for name in files}
@@ -458,12 +481,15 @@ def distribuicoes(base, args):
 if __name__ == "__main__":
     tests = {"arch": arch, "assistente": assistente, "macos": macos, "manifesto": manifesto}
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("sistema", choices=[*tests, "distribuicoes"])
+    parser.add_argument("sistema", choices=[*tests, "distribuicoes", "atualizacao"])
+    parser.add_argument("--conferir", nargs=3, metavar=("VERSAO", "PACOTES", "ASSINADOS"))
     parser.add_argument("--versoes", nargs=2, type=Path, metavar=("PASTA_030", "PASTA_031"))
     parser.add_argument("--arch", metavar="IMAGEM", help="ensaiar o Arch na imagem local preparada")
     parser.add_argument("--dmg-local", type=Path, help="testar também o DMG arm64 recém-compilado")
     parser.add_argument("--dmg-local-x64", type=Path, help="testar também o DMG x64 recém-compilado")
     args = parser.parse_args()
+    if (args.sistema == "atualizacao") != bool(args.conferir):
+        parser.error("Use atualizacao com --conferir VERSAO PACOTES ASSINADOS")
     if (args.sistema == "distribuicoes") != bool(args.versoes):
         parser.error("Use distribuicoes com --versoes PASTA_030 PASTA_031")
     if (args.arch or args.dmg_local or args.dmg_local_x64) and not args.versoes:
@@ -475,7 +501,10 @@ if __name__ == "__main__":
         base.mkdir()
         if args.sistema in ("arch", "assistente"):
             base.chmod(0o755)
-        if args.versoes:
+        if args.conferir:
+            version, inputs, output = args.conferir
+            verify_update(version, Path(inputs), Path(output))
+        elif args.versoes:
             distribuicoes(base, args)
         else:
             tests[args.sistema](base)

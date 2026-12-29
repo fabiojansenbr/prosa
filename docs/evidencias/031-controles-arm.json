@@ -1,0 +1,20 @@
+{
+  "roteiro_sha256": "b99b8fa8f8787c278b32342d5ccf9c87dc7658e7f42bf630503326dbc9549b67",
+  "ciclo_sha256": "c0f5d025ef49f6d3e5c7d9d2f042415723cd52e505c27e8137c7cb824c170335",
+  "comando": "scripts/ensaio-arch-arm-local sha256:5c14c82e3225294d6eef53ff1ab10118c56668c3801b4ef6ee1a60462bdbcbe8 release/validacao-2026-12-29-r10/arch-aarch64 release/validacao-2026-12-29-r12/arch-aarch64 > ciclo.json",
+  "indice": [
+    "R10",
+    "R12"
+  ],
+  "repeticao_identica": true,
+  "recusas_adicionais": [
+    "Pacotes idênticos",
+    "SHA-256 divergente do manifesto",
+    "Conteúdo divergente no marcador de assistant/library.sqlite3 após troca em cópia descartável do roteiro"
+  ],
+  "ambiente": "Arch Linux ARM em Docker descartável no Mac, sem rede. Somente dois pacotes montados em modo de leitura. O aplicativo e a CLI foram chamados apenas com --version, como conta sem privilégios.",
+  "limites": [
+    "Os marcadores simulam arquivos de dados. Não houve migração de banco de dados.",
+    "R10 e R12 são compilações 0.3.1-1. Valida a substituição e a restauração explícitas pelo pacman, sem atualização entre versões."
+  ]
+}

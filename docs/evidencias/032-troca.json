@@ -1,0 +1,68 @@
+{
+  "sha256": {
+    "ggml-small-q8_0.bin": "49c8fb02b65e6049d5fa6c04f81f53b867b5ec9540406812c643f177317f779f",
+    "fala3.wav": "88c48629bdb0b92ab5590c22e919e1a877866262b5111a58d140fba9e8dfd111",
+    "novo.src": "9fe9606ad62d0b6976a345f88c7a2ae31169f2be2d27ea4a70fa2b2110670f66",
+    "anterior.src": "45a8f7b85193f4d22849479e4384cc2398b771625e713c0579900e9784b5e30a",
+    "libprosa_local-7d64c0cfb9538284.rlib": "6d7b7c4c9b8efefb2e57f8ee0cfaeb62ee47715320ce4e9b64cb5138374db92e"
+  },
+  "gpu": "metal:Apple M2",
+  "runs": [
+    {
+      "meter": "novo",
+      "break_gpu_after": 3,
+      "exit": 1,
+      "rows": [],
+      "stdout_measurements": 0,
+      "header": "ggml-small-q8_0.bin em Apple M2 (Metal); abrir 2366 ms, aquecer 562 ms, 5 s de fala 133 ms, memória 521 MB",
+      "summary": null,
+      "error": "Error: \"O motor recorreu a outro dispositivo (cpu)\""
+    },
+    {
+      "meter": "anterior",
+      "break_gpu_after": 3,
+      "exit": 0,
+      "rows": [
+        "metal:Apple M2"
+      ],
+      "stdout_measurements": 1,
+      "header": "ggml-small-q8_0.bin em Apple M2 (Metal); abrir 444 ms, aquecer 398 ms, 5 s de fala 126 ms, memória 524 MB",
+      "summary": "1 medidas: mediana 289 ms, pior 289 ms, memória 600 MB, aparelho cpu",
+      "error": ""
+    },
+    {
+      "meter": "novo",
+      "break_gpu_after": 1,
+      "exit": 1,
+      "rows": [],
+      "stdout_measurements": 0,
+      "header": null,
+      "summary": null,
+      "error": "Error: \"O motor recorreu a outro dispositivo (cpu)\""
+    },
+    {
+      "meter": "anterior",
+      "break_gpu_after": 1,
+      "exit": 0,
+      "rows": [
+        "cpu"
+      ],
+      "stdout_measurements": 1,
+      "header": "ggml-small-q8_0.bin em Processador (Cpu); abrir 390 ms, aquecer 2640 ms, 5 s de fala 278 ms, memória 594 MB",
+      "summary": "1 medidas: mediana 270 ms, pior 270 ms, memória 600 MB, aparelho cpu",
+      "error": ""
+    },
+    {
+      "meter": "novo",
+      "break_gpu_after": null,
+      "exit": 0,
+      "rows": [
+        "metal:Apple M2"
+      ],
+      "stdout_measurements": 1,
+      "header": "ggml-small-q8_0.bin em Apple M2 (Metal); abrir 385 ms, aquecer 372 ms, 5 s de fala 122 ms, memória 524 MB",
+      "summary": "1 medidas: mediana 119 ms, pior 119 ms, memória 530 MB, aparelho metal:Apple M2",
+      "error": ""
+    }
+  ]
+}

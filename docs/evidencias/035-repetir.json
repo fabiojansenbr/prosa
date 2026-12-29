@@ -1,0 +1,33 @@
+{
+  "ambiente": "Apple M2, Metal, Small Q8_0",
+  "sha256_lote": "45a94718b14b6d15aba9159ee7461be9d06170bc12f47792955c885a2ab240b0",
+  "sha256_modelo": "49c8fb02b65e6049d5fa6c04f81f53b867b5ec9540406812c643f177317f779f",
+  "sha256_avaliador": {
+    "R15": "e6c6b48217aa3a475f02070f0653fcb684e3b535e952eec80f15ed83f444ed6d",
+    "R16": "774017f601e75d9bfd5c7e71a2d53a0991d6d83265fe9a33b69224ddc89d3b91"
+  },
+  "sha256_decodificador": {
+    "R15": "0b2269701f9729a6e7164339683457e718edf19b9ade0c4fb4c59f7f53bcd022",
+    "R16": "17ece8da7a4dbaafb24e1a0d6d47667c922b6f3daeb7922ea44d11e5e586c56f"
+  },
+  "comparacao": {
+    "sem": {
+      "quantidade": 105,
+      "silencio": "",
+      "sha256_textos": "e0d4368f72d1c34e7e090ef2c8e5f351c74e7c7d4549d01c6cab7bfa9f9ea23f",
+      "diferencas": 0
+    },
+    "com": {
+      "quantidade": 105,
+      "silencio": "",
+      "sha256_textos": "5add29dc1e445754cd9d7d47bcb1d5e188e9fe571bd49791d3d40e8520ec38d7",
+      "diferencas": 0
+    },
+    "repetir": {
+      "quantidade": 105,
+      "silencio": "",
+      "sha256_textos": "de9866be839ee1388c9608303d6a68ab792057c18cbd5183caa7bc021d9c52cc",
+      "diferencas": 0
+    }
+  }
+}
