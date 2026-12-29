@@ -1,0 +1,59 @@
+{
+  "data": "2026-12-29",
+  "ambiente": "Omarchy x86_64, contêineres sem rede, Sway e áudio virtuais, CPU",
+  "pacote_sha256": "0c0eb4e39c941edfb8ae6be451a3a3917396f1d63804c2ee537b51c2f59f7ce8",
+  "executavel_sha256": "ae723e5df6737b2a7cb903b500e1036a6016eca01454fa1a2ea03332d7809d0b",
+  "casos": {
+    "bandeja": {
+      "sem-observador": true,
+      "com-observador": true
+    },
+    "essencial": {
+      "gtk": true,
+      "foot": true,
+      "tecla": true,
+      "troca-janela": true,
+      "atalho": true,
+      "cancelar": true,
+      "silencio": true,
+      "ruido": true,
+      "cauda": true,
+      "restaurar": true,
+      "sem-placa": true
+    },
+    "protecao": {
+      "f8-atalho-desfazer": true,
+      "troca-para-senha": true,
+      "inicio-em-senha": true,
+      "detector-de-alteracao": true
+    },
+    "comandos": {
+      "editar": true,
+      "desfazer": true,
+      "troca-selecao": true,
+      "troca-janela": true,
+      "troca-campo": true,
+      "atalho-terminal": true,
+      "atalho-texto": true
+    },
+    "regressao-eintr": {
+      "regressao-eintr": true
+    },
+    "writer": {
+      "editar": true,
+      "desfazer": true,
+      "janela": true,
+      "selecao": true,
+      "atalho": true,
+      "ctrl-z": true
+    }
+  },
+  "resultados_jsonl_sha256": {
+    "bandeja": "9ea93e9a36997fc1bc52fefdd1a192ca3a8890ed8236b7148d26a746c762aeaf",
+    "essencial": "3f0505301e0cd05db9e1569ea6eb6f5a84ae2ff76b8b4531a7cbb6be3b50317a",
+    "protecao": "31667504c761d550467b6692adb6380cd419c21667404a6f80c5c5ebc4819be3",
+    "comandos": "578544d6b4873e92dea31d77bb71c50d96b95e8b8220489d27ef2df4331f2bbd",
+    "regressao-eintr": "c01d36b336860710f5bfa2fd2bcc45d237b67203426964f01dd1016a00126312",
+    "writer": "c61c14bfe786cee732ba690b004235e2869b01797c3fdf4e3e7ea8311bafab11"
+  }
+}

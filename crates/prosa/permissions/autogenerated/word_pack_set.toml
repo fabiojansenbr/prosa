@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-word-pack-set"
+description = "Enables the word_pack_set command without any pre-configured scope."
+commands.allow = ["word_pack_set"]
+
+[[permission]]
+identifier = "deny-word-pack-set"
+description = "Denies the word_pack_set command without any pre-configured scope."
+commands.deny = ["word_pack_set"]

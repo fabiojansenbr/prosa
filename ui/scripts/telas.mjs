@@ -24,8 +24,24 @@ const shots = [
   ['historico-longo', '/?pagina=historico&estado=longo', wide],
   ['dicionario-longo', '/?pagina=dicionario&estado=longo', narrow],
   ['historico-aberto', '/?pagina=historico', wide, (p) => p.locator('article .cabeca').first().click().then(() => p.getByText(t('O que mudou')).click())],
+  ...[wide, narrow].map(size => [`historico-incertas-${size[0]}`, '/?pagina=historico&estado=incertas', size, async (p) => {
+    await p.locator('article .cabeca').first().click()
+    await p.getByRole('button', { name: t('Revisar palavra incerta “{palavra}”', { palavra: 'Hiprland' }) }).click()
+    await p.getByRole('button', { name: 'Hyprland', exact: true }).waitFor()
+  }]),
   ['historico-longo-aberto', '/?pagina=historico&estado=longo', wide, (p) => p.locator('article .cabeca').first().click()],
   ['inicio-cartao', '/?pagina=inicio', wide, (p) => p.getByRole('button', { name: t('Fazer cartão') }).click().then(() => p.waitForTimeout(400))],
+  ...[wide, narrow].map(size => [`inicio-diagnostico-${size[0]}`, '/?pagina=inicio&local=pronto', size, async (p) => {
+    await p.getByRole('button', { name: t('Ver medições') }).click()
+    await p.getByRole('table', { name: t('Tempos do ditado') }).waitFor()
+    await p.getByRole('button', { name: t('Apagar medições') }).scrollIntoViewIfNeeded()
+  }]),
+  ...[wide, narrow].map(size => [`dicionario-projeto-${size[0]}`, '/?pagina=dicionario', size, async (p) => {
+    await p.getByRole('button', { name: t('Escolher pasta') }).click()
+    const dialog = p.getByRole('dialog')
+    await dialog.getByRole('checkbox', { name: /PedidoCliente/ }).check()
+    await dialog.getByRole('combobox').selectOption('library')
+  }]),
   ['dicionario-desfazer', '/?pagina=dicionario', wide, async (p) => {
     await p.locator('li input[type=checkbox]').nth(1).check()
     await p.locator('li input[type=checkbox]').nth(4).check()
@@ -48,7 +64,17 @@ const shots = [
     await p.getByRole('button', { name: t('Atualizar'), exact: true }).click()
     await p.getByText('sudo /usr/lib/prosa/instalar-pacote').waitFor()
   }],
+  ...[wide, narrow].map(size => [`estilo-edicao-${size[0]}`, '/?pagina=estilo', size, async (p) => {
+    const toggle = p.getByText(t('Ver comandos de edição'), { exact: true })
+    await toggle.focus()
+    await p.keyboard.press('Enter')
+    await p.getByText(t('Editar texto, desfazer'), { exact: false }).first().waitFor()
+  }]),
   ['estilo-perfil', '/?pagina=estilo', narrow, (p) => p.getByText(t('Faltam {n} ditados revisados.', { n: 3 })).scrollIntoViewIfNeeded()],
+  ...[wide, narrow].map(size => [`estilo-desenvolvedor-${size[0]}`, '/?pagina=estilo', size, async (p) => {
+    await p.getByRole('switch', { name: t('Modo desenvolvedor') }).check()
+    await p.getByRole('table', { name: t('Exemplos de ditado de código') }).scrollIntoViewIfNeeded()
+  }]),
   ['ajustes-captura', '/?pagina=ajustes', wide, async (p) => {
     await p.getByRole('button', { name: t('Adicionar atalho para {nome}', { nome: t('Ditar') }) }).click()
     await p.keyboard.press('Shift+KeyA')
@@ -58,6 +84,19 @@ const shots = [
   ['modelos-sem-chave', '/?pagina=modelos', wide, (p) => p.getByRole('radio', { name: /Deepgram/ }).click()],
   ['modelos-local', '/?pagina=modelos&local=pronto', wide],
   ['modelos-local-estreita', '/?pagina=modelos&local=pronto', narrow],
+  ...[wide, narrow].map(size => [`ajuste-local-calibracao-${size[0]}`, '/?pagina=modelos&local=pronto', size, async (p) => {
+    await p.getByRole('button', { name: t('Calibrar') }).click()
+    await p.getByRole('button', { name: t('Aplicar configuração') }).scrollIntoViewIfNeeded()
+  }]),
+  ['ajuste-local-voz', '/?pagina=ajustes', narrow, async (p) => {
+    await p.getByRole('switch', { name: t('Adaptar à minha voz') }).check()
+    await p.getByRole('button', { name: t('Redefinir perfil de voz') }).click()
+    await p.getByText(t('Perfil de voz redefinido.')).waitFor()
+  }],
+  ['ajuste-local-estilo', '/?pagina=estilo', narrow, async (p) => {
+    await p.getByRole('radiogroup', { name: t('Nível de revisão') }).getByRole('radio').nth(1).check()
+    await p.getByRole('switch', { name: t('Pular a IA em frases prontas') }).check()
+  }],
   ...['placa', 'lento', 'espaco', 'erro'].map((state) => ['modelos-local-' + state, '/?pagina=modelos&local=' + state, wide]),
   ['modelos-baixando', '/?pagina=modelos&local=novo', wide, async (p) => {
     await p.getByRole('button', { name: t('Baixar'), exact: true }).first().click()

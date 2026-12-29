@@ -88,6 +88,11 @@ fn main() {
     }
     if os == "linux" {
         println!("cargo:rustc-link-lib=dl");
+        if vulkan {
+            println!("cargo:rustc-link-arg=-Wl,--wrap=exit");
+            // O Cargo só repassa metadados aos consumidores diretos da biblioteca.
+            println!("cargo:wrap_exit=1");
+        }
     }
     if windows {
         println!("cargo:rustc-link-lib=advapi32");

@@ -25,6 +25,11 @@ use std::{
 /// Modo de teste: um arquivo WAV toma o lugar do microfone, em tempo real.
 const TEST_WAV: &str = "PROSA_TEST_WAV";
 
+#[cfg(feature = "ensaio-microfones")]
+pub mod ensaio;
+pub(crate) mod gain;
+use gain::LiveGain;
+
 /// Blocos de 50 ms: curtos para o texto acompanhar a fala, longos para não falhar com a máquina cheia.
 const BLOCKS_PER_SECOND: u32 = 20;
 
@@ -158,6 +163,38 @@ impl Clock {
         least.min(LATENCY)
     }
 
+    /// Deixa passar mais dois blocos, ao menos 50 ms, se a entrega é previsível.
+    /// Uma pausa na entrega pode parecer silêncio mesmo com voz a caminho.
+    fn short_tail(&self, stopped: Instant) -> Option<Duration> {
+        const JITTER: Duration = Duration::from_millis(8);
+        const LOW_LATENCY: Duration = Duration::from_millis(20);
+        const BLOCK: Duration = Duration::from_millis(50);
+        let (last, zero) = (self.last()?, self.zero?);
+        let age = stopped.checked_duration_since(last)?;
+        let mut previous: Option<Instant> = None;
+        let (mut shortest, mut longest) = (Duration::MAX, Duration::ZERO);
+        for &(at, origin, latency) in self.recent.iter().rev() {
+            // O ritmo dos callbacks e o avanço das amostras devem concordar.
+            if latency > LOW_LATENCY || origin.saturating_duration_since(zero) > JITTER {
+                return None;
+            }
+            if let Some(newer) = previous {
+                let gap = newer.checked_duration_since(at)?;
+                shortest = shortest.min(gap);
+                longest = longest.max(gap);
+                if gap.is_zero() || longest > BLOCK + JITTER || longest - shortest > JITTER {
+                    return None;
+                }
+            }
+            if last.duration_since(at) >= Self::SPAN {
+                return (age <= longest + JITTER && self.lost.is_zero())
+                    .then_some((longest * 2).max(BLOCK));
+            }
+            previous = Some(at);
+        }
+        None
+    }
+
     /// Quanto o microfone demorou a ouvir a primeira amostra.
     fn opening(&self, started: Instant) -> Duration {
         self.zero.map_or(Duration::ZERO, |zero| {
@@ -171,7 +208,13 @@ impl Clock {
 #[derive(Default)]
 struct Heard {
     pcm: Vec<f32>,
-    feeder: Option<(Feeder, f32)>,
+    /// Primeira posição após a última amostra substituída por zero.
+    valid_from: usize,
+    feeder: Option<(Feeder, LiveGain)>,
+    /// A abertura e a ligação do motor podem acontecer em qualquer ordem.
+    /// Só o ganho de um perfil depende da confirmação da entrada escolhida.
+    profiled: bool,
+    input_matches: Option<bool>,
     /// Quanto de `pcm` quem transcreve já recebeu: isso não volta atrás.
     fed: usize,
     clock: Clock,
@@ -179,19 +222,42 @@ struct Heard {
     sure: usize,
     /// Até onde vai a fala. O que for dito depois não entra.
     until: Option<Instant>,
+    /// Voltar ao fim normal se o silêncio ou a regularidade não se confirmarem.
+    fallback: Option<Instant>,
     closed: bool,
 }
 
 impl Heard {
+    // Mais conservador que o limiar de voz: até um pico isolado retém a margem.
+    fn quiet_since(&self, from: usize) -> bool {
+        from >= self.valid_from && self.pcm[from..].iter().all(|s| s.abs() < 0.001)
+    }
+
     /// Onde a fala acaba, em amostras.
     fn end(&self) -> Option<usize> {
         let end = self.clock.position(self.until? + self.clock.latency());
         end.map(|end| end.max(self.sure))
     }
 
+    fn select_input(&mut self, requested: &str, found: bool) {
+        self.input_matches
+            .get_or_insert(requested.is_empty() || found);
+    }
+
+    fn gain_enabled(&self) -> bool {
+        !self.profiled || self.input_matches == Some(true)
+    }
+
     fn feed(&mut self) {
-        if let Some((feeder, gain)) = &self.feeder {
-            feed(feeder, &self.pcm[self.fed..], *gain);
+        let enabled = self.gain_enabled();
+        if let Some((feeder, gain)) = &mut self.feeder {
+            let pcm = &self.pcm[self.fed..];
+            // O reforço só chega ao motor. A gravação permanece intacta.
+            if enabled {
+                feeder.push_owned(gain.apply(pcm).into_owned());
+            } else {
+                feeder.push(pcm);
+            }
             self.fed = self.pcm.len();
         }
     }
@@ -215,6 +281,10 @@ impl Heard {
 
 #[derive(Default)]
 struct Shared {
+    #[cfg(feature = "ensaio-microfones")]
+    reference: Option<Arc<Shared>>,
+    #[cfg(feature = "ensaio-microfones")]
+    near_limit: AtomicU32,
     samples: Mutex<Heard>,
     level: AtomicU32,
     broken: AtomicBool,
@@ -235,9 +305,13 @@ impl Shared {
         }
         let before = heard.pcm.len();
         resampler.push(mono, &mut heard.pcm);
-        for sample in &mut heard.pcm[before..] {
+        let Heard {
+            pcm, valid_from, ..
+        } = &mut *heard;
+        for (index, sample) in pcm[before..].iter_mut().enumerate() {
             if !sample.is_finite() {
                 *sample = 0.0;
+                *valid_from = before + index + 1;
             }
         }
         self.level.store(
@@ -246,6 +320,11 @@ impl Shared {
         );
         let end = heard.pcm.len();
         let pace = heard.clock.arrived(end - before, end, at, latency);
+        if heard.fallback.is_some()
+            && (!pace || !heard.quiet_since(before) || heard.clock.short_tail(at).is_none())
+        {
+            heard.until = heard.fallback.take();
+        }
         if heard.until.is_none_or(|until| at <= until) {
             heard.sure = end;
         }
@@ -292,16 +371,6 @@ impl Shared {
     }
 }
 
-/// A gravação fica como veio; só quem transcreve recebe a voz baixa amplificada.
-fn feed(feeder: &Feeder, pcm: &[f32], gain: f32) {
-    if gain > 1.0 {
-        let louder: Vec<f32> = pcm.iter().map(|s| (s * gain).clamp(-1.0, 1.0)).collect();
-        feeder.push(&louder);
-    } else {
-        feeder.push(pcm);
-    }
-}
-
 /// Liga à gravação quem transcreve enquanto a pessoa fala.
 pub struct Tap(Arc<Shared>);
 
@@ -310,7 +379,7 @@ impl Tap {
     /// abrir: nada do começo se perde, nem se a gravação já acabou.
     pub fn attach(self, feeder: Feeder, gain: f32) {
         let mut heard = self.0.samples();
-        (heard.feeder, heard.fed) = (Some((feeder, gain)), 0);
+        (heard.feeder, heard.fed) = (Some((feeder, LiveGain::new(gain))), 0);
         if heard.closed {
             heard.feed();
             heard.feeder = None;
@@ -370,6 +439,7 @@ impl Drop for Source {
 
 /// O que ficou de uma gravação encerrada.
 pub struct Take {
+    pub opening: Duration,
     pub samples: Vec<f32>,
     /// Fala que não chegou: o sistema descartou ou o microfone parou antes da hora.
     pub lost: Duration,
@@ -443,9 +513,31 @@ impl Capture {
         Tap(Arc::clone(&self.shared))
     }
 
-    /// A fala termina em `at`: o que ainda não chegou é esperado, e o que vier depois fica fora.
-    pub fn end_at(&self, at: Instant) {
-        self.shared.samples().until = Some(at);
+    pub fn live_tap(&self, profiled: bool) -> Tap {
+        self.shared.samples().profiled = profiled;
+        self.tap()
+    }
+
+    /// Se a tecla subir antes de identificar a entrada, manter o ganho
+    /// neutro até o fim e não treinar um perfil com a entrada incerta.
+    pub fn confirm_input(&self) -> bool {
+        *self.shared.samples().input_matches.get_or_insert(false)
+    }
+
+    /// Só encurta a margem com 200 ms de silêncio recente. A latência do
+    /// aparelho continua sendo compensada uma única vez, em `Heard::end`.
+    pub fn end_at(&self, stopped: Instant, tail: Duration) {
+        let mut heard = self.shared.samples();
+        let quiet = TARGET_RATE as usize / 5;
+        let normal = stopped + tail;
+        heard.until = Some(normal);
+        if !self.broken() && heard.pcm.len() >= quiet && heard.quiet_since(heard.pcm.len() - quiet)
+        {
+            if let Some(wait) = heard.clock.short_tail(stopped).filter(|wait| *wait < tail) {
+                heard.until = Some(stopped + wait);
+                heard.fallback = Some(normal);
+            }
+        }
     }
 
     /// Só feche o microfone depois disto, ou o fim da fala se perde.
@@ -480,6 +572,7 @@ impl Capture {
         Take {
             // Quem ainda vai ligar um ouvinte precisa do áudio; por isso ele não sai daqui.
             samples: heard.pcm.clone(),
+            opening,
             lost,
             refused: refused.or(mute),
         }
@@ -575,6 +668,12 @@ fn open(microphone: &str, shared: &Arc<Shared>) -> std::result::Result<cpal::Str
         .parse()
         .ok()
         .and_then(|id| host.device_by_id(&id));
+    shared.samples().select_input(microphone, chosen.is_some());
+    #[cfg(feature = "ensaio-microfones")]
+    if shared.reference.is_some() && chosen.is_none() {
+        // No ensaio, nunca abrir outra entrada que não seja a escolhida.
+        return Err(ErrorKind::DeviceNotAvailable.into());
+    }
     let device = chosen
         .or_else(|| host.default_input_device())
         .ok_or(ErrorKind::DeviceNotAvailable)?;
@@ -662,6 +761,11 @@ fn listen<T: SizedSample + 'static>(
     let (rate, channels) = (config.sample_rate, config.channels);
     let mut resampler = Resampler::new(rate);
     let (audio, status) = (Arc::clone(shared), Arc::clone(shared));
+    #[cfg(feature = "ensaio-microfones")]
+    let mut reference = shared
+        .reference
+        .as_ref()
+        .map(|r| (Arc::clone(r), Resampler::new(rate)));
     device.build_input_stream(
         config,
         move |data: &[T], info| {
@@ -671,10 +775,27 @@ fn listen<T: SizedSample + 'static>(
             let spoken = Duration::from_secs_f64(frames as f64 / f64::from(rate));
             let latency = (stamp.callback - stamp.capture).saturating_sub(spoken);
             let samples: Vec<f32> = data.iter().map(|s| convert(*s)).collect();
+            #[cfg(feature = "ensaio-microfones")]
+            if reference.is_some() {
+                audio
+                    .near_limit
+                    .fetch_add(ensaio::near_limit(&samples), Ordering::Relaxed);
+            }
             let mono = audio::to_mono(&samples, channels);
             audio.push(&mut resampler, &mono, at, latency);
+            #[cfg(feature = "ensaio-microfones")]
+            if let Some((control, rate)) = &mut reference {
+                control.push(rate, &mono, at, latency);
+            }
         },
         move |e| {
+            #[cfg(feature = "ensaio-microfones")]
+            if status.reference.is_some()
+                && matches!(e.kind(), ErrorKind::Xrun | ErrorKind::DeviceChanged)
+            {
+                status.broken.store(true, Ordering::Relaxed);
+                return;
+            }
             let harmless = matches!(
                 e.kind(),
                 ErrorKind::DeviceChanged | ErrorKind::Xrun | ErrorKind::RealtimeDenied
@@ -689,6 +810,7 @@ fn listen<T: SizedSample + 'static>(
 
 fn play_file(samples: Vec<f32>, shared: Arc<Shared>) -> Source {
     const STEP: usize = TARGET_RATE as usize / 50;
+    shared.samples().select_input("", true);
     let stop = Arc::new(AtomicBool::new(false));
     let stopped = Arc::clone(&stop);
     thread::spawn(move || {
@@ -769,6 +891,238 @@ mod tests {
         shared.push(&mut rate, &[0.7], Instant::now(), Duration::ZERO);
         assert_eq!(shared.samples().pcm, [0.2, 0.0, 0.0, 0.0, -0.5]);
         assert!(f32::from_bits(shared.level.load(Ordering::Relaxed)).is_finite());
+    }
+
+    fn microphone(started: Instant) -> Capture {
+        Capture {
+            source: Source::File(Arc::default()),
+            shared: Arc::default(),
+            started,
+        }
+    }
+
+    #[test]
+    fn zeros_de_amostras_invalidas_nao_confirmam_silencio() {
+        for (invalid_ms, tail_ms, expected_ms) in [
+            (300, 150, 550), // 200 ms válidos depois da falha
+            (310, 150, 650), // falha ainda na janela de silêncio
+            (490, 220, 720), // preservar também a margem aprendida
+            (530, 150, 650), // falha depois de soltar o atalho
+        ] {
+            let start = Instant::now();
+            let capture = microphone(start);
+            for t in (10..=750).step_by(10) {
+                let value = if t == invalid_ms { f32::NAN } else { 0.0 };
+                block(&capture.shared, value, 160, start + ms(t));
+                if t == 500 {
+                    capture.end_at(start + ms(t), ms(tail_ms));
+                }
+            }
+            let take = capture.finish();
+            assert_eq!(take.samples.len(), expected_ms * 16, "{invalid_ms}");
+            assert!(take.samples.iter().all(|&value| value == 0.0));
+            assert_eq!(take.lost, Duration::ZERO);
+        }
+    }
+
+    #[test]
+    fn entrada_padrao_nao_herda_o_perfil_do_microfone_ausente() {
+        for (requested, found, matches) in [
+            ("fone", false, false),
+            ("fone", true, true),
+            ("", false, true),
+        ] {
+            let capture = microphone(Instant::now());
+            let _tap = capture.live_tap(true);
+            capture.shared.samples().select_input(requested, found);
+            assert_eq!(capture.shared.samples().gain_enabled(), matches);
+            assert_eq!(capture.confirm_input(), matches);
+        }
+        // Se a confirmação chega tarde, o ganho continua neutro.
+        let late = microphone(Instant::now());
+        let _tap = late.live_tap(true);
+        assert!(!late.confirm_input());
+        late.shared.samples().select_input("fone", true);
+        assert!(!late.shared.samples().gain_enabled());
+
+        let normal = microphone(Instant::now());
+        normal.shared.samples().select_input("fone", false);
+        let _tap = normal.live_tap(false);
+        assert!(normal.shared.samples().gain_enabled());
+    }
+
+    #[test]
+    fn so_encurta_com_silencio_continuo_blocos_regulares_e_baixa_latencia() {
+        let start = Instant::now();
+        let tail = crate::pipeline::TAIL;
+        assert_eq!(tail, ms(150));
+        let wait = |count: u64, block_ms: u64, level, jitter, age, latency| {
+            let capture = microphone(start);
+            let mut rate = Resampler::new(TARGET_RATE);
+            for n in 1..=count {
+                let delay = if n + 1 == count { jitter } else { 0 };
+                let at = start + ms(n * block_ms + delay + latency);
+                // Um bloco quieto depois da voz não basta para encurtar o fim.
+                let volume = if n + 1 == count { level } else { 0.0 };
+                capture.shared.push(
+                    &mut rate,
+                    &vec![volume; block_ms as usize * 16],
+                    at,
+                    ms(latency),
+                );
+            }
+            let stopped = start + ms(count * block_ms + latency + age);
+            capture.end_at(stopped, tail);
+            let until = capture.shared.samples().until.unwrap();
+            until.duration_since(stopped)
+        };
+        assert_eq!(wait(30, 10, 0.0, 0, 0, 0), ms(50));
+        assert_eq!(wait(10, 50, 0.0, 0, 0, 0), ms(100));
+        assert_eq!(wait(10, 50, 0.1, 0, 0, 0), tail);
+        assert_eq!(wait(10, 50, 0.0015, 0, 0, 0), tail);
+        assert_eq!(wait(10, 50, 0.0, 15, 0, 0), tail);
+        assert_eq!(wait(10, 50, 0.0, 0, 65, 0), tail);
+        assert_eq!(wait(10, 50, 0.0, 0, 0, 20), ms(100));
+        assert_eq!(wait(10, 50, 0.0, 0, 0, 21), tail);
+        assert_eq!(wait(10, 100, 0.0, 0, 0, 0), tail);
+        assert_eq!(wait(3, 50, 0.0, 0, 0, 0), tail);
+        assert_eq!(wait(0, 50, 0.0, 0, 0, 0), tail);
+    }
+
+    #[test]
+    fn compensa_uma_vez_e_restaura_a_margem_se_a_voz_ou_um_atraso_aparecem() {
+        for (voice, stall, wanted) in [(false, 0, 550), (true, 0, 650), (false, 85, 650)] {
+            let start = Instant::now();
+            let capture = microphone(start);
+            let mut rate = Resampler::new(TARGET_RATE);
+            // Cada bloco demora 10 ms além do tempo que o microfone levou para ouvi-lo.
+            for t in (10..=700).step_by(10) {
+                let sample = match t {
+                    0..=200 => 0.1,
+                    530 if voice => 0.02,
+                    610..=650 => 0.3,
+                    _ => 0.0,
+                };
+                let at = start + ms(t + 10 + if t > 490 { stall } else { 0 });
+                capture.shared.push(&mut rate, &[sample; 160], at, ms(10));
+                if t == 490 {
+                    capture.end_at(start + ms(500), crate::pipeline::TAIL);
+                    assert_eq!(capture.shared.samples().until, Some(start + ms(550)));
+                }
+            }
+            let take = capture.finish();
+            assert_eq!(take.lost, Duration::ZERO);
+            assert_eq!(take.samples.len(), wanted * 16);
+            assert_eq!(
+                take.samples.last(),
+                Some(if wanted == 650 { &0.3 } else { &0.0 })
+            );
+        }
+    }
+
+    #[test]
+    fn preserva_a_ultima_silaba_e_so_encurta_depois_do_silencio() {
+        let mediterraneo = include_bytes!("../../prosa-local/tests/audio/fala3.wav");
+        let cidade = include_bytes!("../../prosa-local/tests/audio/fala4.wav");
+        for (wav, release, delay, end) in [
+            // Solta durante a última sílaba. Os blocos seguintes atrasam 100 ms.
+            (mediterraneo.as_slice(), 3850, 100, 4000),
+            // A fala já terminou e o microfone continua entregando blocos de 50 ms.
+            (cidade.as_slice(), 3800, 0, 3900),
+        ] {
+            let speech = audio::decode_wav(wav).unwrap();
+            let start = Instant::now();
+            let capture = microphone(start);
+            let mut rate = Resampler::new(TARGET_RATE);
+            for (i, block) in speech.chunks(BLOCK).enumerate() {
+                let t = (i as u64 + 1) * 50;
+                let at = start + ms(t + if t > release { delay } else { 0 });
+                capture.shared.push(&mut rate, block, at, Duration::ZERO);
+                if t == release {
+                    capture.end_at(start + ms(t), crate::pipeline::TAIL);
+                }
+            }
+            let take = capture.finish();
+            if delay != 0 {
+                assert!(audio::rms(&speech[3850 * 16..3950 * 16]) > 0.01);
+            }
+            assert_eq!(take.samples.len(), end * 16);
+            assert!(take.samples == speech[..end * 16]);
+            assert_eq!(take.lost, Duration::ZERO);
+        }
+    }
+
+    fn compara_corte(pcm: &[f32], block: usize, stop: usize, delay: usize, wait: usize) {
+        let case = format!("bloco={block} soltura={stop} atraso={delay}");
+        let start = Instant::now();
+        let capture = microphone(start);
+        let mut rate = Resampler::new(TARGET_RATE);
+        for (i, samples) in pcm.chunks_exact(block * 16).enumerate() {
+            let t = (i + 1) * block;
+            let arrival = t + if t > stop { delay } else { 0 };
+            capture.shared.push(
+                &mut rate,
+                samples,
+                start + ms(arrival as u64),
+                Duration::ZERO,
+            );
+            if t <= stop && stop < t + block {
+                capture.end_at(start + ms(stop as u64), crate::pipeline::TAIL);
+            }
+            if capture.shared.samples().closed {
+                assert_eq!(t, (stop + wait).div_ceil(block) * block, "{case}");
+                break;
+            }
+        }
+        assert!(capture.shared.samples().closed, "{case}");
+        let take = capture.finish();
+        let reference = &pcm[..(stop + wait) * 16];
+        assert_eq!(take.samples.len(), reference.len(), "{case}");
+        assert!(take.samples == reference, "{case}");
+        assert_eq!(take.lost, Duration::ZERO, "{case}");
+    }
+
+    #[test]
+    fn compara_falas_com_a_margem_fixa_em_diferentes_ritmos_de_entrega() {
+        // Instantes em ms escolhidos pelo sinal do WAV, sem consultar o relógio da captura.
+        // O segundo instante vem após pelo menos 200 ms de silêncio digital acrescentado.
+        for (wav, voice, quiet) in [
+            (
+                include_bytes!("../../prosa-local/tests/audio/fala1.wav").as_slice(),
+                3300,
+                5100,
+            ),
+            (
+                include_bytes!("../../prosa-local/tests/audio/fala2.wav").as_slice(),
+                5500,
+                6000,
+            ),
+            (
+                include_bytes!("../../prosa-local/tests/audio/fala3.wav").as_slice(),
+                3800,
+                5500,
+            ),
+            (
+                include_bytes!("../../prosa-local/tests/audio/fala4.wav").as_slice(),
+                3100,
+                4800,
+            ),
+        ] {
+            let mut pcm = audio::decode_wav(wav).unwrap();
+            assert!(pcm.len() <= (quiet - 200) * 16);
+            // Os 50 ms finais da margem de referência ainda têm som após soltar a tecla.
+            assert!(audio::rms(&pcm[(voice + 100) * 16..(voice + 150) * 16]) > 0.005);
+            pcm.resize((quiet + 200) * 16, 0.0);
+            for (block, short) in [(10, 50), (20, 50), (50, 100)] {
+                // Soltura no limite do bloco e entre duas entregas.
+                for offset in [0, 7] {
+                    compara_corte(&pcm, block, voice + offset, 0, 150);
+                    compara_corte(&pcm, block, voice + offset, 100, 150);
+                    compara_corte(&pcm, block, quiet + offset, 0, short);
+                    compara_corte(&pcm, block, quiet + offset, 100, 150);
+                }
+            }
+        }
     }
 
     #[test]
@@ -1037,7 +1391,10 @@ mod tests {
         let wav = include_bytes!("../../prosa-local/tests/audio/fala3.wav");
         let speech = audio::decode_wav(wav).unwrap();
         let seconds = speech.len() as f32 / TARGET_RATE as f32 + 0.3;
-        for late in [0.0, seconds / 2.0, seconds + 0.2] {
+        for (late, gain) in [0.0, seconds / 2.0, seconds + 0.2]
+            .into_iter()
+            .flat_map(|late| [(late, 1.0), (late, 3.1)])
+        {
             let shared = Arc::<Shared>::default();
             let source = play_file(speech.clone(), Arc::clone(&shared));
             let started = Instant::now();
@@ -1052,16 +1409,19 @@ mod tests {
                 thread::spawn(move || {
                     thread::sleep(Duration::from_secs_f32(late));
                     let live = Live::start(&cfg, &[], None, &AtomicBool::new(false)).unwrap();
-                    tap.attach(live.feeder(), 1.0);
+                    tap.attach(live.feeder(), gain);
                     live
                 })
             };
             thread::sleep(Duration::from_secs_f32(seconds));
-            assert!(capture.finish().samples.len() >= speech.len());
+            assert!(capture.finish().samples.starts_with(&speech));
             let live = opening.join().unwrap();
             let text = live.finish(&AtomicBool::new(false)).unwrap();
             let text = text.to_lowercase();
-            assert!(text.contains("maior ilha do mar"), "{late}: {text}");
+            assert!(
+                text.contains("maior ilha do mar"),
+                "{late}, {gain}×: {text}"
+            );
         }
     }
 }

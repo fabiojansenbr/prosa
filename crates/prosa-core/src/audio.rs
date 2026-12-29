@@ -19,10 +19,15 @@ pub fn to_mono(samples: &[f32], channels: u16) -> Vec<f32> {
 /// Reamostra para 16 kHz. Ao reduzir a taxa, cada saída é a média da janela de
 /// entrada correspondente, o que atenua o aliasing sem custo relevante.
 pub fn resample(input: &[f32], from: u32) -> Vec<f32> {
-    if from == TARGET_RATE || input.is_empty() || from == 0 {
+    resample_to(input, from, TARGET_RATE)
+}
+
+/// Converte áudio mono entre a taxa do modelo e a do dispositivo de som.
+pub fn resample_to(input: &[f32], from: u32, to: u32) -> Vec<f32> {
+    if from == to || input.is_empty() || from == 0 || to == 0 {
         return input.to_vec();
     }
-    let ratio = from as f64 / TARGET_RATE as f64;
+    let ratio = from as f64 / to as f64;
     // A folga evita perder a última amostra por arredondamento.
     let len = (input.len() as f64 / ratio + 1e-6).floor() as usize;
     let last = input.len() - 1;
@@ -121,11 +126,18 @@ fn is_steady(samples: &[f32]) -> bool {
 /// Só a fala, sem o silêncio das pontas. O limiar acompanha o ruído do ambiente, para que um
 /// sussurro não passe por silêncio. Com `boost`, fala baixa é amplificada.
 pub fn speech(samples: &[f32], boost: bool) -> Option<Vec<f32>> {
+    speech_with_gain(samples, boost).map(|(pcm, _)| pcm)
+}
+
+/// O ditado precisa da fala e do ganho aplicado para decidir se aproveita
+/// a leitura ao vivo. Obter os dois sem filtrar e ordenar os níveis duas vezes.
+pub fn speech_with_gain(samples: &[f32], boost: bool) -> Option<(Vec<f32>, f32)> {
     let (mut out, gain) = measured(samples)?;
-    if boost && gain > 1.0 {
-        out.iter_mut().for_each(|s| *s *= gain);
+    let applied = if boost { gain.max(1.0) } else { 1.0 };
+    if applied > 1.0 {
+        out.iter_mut().for_each(|s| *s *= applied);
     }
-    Some(out)
+    Some((out, applied))
 }
 
 /// Quanto falta para a fala ficar num volume bom; 1 se já está, ou se não há fala.
@@ -270,6 +282,17 @@ mod tests {
     }
 
     #[test]
+    fn replay_keeps_the_end_and_the_duration_at_the_speaker_rate() {
+        let mut input = vec![0.0; 16_000];
+        input[15_999] = 0.75;
+        for rate in [16_000, 44_100, 48_000] {
+            let out = resample_to(&input, TARGET_RATE, rate);
+            assert_eq!(out.len(), rate as usize);
+            assert_eq!(out.last(), Some(&0.75));
+        }
+    }
+
+    #[test]
     fn stream_resampling_matches_the_duration() {
         for rate in [8_000, 11_025, 44_100, 48_000] {
             let (mut r, mut out) = (Resampler::new(rate), vec![]);
@@ -282,6 +305,34 @@ mod tests {
                 out.len()
             );
             assert!((rms(&out) - 0.3535).abs() < 0.02, "{rate}: {}", rms(&out));
+        }
+    }
+
+    #[test]
+    fn single_measurement_preserves_trim_gain_and_wav() {
+        let audio = decode_wav(include_bytes!("../../prosa-local/tests/audio/fala3.wav")).unwrap();
+        let whisper = audio.iter().map(|x| x * 0.1).collect::<Vec<_>>();
+        assert!(missing_gain(&whisper) > 1.0);
+        for samples in [&audio, &whisper, &vec![0.0; 16000], &fan(2, 0.01), &vec![]] {
+            for boost in [false, true] {
+                let reference = measured(samples).map(|(mut pcm, gain)| {
+                    if boost && gain > 1.0 {
+                        pcm.iter_mut().for_each(|x| *x *= gain);
+                    }
+                    (
+                        encode_wav(&pcm),
+                        pcm,
+                        if boost { missing_gain(samples) } else { 1.0 },
+                    )
+                });
+                let combined = speech_with_gain(samples, boost)
+                    .map(|(pcm, gain)| (encode_wav(&pcm), pcm, gain));
+                assert!(
+                    combined == reference,
+                    "boost={boost}, amostras={}",
+                    samples.len()
+                );
+            }
         }
     }
 

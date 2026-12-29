@@ -1,0 +1,173 @@
+--- a/crates/prosa-core/src/local.rs
++++ b/crates/prosa-core/src/local.rs
+@@ -391,9 +391,7 @@
+             }
+         });
+         let engine = Arc::new(engine?);
+-        // OPEN fica reservado até o fim desta função. Se um ditado chegar
+-        // enquanto o modelo abre, não o prender às voltas de medição na CPU.
+-        let speed = engine.warm_up_until(|| *lock(&USERS) != 0)?;
++        let speed = engine.warm_up()?;
+         Ok((engine, speed))
+     };
+     let (engine, speed) = load().inspect_err(|e| {
+@@ -408,7 +406,7 @@
+         settings,
+         engine: Arc::clone(&engine),
+         model,
+-        lighter: speed.and_then(|s| suggestion(model, s.five_seconds)),
++        lighter: suggestion(model, speed.five_seconds),
+     };
+     publish(now.state());
+     *open = Some(now);
+--- a/crates/prosa-local/src/engine.rs
++++ b/crates/prosa-local/src/engine.rs
+@@ -217,10 +217,7 @@
+ }
+ 
+ enum Request {
+-    Warm {
+-        waiting: fn() -> bool,
+-        reply: Sender<Result<Option<Speed>>>,
+-    },
++    Warm(Sender<Result<Speed>>),
+     Unload,
+     Run(Job),
+ }
+@@ -339,16 +336,8 @@
+     /// Prepara a placa e faz uma primeira volta, para que o primeiro ditado não espere por isso.
+     /// Bloqueia; chame numa thread.
+     pub fn warm_up(&self) -> Result<Speed> {
+-        self.warm_up_until(|| false)?.ok_or(Error::Internal)
+-    }
+-
+-    /// Aquece como em [Self::warm_up], mas libera a CPU após a primeira ou
+-    /// segunda volta se já houver fala à espera. Nesse caso não há medição
+-    /// estável para comparar modelos. A consulta roda na thread do modelo,
+-    /// deve ser breve e não pode esperar pelo próprio motor.
+-    pub fn warm_up_until(&self, waiting: fn() -> bool) -> Result<Option<Speed>> {
+         let (reply, answer) = mpsc::channel();
+-        self.send(Request::Warm { waiting, reply })?;
++        self.send(Request::Warm(reply))?;
+         answer.recv().map_err(|_| Error::Internal)?
+     }
+ 
+@@ -486,26 +475,6 @@
+     }
+ }
+ 
+-// Sempre completar a primeira leitura para inicializar o aparelho e
+-// estimar o custo de transcrição. A terceira volta mede o motor aquecido.
+-fn warm_passes(
+-    cpu: bool,
+-    waiting: impl Fn() -> bool,
+-    mut run: impl FnMut() -> std::result::Result<(), Failure>,
+-) -> std::result::Result<Option<Speed>, Failure> {
+-    for _ in 0..2 {
+-        run()?;
+-        if cpu && waiting() {
+-            return Ok(None);
+-        }
+-    }
+-    let started = Instant::now();
+-    run()?;
+-    Ok(Some(Speed {
+-        five_seconds: started.elapsed(),
+-    }))
+-}
+-
+ struct Worker {
+     path: PathBuf,
+     options: Options,
+@@ -606,7 +575,7 @@
+         }
+         if self.candidates().first().is_some_and(|d| self.fits(d)) {
+             // A primeira volta prepara a placa, para o próximo ditado não esperar por isso.
+-            let _ = self.open().and_then(|()| self.warm(|| false));
++            let _ = self.open().and_then(|()| self.warm());
+         } else {
+             self.rest_card();
+         }
+@@ -649,7 +618,7 @@
+             let Some(request) = request else { return };
+             if self.status.closing.load(Ordering::Acquire) {
+                 match request {
+-                    Request::Warm { reply, .. } => {
++                    Request::Warm(reply) => {
+                         let _ = reply.send(Err(Error::Cancelled));
+                     }
+                     Request::Run(job) => {
+@@ -662,8 +631,8 @@
+             let dictated = matches!(request, Request::Run(_));
+             self.guard(|worker| match request {
+                 Request::Unload => worker.close(),
+-                Request::Warm { waiting, reply } => {
+-                    let _ = reply.send(worker.warm(waiting));
++                Request::Warm(reply) => {
++                    let _ = reply.send(worker.warm());
+                 }
+                 Request::Run(job) => worker.run(job),
+             });
+@@ -685,14 +654,17 @@
+         }
+     }
+ 
+-    fn warm(&mut self, waiting: fn() -> bool) -> Result<Option<Speed>> {
++    fn warm(&mut self) -> Result<Speed> {
+         self.ready()?;
+         loop {
+-            let cpu = self.status.device().index.is_none()
+-                && !self.status.fallback.load(Ordering::Relaxed);
+             let whisper = self.whisper.as_mut().ok_or(Error::Internal)?;
+-            if let Ok(speed) = warm_passes(cpu, waiting, || whisper.warm()) {
+-                return Ok(speed);
++            // A primeira volta compila os programas da placa; só a segunda mede.
++            if whisper.warm().and_then(|_| whisper.warm()).is_ok() {
++                let started = Instant::now();
++                if whisper.warm().is_ok() {
++                    let five_seconds = started.elapsed();
++                    return Ok(Speed { five_seconds });
++                }
+             }
+             self.give_up_on_device()?;
+         }
+@@ -1125,39 +1097,6 @@
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+-
+-    #[test]
+-    fn startup_yields_only_between_completed_cpu_passes() {
+-        use std::cell::Cell;
+-        for (cpu, requested_at, expected) in [
+-            (true, 0, 1),
+-            (true, 1, 1),
+-            (true, 2, 2),
+-            (true, 3, 3),
+-            (false, 0, 3),
+-        ] {
+-            let done = Cell::new(0);
+-            let measured = warm_passes(
+-                cpu,
+-                || done.get() >= requested_at,
+-                || {
+-                    done.set(done.get() + 1);
+-                    Ok(())
+-                },
+-            )
+-            .unwrap();
+-            assert_eq!(done.get(), expected);
+-            assert_eq!(measured.is_some(), expected == 3);
+-        }
+-    }
+-
+-    #[test]
+-    fn pending_speech_does_not_mask_a_device_failure() {
+-        for cpu in [true, false] {
+-            let failed = warm_passes(cpu, || true, || Err(Failure::Device));
+-            assert!(matches!(failed, Err(Failure::Device)));
+-        }
+-    }
+ 
+     #[test]
+     fn shutdown_waits_for_retained_engines_and_does_not_keep_old_ones_alive() {

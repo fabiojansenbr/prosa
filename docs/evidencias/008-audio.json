@@ -1,0 +1,257 @@
+[
+  {
+    "fala": "código camel case nome do cliente",
+    "esperado": "nomeDoCliente",
+    "wav_sha256": "bda54ac8ea86fed381e8989dc153caee4323db92208f74c7dabed20a1f48bf5c",
+    "base": {
+      "transcricao": "\"Có\" de Gucamel, case nome do cliente",
+      "saida": null
+    },
+    "small": {
+      "transcricao": "Código Camel Casi Nome do Cliente",
+      "saida": "Código Camel Casi Nome do Cliente"
+    },
+    "preciso": {
+      "transcricao": "Código camel, case, nome do cliente.",
+      "saida": "nomeDoCliente"
+    }
+  },
+  {
+    "fala": "código snake case total da compra",
+    "esperado": "total_da_compra",
+    "wav_sha256": "1a7b46001444738a9cd3ef0f074a57f22da3da2822954a8f15bfb557620e4a0f",
+    "base": {
+      "transcricao": "o código is made que case total da compra.",
+      "saida": null
+    },
+    "small": {
+      "transcricao": "Código Snake Casi Total da compra",
+      "saida": "Código Snake Casi Total da compra"
+    },
+    "preciso": {
+      "transcricao": "Código Snake, case total da compra.",
+      "saida": "total_da_compra"
+    }
+  },
+  {
+    "fala": "código Pascal case pedido de venda",
+    "esperado": "PedidoDeVenda",
+    "wav_sha256": "2a89a88c75dc2307516f7b0a8ea09db983ca2d121db7ec984777b4cad188c2e2",
+    "base": {
+      "transcricao": "O código Pascal case pedido de Vinda",
+      "saida": null
+    },
+    "small": {
+      "transcricao": "Código Pascal case pedido de vinda.",
+      "saida": "PedidoDeVinda"
+    },
+    "preciso": {
+      "transcricao": "Código Pascal, case, pedido de vinda.",
+      "saida": "PedidoDeVinda"
+    }
+  },
+  {
+    "fala": "código caminho src barra main ponto rs",
+    "esperado": "src/main.rs",
+    "wav_sha256": "032058cfddbcaed6525a95f9bc81c813ebdeb3ac34c146d22294a64de747150a",
+    "base": {
+      "transcricao": "O código caminho esse é vcbaramei.ebs",
+      "saida": null
+    },
+    "small": {
+      "transcricao": "Código Caminho SRC/mein.rs",
+      "saida": "SRC/mein.rs"
+    },
+    "preciso": {
+      "transcricao": "Código caminho src barra mei 1.rs.",
+      "saida": "Código caminho src barra mei 1.rs."
+    }
+  },
+  {
+    "fala": "código URL exemplo ponto com",
+    "esperado": "https://exemplo.com",
+    "wav_sha256": "a2cf2606609ff146f6cea3da0116d291d054eeb2123d962c4edab33b8aace91d",
+    "base": {
+      "transcricao": "",
+      "saida": null
+    },
+    "small": {
+      "transcricao": "Código url-exemplo.com",
+      "saida": "https://exemplo.com"
+    },
+    "preciso": {
+      "transcricao": "código url exemplo.com",
+      "saida": "https://exemplo.com"
+    }
+  },
+  {
+    "fala": "código símbolo seta",
+    "esperado": "=>",
+    "wav_sha256": "8b4aee2b61266679ad8c23f3cf6d668846a90643abb9c0bf40d8f276c0db2a55",
+    "base": {
+      "transcricao": "código simbolo seta.",
+      "saida": "=>"
+    },
+    "small": {
+      "transcricao": "Código Simbolo Zeta",
+      "saida": "Código Simbolo Zeta"
+    },
+    "preciso": {
+      "transcricao": "Código símbolo seta.",
+      "saida": "=>"
+    }
+  },
+  {
+    "fala": "código biblioteca react",
+    "esperado": "React",
+    "wav_sha256": "70f30dec55de0730e6bb9f1ba2ea9ad1d6aa66b7ed7349dc24a77b4c91f6eca4",
+    "base": {
+      "transcricao": "e o código biblioteca é ato-ci.",
+      "saida": null
+    },
+    "small": {
+      "transcricao": "Código Biblioteca Reart",
+      "saida": "Código Biblioteca Reart"
+    },
+    "preciso": {
+      "transcricao": "Código Biblioteca React.",
+      "saida": "React"
+    }
+  },
+  {
+    "fala": "hoje escrevi código para minha equipe",
+    "esperado": null,
+    "wav_sha256": "9e26f7c2176e7157302fd0a1c3be8b1a273e9a8d98270d14ab608d76d654aa8b",
+    "base": {
+      "transcricao": "Hoje eu escrevi código para minha equipe.",
+      "saida": null
+    },
+    "small": {
+      "transcricao": "Hoje escrevi código para a minha equipe.",
+      "saida": null
+    },
+    "preciso": {
+      "transcricao": "Hoje escrevi código para minha equipe.",
+      "saida": null
+    }
+  },
+  {
+    "fala": "código camelo nome do cliente",
+    "esperado": "nomeDoCliente",
+    "wav_sha256": "8e2177ccb1846db5a93ecadb507802c11061d27f3b7502bf092326a8f7f22625",
+    "base": {
+      "transcricao": "o código camelo môme do cliente",
+      "saida": null
+    },
+    "small": {
+      "transcricao": "Código Camelo Mome do Cliente",
+      "saida": "momeDoCliente"
+    },
+    "preciso": {
+      "transcricao": "Código camelo, nome do cliente.",
+      "saida": "nomeDoCliente"
+    }
+  },
+  {
+    "fala": "código sublinhado total da compra",
+    "esperado": "total_da_compra",
+    "wav_sha256": "edd46db43e390c829594e4a1e384ad575c509c1fc9351ac0207a0110068c114b",
+    "base": {
+      "transcricao": "o código sublinhado total da compra.",
+      "saida": null
+    },
+    "small": {
+      "transcricao": "código sublinhado total da compra.",
+      "saida": "total_da_compra"
+    },
+    "preciso": {
+      "transcricao": "Código sublinhado total da compra.",
+      "saida": "total_da_compra"
+    }
+  },
+  {
+    "fala": "código classe pedido de venda",
+    "esperado": "PedidoDeVenda",
+    "wav_sha256": "b47314a5ba124fab633edd8ae7ac868a779d47a5fb7143457b93647e9f04961a",
+    "base": {
+      "transcricao": "o código class impedido de vinda.",
+      "saida": null
+    },
+    "small": {
+      "transcricao": "Código Classe Pedido de Vinda",
+      "saida": "PedidoDeVinda"
+    },
+    "preciso": {
+      "transcricao": "Código classe pedido de vinda.",
+      "saida": "PedidoDeVinda"
+    }
+  },
+  {
+    "fala": "código caminho pasta barra dados ponto texto",
+    "esperado": "pasta/dados.texto",
+    "wav_sha256": "cfb6db54b06edecc9fcaf2f92cc9a7fd054caa876bc529f77c7fe95c8704163c",
+    "base": {
+      "transcricao": "O código caminho passa barra da dos pontos texto.",
+      "saida": null
+    },
+    "small": {
+      "transcricao": "Código Caminho Pasta/Dados.testo",
+      "saida": "Pasta/Dados.testo"
+    },
+    "preciso": {
+      "transcricao": "código caminho pasta barra dados.texto",
+      "saida": "pasta/dados.texto"
+    }
+  },
+  {
+    "fala": "código endereço exemplo ponto com",
+    "esperado": "https://exemplo.com",
+    "wav_sha256": "5f89be2bc8dbbdf346e137f88169d59aa023f3647657cfbccadd86bbf1bb3965",
+    "base": {
+      "transcricao": "O código indere su exemplo.com",
+      "saida": null
+    },
+    "small": {
+      "transcricao": "Código endereço exemplo.com",
+      "saida": "https://exemplo.com"
+    },
+    "preciso": {
+      "transcricao": "código endereço exemplo.com",
+      "saida": "https://exemplo.com"
+    }
+  },
+  {
+    "fala": "código símbolo abre parênteses",
+    "esperado": "(",
+    "wav_sha256": "075820630cfbac998a48486e3fad4c4ae544f8efcce252752aff6eb61ee27624",
+    "base": {
+      "transcricao": "O código simbolo abre parentesis.",
+      "saida": null
+    },
+    "small": {
+      "transcricao": "Código símbolo abre parênteses.",
+      "saida": "("
+    },
+    "preciso": {
+      "transcricao": "Código símbolo abre parênteses.",
+      "saida": "("
+    }
+  },
+  {
+    "fala": "código biblioteca Angular",
+    "esperado": "Angular",
+    "wav_sha256": "19042c0b78dfa19d683db43d58371e4cc00a454e8054f297e5fb388587d8ac3d",
+    "base": {
+      "transcricao": "",
+      "saida": null
+    },
+    "small": {
+      "transcricao": "Código Biblioteca Langular",
+      "saida": "Código Biblioteca Langular"
+    },
+    "preciso": {
+      "transcricao": "Código Biblioteca Angular.",
+      "saida": "Angular"
+    }
+  }
+]

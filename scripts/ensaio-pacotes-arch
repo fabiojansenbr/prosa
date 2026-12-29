@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+# Uso interno de scripts/ensaio-pacotes. A raiz do contêiner é somente leitura.
+set -euo pipefail
+[[ -f /.dockerenv && $PWD == /ensaio && $(uname -sm) == 'Linux x86_64' ]]
+cmp /ensaio/pacman.conf /etc/pacman.conf
+root=/tmp/sistema
+grep -Fxq "RootDir = $root" /etc/pacman.conf
+mkdir -p "$root/var/lib/pacman" "$root/var/log" /tmp/montagem
+pacman -Dk
+chown nobody /tmp/montagem
+runuser -u nobody -- env HOME=/tmp/montagem bash -eu <<'BUILD'
+cd "$HOME"
+# Conferir a cópia dos fontes sem baixar dependências ou incluir entregas antigas.
+mkdir -p projeto/packaging/aur projeto/release ensaio
+cp /ensaio/packaging/aur/PKGBUILD projeto/packaging/aur/
+touch projeto/release/pacote.dmg projeto/Cargo.toml
+(
+    startdir=$PWD/projeto/packaging/aur
+    # shellcheck disable=SC1091
+    source "$startdir/PKGBUILD"
+    cargo() { [[ $* == 'fetch --locked' ]]; }
+    npm() { [[ $* == '--prefix ui ci --no-audit --no-fund' ]]; }
+    cd ensaio
+    prepare
+    [[ -e Cargo.toml && ! -e release ]]
+)
+cp /ensaio/packaging/aur/* .
+for version in 0.3.0 0.3.1; do
+    # Usar package() da árvore atual. As duas versões só diferem nos marcadores e metadados.
+    sed -e "s/^pkgver=.*/pkgver=$version/" -e 's/^depends=.*/depends=()/' /ensaio/packaging/aur/PKGBUILD > PKGBUILD
+    tree="src/prosa-$version"
+    mkdir -p "$tree/target/release"
+    cp -r /ensaio/{crates,packaging,LICENSE,LICENCAS-DE-TERCEIROS.txt} "$tree/"
+    for name in prosa prosa-cli; do
+        printf '#!/bin/bash\necho "%s %s"\n' "$name" "$version" > "$tree/target/release/$name"
+    done
+    makepkg --repackage --nodeps --nocheck --nosign --nocolor
+done
+BUILD
+
+old=/tmp/montagem/prosa-0.3.0-1-x86_64.pkg.tar.zst
+new=/tmp/montagem/prosa-0.3.1-1-x86_64.pkg.tar.zst
+installer=$root/usr/lib/prosa/instalar-pacote
+export HOME='/tmp/casa de teste'
+export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
+export PROSA_SHARE="$root/usr/share/prosa"
+export PATH="$HOME/bin:$root/usr/bin:/usr/bin"
+mkdir -p "$HOME/bin" "$XDG_DATA_HOME/prosa"
+# Nenhuma sessão gráfica ou processo Omarchy é iniciado.
+cat > "$HOME/bin/omarchy-dictation-use" <<'USE'
+#!/bin/bash
+echo "$1" > "$HOME/backend"
+USE
+cat > "$HOME/bin/omarchy-restart-hyprctl" <<'RELOAD'
+#!/bin/bash
+touch "$HOME/recarregado"
+RELOAD
+chmod +x "$HOME/bin/"*
+
+check() {
+    [[ $(pacman -Q prosa) == "prosa $1-1" ]]
+    [[ $(prosa --version) == "prosa-cli $1" && $("$root/usr/lib/prosa/prosa" --version) == "prosa $1" ]]
+    pacman -Qk prosa
+    cmp packaging/aur/instalar-pacote "$installer"
+    cmp LICENSE "$root/usr/share/licenses/prosa/LICENSE"
+    cmp crates/prosa-local/vendor/whisper.cpp/LICENSE "$root/usr/share/licenses/prosa/LICENSE-whisper.cpp"
+    cmp packaging/aur/prosa.desktop "$root/usr/share/applications/prosa.desktop"
+    rm -f "$HOME/backend" "$HOME/recarregado"
+    omarchy-install-dictation-prosa >/dev/null
+    [[ $(cat "$HOME/backend") == prosa && -f $HOME/recarregado ]]
+    if [[ -e /tmp/perfil.sha256 ]]; then sha256sum -c --quiet /tmp/perfil.sha256; fi
+    [[ -z $(find /var/cache -name 'prosa.*' -print -quit) ]]
+}
+refuse() {
+    if "$installer" "$1" "$2" > /tmp/erro 2>&1; then
+        echo "Instalação indevida de $1" >&2
+        exit 1
+    fi
+    grep -F -- "$3" /tmp/erro
+    check "$4"
+}
+digest() { sha256sum "$1" | cut -d' ' -f1; }
+
+[[ ! -e $root/usr && ! -e $XDG_CONFIG_HOME/prosa ]]
+pacman -U --noconfirm -- "$old"
+check 0.3.0
+cmp packaging/omarchy/shortcuts.lua "$XDG_CONFIG_HOME/prosa/shortcuts.lua"
+echo '-- personalizado' > "$XDG_CONFIG_HOME/prosa/shortcuts.lua"
+echo '{"interface":"es"}' > "$XDG_CONFIG_HOME/prosa/config.json"
+echo 'histórico sintético' > "$XDG_DATA_HOME/prosa/prosa.db"
+sha256sum "$XDG_CONFIG_HOME/prosa/"* "$XDG_DATA_HOME/prosa/prosa.db" > /tmp/perfil.sha256
+
+refuse "$new" "$(digest "$old")" 'the package changed' 0.3.0
+"$installer" "$new" "$(digest "$new")"
+check 0.3.1
+for pkg in "$new" "$old"; do
+    refuse "$pkg" "$(digest "$pkg")" '0.3.1-1 is already installed' 0.3.1
+done
+pacman -U --noconfirm -- "$old"
+check 0.3.0
+echo 'Arch OK — instalação, soma incorreta, atualização, repetição, retrocesso recusado e reversão manual.'

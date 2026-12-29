@@ -178,7 +178,10 @@ describe('textos', () => {
   })
   it('destino do texto e do dicionário', () => {
     const llm = (kind: 'ollama' | 'custom' | 'claude_cli', base_url = '') => ({ kind, base_url, model: '', web_search: true })
-    const stt = (kind: 'local' | 'groq') => ({ kind, base_url: '', model: '', languages: [], local_model_path: '', local_device: '', local_idle_minutes: 30 })
+    const stt = (kind: 'local' | 'groq') => ({
+      kind, base_url: '', model: '', languages: [], local_model_path: '', local_device: '', local_idle_minutes: 30,
+      local_threads: 0, local_profile: 'balanced' as const, local_adaptive_idle: false,
+    })
     expect([llm('ollama'), llm('ollama', 'http://127.evil.example'), llm('custom', 'http://localhost:1/v1'), llm('claude_cli')].map(llmWhere)).toEqual(['local', 'ollama', 'local', 'claude_cli'])
     expect(wordsGoTo({ stt: stt('groq'), llm: llm('claude_cli') })).toContain('Groq e Claude Code')
     expect(wordsGoTo({ stt: stt('local'), llm: llm('ollama') })).toContain('os dois rodam neste computador')

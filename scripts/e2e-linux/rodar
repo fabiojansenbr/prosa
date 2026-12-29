@@ -1,7 +1,15 @@
 #!/bin/bash
 # Uso: scripts/e2e-linux/rodar PASTA_MODELOS PASTA_CLIPS [PASTA_NOVA_DE_RESULTADOS]
 # ETAPA=recentes roda só do meio para o fim: terminal, idioma, reinícios e memória.
+# ETAPA=essencial usa a pasta crates/prosa-local/tests/audio como PASTA_CLIPS.
+# ETAPA=comandos requer os WAVs sintéticos de edição e o modelo Small (ver README).
+# ETAPA=latencia usa o conjunto de até 5 s preparado por latencia.py.
 set -euo pipefail
+case ${ETAPA:-principal} in
+    principal|recentes|formatos|essencial|comandos|latencia) ;;
+    diagnostico-eintr) echo "Esse controle requer scripts/e2e-linux/pacote" >&2; exit 2 ;;
+    *) echo "Etapa desconhecida" >&2; exit 2 ;;
+esac
 modelos=$(cd "${1:?Informe a pasta dos modelos}" && pwd)
 clips=$(cd "${2:?Informe a pasta dos clipes}" && pwd)
 saida=${3:-"e2e-$(date +%Y%m%d-%H%M%S)"}
@@ -10,29 +18,44 @@ saida=$(cd "$saida" && pwd)
 cd "$(dirname "$0")/../.."
 nome=prosa-e2e-astra
 teste=/src/scripts/e2e-linux
-git rev-parse HEAD > "$saida/commit.txt"
+if [[ -e .git ]]; then
+    git rev-parse HEAD > "$saida/commit.txt"
+else
+    echo "Fontes sem revisão Git" > "$saida/commit.txt"
+fi
 docker run --pull never --name "$nome" --init --cpus 3 --memory 7g --memory-swap 7g \
     -v "$PWD:/src:ro" -v "$modelos:/models:ro" -v "$clips:/clips:ro" \
     -v /target -v /work -d prosa-devbox sleep infinity
+# O trap EXIT chama a função após sucesso ou falha.
+# shellcheck disable=SC2329
 limpar() {
-    docker cp "$nome:/work/saida/." "$saida" || true
-    docker rm -fv "$nome"
+    local status=$?
+    docker cp "$nome:/work/saida/." "$saida" || status=1
+    docker rm -fv "$nome" || status=1
+    if [[ ! -s $saida/resultados.jsonl ]]; then
+        echo "Faltam os resultados do ensaio" >&2
+        exit 1
+    fi
     echo "Evidências em $saida"
+    exit "$status"
 }
 trap limpar EXIT
 docker exec "$nome" nice -n 15 bash "$teste/compilar.sh"
 docker update --cpus 4 "$nome"
 docker network disconnect bridge "$nome"
-docker exec -d -u dev "$nome" nice -n 15 dbus-run-session -- bash "$teste/sessao.sh"
-docker exec -u dev -e ETAPA="${ETAPA:-principal}" "$nome" nice -n 15 bash -ec '
+docker exec -d -u dev -e ETAPA="${ETAPA:-principal}" "$nome" nice -n 15 dbus-run-session -- bash "$teste/sessao.sh"
+docker exec -u dev -e ETAPA="${ETAPA:-principal}" -e MODELO_LATENCIA="${MODELO_LATENCIA:-base}" "$nome" nice -n 15 bash -ec '
     for i in {1..200}; do test -s ambiente && break; sleep .2; done
     test -s ambiente
-    bash /src/scripts/e2e-linux/auxiliares.sh
+    if [[ $ETAPA != latencia ]]; then bash /src/scripts/e2e-linux/auxiliares.sh; fi
     set -a; source ambiente; python -u /src/scripts/e2e-linux/teste.py "$ETAPA"
 ' || falhou=1
+if [[ ${ETAPA:-principal} == comandos || ${ETAPA:-principal} == latencia ]]; then
+    exit "${falhou:-0}"
+fi
 # Só o contêiner descartável perde o carregador.
 docker exec "$nome" bash -ec 'mkdir /sem-vulkan; mv /usr/lib/libvulkan.so* /sem-vulkan/'
-docker exec -u dev "$nome" nice -n 15 bash -ec '
+docker exec -u dev -e ETAPA="${ETAPA:-principal}" "$nome" nice -n 15 bash -ec '
     set -a; source ambiente; python -u /src/scripts/e2e-linux/teste.py sem-vulkan
 '
 exit "${falhou:-0}"

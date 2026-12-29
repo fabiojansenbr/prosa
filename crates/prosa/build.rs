@@ -24,13 +24,30 @@ const COMMANDS: &[&str] = &[
     "history_delete",
     "history_clear",
     "history_retry",
+    "history_uncertain",
+    "history_correct",
+    "history_uncorrect",
     "history_export_audio",
+    "word_packs_list",
+    "word_pack_set",
     "words_list",
     "word_add",
     "word_update",
     "words_delete",
     "words_import",
+    "project_words_pick",
+    "project_words_discard",
+    "project_words_apply",
+    "project_words_list",
+    "project_words_remove",
     "stats",
+    "diagnostics",
+    "diagnostics_clear",
+    "local_calibrate",
+    "local_calibrate_cancel",
+    "voice_profile_reset",
+    "snippets_get",
+    "snippets_set",
     "style_get",
     "style_reset",
     "microphones",
@@ -65,6 +82,10 @@ const COMMANDS: &[&str] = &[
 ];
 
 fn main() {
+    if std::env::var_os("DEP_PROSA_WHISPER_WRAP_EXIT").is_some() {
+        // O lançador prosa-cli não liga o Whisper.
+        println!("cargo:rustc-link-arg-bin=prosa=-Wl,--wrap=exit");
+    }
     #[cfg(target_os = "macos")]
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
         println!("cargo:rerun-if-changed=macos/escuta.m");

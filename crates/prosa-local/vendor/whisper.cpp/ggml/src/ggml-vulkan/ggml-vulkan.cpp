@@ -17008,6 +17008,32 @@ vk_device_struct::~vk_device_struct() {
     device.destroy();
 }
 
+#ifdef __linux__
+// PROSA: terminal process shutdown only, after the bridge has stopped new
+// requests and released every model. The buffer type and the optional staging
+// buffer both own the device, so dropping the global reference alone leaves
+// driver threads running while the process unloads the NVIDIA libraries.
+extern "C" void ggml_vk_prosa_shutdown() noexcept {
+    if (!vk_instance.host_allocations.empty()) return;
+    for (auto & dev : vk_instance.devices) {
+        if (!dev) continue;
+        auto * type = static_cast<ggml_backend_vk_buffer_type_context *>(dev->buffer_type.context);
+        if (!type || type->device != dev) continue;
+        if (dev->sync_staging && (dev->sync_staging.use_count() != 1 || dev->sync_staging->device != dev)) continue;
+        if (dev.use_count() != (dev->sync_staging ? 3 : 2)) continue;
+        try {
+            dev->device.waitIdle();
+        } catch (...) {
+            continue;
+        }
+        ggml_vk_destroy_buffer(dev->sync_staging);
+        dev->buffer_type.context = nullptr;
+        delete type;
+        dev.reset();
+    }
+}
+#endif
+
 void vk_perf_logger::print_timings(bool force) {
     if (timings.empty()) {
         return;

@@ -3414,7 +3414,7 @@ dependencies = [
 
 [[package]]
 name = "prosa"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "base64 0.23.1",
  "cc",
@@ -3424,6 +3424,7 @@ dependencies = [
  "gtk",
  "interprocess",
  "keyring",
+ "libc",
  "objc2",
  "objc2-app-kit",
  "prosa-core",
@@ -3446,7 +3447,7 @@ dependencies = [
 
 [[package]]
 name = "prosa-core"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "base64 0.23.1",
  "csv",
@@ -3466,7 +3467,7 @@ dependencies = [
 
 [[package]]
 name = "prosa-i18n"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "serde_json",
  "sys-locale",
@@ -3474,7 +3475,7 @@ dependencies = [
 
 [[package]]
 name = "prosa-local"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "cmake",
  "libc",
@@ -3484,11 +3485,12 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.24",
  "ureq",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
 name = "prosa-platform"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "block2",
  "dbus",
@@ -3514,8 +3516,6 @@ dependencies = [
 [[package]]
 name = "pulseaudio"
 version = "0.3.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9ba79a4c6904c987cc31fa50e9b750539404511c2dbd9ce95e5e58444177a21e"
 dependencies = [
  "bitflags",
  "byteorder",

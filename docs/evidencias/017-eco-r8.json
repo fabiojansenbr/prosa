@@ -1,0 +1,1349 @@
+{
+  "mac_m2": {
+    "hashes": {
+      "antes": {
+        "fonte": "6981e36895512b3eeba569c5dc0eedaa82ba1e79197ba144af70dc1d0fd8f626",
+        "saidas_pcm_f32le": "555b8fd60ce19b2b926a9eab7ec62392ff7eac5e90faf54468c8d144fd0ace3a"
+      },
+      "depois": {
+        "fonte": "d504ed8b31feaeabbcd448b5769acdf1b2aa1616a7d5b3037eb724edd482fe0d",
+        "saidas_pcm_f32le": "555b8fd60ce19b2b926a9eab7ec62392ff7eac5e90faf54468c8d144fd0ace3a"
+      }
+    },
+    "saidas_identicas": true,
+    "medianas_s": {
+      "antes": {
+        "320_sem_eco": 0.24558229099999998,
+        "320_sobreposicao": 0.31480439649999997,
+        "800_sem_eco": 0.2953458955,
+        "800_sobreposicao": 0.3797311675,
+        "cpu_s": 1.2459385000000003
+      },
+      "depois": {
+        "320_sem_eco": 0.047670832499999996,
+        "320_sobreposicao": 0.063367373,
+        "800_sem_eco": 0.0522543535,
+        "800_sobreposicao": 0.069394731,
+        "cpu_s": 0.25305399999999967
+      }
+    },
+    "rodadas": [
+      {
+        "versao": "antes",
+        "cpu_s": 1.2079719999999998,
+        "tempos_s": {
+          "320_sem_eco": 0.23887225099999998,
+          "320_sobreposicao": 0.30163683199999997,
+          "800_sem_eco": 0.28353929200000005,
+          "800_sobreposicao": 0.36380441799999996
+        },
+        "aprovados": {
+          "320_sem_eco": 12,
+          "320_sobreposicao": 31,
+          "800_sem_eco": 12,
+          "800_sobreposicao": 31
+        }
+      },
+      {
+        "versao": "depois",
+        "cpu_s": 0.24496000000000073,
+        "tempos_s": {
+          "320_sem_eco": 0.045892250999999995,
+          "320_sobreposicao": 0.060384621,
+          "800_sem_eco": 0.050546664,
+          "800_sobreposicao": 0.068143961
+        },
+        "aprovados": {
+          "320_sem_eco": 12,
+          "320_sobreposicao": 31,
+          "800_sem_eco": 12,
+          "800_sobreposicao": 31
+        }
+      },
+      {
+        "versao": "depois",
+        "cpu_s": 0.24619899999999895,
+        "tempos_s": {
+          "320_sem_eco": 0.046219039999999996,
+          "320_sobreposicao": 0.061210539,
+          "800_sem_eco": 0.050727293,
+          "800_sobreposicao": 0.06811895800000001
+        },
+        "aprovados": {
+          "320_sem_eco": 12,
+          "320_sobreposicao": 31,
+          "800_sem_eco": 12,
+          "800_sobreposicao": 31
+        }
+      },
+      {
+        "versao": "antes",
+        "cpu_s": 1.2457590000000005,
+        "tempos_s": {
+          "320_sem_eco": 0.246881874,
+          "320_sobreposicao": 0.312614002,
+          "800_sem_eco": 0.29117554199999995,
+          "800_sobreposicao": 0.384474583
+        },
+        "aprovados": {
+          "320_sem_eco": 12,
+          "320_sobreposicao": 31,
+          "800_sem_eco": 12,
+          "800_sobreposicao": 31
+        }
+      },
+      {
+        "versao": "antes",
+        "cpu_s": 1.2353050000000003,
+        "tempos_s": {
+          "320_sem_eco": 0.242633082,
+          "320_sobreposicao": 0.313076205,
+          "800_sem_eco": 0.287585375,
+          "800_sobreposicao": 0.374987752
+        },
+        "aprovados": {
+          "320_sem_eco": 12,
+          "320_sobreposicao": 31,
+          "800_sem_eco": 12,
+          "800_sobreposicao": 31
+        }
+      },
+      {
+        "versao": "depois",
+        "cpu_s": 0.25191300000000005,
+        "tempos_s": {
+          "320_sem_eco": 0.047348541,
+          "320_sobreposicao": 0.063299998,
+          "800_sem_eco": 0.052105334,
+          "800_sobreposicao": 0.069164459
+        },
+        "aprovados": {
+          "320_sem_eco": 12,
+          "320_sobreposicao": 31,
+          "800_sem_eco": 12,
+          "800_sobreposicao": 31
+        }
+      },
+      {
+        "versao": "depois",
+        "cpu_s": 0.2503799999999998,
+        "tempos_s": {
+          "320_sem_eco": 0.047656373,
+          "320_sobreposicao": 0.061891416,
+          "800_sem_eco": 0.05179079099999999,
+          "800_sobreposicao": 0.068892873
+        },
+        "aprovados": {
+          "320_sem_eco": 12,
+          "320_sobreposicao": 31,
+          "800_sem_eco": 12,
+          "800_sobreposicao": 31
+        }
+      },
+      {
+        "versao": "antes",
+        "cpu_s": 1.246118,
+        "tempos_s": {
+          "320_sem_eco": 0.24428270799999996,
+          "320_sobreposicao": 0.313872,
+          "800_sem_eco": 0.295907998,
+          "800_sobreposicao": 0.374952207
+        },
+        "aprovados": {
+          "320_sem_eco": 12,
+          "320_sobreposicao": 31,
+          "800_sem_eco": 12,
+          "800_sobreposicao": 31
+        }
+      },
+      {
+        "versao": "antes",
+        "cpu_s": 1.2429140000000007,
+        "tempos_s": {
+          "320_sem_eco": 0.243108959,
+          "320_sobreposicao": 0.31573679299999996,
+          "800_sem_eco": 0.29478379299999996,
+          "800_sobreposicao": 0.372844419
+        },
+        "aprovados": {
+          "320_sem_eco": 12,
+          "320_sobreposicao": 31,
+          "800_sem_eco": 12,
+          "800_sobreposicao": 31
+        }
+      },
+      {
+        "versao": "depois",
+        "cpu_s": 0.2559179999999994,
+        "tempos_s": {
+          "320_sem_eco": 0.047685292,
+          "320_sobreposicao": 0.063434748,
+          "800_sem_eco": 0.05344429,
+          "800_sobreposicao": 0.072211458
+        },
+        "aprovados": {
+          "320_sem_eco": 12,
+          "320_sobreposicao": 31,
+          "800_sem_eco": 12,
+          "800_sobreposicao": 31
+        }
+      },
+      {
+        "versao": "depois",
+        "cpu_s": 0.2541949999999993,
+        "tempos_s": {
+          "320_sem_eco": 0.047687042,
+          "320_sobreposicao": 0.064082794,
+          "800_sem_eco": 0.052403372999999996,
+          "800_sobreposicao": 0.069625003
+        },
+        "aprovados": {
+          "320_sem_eco": 12,
+          "320_sobreposicao": 31,
+          "800_sem_eco": 12,
+          "800_sobreposicao": 31
+        }
+      },
+      {
+        "versao": "antes",
+        "cpu_s": 1.4293420000000001,
+        "tempos_s": {
+          "320_sem_eco": 0.248580833,
+          "320_sobreposicao": 0.364172498,
+          "800_sem_eco": 0.365872252,
+          "800_sobreposicao": 0.514482337
+        },
+        "aprovados": {
+          "320_sem_eco": 12,
+          "320_sobreposicao": 31,
+          "800_sem_eco": 12,
+          "800_sobreposicao": 31
+        }
+      },
+      {
+        "versao": "antes",
+        "cpu_s": 1.5933930000000007,
+        "tempos_s": {
+          "320_sem_eco": 0.359951919,
+          "320_sobreposicao": 0.45374708399999997,
+          "800_sem_eco": 0.45960620800000007,
+          "800_sobreposicao": 0.474485335
+        },
+        "aprovados": {
+          "320_sem_eco": 12,
+          "320_sobreposicao": 31,
+          "800_sem_eco": 12,
+          "800_sobreposicao": 31
+        }
+      },
+      {
+        "versao": "depois",
+        "cpu_s": 0.3202999999999996,
+        "tempos_s": {
+          "320_sem_eco": 0.134507833,
+          "320_sobreposicao": 0.092090375,
+          "800_sem_eco": 0.06649574999999999,
+          "800_sobreposicao": 0.13934511900000002
+        },
+        "aprovados": {
+          "320_sem_eco": 12,
+          "320_sobreposicao": 31,
+          "800_sem_eco": 12,
+          "800_sobreposicao": 31
+        }
+      },
+      {
+        "versao": "depois",
+        "cpu_s": 0.30911299999999997,
+        "tempos_s": {
+          "320_sem_eco": 0.15076987499999997,
+          "320_sobreposicao": 0.12163691600000001,
+          "800_sem_eco": 0.136854918,
+          "800_sobreposicao": 0.10376866800000001
+        },
+        "aprovados": {
+          "320_sem_eco": 12,
+          "320_sobreposicao": 31,
+          "800_sem_eco": 12,
+          "800_sobreposicao": 31
+        }
+      },
+      {
+        "versao": "antes",
+        "cpu_s": 1.6013190000000002,
+        "tempos_s": {
+          "320_sem_eco": 0.57321496,
+          "320_sobreposicao": 0.6770007119999999,
+          "800_sem_eco": 0.568329914,
+          "800_sobreposicao": 0.8641605000000001
+        },
+        "aprovados": {
+          "320_sem_eco": 12,
+          "320_sobreposicao": 31,
+          "800_sem_eco": 12,
+          "800_sobreposicao": 31
+        }
+      }
+    ]
+  },
+  "omarchy": {
+    "cpu": "Core Ultra 9 275HX",
+    "arquitetura": "x86_64",
+    "rustc": "1.101.0",
+    "rodadas_por_versao": 8,
+    "medianas_cpu_s": {
+      "antes": 0.7484,
+      "depois": 0.200157
+    },
+    "sha256_saidas_f32le": "555b8fd60ce19b2b926a9eab7ec62392ff7eac5e90faf54468c8d144fd0ace3a",
+    "aprovados_por_versao": {
+      "320_sem_eco": 12,
+      "320_sobreposicao": 31,
+      "800_sem_eco": 12,
+      "800_sobreposicao": 31
+    }
+  },
+  "frases_inteiras": {
+    "sha256": {
+      "antes": "6981e36895512b3eeba569c5dc0eedaa82ba1e79197ba144af70dc1d0fd8f626",
+      "depois": "d504ed8b31feaeabbcd448b5769acdf1b2aa1616a7d5b3037eb724edd482fe0d",
+      "antes_pcm": "93676aba001409cadf00f116d061b997306f883e260f47adc1eac6273c945647",
+      "depois_pcm": "93676aba001409cadf00f116d061b997306f883e260f47adc1eac6273c945647",
+      "antes_f32": "18d2624c21085a53040abfb25b6043d9dff5191a34ef1371a2a6a64031a3765d",
+      "depois_f32": "18d2624c21085a53040abfb25b6043d9dff5191a34ef1371a2a6a64031a3765d"
+    },
+    "pares_identicos": 80
+  },
+  "recortes_comuns": {
+    "central-principal": {
+      "sem_eco": {
+        "total": 80,
+        "intactos": 78
+      },
+      "direto": {
+        "total": 80,
+        "meta_db": 6,
+        "aprovados": 59,
+        "mediana_db": 8.299,
+        "minimo_db": 1.439
+      },
+      "invertido": {
+        "total": 80,
+        "meta_db": 6,
+        "aprovados": 61,
+        "mediana_db": 11.289,
+        "minimo_db": 2.741
+      },
+      "reflexao": {
+        "total": 80,
+        "meta_db": 6,
+        "aprovados": 54,
+        "mediana_db": 7.592,
+        "minimo_db": 1.842
+      },
+      "so_eco": {
+        "total": 80,
+        "meta_db": 15,
+        "aprovados": 78,
+        "mediana_db": 33.594,
+        "minimo_db": 13.353
+      },
+      "recorte": "central",
+      "sha256_pcm": "d7374a61e99bfe88c251d26bafe3ccd5ef8a44f5158a6102a7f9fec9228469f2",
+      "sha256_saidas_f32le": "97914001a3fab79a8f3719c281206c796067e9b7b8058a5e1e9c7080623d93e4"
+    },
+    "central-reserva": {
+      "sem_eco": {
+        "total": 300,
+        "intactos": 300
+      },
+      "recorte": "central",
+      "sha256_pcm": "d7374a61e99bfe88c251d26bafe3ccd5ef8a44f5158a6102a7f9fec9228469f2",
+      "sha256_saidas_f32le": "a2e83eb01a732858367ebd43cc523704ee7fbcfc0a11d326552724f23d7f17aa"
+    },
+    "outro-principal": {
+      "sem_eco": {
+        "total": 80,
+        "intactos": 79
+      },
+      "direto": {
+        "total": 80,
+        "meta_db": 6,
+        "aprovados": 57,
+        "mediana_db": 9.278,
+        "minimo_db": 0.741
+      },
+      "invertido": {
+        "total": 80,
+        "meta_db": 6,
+        "aprovados": 63,
+        "mediana_db": 10.903,
+        "minimo_db": 1.072
+      },
+      "reflexao": {
+        "total": 80,
+        "meta_db": 6,
+        "aprovados": 50,
+        "mediana_db": 7.804,
+        "minimo_db": 0.091
+      },
+      "so_eco": {
+        "total": 80,
+        "meta_db": 15,
+        "aprovados": 73,
+        "mediana_db": 42.7,
+        "minimo_db": 12.257
+      },
+      "recorte": "antecipado",
+      "sha256_pcm": "2b04f8241051b1ec5cc80002485020606dd56a5f8501fc4fd9976b6ffd45506c",
+      "sha256_saidas_f32le": "cf5e2efd4413eeb99b7cd6a056b11c32925d834ab0066e0d39df653ca5d0513b"
+    },
+    "outro-reserva": {
+      "sem_eco": {
+        "total": 300,
+        "intactos": 296
+      },
+      "recorte": "antecipado",
+      "sha256_pcm": "2b04f8241051b1ec5cc80002485020606dd56a5f8501fc4fd9976b6ffd45506c",
+      "sha256_saidas_f32le": "23cfc11d5472c2f70b3a95360c93763d5a5a0376a41c5e7b7cb70f8998d57480"
+    }
+  },
+  "revisao_independente": {
+    "sha256": {
+      "R6": "6981e36895512b3eeba569c5dc0eedaa82ba1e79197ba144af70dc1d0fd8f626",
+      "R8": "d504ed8b31feaeabbcd448b5769acdf1b2aa1616a7d5b3037eb724edd482fe0d"
+    },
+    "resultados": {
+      "tons": {
+        "casos": 10,
+        "amostras_mic": 160000,
+        "casos_diferentes": 0,
+        "amostras_diferentes": 0
+      },
+      "cortes": {
+        "casos": 720,
+        "amostras_mic": 24768000,
+        "casos_diferentes": 0,
+        "amostras_diferentes": 0
+      },
+      "integrais": {
+        "casos": 36,
+        "amostras_mic": 2920320,
+        "casos_diferentes": 0,
+        "amostras_diferentes": 0
+      },
+      "total": {
+        "casos": 766,
+        "amostras_mic": 27848320,
+        "casos_diferentes": 0,
+        "amostras_diferentes": 0
+      }
+    },
+    "metodo": "f32::to_bits() em todos os quadros do microfone e conferência da saída do sistema contra a entrada, blocos de 320 amostras, sistema primeiro, PCM mono de 16 kHz.",
+    "divergencias": []
+  },
+  "transcricoes": {
+    "small": {
+      "sha256": {
+        "antes": "6981e36895512b3eeba569c5dc0eedaa82ba1e79197ba144af70dc1d0fd8f626",
+        "depois": "d504ed8b31feaeabbcd448b5769acdf1b2aa1616a7d5b3037eb724edd482fe0d",
+        "antes_pcm": "93676aba001409cadf00f116d061b997306f883e260f47adc1eac6273c945647",
+        "depois_pcm": "93676aba001409cadf00f116d061b997306f883e260f47adc1eac6273c945647",
+        "antes_f32": "18d2624c21085a53040abfb25b6043d9dff5191a34ef1371a2a6a64031a3765d",
+        "depois_f32": "18d2624c21085a53040abfb25b6043d9dff5191a34ef1371a2a6a64031a3765d",
+        "modelo": "49c8fb02b65e6049d5fa6c04f81f53b867b5ec9540406812c643f177317f779f",
+        "avaliar": "1ca6d8d474bbe64352cf8dfb23439fb68e3f651b2879dad96e4663f0a50bc38f"
+      },
+      "totais": {
+        "antes": {
+          "frases": 80,
+          "palavras": 516,
+          "erros": 184,
+          "exatas": 29,
+          "vazias": 5
+        },
+        "depois": {
+          "frases": 80,
+          "palavras": 516,
+          "erros": 184,
+          "exatas": 29,
+          "vazias": 5
+        },
+        "mix": {
+          "frases": 80,
+          "palavras": 516,
+          "erros": 276,
+          "exatas": 16,
+          "vazias": 9
+        },
+        "isolada": {
+          "frases": 20,
+          "palavras": 129,
+          "erros": 41,
+          "exatas": 8,
+          "vazias": 1
+        }
+      },
+      "erros_por_par": {
+        "cv7518-cv8040": {
+          "antes": 0,
+          "depois": 0,
+          "mix": 0
+        },
+        "cv7518-cv8763": {
+          "antes": 1,
+          "depois": 1,
+          "mix": 1
+        },
+        "cv7518-cv9023": {
+          "antes": 0,
+          "depois": 0,
+          "mix": 2
+        },
+        "cv7518-cv9330": {
+          "antes": 0,
+          "depois": 0,
+          "mix": 4
+        },
+        "cv7712-cv7724": {
+          "antes": 2,
+          "depois": 2,
+          "mix": 2
+        },
+        "cv7712-cv8318": {
+          "antes": 4,
+          "depois": 4,
+          "mix": 6
+        },
+        "cv7712-cv9292": {
+          "antes": 6,
+          "depois": 6,
+          "mix": 6
+        },
+        "cv7712-cv9493": {
+          "antes": 2,
+          "depois": 2,
+          "mix": 2
+        },
+        "cv7724-cv8318": {
+          "antes": 0,
+          "depois": 0,
+          "mix": 0
+        },
+        "cv7724-cv8481": {
+          "antes": 0,
+          "depois": 0,
+          "mix": 0
+        },
+        "cv7724-cv8971": {
+          "antes": 0,
+          "depois": 0,
+          "mix": 2
+        },
+        "cv7724-cv9393": {
+          "antes": 0,
+          "depois": 0,
+          "mix": 7
+        },
+        "cv8040-cv7712": {
+          "antes": 2,
+          "depois": 2,
+          "mix": 3
+        },
+        "cv8040-cv8763": {
+          "antes": 2,
+          "depois": 2,
+          "mix": 6
+        },
+        "cv8040-cv9226": {
+          "antes": 4,
+          "depois": 4,
+          "mix": 3
+        },
+        "cv8040-cv9292": {
+          "antes": 2,
+          "depois": 2,
+          "mix": 3
+        },
+        "cv8318-cv8481": {
+          "antes": 0,
+          "depois": 0,
+          "mix": 0
+        },
+        "cv8318-cv9393": {
+          "antes": 1,
+          "depois": 1,
+          "mix": 2
+        },
+        "cv8318-cv9493": {
+          "antes": 1,
+          "depois": 1,
+          "mix": 1
+        },
+        "cv8318-cv9506": {
+          "antes": 0,
+          "depois": 0,
+          "mix": 1
+        },
+        "cv8481-cv9023": {
+          "antes": 0,
+          "depois": 0,
+          "mix": 0
+        },
+        "cv8481-cv9353": {
+          "antes": 0,
+          "depois": 0,
+          "mix": 1
+        },
+        "cv8481-cv9393": {
+          "antes": 0,
+          "depois": 0,
+          "mix": 8
+        },
+        "cv8481-cv9434": {
+          "antes": 0,
+          "depois": 0,
+          "mix": 5
+        },
+        "cv8763-cv9226": {
+          "antes": 0,
+          "depois": 0,
+          "mix": 0
+        },
+        "cv8763-cv9292": {
+          "antes": 0,
+          "depois": 0,
+          "mix": 2
+        },
+        "cv8763-cv9330": {
+          "antes": 0,
+          "depois": 0,
+          "mix": 0
+        },
+        "cv8763-cv9440": {
+          "antes": 0,
+          "depois": 0,
+          "mix": 2
+        },
+        "cv8971-cv7518": {
+          "antes": 3,
+          "depois": 3,
+          "mix": 3
+        },
+        "cv8971-cv8481": {
+          "antes": 3,
+          "depois": 3,
+          "mix": 1
+        },
+        "cv8971-cv9023": {
+          "antes": 3,
+          "depois": 3,
+          "mix": 0
+        },
+        "cv8971-cv9434": {
+          "antes": 3,
+          "depois": 3,
+          "mix": 6
+        },
+        "cv9023-cv8763": {
+          "antes": 9,
+          "depois": 9,
+          "mix": 6
+        },
+        "cv9023-cv9330": {
+          "antes": 7,
+          "depois": 7,
+          "mix": 7
+        },
+        "cv9023-cv9434": {
+          "antes": 7,
+          "depois": 7,
+          "mix": 10
+        },
+        "cv9023-cv9504": {
+          "antes": 8,
+          "depois": 8,
+          "mix": 7
+        },
+        "cv9226-cv8971": {
+          "antes": 4,
+          "depois": 4,
+          "mix": 5
+        },
+        "cv9226-cv9440": {
+          "antes": 2,
+          "depois": 2,
+          "mix": 10
+        },
+        "cv9226-cv9452": {
+          "antes": 1,
+          "depois": 1,
+          "mix": 9
+        },
+        "cv9226-cv9493": {
+          "antes": 6,
+          "depois": 6,
+          "mix": 8
+        },
+        "cv9292-cv8318": {
+          "antes": 6,
+          "depois": 6,
+          "mix": 8
+        },
+        "cv9292-cv9226": {
+          "antes": 6,
+          "depois": 6,
+          "mix": 8
+        },
+        "cv9292-cv9452": {
+          "antes": 5,
+          "depois": 5,
+          "mix": 4
+        },
+        "cv9292-cv9493": {
+          "antes": 6,
+          "depois": 6,
+          "mix": 7
+        },
+        "cv9330-cv7724": {
+          "antes": 1,
+          "depois": 1,
+          "mix": 1
+        },
+        "cv9330-cv9226": {
+          "antes": 1,
+          "depois": 1,
+          "mix": 1
+        },
+        "cv9330-cv9440": {
+          "antes": 1,
+          "depois": 1,
+          "mix": 1
+        },
+        "cv9330-cv9504": {
+          "antes": 1,
+          "depois": 1,
+          "mix": 1
+        },
+        "cv9353-cv7712": {
+          "antes": 6,
+          "depois": 6,
+          "mix": 6
+        },
+        "cv9353-cv8040": {
+          "antes": 5,
+          "depois": 5,
+          "mix": 3
+        },
+        "cv9353-cv9292": {
+          "antes": 5,
+          "depois": 5,
+          "mix": 8
+        },
+        "cv9353-cv9504": {
+          "antes": 5,
+          "depois": 5,
+          "mix": 5
+        },
+        "cv9393-cv8040": {
+          "antes": 3,
+          "depois": 3,
+          "mix": 3
+        },
+        "cv9393-cv9353": {
+          "antes": 3,
+          "depois": 3,
+          "mix": 3
+        },
+        "cv9393-cv9434": {
+          "antes": 3,
+          "depois": 3,
+          "mix": 3
+        },
+        "cv9393-cv9506": {
+          "antes": 3,
+          "depois": 3,
+          "mix": 3
+        },
+        "cv9434-cv7712": {
+          "antes": 0,
+          "depois": 0,
+          "mix": 4
+        },
+        "cv9434-cv9330": {
+          "antes": 0,
+          "depois": 0,
+          "mix": 0
+        },
+        "cv9434-cv9353": {
+          "antes": 0,
+          "depois": 0,
+          "mix": 0
+        },
+        "cv9434-cv9504": {
+          "antes": 0,
+          "depois": 0,
+          "mix": 1
+        },
+        "cv9440-cv7724": {
+          "antes": 0,
+          "depois": 0,
+          "mix": 0
+        },
+        "cv9440-cv8481": {
+          "antes": 0,
+          "depois": 0,
+          "mix": 0
+        },
+        "cv9440-cv8971": {
+          "antes": 0,
+          "depois": 0,
+          "mix": 2
+        },
+        "cv9440-cv9452": {
+          "antes": 0,
+          "depois": 0,
+          "mix": 0
+        },
+        "cv9452-cv7518": {
+          "antes": 1,
+          "depois": 1,
+          "mix": 1
+        },
+        "cv9452-cv8971": {
+          "antes": 2,
+          "depois": 2,
+          "mix": 3
+        },
+        "cv9452-cv9023": {
+          "antes": 2,
+          "depois": 2,
+          "mix": 3
+        },
+        "cv9452-cv9506": {
+          "antes": 4,
+          "depois": 4,
+          "mix": 4
+        },
+        "cv9493-cv7518": {
+          "antes": 6,
+          "depois": 6,
+          "mix": 6
+        },
+        "cv9493-cv9393": {
+          "antes": 4,
+          "depois": 4,
+          "mix": 7
+        },
+        "cv9493-cv9452": {
+          "antes": 4,
+          "depois": 4,
+          "mix": 10
+        },
+        "cv9493-cv9506": {
+          "antes": 2,
+          "depois": 2,
+          "mix": 9
+        },
+        "cv9504-cv7712": {
+          "antes": 4,
+          "depois": 4,
+          "mix": 4
+        },
+        "cv9504-cv7724": {
+          "antes": 4,
+          "depois": 4,
+          "mix": 4
+        },
+        "cv9504-cv8318": {
+          "antes": 4,
+          "depois": 4,
+          "mix": 6
+        },
+        "cv9504-cv9440": {
+          "antes": 4,
+          "depois": 4,
+          "mix": 4
+        },
+        "cv9506-cv7518": {
+          "antes": 0,
+          "depois": 0,
+          "mix": 0
+        },
+        "cv9506-cv8040": {
+          "antes": 0,
+          "depois": 0,
+          "mix": 0
+        },
+        "cv9506-cv8763": {
+          "antes": 0,
+          "depois": 0,
+          "mix": 0
+        },
+        "cv9506-cv9353": {
+          "antes": 0,
+          "depois": 0,
+          "mix": 2
+        }
+      }
+    },
+    "base": {
+      "sha256": {
+        "antes": "6981e36895512b3eeba569c5dc0eedaa82ba1e79197ba144af70dc1d0fd8f626",
+        "depois": "d504ed8b31feaeabbcd448b5769acdf1b2aa1616a7d5b3037eb724edd482fe0d",
+        "antes_pcm": "93676aba001409cadf00f116d061b997306f883e260f47adc1eac6273c945647",
+        "depois_pcm": "93676aba001409cadf00f116d061b997306f883e260f47adc1eac6273c945647",
+        "antes_f32": "18d2624c21085a53040abfb25b6043d9dff5191a34ef1371a2a6a64031a3765d",
+        "depois_f32": "18d2624c21085a53040abfb25b6043d9dff5191a34ef1371a2a6a64031a3765d",
+        "modelo": "c577b9a86e7e048a0b7eada054f4dd79a56bbfa911fbdacf900ac5b567cbb7d9",
+        "avaliar": "1ca6d8d474bbe64352cf8dfb23439fb68e3f651b2879dad96e4663f0a50bc38f"
+      },
+      "totais": {
+        "antes": {
+          "frases": 80,
+          "palavras": 516,
+          "erros": 259,
+          "exatas": 14,
+          "vazias": 10
+        },
+        "depois": {
+          "frases": 80,
+          "palavras": 516,
+          "erros": 259,
+          "exatas": 14,
+          "vazias": 10
+        },
+        "mix": {
+          "frases": 80,
+          "palavras": 516,
+          "erros": 422,
+          "exatas": 2,
+          "vazias": 9
+        },
+        "isolada": {
+          "frases": 20,
+          "palavras": 129,
+          "erros": 66,
+          "exatas": 5,
+          "vazias": 2
+        }
+      },
+      "erros_por_par": {
+        "cv7518-cv8040": {
+          "antes": 1,
+          "depois": 1,
+          "mix": 1
+        },
+        "cv7518-cv8763": {
+          "antes": 3,
+          "depois": 3,
+          "mix": 6
+        },
+        "cv7518-cv9023": {
+          "antes": 1,
+          "depois": 1,
+          "mix": 5
+        },
+        "cv7518-cv9330": {
+          "antes": 1,
+          "depois": 1,
+          "mix": 3
+        },
+        "cv7712-cv7724": {
+          "antes": 2,
+          "depois": 2,
+          "mix": 5
+        },
+        "cv7712-cv8318": {
+          "antes": 6,
+          "depois": 6,
+          "mix": 5
+        },
+        "cv7712-cv9292": {
+          "antes": 4,
+          "depois": 4,
+          "mix": 4
+        },
+        "cv7712-cv9493": {
+          "antes": 6,
+          "depois": 6,
+          "mix": 5
+        },
+        "cv7724-cv8318": {
+          "antes": 3,
+          "depois": 3,
+          "mix": 6
+        },
+        "cv7724-cv8481": {
+          "antes": 0,
+          "depois": 0,
+          "mix": 8
+        },
+        "cv7724-cv8971": {
+          "antes": 0,
+          "depois": 0,
+          "mix": 4
+        },
+        "cv7724-cv9393": {
+          "antes": 0,
+          "depois": 0,
+          "mix": 7
+        },
+        "cv8040-cv7712": {
+          "antes": 3,
+          "depois": 3,
+          "mix": 3
+        },
+        "cv8040-cv8763": {
+          "antes": 3,
+          "depois": 3,
+          "mix": 4
+        },
+        "cv8040-cv9226": {
+          "antes": 3,
+          "depois": 3,
+          "mix": 7
+        },
+        "cv8040-cv9292": {
+          "antes": 4,
+          "depois": 4,
+          "mix": 6
+        },
+        "cv8318-cv8481": {
+          "antes": 1,
+          "depois": 1,
+          "mix": 0
+        },
+        "cv8318-cv9393": {
+          "antes": 0,
+          "depois": 0,
+          "mix": 6
+        },
+        "cv8318-cv9493": {
+          "antes": 1,
+          "depois": 1,
+          "mix": 1
+        },
+        "cv8318-cv9506": {
+          "antes": 1,
+          "depois": 1,
+          "mix": 3
+        },
+        "cv8481-cv9023": {
+          "antes": 1,
+          "depois": 1,
+          "mix": 2
+        },
+        "cv8481-cv9353": {
+          "antes": 1,
+          "depois": 1,
+          "mix": 1
+        },
+        "cv8481-cv9393": {
+          "antes": 1,
+          "depois": 1,
+          "mix": 7
+        },
+        "cv8481-cv9434": {
+          "antes": 1,
+          "depois": 1,
+          "mix": 7
+        },
+        "cv8763-cv9226": {
+          "antes": 0,
+          "depois": 0,
+          "mix": 4
+        },
+        "cv8763-cv9292": {
+          "antes": 0,
+          "depois": 0,
+          "mix": 2
+        },
+        "cv8763-cv9330": {
+          "antes": 0,
+          "depois": 0,
+          "mix": 1
+        },
+        "cv8763-cv9440": {
+          "antes": 3,
+          "depois": 3,
+          "mix": 4
+        },
+        "cv8971-cv7518": {
+          "antes": 3,
+          "depois": 3,
+          "mix": 6
+        },
+        "cv8971-cv8481": {
+          "antes": 3,
+          "depois": 3,
+          "mix": 3
+        },
+        "cv8971-cv9023": {
+          "antes": 3,
+          "depois": 3,
+          "mix": 6
+        },
+        "cv8971-cv9434": {
+          "antes": 3,
+          "depois": 3,
+          "mix": 7
+        },
+        "cv9023-cv8763": {
+          "antes": 7,
+          "depois": 7,
+          "mix": 7
+        },
+        "cv9023-cv9330": {
+          "antes": 7,
+          "depois": 7,
+          "mix": 10
+        },
+        "cv9023-cv9434": {
+          "antes": 8,
+          "depois": 8,
+          "mix": 8
+        },
+        "cv9023-cv9504": {
+          "antes": 7,
+          "depois": 7,
+          "mix": 10
+        },
+        "cv9226-cv8971": {
+          "antes": 8,
+          "depois": 8,
+          "mix": 9
+        },
+        "cv9226-cv9440": {
+          "antes": 7,
+          "depois": 7,
+          "mix": 8
+        },
+        "cv9226-cv9452": {
+          "antes": 7,
+          "depois": 7,
+          "mix": 7
+        },
+        "cv9226-cv9493": {
+          "antes": 5,
+          "depois": 5,
+          "mix": 8
+        },
+        "cv9292-cv8318": {
+          "antes": 9,
+          "depois": 9,
+          "mix": 18
+        },
+        "cv9292-cv9226": {
+          "antes": 10,
+          "depois": 10,
+          "mix": 11
+        },
+        "cv9292-cv9452": {
+          "antes": 9,
+          "depois": 9,
+          "mix": 14
+        },
+        "cv9292-cv9493": {
+          "antes": 11,
+          "depois": 11,
+          "mix": 16
+        },
+        "cv9330-cv7724": {
+          "antes": 2,
+          "depois": 2,
+          "mix": 1
+        },
+        "cv9330-cv9226": {
+          "antes": 3,
+          "depois": 3,
+          "mix": 2
+        },
+        "cv9330-cv9440": {
+          "antes": 1,
+          "depois": 1,
+          "mix": 7
+        },
+        "cv9330-cv9504": {
+          "antes": 1,
+          "depois": 1,
+          "mix": 2
+        },
+        "cv9353-cv7712": {
+          "antes": 6,
+          "depois": 6,
+          "mix": 6
+        },
+        "cv9353-cv8040": {
+          "antes": 6,
+          "depois": 6,
+          "mix": 6
+        },
+        "cv9353-cv9292": {
+          "antes": 6,
+          "depois": 6,
+          "mix": 6
+        },
+        "cv9353-cv9504": {
+          "antes": 5,
+          "depois": 5,
+          "mix": 6
+        },
+        "cv9393-cv8040": {
+          "antes": 3,
+          "depois": 3,
+          "mix": 3
+        },
+        "cv9393-cv9353": {
+          "antes": 3,
+          "depois": 3,
+          "mix": 3
+        },
+        "cv9393-cv9434": {
+          "antes": 5,
+          "depois": 5,
+          "mix": 3
+        },
+        "cv9393-cv9506": {
+          "antes": 3,
+          "depois": 3,
+          "mix": 3
+        },
+        "cv9434-cv7712": {
+          "antes": 3,
+          "depois": 3,
+          "mix": 4
+        },
+        "cv9434-cv9330": {
+          "antes": 1,
+          "depois": 1,
+          "mix": 3
+        },
+        "cv9434-cv9353": {
+          "antes": 0,
+          "depois": 0,
+          "mix": 3
+        },
+        "cv9434-cv9504": {
+          "antes": 1,
+          "depois": 1,
+          "mix": 5
+        },
+        "cv9440-cv7724": {
+          "antes": 0,
+          "depois": 0,
+          "mix": 0
+        },
+        "cv9440-cv8481": {
+          "antes": 0,
+          "depois": 0,
+          "mix": 1
+        },
+        "cv9440-cv8971": {
+          "antes": 0,
+          "depois": 0,
+          "mix": 1
+        },
+        "cv9440-cv9452": {
+          "antes": 0,
+          "depois": 0,
+          "mix": 4
+        },
+        "cv9452-cv7518": {
+          "antes": 1,
+          "depois": 1,
+          "mix": 1
+        },
+        "cv9452-cv8971": {
+          "antes": 2,
+          "depois": 2,
+          "mix": 2
+        },
+        "cv9452-cv9023": {
+          "antes": 3,
+          "depois": 3,
+          "mix": 2
+        },
+        "cv9452-cv9506": {
+          "antes": 2,
+          "depois": 2,
+          "mix": 3
+        },
+        "cv9493-cv7518": {
+          "antes": 7,
+          "depois": 7,
+          "mix": 6
+        },
+        "cv9493-cv9393": {
+          "antes": 3,
+          "depois": 3,
+          "mix": 10
+        },
+        "cv9493-cv9452": {
+          "antes": 7,
+          "depois": 7,
+          "mix": 11
+        },
+        "cv9493-cv9506": {
+          "antes": 4,
+          "depois": 4,
+          "mix": 14
+        },
+        "cv9504-cv7712": {
+          "antes": 4,
+          "depois": 4,
+          "mix": 4
+        },
+        "cv9504-cv7724": {
+          "antes": 4,
+          "depois": 4,
+          "mix": 4
+        },
+        "cv9504-cv8318": {
+          "antes": 4,
+          "depois": 4,
+          "mix": 4
+        },
+        "cv9504-cv9440": {
+          "antes": 4,
+          "depois": 4,
+          "mix": 4
+        },
+        "cv9506-cv7518": {
+          "antes": 0,
+          "depois": 0,
+          "mix": 9
+        },
+        "cv9506-cv8040": {
+          "antes": 4,
+          "depois": 4,
+          "mix": 4
+        },
+        "cv9506-cv8763": {
+          "antes": 0,
+          "depois": 0,
+          "mix": 8
+        },
+        "cv9506-cv9353": {
+          "antes": 4,
+          "depois": 4,
+          "mix": 2
+        }
+      }
+    }
+  },
+  "macos": {
+    "pacotes": {
+      "Prosa_0.3.1-desenvolvimento_aarch64.app.tar.gz": "a03b37d87cb9671b1ebf978852bd8c6c3767bf9567ffd029d20bb56d6f6c56e0",
+      "Prosa_0.3.1-desenvolvimento_aarch64.dmg": "7cb7f18aea46e68e825b0c9b6cc006cf33e0847471ce46227f995f627e9cb12e",
+      "Prosa_0.3.1-desenvolvimento_x64.app.tar.gz": "9fc1e4904fde6568b2b8b586971cc9cf61646fc997396e573067d5242f7fb830",
+      "Prosa_0.3.1-desenvolvimento_x64.dmg": "e5959de3ac317691f65c3446548e6f9337926613bba504de3c51601ad0c73407"
+    },
+    "sha256_executaveis": {
+      "arm64": "c27a8f13f2e410d315cc40565304fee41a21703746bf2d2c4087d9160dca4003",
+      "x86_64": "785c9ebe3b27d3c249c41163f950567a1f8bafe2ada6ec400e48abe1af5e95a3"
+    },
+    "assinatura": "ad hoc",
+    "sha256_log": "e86a03dcdbd8f4e851a82c64528f8d5abe153c0f4b3d1ec83e86318449bc9455"
+  }
+}

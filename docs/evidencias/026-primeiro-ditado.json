@@ -1,0 +1,1731 @@
+{
+  "omarchy": {
+    "rodadas": [
+      {
+        "rodada": 1,
+        "modo": "A",
+        "abertura_ns": 2874450872,
+        "aquecimento_ns": 4782705297,
+        "primeiro_texto_ns": 5413809647
+      },
+      {
+        "rodada": 2,
+        "modo": "B",
+        "abertura_ns": 2874968648,
+        "aquecimento_ns": 3508812847,
+        "primeiro_texto_ns": 4137584269
+      },
+      {
+        "rodada": 3,
+        "modo": "B",
+        "abertura_ns": 2833718557,
+        "aquecimento_ns": 3460214338,
+        "primeiro_texto_ns": 4089510393
+      },
+      {
+        "rodada": 4,
+        "modo": "A",
+        "abertura_ns": 2884376624,
+        "aquecimento_ns": 4786886425,
+        "primeiro_texto_ns": 5426216073
+      },
+      {
+        "rodada": 5,
+        "modo": "B",
+        "abertura_ns": 2898520880,
+        "aquecimento_ns": 3565717106,
+        "primeiro_texto_ns": 4174513498
+      },
+      {
+        "rodada": 6,
+        "modo": "A",
+        "abertura_ns": 2840230913,
+        "aquecimento_ns": 4758765779,
+        "primeiro_texto_ns": 5366792268
+      },
+      {
+        "rodada": 7,
+        "modo": "A",
+        "abertura_ns": 2860481406,
+        "aquecimento_ns": 4774201485,
+        "primeiro_texto_ns": 5414133793
+      },
+      {
+        "rodada": 8,
+        "modo": "B",
+        "abertura_ns": 2855563908,
+        "aquecimento_ns": 3505799256,
+        "primeiro_texto_ns": 4139288912
+      }
+    ],
+    "hashes": {
+      "crates/prosa-local/src/decode.rs": "b627ca950e4c002c4bf109fe49dae4335c7f139c9cc9f526e561308ab86f7cdd",
+      "crates/prosa-local/src/device.rs": "d02adf521ff069be8d6bb8a4d1ea998928e8d295246eccbb53a53d4ac8240b08",
+      "crates/prosa-local/src/download.rs": "968c9bf149d5b74bbba145978993f7ca8dbc1cb393bd5f2424d7897c6a152792",
+      "crates/prosa-local/src/engine.rs": "10a9705ac05122667d9f3b3ad800ebfdbaee8a03127fa5cebbdd37211998c0c6",
+      "crates/prosa-local/src/error.rs": "bf0831789e1267865d882455f6930434c10296d08d110d5273c207e41de7bba0",
+      "crates/prosa-local/src/ffi.rs": "2ace270c7e2c0bc1ff3c865606388520179ee26d35cfdfd30e6316572910084c",
+      "crates/prosa-local/src/lib.rs": "3a9be1e51dbbe7e65ccfd253c01155f8db1b26d0adb578ccf95d1ccf53a87d4f",
+      "crates/prosa-local/src/memory.rs": "a36cdb9b9886bc9c6271aa46ed9567690edc2e7c2a1d1bfcd7a0c2ab04983458",
+      "crates/prosa-local/src/model.rs": "d51456fa93c7e3fe5e1f3f538fdfdfa20dd74622522c5134a13fc147a66692b8",
+      "crates/prosa-local/src/segment.rs": "333391d3f00816db492d58b9f983dac0ebe490864037898c99ce43e4e5d3ec24",
+      "crates/prosa-local/src/text.rs": "6c7bf52f56b9816711218e46fc2e3857e9a486a704a377a6dde73a4097243cd2",
+      "crates/prosa-local/src/transcript.rs": "36a531268b66dbd83f17eb48b81d8ad753c37a04cb8263a3e8c434a105940f2d",
+      "crates/prosa-local/src/window.rs": "a8afd3c6f8807d75ca37f56be22a8b268a01ffd8bc213ffcc786d78d8872234b",
+      "crates/prosa-local/native/shim.cpp": "7be5f22f0e805419049daa3537fd48d12ddd452beb85ca95581cecefa93b045f",
+      "crates/prosa-local/tests/audio/fala3.wav": "88c48629bdb0b92ab5590c22e919e1a877866262b5111a58d140fba9e8dfd111"
+    },
+    "medianas_ms": {
+      "A": {
+        "abertura": 2867.466139,
+        "aquecimento": 4778.453391,
+        "primeiro_texto": 5413.97172
+      },
+      "B": {
+        "abertura": 2865.266278,
+        "aquecimento": 3507.306052,
+        "primeiro_texto": 4138.436591
+      }
+    },
+    "reducao_percentual": 23.56,
+    "ambiente": "Omarchy x86_64 nativo, Core Ultra 9 275HX, Rust 1.101.0, Small Q8_0, pt-BR, 2 threads, prosa-local R9",
+    "A": "warm_up()",
+    "B": "warm_up_until(|| true)",
+    "texto_oito_rodadas": "A Sicília é a maior ilha do mar Mediterrâneo.",
+    "fluxo_320_amostras": [
+      {
+        "arquivo": "fala1.wav",
+        "ordem": "AB",
+        "sha256": "49915b0be66692d055be53c4dbd2e48efe8bda726ab2dd1d8231d30046d6bfbe",
+        "referencia": "você poderia manter uma mesa para quatro por favor",
+        "texto_A_e_B": "Você poderia manter uma mesa para 4 por favor.",
+        "erros_por_modo": 1,
+        "palavras": 9
+      },
+      {
+        "arquivo": "fala2.wav",
+        "ordem": "BA",
+        "sha256": "ba9a21d70d755fbcceb1369882543548ee45f536caf96aef265dae442591d2e9",
+        "referencia": "eu quero pegar um uber quanto fica até minha casa",
+        "texto_A_e_B": "Eu quero pegar um Uber quanto fica até minha casa.",
+        "erros_por_modo": 0,
+        "palavras": 10
+      },
+      {
+        "arquivo": "fala3.wav",
+        "ordem": "AB",
+        "sha256": "88c48629bdb0b92ab5590c22e919e1a877866262b5111a58d140fba9e8dfd111",
+        "referencia": "a sicília é a maior ilha do mar mediterrâneo",
+        "texto_A_e_B": "A Sicília é a maior ilha do mar Mediterrâneo.",
+        "erros_por_modo": 0,
+        "palavras": 9
+      },
+      {
+        "arquivo": "fala4.wav",
+        "ordem": "BA",
+        "sha256": "32a4715fe380ca0625b84f76539ff68053038c3510f694d324d36ec1cf871050",
+        "referencia": "o tráfego é pesado no centro da cidade",
+        "texto_A_e_B": "O tráfego é pesado no centro da cidade.",
+        "erros_por_modo": 0,
+        "palavras": 8
+      }
+    ],
+    "recuperacao_vulkan0": true,
+    "cancelamento_cpu": true,
+    "integracao_prosa_core_R9": {
+      "modelo": "small-q8_0",
+      "abertura_s": 3.538,
+      "primeiro_texto_s": 4.186,
+      "textos_identicos": true
+    }
+  },
+  "macos": {
+    "ambiente": "Apple M2 macOS 26.5.2, Rust 1.95.0, CPU 2 threads, pt",
+    "carga_concorrente": [
+      {
+        "modelo": "base",
+        "rodada": 1,
+        "revisao": "R8",
+        "abertura_ms": 11651.15,
+        "primeiro_texto_ms": 12757.054,
+        "texto": "A cicilha é a maior ilha do mar Mediterrâneo.",
+        "referencia_exata_sem_pontuacao": false
+      },
+      {
+        "modelo": "base",
+        "rodada": 2,
+        "revisao": "R9",
+        "abertura_ms": 7648.048,
+        "primeiro_texto_ms": 9001.375,
+        "texto": "A cicilha é a maior ilha do mar Mediterrâneo.",
+        "referencia_exata_sem_pontuacao": false
+      },
+      {
+        "modelo": "base",
+        "rodada": 3,
+        "revisao": "R9",
+        "abertura_ms": 5483.995,
+        "primeiro_texto_ms": 6147.092,
+        "texto": "A cicilha é a maior ilha do mar Mediterrâneo.",
+        "referencia_exata_sem_pontuacao": false
+      },
+      {
+        "modelo": "base",
+        "rodada": 4,
+        "revisao": "R8",
+        "abertura_ms": 5092.477,
+        "primeiro_texto_ms": 5984.487,
+        "texto": "A cicilha é a maior ilha do mar Mediterrâneo.",
+        "referencia_exata_sem_pontuacao": false
+      },
+      {
+        "modelo": "base",
+        "rodada": 5,
+        "revisao": "R9",
+        "abertura_ms": 2567.945,
+        "primeiro_texto_ms": 2874.206,
+        "texto": "A cicilha é a maior ilha do mar Mediterrâneo.",
+        "referencia_exata_sem_pontuacao": false
+      },
+      {
+        "modelo": "base",
+        "rodada": 6,
+        "revisao": "R8",
+        "abertura_ms": 2105.866,
+        "primeiro_texto_ms": 2357.751,
+        "texto": "A cicilha é a maior ilha do mar Mediterrâneo.",
+        "referencia_exata_sem_pontuacao": false
+      },
+      {
+        "modelo": "base",
+        "rodada": 7,
+        "revisao": "R8",
+        "abertura_ms": 2934.328,
+        "primeiro_texto_ms": 3382.151,
+        "texto": "A cicilha é a maior ilha do mar Mediterrâneo.",
+        "referencia_exata_sem_pontuacao": false
+      },
+      {
+        "modelo": "base",
+        "rodada": 8,
+        "revisao": "R9",
+        "abertura_ms": 4809.386,
+        "primeiro_texto_ms": 5675.246,
+        "texto": "A cicilha é a maior ilha do mar Mediterrâneo.",
+        "referencia_exata_sem_pontuacao": false
+      },
+      {
+        "modelo": "small",
+        "rodada": 1,
+        "revisao": "R8",
+        "abertura_ms": 16660.416,
+        "primeiro_texto_ms": 17693.662,
+        "texto": "A Sicília é a maior ilha do mar Mediterrâneo.",
+        "referencia_exata_sem_pontuacao": true
+      },
+      {
+        "modelo": "small",
+        "rodada": 2,
+        "revisao": "R9",
+        "abertura_ms": 10940.655,
+        "primeiro_texto_ms": 12509.698,
+        "texto": "A Sicília é a maior ilha do mar Mediterrâneo.",
+        "referencia_exata_sem_pontuacao": true
+      },
+      {
+        "modelo": "small",
+        "rodada": 3,
+        "revisao": "R9",
+        "abertura_ms": 11532.578,
+        "primeiro_texto_ms": 12793.479,
+        "texto": "A Sicília é a maior ilha do mar Mediterrâneo.",
+        "referencia_exata_sem_pontuacao": true
+      },
+      {
+        "modelo": "small",
+        "rodada": 4,
+        "revisao": "R8",
+        "abertura_ms": 7502.91,
+        "primeiro_texto_ms": 8479.541,
+        "texto": "A Sicília é a maior ilha do mar Mediterrâneo.",
+        "referencia_exata_sem_pontuacao": true
+      },
+      {
+        "modelo": "small",
+        "rodada": 5,
+        "revisao": "R9",
+        "abertura_ms": 4477.201,
+        "primeiro_texto_ms": 5165.876,
+        "texto": "A Sicília é a maior ilha do mar Mediterrâneo.",
+        "referencia_exata_sem_pontuacao": true
+      },
+      {
+        "modelo": "small",
+        "rodada": 6,
+        "revisao": "R8",
+        "abertura_ms": 6623.995,
+        "primeiro_texto_ms": 7722.849,
+        "texto": "A Sicília é a maior ilha do mar Mediterrâneo.",
+        "referencia_exata_sem_pontuacao": true
+      },
+      {
+        "modelo": "small",
+        "rodada": 7,
+        "revisao": "R8",
+        "abertura_ms": 7229.879,
+        "primeiro_texto_ms": 7841.081,
+        "texto": "A Sicília é a maior ilha do mar Mediterrâneo.",
+        "referencia_exata_sem_pontuacao": true
+      },
+      {
+        "modelo": "small",
+        "rodada": 8,
+        "revisao": "R9",
+        "abertura_ms": 5774.22,
+        "primeiro_texto_ms": 7034.255,
+        "texto": "A Sicília é a maior ilha do mar Mediterrâneo.",
+        "referencia_exata_sem_pontuacao": true
+      }
+    ],
+    "base": {
+      "sha256": {
+        "A": "79c10bbd2564fae41d841f8ed46d736e2762b19a209846f57c6b5ad4f9db5095",
+        "B": "a28d0fd0fcd7ed8fa9fe5e50779953fd944f861f1cdf504d34abea00859616da"
+      },
+      "modelo": "ggml-base-q8_0.bin",
+      "rodadas": [
+        {
+          "rodada": 1,
+          "modo": "A",
+          "abertura_ms": 2663.379,
+          "primeiro_texto_ms": 3048.035,
+          "cpu_processo_ms": 3737.011,
+          "texto": "A cicilha é a maior ilha do mar Mediterrâneo.",
+          "referencia_exata_sem_pontuacao": false
+        },
+        {
+          "rodada": 2,
+          "modo": "B",
+          "abertura_ms": 2028.019,
+          "primeiro_texto_ms": 2416.712,
+          "cpu_processo_ms": 2782.494,
+          "texto": "A cicilha é a maior ilha do mar Mediterrâneo.",
+          "referencia_exata_sem_pontuacao": false
+        },
+        {
+          "rodada": 3,
+          "modo": "B",
+          "abertura_ms": 1490.585,
+          "primeiro_texto_ms": 2066.15,
+          "cpu_processo_ms": 2773.24,
+          "texto": "A cicilha é a maior ilha do mar Mediterrâneo.",
+          "referencia_exata_sem_pontuacao": false
+        },
+        {
+          "rodada": 4,
+          "modo": "A",
+          "abertura_ms": 2773.985,
+          "primeiro_texto_ms": 3417.981,
+          "cpu_processo_ms": 3920.475,
+          "texto": "A cicilha é a maior ilha do mar Mediterrâneo.",
+          "referencia_exata_sem_pontuacao": false
+        },
+        {
+          "rodada": 5,
+          "modo": "B",
+          "abertura_ms": 1534.448,
+          "primeiro_texto_ms": 1912.034,
+          "cpu_processo_ms": 2683.274,
+          "texto": "A cicilha é a maior ilha do mar Mediterrâneo.",
+          "referencia_exata_sem_pontuacao": false
+        },
+        {
+          "rodada": 6,
+          "modo": "A",
+          "abertura_ms": 2342.039,
+          "primeiro_texto_ms": 2742.333,
+          "cpu_processo_ms": 3604.384,
+          "texto": "A cicilha é a maior ilha do mar Mediterrâneo.",
+          "referencia_exata_sem_pontuacao": false
+        },
+        {
+          "rodada": 7,
+          "modo": "A",
+          "abertura_ms": 2391.044,
+          "primeiro_texto_ms": 2765.718,
+          "cpu_processo_ms": 3642.562,
+          "texto": "A cicilha é a maior ilha do mar Mediterrâneo.",
+          "referencia_exata_sem_pontuacao": false
+        },
+        {
+          "rodada": 8,
+          "modo": "B",
+          "abertura_ms": 1652.514,
+          "primeiro_texto_ms": 2102.25,
+          "cpu_processo_ms": 2794.814,
+          "texto": "A cicilha é a maior ilha do mar Mediterrâneo.",
+          "referencia_exata_sem_pontuacao": false
+        }
+      ],
+      "medianas_ms": {
+        "A": {
+          "abertura_ms": 2527.2115,
+          "primeiro_texto_ms": 2906.8765,
+          "cpu_processo_ms": 3689.7865
+        },
+        "B": {
+          "abertura_ms": 1593.481,
+          "primeiro_texto_ms": 2084.2,
+          "cpu_processo_ms": 2777.867
+        }
+      },
+      "textos_identicos": true
+    },
+    "small": {
+      "sha256": {
+        "A": "79c10bbd2564fae41d841f8ed46d736e2762b19a209846f57c6b5ad4f9db5095",
+        "B": "a28d0fd0fcd7ed8fa9fe5e50779953fd944f861f1cdf504d34abea00859616da"
+      },
+      "modelo": "ggml-small-q8_0.bin",
+      "rodadas": [
+        {
+          "rodada": 1,
+          "modo": "A",
+          "abertura_ms": 6894.488,
+          "primeiro_texto_ms": 7534.917,
+          "cpu_processo_ms": 9295.329,
+          "texto": "A Sicília é a maior ilha do mar Mediterrâneo.",
+          "referencia_exata_sem_pontuacao": true
+        },
+        {
+          "rodada": 2,
+          "modo": "B",
+          "abertura_ms": 4432.733,
+          "primeiro_texto_ms": 5308.508,
+          "cpu_processo_ms": 7303.543,
+          "texto": "A Sicília é a maior ilha do mar Mediterrâneo.",
+          "referencia_exata_sem_pontuacao": true
+        },
+        {
+          "rodada": 3,
+          "modo": "B",
+          "abertura_ms": 6371.984,
+          "primeiro_texto_ms": 8161.618,
+          "cpu_processo_ms": 8545.157,
+          "texto": "A Sicília é a maior ilha do mar Mediterrâneo.",
+          "referencia_exata_sem_pontuacao": true
+        },
+        {
+          "rodada": 4,
+          "modo": "A",
+          "abertura_ms": 9536.59,
+          "primeiro_texto_ms": 10642.076,
+          "cpu_processo_ms": 11303.534,
+          "texto": "A Sicília é a maior ilha do mar Mediterrâneo.",
+          "referencia_exata_sem_pontuacao": true
+        },
+        {
+          "rodada": 5,
+          "modo": "B",
+          "abertura_ms": 3840.561,
+          "primeiro_texto_ms": 4631.512,
+          "cpu_processo_ms": 7128.743,
+          "texto": "A Sicília é a maior ilha do mar Mediterrâneo.",
+          "referencia_exata_sem_pontuacao": true
+        },
+        {
+          "rodada": 6,
+          "modo": "A",
+          "abertura_ms": 5119.667,
+          "primeiro_texto_ms": 6075.64,
+          "cpu_processo_ms": 9088.008,
+          "texto": "A Sicília é a maior ilha do mar Mediterrâneo.",
+          "referencia_exata_sem_pontuacao": true
+        },
+        {
+          "rodada": 7,
+          "modo": "A",
+          "abertura_ms": 7038.896,
+          "primeiro_texto_ms": 7714.145,
+          "cpu_processo_ms": 9468.666,
+          "texto": "A Sicília é a maior ilha do mar Mediterrâneo.",
+          "referencia_exata_sem_pontuacao": true
+        },
+        {
+          "rodada": 8,
+          "modo": "B",
+          "abertura_ms": 3777.943,
+          "primeiro_texto_ms": 4412.854,
+          "cpu_processo_ms": 7001.891,
+          "texto": "A Sicília é a maior ilha do mar Mediterrâneo.",
+          "referencia_exata_sem_pontuacao": true
+        }
+      ],
+      "medianas_ms": {
+        "A": {
+          "abertura_ms": 6966.692,
+          "primeiro_texto_ms": 7624.531000000001,
+          "cpu_processo_ms": 9381.9975
+        },
+        "B": {
+          "abertura_ms": 4136.647,
+          "primeiro_texto_ms": 4970.01,
+          "cpu_processo_ms": 7216.143
+        }
+      },
+      "textos_identicos": true
+    },
+    "A": "R8",
+    "B": "R9",
+    "condicao": "Sem compilações nativas do Mac. Docker ainda sobrecarregado e validação dos instaladores concorrente.",
+    "apos_recuperacao_docker": {
+      "base": {
+        "sha256": {
+          "A": "79c10bbd2564fae41d841f8ed46d736e2762b19a209846f57c6b5ad4f9db5095",
+          "B": "a28d0fd0fcd7ed8fa9fe5e50779953fd944f861f1cdf504d34abea00859616da"
+        },
+        "modelo": "ggml-base-q8_0.bin",
+        "rodadas": [
+          {
+            "rodada": 1,
+            "modo": "A",
+            "abertura_ms": 837.653,
+            "primeiro_texto_ms": 928.093,
+            "cpu_processo_ms": 1822.26,
+            "texto": "A cicilha é a maior ilha do mar Mediterrâneo.",
+            "referencia_exata_sem_pontuacao": false
+          },
+          {
+            "rodada": 2,
+            "modo": "B",
+            "abertura_ms": 631.786,
+            "primeiro_texto_ms": 724.991,
+            "cpu_processo_ms": 1493.728,
+            "texto": "A cicilha é a maior ilha do mar Mediterrâneo.",
+            "referencia_exata_sem_pontuacao": false
+          },
+          {
+            "rodada": 3,
+            "modo": "B",
+            "abertura_ms": 623.749,
+            "primeiro_texto_ms": 720.153,
+            "cpu_processo_ms": 1490.464,
+            "texto": "A cicilha é a maior ilha do mar Mediterrâneo.",
+            "referencia_exata_sem_pontuacao": false
+          },
+          {
+            "rodada": 4,
+            "modo": "A",
+            "abertura_ms": 791.787,
+            "primeiro_texto_ms": 882.433,
+            "cpu_processo_ms": 1816.535,
+            "texto": "A cicilha é a maior ilha do mar Mediterrâneo.",
+            "referencia_exata_sem_pontuacao": false
+          },
+          {
+            "rodada": 5,
+            "modo": "B",
+            "abertura_ms": 639.444,
+            "primeiro_texto_ms": 735.532,
+            "cpu_processo_ms": 1528.593,
+            "texto": "A cicilha é a maior ilha do mar Mediterrâneo.",
+            "referencia_exata_sem_pontuacao": false
+          },
+          {
+            "rodada": 6,
+            "modo": "A",
+            "abertura_ms": 805.796,
+            "primeiro_texto_ms": 897.146,
+            "cpu_processo_ms": 1827.64,
+            "texto": "A cicilha é a maior ilha do mar Mediterrâneo.",
+            "referencia_exata_sem_pontuacao": false
+          },
+          {
+            "rodada": 7,
+            "modo": "A",
+            "abertura_ms": 802.356,
+            "primeiro_texto_ms": 893.543,
+            "cpu_processo_ms": 1823.284,
+            "texto": "A cicilha é a maior ilha do mar Mediterrâneo.",
+            "referencia_exata_sem_pontuacao": false
+          },
+          {
+            "rodada": 8,
+            "modo": "B",
+            "abertura_ms": 637.099,
+            "primeiro_texto_ms": 728.046,
+            "cpu_processo_ms": 1503.996,
+            "texto": "A cicilha é a maior ilha do mar Mediterrâneo.",
+            "referencia_exata_sem_pontuacao": false
+          }
+        ],
+        "medianas_ms": {
+          "A": {
+            "abertura_ms": 804.076,
+            "primeiro_texto_ms": 895.3444999999999,
+            "cpu_processo_ms": 1822.772
+          },
+          "B": {
+            "abertura_ms": 634.4425,
+            "primeiro_texto_ms": 726.5185,
+            "cpu_processo_ms": 1498.862
+          }
+        },
+        "textos_identicos": true
+      },
+      "small": {
+        "sha256": {
+          "A": "79c10bbd2564fae41d841f8ed46d736e2762b19a209846f57c6b5ad4f9db5095",
+          "B": "a28d0fd0fcd7ed8fa9fe5e50779953fd944f861f1cdf504d34abea00859616da"
+        },
+        "modelo": "ggml-small-q8_0.bin",
+        "rodadas": [
+          {
+            "rodada": 1,
+            "modo": "A",
+            "abertura_ms": 2538.233,
+            "primeiro_texto_ms": 2803.223,
+            "cpu_processo_ms": 5809.589,
+            "texto": "A Sicília é a maior ilha do mar Mediterrâneo.",
+            "referencia_exata_sem_pontuacao": true
+          },
+          {
+            "rodada": 2,
+            "modo": "B",
+            "abertura_ms": 1968.242,
+            "primeiro_texto_ms": 2247.526,
+            "cpu_processo_ms": 4706.299,
+            "texto": "A Sicília é a maior ilha do mar Mediterrâneo.",
+            "referencia_exata_sem_pontuacao": true
+          },
+          {
+            "rodada": 3,
+            "modo": "B",
+            "abertura_ms": 1998.793,
+            "primeiro_texto_ms": 2264.897,
+            "cpu_processo_ms": 4724.747,
+            "texto": "A Sicília é a maior ilha do mar Mediterrâneo.",
+            "referencia_exata_sem_pontuacao": true
+          },
+          {
+            "rodada": 4,
+            "modo": "A",
+            "abertura_ms": 2514.262,
+            "primeiro_texto_ms": 2826.965,
+            "cpu_processo_ms": 5851.431,
+            "texto": "A Sicília é a maior ilha do mar Mediterrâneo.",
+            "referencia_exata_sem_pontuacao": true
+          },
+          {
+            "rodada": 5,
+            "modo": "B",
+            "abertura_ms": 1997.06,
+            "primeiro_texto_ms": 2261.36,
+            "cpu_processo_ms": 4714.19,
+            "texto": "A Sicília é a maior ilha do mar Mediterrâneo.",
+            "referencia_exata_sem_pontuacao": true
+          },
+          {
+            "rodada": 6,
+            "modo": "A",
+            "abertura_ms": 2498.246,
+            "primeiro_texto_ms": 2762.924,
+            "cpu_processo_ms": 5737.839,
+            "texto": "A Sicília é a maior ilha do mar Mediterrâneo.",
+            "referencia_exata_sem_pontuacao": true
+          },
+          {
+            "rodada": 7,
+            "modo": "A",
+            "abertura_ms": 2550.946,
+            "primeiro_texto_ms": 2969.067,
+            "cpu_processo_ms": 6111.33,
+            "texto": "A Sicília é a maior ilha do mar Mediterrâneo.",
+            "referencia_exata_sem_pontuacao": true
+          },
+          {
+            "rodada": 8,
+            "modo": "B",
+            "abertura_ms": 2122.542,
+            "primeiro_texto_ms": 2394.508,
+            "cpu_processo_ms": 4815.886,
+            "texto": "A Sicília é a maior ilha do mar Mediterrâneo.",
+            "referencia_exata_sem_pontuacao": true
+          }
+        ],
+        "medianas_ms": {
+          "A": {
+            "abertura_ms": 2526.2475000000004,
+            "primeiro_texto_ms": 2815.094,
+            "cpu_processo_ms": 5830.51
+          },
+          "B": {
+            "abertura_ms": 1997.9265,
+            "primeiro_texto_ms": 2263.1285,
+            "cpu_processo_ms": 4719.4685
+          }
+        },
+        "textos_identicos": true
+      }
+    }
+  },
+  "arch_sob_carga": {
+    "rodada_R8": [
+      {
+        "revisao": "R8",
+        "ensaio": "essencial-desktop",
+        "cpus": "2-5",
+        "sha256_pacote": "8c3713cf88335ac5a926385f460532d1a22d33b9f02ae5dcdc43e7a5e6759cb6",
+        "sha256_log": "6ec7328c6daddc0c414c78d1360d3417615336cb77dff8713ff3c473054719c9",
+        "codigo": 0,
+        "aprovados": 11,
+        "registros": [
+          {
+            "caso": "gtk",
+            "passou": true,
+            "carga": [
+              7.07958984375,
+              5.6396484375,
+              6.16748046875
+            ]
+          },
+          {
+            "caso": "foot",
+            "passou": true,
+            "carga": [
+              7.3359375,
+              5.74853515625,
+              6.19775390625
+            ]
+          },
+          {
+            "caso": "tecla",
+            "passou": true,
+            "carga": [
+              8.02978515625,
+              5.9189453125,
+              6.25048828125
+            ]
+          },
+          {
+            "caso": "troca-janela",
+            "passou": true,
+            "carga": [
+              7.78466796875,
+              5.9375,
+              6.25341796875
+            ]
+          },
+          {
+            "caso": "atalho",
+            "passou": true,
+            "carga": [
+              7.3212890625,
+              5.8720703125,
+              6.23046875
+            ]
+          },
+          {
+            "caso": "cancelar",
+            "passou": true,
+            "carga": [
+              7.51220703125,
+              5.95947265625,
+              6.25537109375
+            ]
+          },
+          {
+            "caso": "silencio",
+            "passou": true,
+            "carga": [
+              6.91015625,
+              5.8603515625,
+              6.2216796875
+            ]
+          },
+          {
+            "caso": "ruido",
+            "passou": true,
+            "carga": [
+              6.8369140625,
+              5.86279296875,
+              6.22021484375
+            ]
+          },
+          {
+            "caso": "cauda",
+            "passou": true,
+            "carga": [
+              10.13818359375,
+              6.72802734375,
+              6.49609375
+            ]
+          },
+          {
+            "caso": "restaurar",
+            "passou": true,
+            "carga": [
+              15.75,
+              8.8359375,
+              7.22998046875
+            ]
+          },
+          {
+            "caso": "sem-placa",
+            "passou": true,
+            "carga": [
+              17.53662109375,
+              10.18896484375,
+              7.759765625
+            ]
+          }
+        ]
+      },
+      {
+        "revisao": "R8",
+        "ensaio": "essencial-pulse",
+        "cpus": "0-1",
+        "sha256_pacote": "8c3713cf88335ac5a926385f460532d1a22d33b9f02ae5dcdc43e7a5e6759cb6",
+        "sha256_log": "eb1596469afddd54e0f53495d9427857ab79ffcfbbd74f5a760eb81b3c21509d",
+        "codigo": 0,
+        "aprovados": 11,
+        "registros": [
+          {
+            "caso": "gtk",
+            "passou": true,
+            "carga": [
+              7.7138671875,
+              5.79541015625,
+              6.21533203125
+            ]
+          },
+          {
+            "caso": "foot",
+            "passou": true,
+            "carga": [
+              8.02978515625,
+              5.9189453125,
+              6.25048828125
+            ]
+          },
+          {
+            "caso": "tecla",
+            "passou": true,
+            "carga": [
+              7.78466796875,
+              5.9375,
+              6.25341796875
+            ]
+          },
+          {
+            "caso": "troca-janela",
+            "passou": true,
+            "carga": [
+              7.3212890625,
+              5.8720703125,
+              6.23046875
+            ]
+          },
+          {
+            "caso": "atalho",
+            "passou": true,
+            "carga": [
+              7.51220703125,
+              5.95947265625,
+              6.25537109375
+            ]
+          },
+          {
+            "caso": "cancelar",
+            "passou": true,
+            "carga": [
+              6.91015625,
+              5.8603515625,
+              6.2216796875
+            ]
+          },
+          {
+            "caso": "silencio",
+            "passou": true,
+            "carga": [
+              6.609375,
+              5.83154296875,
+              6.2080078125
+            ]
+          },
+          {
+            "caso": "ruido",
+            "passou": true,
+            "carga": [
+              7.52197265625,
+              6.03369140625,
+              6.271484375
+            ]
+          },
+          {
+            "caso": "cauda",
+            "passou": true,
+            "carga": [
+              10.357421875,
+              6.88623046875,
+              6.55029296875
+            ]
+          },
+          {
+            "caso": "restaurar",
+            "passou": true,
+            "carga": [
+              15.46826171875,
+              9.31787109375,
+              7.43212890625
+            ]
+          },
+          {
+            "caso": "sem-placa",
+            "passou": true,
+            "carga": [
+              16.8388671875,
+              11.20703125,
+              8.24755859375
+            ]
+          }
+        ]
+      },
+      {
+        "revisao": "R8",
+        "ensaio": "comandos-desktop",
+        "cpus": "6-7",
+        "sha256_pacote": "8c3713cf88335ac5a926385f460532d1a22d33b9f02ae5dcdc43e7a5e6759cb6",
+        "sha256_log": "fa455fecff3c790223f1e772d3c362a11052ebb5d743125f50ab4ca51ff58b71",
+        "codigo": 1,
+        "aprovados": 4,
+        "registros": [
+          {
+            "caso": "editar",
+            "passou": false,
+            "motivo": "sem resposta em 45 s",
+            "carga": [
+              7.78466796875,
+              5.9375,
+              6.25341796875
+            ]
+          },
+          {
+            "caso": "desfazer",
+            "passou": false,
+            "motivo": "conteúdo inicial incorreto",
+            "carga": [
+              7.78466796875,
+              5.9375,
+              6.25341796875
+            ]
+          },
+          {
+            "caso": "troca-selecao",
+            "passou": true,
+            "carga": [
+              7.51220703125,
+              5.95947265625,
+              6.25537109375
+            ]
+          },
+          {
+            "caso": "troca-janela",
+            "passou": true,
+            "carga": [
+              6.8369140625,
+              5.86279296875,
+              6.22021484375
+            ]
+          },
+          {
+            "caso": "troca-campo",
+            "passou": true,
+            "carga": [
+              9.1923828125,
+              6.48681640625,
+              6.41748046875
+            ]
+          },
+          {
+            "caso": "atalho-terminal",
+            "passou": true,
+            "carga": [
+              11.7705078125,
+              7.23681640625,
+              6.66552734375
+            ]
+          },
+          {
+            "caso": "atalho-texto",
+            "passou": false,
+            "motivo": "resultado incorreto no primeiro campo",
+            "carga": [
+              15.11865234375,
+              8.5966796875,
+              7.14453125
+            ]
+          }
+        ]
+      }
+    ],
+    "coleta_R8_interrompida": {
+      "caso": "editar",
+      "passou": false,
+      "motivo": "Command '('/target/release/prosa-cli', 'status', '--json')' timed out after 6 seconds",
+      "carga": [
+        73.361328125,
+        26.8115234375,
+        14.21728515625
+      ]
+    },
+    "rodada_R9": [
+      {
+        "revisao": "R9",
+        "ensaio": "essencial-desktop",
+        "cpus": "2-5",
+        "sha256_pacote": "2e0ed4112c524234c2a211219322f4b9604e1b54e6ab28a09a87f4df2b19d481",
+        "sha256_log": "5f728458cd6cee20573b5e10f0b9c18e294b2655ad136ba913e616ced753f3bd",
+        "codigo": 0,
+        "aprovados": 11,
+        "registros": [
+          {
+            "caso": "gtk",
+            "passou": true,
+            "carga": [
+              9.5478515625,
+              77.35400390625,
+              81.62255859375
+            ]
+          },
+          {
+            "caso": "foot",
+            "passou": true,
+            "carga": [
+              8.97705078125,
+              75.00244140625,
+              80.81201171875
+            ]
+          },
+          {
+            "caso": "tecla",
+            "passou": true,
+            "carga": [
+              9.85986328125,
+              74.0888671875,
+              80.4853515625
+            ]
+          },
+          {
+            "caso": "troca-janela",
+            "passou": true,
+            "carga": [
+              9.71044921875,
+              72.9912109375,
+              80.095703125
+            ]
+          },
+          {
+            "caso": "atalho",
+            "passou": true,
+            "carga": [
+              9.13330078125,
+              70.78466796875,
+              79.30126953125
+            ]
+          },
+          {
+            "caso": "cancelar",
+            "passou": true,
+            "carga": [
+              8.72216796875,
+              69.67578125,
+              78.896484375
+            ]
+          },
+          {
+            "caso": "silencio",
+            "passou": true,
+            "carga": [
+              7.98291015625,
+              67.51220703125,
+              78.09375
+            ]
+          },
+          {
+            "caso": "ruido",
+            "passou": true,
+            "carga": [
+              8.224609375,
+              66.57373046875,
+              77.73291015625
+            ]
+          },
+          {
+            "caso": "cauda",
+            "passou": true,
+            "carga": [
+              8.27490234375,
+              63.72119140625,
+              76.6201171875
+            ]
+          },
+          {
+            "caso": "restaurar",
+            "passou": true,
+            "carga": [
+              9.1494140625,
+              61.18896484375,
+              75.58447265625
+            ]
+          },
+          {
+            "caso": "sem-placa",
+            "passou": true,
+            "carga": [
+              8.65185546875,
+              59.37060546875,
+              74.83837890625
+            ]
+          }
+        ]
+      },
+      {
+        "revisao": "R9",
+        "ensaio": "essencial-pulse",
+        "cpus": "0-1",
+        "sha256_pacote": "2e0ed4112c524234c2a211219322f4b9604e1b54e6ab28a09a87f4df2b19d481",
+        "sha256_log": "1c5afab547558072b1697fc621ed75f52a85cb4912637512b2be0a076c001138",
+        "codigo": 0,
+        "aprovados": 11,
+        "registros": [
+          {
+            "caso": "gtk",
+            "passou": true,
+            "carga": [
+              9.58447265625,
+              76.2353515625,
+              81.23779296875
+            ]
+          },
+          {
+            "caso": "foot",
+            "passou": true,
+            "carga": [
+              8.97705078125,
+              75.00244140625,
+              80.81201171875
+            ]
+          },
+          {
+            "caso": "tecla",
+            "passou": true,
+            "carga": [
+              9.71044921875,
+              72.9912109375,
+              80.095703125
+            ]
+          },
+          {
+            "caso": "troca-janela",
+            "passou": true,
+            "carga": [
+              9.13330078125,
+              70.78466796875,
+              79.30126953125
+            ]
+          },
+          {
+            "caso": "atalho",
+            "passou": true,
+            "carga": [
+              8.72216796875,
+              69.67578125,
+              78.896484375
+            ]
+          },
+          {
+            "caso": "cancelar",
+            "passou": true,
+            "carga": [
+              7.98291015625,
+              67.51220703125,
+              78.09375
+            ]
+          },
+          {
+            "caso": "silencio",
+            "passou": true,
+            "carga": [
+              8.224609375,
+              66.57373046875,
+              77.73291015625
+            ]
+          },
+          {
+            "caso": "ruido",
+            "passou": true,
+            "carga": [
+              7.86328125,
+              64.57763671875,
+              76.9638671875
+            ]
+          },
+          {
+            "caso": "cauda",
+            "passou": true,
+            "carga": [
+              8.552734375,
+              61.9521484375,
+              75.90625
+            ]
+          },
+          {
+            "caso": "restaurar",
+            "passou": true,
+            "carga": [
+              8.65185546875,
+              59.37060546875,
+              74.83837890625
+            ]
+          },
+          {
+            "caso": "sem-placa",
+            "passou": true,
+            "carga": [
+              7.86279296875,
+              57.53076171875,
+              74.07373046875
+            ]
+          }
+        ]
+      },
+      {
+        "revisao": "R9",
+        "ensaio": "comandos-desktop",
+        "cpus": "6-7",
+        "sha256_pacote": "2e0ed4112c524234c2a211219322f4b9604e1b54e6ab28a09a87f4df2b19d481",
+        "sha256_log": "0f3b9880318ad6ea30e88f3ee7c95bff0e686482e09253a346ab92d4eaa57709",
+        "codigo": 0,
+        "aprovados": 7,
+        "registros": [
+          {
+            "selecao_gtk": "inicio",
+            "comando_gtk": "editar",
+            "troca": null,
+            "campos": [
+              {
+                "foco": true,
+                "cursor": 8,
+                "inicio": 0,
+                "fim": 8
+              },
+              {
+                "foco": false,
+                "cursor": 0,
+                "inicio": 0,
+                "fim": 0
+              }
+            ],
+            "carga": [
+              6.013671875,
+              79.0009765625,
+              82.19287109375
+            ]
+          },
+          {
+            "espera_comando": "editar",
+            "troca": null,
+            "primeira_tentativa": true,
+            "apos_stop_ms": 34087.923683,
+            "ultima_fase": "idle",
+            "carga": [
+              9.4931640625,
+              71.8955078125,
+              79.70263671875
+            ]
+          },
+          {
+            "selecao_gtk": "fim",
+            "comando_gtk": "editar",
+            "troca": null,
+            "campos": [
+              {
+                "foco": true,
+                "cursor": 10,
+                "inicio": 10,
+                "fim": 10
+              },
+              {
+                "foco": false,
+                "cursor": 0,
+                "inicio": 0,
+                "fim": 0
+              }
+            ],
+            "carga": [
+              9.4931640625,
+              71.8955078125,
+              79.70263671875
+            ]
+          },
+          {
+            "caso": "editar",
+            "passou": true,
+            "carga": [
+              9.4931640625,
+              71.8955078125,
+              79.70263671875
+            ]
+          },
+          {
+            "selecao_gtk": "inicio",
+            "comando_gtk": "desfazer",
+            "troca": null,
+            "campos": [
+              {
+                "foco": true,
+                "cursor": 10,
+                "inicio": 0,
+                "fim": 10
+              },
+              {
+                "foco": false,
+                "cursor": 0,
+                "inicio": 0,
+                "fim": 0
+              }
+            ],
+            "carga": [
+              9.13330078125,
+              70.78466796875,
+              79.30126953125
+            ]
+          },
+          {
+            "espera_comando": "desfazer",
+            "troca": null,
+            "primeira_tentativa": false,
+            "apos_stop_ms": 4533.128836,
+            "ultima_fase": "idle",
+            "carga": [
+              8.72216796875,
+              69.67578125,
+              78.896484375
+            ]
+          },
+          {
+            "selecao_gtk": "fim",
+            "comando_gtk": "desfazer",
+            "troca": null,
+            "campos": [
+              {
+                "foco": true,
+                "cursor": 8,
+                "inicio": 8,
+                "fim": 8
+              },
+              {
+                "foco": false,
+                "cursor": 0,
+                "inicio": 0,
+                "fim": 0
+              }
+            ],
+            "carga": [
+              8.72216796875,
+              69.67578125,
+              78.896484375
+            ]
+          },
+          {
+            "caso": "desfazer",
+            "passou": true,
+            "carga": [
+              8.72216796875,
+              69.67578125,
+              78.896484375
+            ]
+          },
+          {
+            "selecao_gtk": "inicio",
+            "comando_gtk": "editar",
+            "troca": "selecao",
+            "campos": [
+              {
+                "foco": true,
+                "cursor": 8,
+                "inicio": 0,
+                "fim": 8
+              },
+              {
+                "foco": false,
+                "cursor": 0,
+                "inicio": 0,
+                "fim": 0
+              }
+            ],
+            "carga": [
+              8.72216796875,
+              69.67578125,
+              78.896484375
+            ]
+          },
+          {
+            "espera_comando": "editar",
+            "troca": "selecao",
+            "primeira_tentativa": false,
+            "apos_stop_ms": 3637.03596,
+            "ultima_fase": "idle",
+            "carga": [
+              7.98291015625,
+              67.51220703125,
+              78.09375
+            ]
+          },
+          {
+            "selecao_gtk": "fim",
+            "comando_gtk": "editar",
+            "troca": "selecao",
+            "campos": [
+              {
+                "foco": true,
+                "cursor": 1,
+                "inicio": 0,
+                "fim": 1
+              },
+              {
+                "foco": false,
+                "cursor": 0,
+                "inicio": 0,
+                "fim": 0
+              }
+            ],
+            "carga": [
+              7.98291015625,
+              67.51220703125,
+              78.09375
+            ]
+          },
+          {
+            "caso": "troca-selecao",
+            "passou": true,
+            "carga": [
+              7.98291015625,
+              67.51220703125,
+              78.09375
+            ]
+          },
+          {
+            "selecao_gtk": "inicio",
+            "comando_gtk": "editar",
+            "troca": "janela",
+            "campos": [
+              {
+                "foco": true,
+                "cursor": 8,
+                "inicio": 0,
+                "fim": 8
+              },
+              {
+                "foco": false,
+                "cursor": 0,
+                "inicio": 0,
+                "fim": 0
+              }
+            ],
+            "carga": [
+              7.98291015625,
+              67.51220703125,
+              78.09375
+            ]
+          },
+          {
+            "espera_comando": "editar",
+            "troca": "janela",
+            "primeira_tentativa": false,
+            "apos_stop_ms": 3727.713336,
+            "ultima_fase": "idle",
+            "carga": [
+              8.224609375,
+              66.57373046875,
+              77.73291015625
+            ]
+          },
+          {
+            "selecao_gtk": "fim",
+            "comando_gtk": "editar",
+            "troca": "janela",
+            "campos": [
+              {
+                "foco": false,
+                "cursor": 8,
+                "inicio": 0,
+                "fim": 8
+              },
+              {
+                "foco": false,
+                "cursor": 0,
+                "inicio": 0,
+                "fim": 0
+              }
+            ],
+            "carga": [
+              8.224609375,
+              66.57373046875,
+              77.73291015625
+            ]
+          },
+          {
+            "caso": "troca-janela",
+            "passou": true,
+            "carga": [
+              8.224609375,
+              66.57373046875,
+              77.73291015625
+            ]
+          },
+          {
+            "selecao_gtk": "inicio",
+            "comando_gtk": "editar",
+            "troca": "campo",
+            "campos": [
+              {
+                "foco": true,
+                "cursor": 8,
+                "inicio": 0,
+                "fim": 8
+              },
+              {
+                "foco": false,
+                "cursor": 0,
+                "inicio": 0,
+                "fim": 0
+              }
+            ],
+            "carga": [
+              8.224609375,
+              66.57373046875,
+              77.73291015625
+            ]
+          },
+          {
+            "espera_comando": "editar",
+            "troca": "campo",
+            "primeira_tentativa": false,
+            "apos_stop_ms": 3972.107793,
+            "ultima_fase": "idle",
+            "carga": [
+              7.86328125,
+              64.57763671875,
+              76.9638671875
+            ]
+          },
+          {
+            "selecao_gtk": "fim",
+            "comando_gtk": "editar",
+            "troca": "campo",
+            "campos": [
+              {
+                "foco": false,
+                "cursor": 0,
+                "inicio": 0,
+                "fim": 0
+              },
+              {
+                "foco": true,
+                "cursor": 8,
+                "inicio": 0,
+                "fim": 8
+              }
+            ],
+            "carga": [
+              7.86328125,
+              64.57763671875,
+              76.9638671875
+            ]
+          },
+          {
+            "caso": "troca-campo",
+            "passou": true,
+            "carga": [
+              7.86328125,
+              64.57763671875,
+              76.9638671875
+            ]
+          },
+          {
+            "selecao_gtk": "inicio",
+            "comando_gtk": "atalho",
+            "troca": "terminal",
+            "campos": [
+              {
+                "foco": false,
+                "cursor": 0,
+                "inicio": 0,
+                "fim": 0
+              },
+              {
+                "foco": false,
+                "cursor": 8,
+                "inicio": 0,
+                "fim": 8
+              }
+            ],
+            "carga": [
+              7.86328125,
+              64.57763671875,
+              76.9638671875
+            ]
+          },
+          {
+            "espera_comando": "atalho",
+            "troca": "terminal",
+            "primeira_tentativa": false,
+            "apos_stop_ms": 4159.40971,
+            "ultima_fase": "idle",
+            "carga": [
+              8.25244140625,
+              62.7958984375,
+              76.25146484375
+            ]
+          },
+          {
+            "selecao_gtk": "fim",
+            "comando_gtk": "atalho",
+            "troca": "terminal",
+            "campos": [
+              {
+                "foco": false,
+                "cursor": 0,
+                "inicio": 0,
+                "fim": 0
+              },
+              {
+                "foco": false,
+                "cursor": 8,
+                "inicio": 0,
+                "fim": 8
+              }
+            ],
+            "carga": [
+              8.25244140625,
+              62.7958984375,
+              76.25146484375
+            ]
+          },
+          {
+            "caso": "atalho-terminal",
+            "passou": true,
+            "carga": [
+              8.25244140625,
+              62.7958984375,
+              76.25146484375
+            ]
+          },
+          {
+            "selecao_gtk": "inicio",
+            "comando_gtk": "atalho",
+            "troca": null,
+            "campos": [
+              {
+                "foco": true,
+                "cursor": 8,
+                "inicio": 0,
+                "fim": 8
+              },
+              {
+                "foco": false,
+                "cursor": 0,
+                "inicio": 0,
+                "fim": 0
+              }
+            ],
+            "carga": [
+              8.25244140625,
+              62.7958984375,
+              76.25146484375
+            ]
+          },
+          {
+            "espera_comando": "atalho",
+            "troca": null,
+            "primeira_tentativa": false,
+            "apos_stop_ms": 5575.576253,
+            "ultima_fase": "idle",
+            "carga": [
+              9.1494140625,
+              61.18896484375,
+              75.58447265625
+            ]
+          },
+          {
+            "selecao_gtk": "fim",
+            "comando_gtk": "atalho",
+            "troca": null,
+            "campos": [
+              {
+                "foco": true,
+                "cursor": 21,
+                "inicio": 21,
+                "fim": 21
+              },
+              {
+                "foco": false,
+                "cursor": 0,
+                "inicio": 0,
+                "fim": 0
+              }
+            ],
+            "carga": [
+              9.1494140625,
+              61.18896484375,
+              75.58447265625
+            ]
+          },
+          {
+            "caso": "atalho-texto",
+            "passou": true,
+            "carga": [
+              9.1494140625,
+              61.18896484375,
+              75.58447265625
+            ]
+          }
+        ]
+      }
+    ],
+    "limite_memoria_mib_por_conteiner_R9": 1320,
+    "threads_por_motor": 2,
+    "espera_s": 45
+  },
+  "modelos_sha256": {
+    "small-q8_0": "49c8fb02b65e6049d5fa6c04f81f53b867b5ec9540406812c643f177317f779f",
+    "base-q8_0": "c577b9a86e7e048a0b7eada054f4dd79a56bbfa911fbdacf900ac5b567cbb7d9"
+  },
+  "fontes_sha256": {
+    "crates/prosa-core/src/local.rs": "dd8f01a7ac5a24782a9bf32c06bb11a0a345a1c74aadab212ae78b04aca2c7e6",
+    "crates/prosa-core/tests/primeiro_ditado.rs": "0daebb59ad694f329f4fda1250297521e18d8c19777e7e878415d844a91a8653",
+    "crates/prosa-local/src/engine.rs": "10a9705ac05122667d9f3b3ad800ebfdbaee8a03127fa5cebbdd37211998c0c6",
+    "scripts/medir-primeiro-ditado.py": "e42cb3f4041587f35c03f657daf632545011e66e99913da86d559188671dea17",
+    "docs/evidencias/026-base-r8.patch": "d9b5d05d1f05d694b94287dbf4c11199e22da3f75b534bd1f25b4cc15b8487af"
+  },
+  "ensaio_omarchy_sha256": "f1c347c690449e6e0525c3163976dad53375cbeeefb8d55bed04f2b57871a571",
+  "sondagens_preliminares": [
+    {
+      "revisao": "R8",
+      "modelo": "small",
+      "medicao": "abertura=25.78021925s, até o primeiro texto=28.82347025s, texto=\"A Sicília é a maior ilha do mar Mediterrâneo.\""
+    },
+    {
+      "revisao": "R9",
+      "modelo": "small",
+      "medicao": "abertura=30.812085s, até o primeiro texto=36.294390708s, texto=\"A Sicília é a maior ilha do mar Mediterrâneo.\""
+    },
+    {
+      "revisao": "R8",
+      "modelo": "base",
+      "medicao": "abertura=21.088807916s, até o primeiro texto=22.0495225s, texto=\"A cicilha é a maior ilha do mar Mediterrâneo.\""
+    }
+  ]
+}

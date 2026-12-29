@@ -20,13 +20,17 @@ mod download;
 mod engine;
 mod error;
 mod ffi;
+mod memory;
 pub mod model;
 mod segment;
 mod text;
 mod transcript;
 
-pub use device::{devices, Backend, Device, DeviceChoice};
+pub use decode::review_term;
+pub use device::{default_threads, devices, Backend, Device, DeviceChoice};
 pub use download::{download, verify};
-pub use engine::{Dictation, Engine, Feeder, OnPartial, Options, Speed, Stream};
+pub use engine::{
+    Dictation, Engine, EngineGroup, Feeder, OnPartial, Options, Profile, Recognition, Speed, Stream,
+};
 pub use error::{Error, Result};
 pub mod window;

@@ -18,6 +18,9 @@
 - [Claves de API](#claves-de-api)
 - [Suscripciones](#suscripciones)
 - [Atajos y uso diario](#atajos-y-uso-diario)
+- [Copia de seguridad antes de actualizar](#copia-de-seguridad-antes-de-actualizar)
+- [Dictado y edición](#dictado-y-edición)
+- [Modo Asistente](#modo-asistente)
 - [Privacidad](#privacidad)
 - [Solución de problemas](#solución-de-problemas)
 - [Actualizar y desinstalar](#actualizar-y-desinstalar)
@@ -25,12 +28,12 @@
 
 ## Instalar en Omarchy
 
-Comprueba con `omarchy version` que tienes la versión 4.5 o posterior. Prosa aún no está en AUR. Descarga `prosa-0.3.1-1-x86_64.pkg.tar.zst` solo desde la [página de versiones de Prosa](https://github.com/fabiojansenbr/prosa/releases/latest) o [compílalo](#compilar-desde-el-código). Descarga también `SHA256SUMS`. Incluye los paquetes de todos los sistemas. En la carpeta de descarga, ejecuta `sha256sum --ignore-missing -c SHA256SUMS`. Antes de instalar, comprueba que aparece `OK` junto al paquete que descargaste.
+Comprueba con `omarchy version` que tienes la versión 4.5 o posterior. Prosa aún no está en AUR. Descarga `prosa-0.4.0-1-x86_64.pkg.tar.zst` solo desde la [página de versiones de Prosa](https://github.com/fabiojansenbr/prosa/releases/latest) o [compílalo](#compilar-desde-el-código). Descarga también `SHA256SUMS`. Incluye los paquetes de todos los sistemas. En la carpeta de descarga, ejecuta `sha256sum --ignore-missing -c SHA256SUMS`. Antes de instalar, comprueba que aparece `OK` junto al paquete que descargaste.
 
 En la carpeta del paquete x86_64, ejecuta estos comandos. Solo el primero necesita `sudo`.
 
 ```bash
-sudo pacman -U ./prosa-0.3.1-1-x86_64.pkg.tar.zst
+sudo pacman -U ./prosa-0.4.0-1-x86_64.pkg.tar.zst
 omarchy-install-dictation-prosa
 prosa
 ```
@@ -49,13 +52,13 @@ Descarga el instalador y `SHA256SUMS` solo desde la [página de versiones de Pro
 
 ### Windows (x64)
 
-1. Descarga `Prosa_0.3.1_x64-setup.exe`. En PowerShell, entra en la carpeta de descarga y ejecuta `(Get-FileHash .\Prosa_0.3.1_x64-setup.exe -Algorithm SHA256).Hash`. Si la suma coincide, abre el instalador.
+1. Descarga `Prosa_0.4.0_x64-setup.exe`. En PowerShell, entra en la carpeta de descarga y ejecuta `(Get-FileHash .\Prosa_0.4.0_x64-setup.exe -Algorithm SHA256).Hash`. Si la suma coincide, abre el instalador.
 2. El instalador no tiene firma digital. Si SmartScreen muestra «Windows protegió su PC», comprueba el origen del archivo y selecciona **Más información > Ejecutar de todas formas**.
 3. Instala [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) si falta. Termina la instalación y permite que las aplicaciones de escritorio usen el micrófono. Prueba en un editor sin privilegios de administrador.
 
 ### macOS 13 o posterior
 
-1. Descarga `Prosa_0.3.1_aarch64.dmg` para Apple Silicon o `Prosa_0.3.1_x64.dmg` para Intel. En Terminal, entra en la carpeta de descarga y ejecuta `shasum -a 256 Prosa_0.3.1_aarch64.dmg`. En Intel, cambia `aarch64` por `x64`.
+1. Descarga `Prosa_0.4.0_aarch64.dmg` para Apple Silicon o `Prosa_0.4.0_x64.dmg` para Intel. En Terminal, entra en la carpeta de descarga y ejecuta `shasum -a 256 Prosa_0.4.0_aarch64.dmg`. En Intel, cambia `aarch64` por `x64`.
 2. Abre el DMG, arrastra Prosa a **Aplicaciones** e intenta abrirlo una vez.
 3. Prosa no tiene un certificado de desarrollador de pago ni está notarizado por Apple. Si macOS no puede verificar al desarrollador, comprueba el origen del archivo. En **Ajustes del Sistema > Privacidad y seguridad**, pulsa **Abrir igualmente** y confirma.
 4. Concede los permisos de **Micrófono** para grabar y **Accesibilidad** para usar los atajos y pegar el texto.
@@ -80,7 +83,7 @@ En Sway o X11, asigna teclas a los [comandos](#atajos-y-uso-diario), incluido el
 
 1. En **Modelos > Transcripción > En este equipo**, descarga un modelo de Whisper. Reserva alrededor de 1 GB para el mayor y espacio para grabaciones. Prosa verifica el archivo de Hugging Face. Si se interrumpe, inicia la descarga de nuevo para reanudarla.
 2. Selecciona el modelo descargado. En **Estilo > Revisión**, elige **Literal** para dictar sin conexión. Las reglas por aplicación tienen prioridad. Revisa cada una. **Ligera** y **Completa** pueden enviar texto para revisión.
-3. **Preguntar** y **Traducir** siempre requieren un modelo de texto. Para procesar también el texto en tu equipo, instala Ollama y selecciónalo en **Modelos > Revisión**. Mantén la dirección local. Estos comandos instalan e inician el servicio en Arch y descargan varios GB.
+3. Las consultas habituales en **Preguntar** y las traducciones en **Traducir** requieren un modelo de texto. Para procesar también el texto en tu equipo, instala Ollama y selecciónalo en **Modelos > Revisión**. Mantén la dirección local. Estos comandos instalan e inician el servicio en Arch y descargan varios GB.
 
 ```bash
 sudo pacman -S ollama
@@ -148,10 +151,62 @@ prosa toggle traducir en
 
 El código debe estar entre los idiomas de destino en **Ajustes**; sin él, se usa el primero. Cambiar el idioma de Prosa también cambia los idiomas de destino, salvo que ya los hayas modificado. Usa `prosa stop` para finalizar la grabación, `prosa cancel` para descartarla, `prosa status --json` para ver el estado y `prosa show` para abrir la ventana.
 
+## Copia de seguridad antes de actualizar
+
+Antes de instalar la [versión 0.4.0](novidades/0.4.0.md), cierra Prosa y copia las carpetas de preferencias y datos indicadas en [Privacidad](#privacidad). Protege la copia, que puede incluir audio, transcripciones, atajos y la biblioteca del Asistente. La migración es automática. Para volver a la versión 0.3.1, cierra la aplicación, guarda el perfil de la versión 0.4.0 por separado y restaura la copia anterior a la migración.
+
+## Correcciones por aplicación
+
+Prosa da prioridad a los términos del diccionario presentes en el título de la ventana cuando el contexto está habilitado y a los que corriges con frecuencia en esa aplicación. Solo se incluyen palabras registradas. Si el sistema tarda en identificar la ventana, la transcripción en vivo usa el diccionario general.
+
+Con **Aprender de mis correcciones** y el historial activos, el diccionario guarda localmente la grafía anterior, la palabra corregida, la aplicación y el recuento. Tras la misma corrección en dos dictados en la misma aplicación, Prosa puede aplicarla antes de la revisión. Las grafías contradictorias impiden la sustitución. El modo literal y los dictados breves que omiten la IA no aplican estas sustituciones. Si la revisión altera datos protegidos, como los ceros iniciales de un código, Prosa puede entregar la transcripción original. Comprueba los datos importantes antes de enviar.
+
+Desactivar el aprendizaje o elegir **Nunca** en el historial suspende la creación y el uso de estas asociaciones. Los términos del diccionario siguen disponibles. Las asociaciones pertenecen al diccionario y no caducan con el historial. Edita o elimina una palabra para borrar sus asociaciones. Puedes deshacer la incorporación desde el aviso. En terminales y aplicaciones sin acceso al campo, añade palabras manualmente.
+
+## Rendimiento del dictado
+
+En **Inicio → Diagnóstico**, consulta los últimos 100 dictados pegados en esta sesión. La mediana es el valor central. El p95 indica el tiempo que no supera el 95 % de las mediciones. El total va desde la solicitud de parada hasta que termina el pegado. La revisión solo cuenta si se usa. Las correcciones dependen del aprendizaje de palabras y de si se pudo observar la edición. Borrar las medidas conserva el historial y el diccionario.
+
+En **Modelos**, el modelo ligero de Whisper usa Base y el equilibrado usa Small. El **Perfil de transcripción** es independiente. Rápido dedica menos tiempo a pasajes dudosos, Equilibrado mantiene el comportamiento anterior y Máxima precisión permite más intentos. Repetir sigue leyendo la grabación completa.
+
+Usa **Calibrar** con el motor libre. Compara los modelos instalados o tu archivo, la CPU, las GPU disponibles y los hilos con audio sintético local. El primer resultado fue el más rápido en esta prueba. Comprueba la precisión antes de aplicar los cambios. Cancelar puede esperar a que termine la operación actual. La liberación anticipada de memoria respeta el límite manual y se desactiva con cero.
+
+En **Estilo**, **Omitir la IA en frases completas** se aplica a la revisión ligera de frases sencillas ya puntuadas. En **Ajustes**, **Adaptar a mi voz** usa el ritmo y las pausas y solo sube el volumen si está activo el refuerzo. Elige cada micrófono por nombre para separar los perfiles. La entrada predeterminada cuenta como una sola. Restablecer, desactivar o salir borra las medidas de voz. Ambas opciones empiezan desactivadas.
+
+## Vocabulario del proyecto
+
+1. En **Diccionario → Vocabulario del proyecto**, haz clic en **Elegir carpeta**. Prosa lee la carpeta una sola vez en tu equipo, sin mantener un vínculo ni guardar el nombre o la ruta en la base de datos.
+2. Busca sugerencias o filtra por identificadores y bibliotecas. Marca cada término o usa **Seleccionar términos visibles**. Revisa también los términos seleccionados que oculten los filtros.
+3. Desmarca los datos sensibles que hayan pasado los filtros. Los términos importados se añaden al diccionario general y, según tus ajustes, pueden enviarse a los proveedores de transcripción y revisión. Haz clic en **Importar selección** para añadir los términos o en **Cancelar** para salir sin guardar.
+
+Para editar una palabra, filtra por **De proyectos** y haz clic en ella. Para deshacer una importación, despliega la lista de importaciones de carpetas, haz clic en **Quitar** y confirma. Prosa conserva las palabras anteriores y las que hayas editado.
+
+## Modo desarrollador
+
+Activa **Estilo → Código → Modo desarrollador** y dicta un fragmento a la vez. La opción comienza desactivada. Con revisión Ligera o Completa, di «código camel case nombre del cliente» para escribir `nombreDelCliente`. También puedes usar snake case y Pascal case. Siguen vigentes el modo Literal y las reglas por aplicación. Para probar todos los ejemplos, elige **ningún dictado** en **Entregar sin IA**. De lo contrario, los dictados cortos quedan sin formato. Quitar el límite también permite la revisión normal con IA de frases cortas comunes.
+
+Prueba «código ruta src barra main punto rs» para `src/main.rs`, «código URL ejemplo punto com» para `https://ejemplo.com`, «código símbolo flecha» para `=>` o «código biblioteca react» para `React`. Guarda la grafía de tus bibliotecas en el diccionario. Comprueba si hay errores de transcripción.
+
+Prosa escribe texto sin abrir enlaces, consultar carpetas ni ejecutar código. El formato se aplica en el equipo después de la transcripción, también al repetir desde el historial. Si reconoce el prefijo y la categoría, omite la revisión con IA incluso si la instrucción está incompleta. Las frases no reconocidas siguen la revisión habitual. El proveedor de transcripción de audio sigue siendo el mismo.
+
+## Dictado y edición
+
+**Diccionario → Paquetes de vocabulario**. Elige portugués, inglés o español independientemente del idioma de la interfaz. Despliega Tecnología, Medicina, Derecho o Ingeniería para revisar los términos antes de pulsar **Instalar**. Los paquetes vienen desactivados. Los proveedores de transcripción y revisión pueden recibir los términos activos. **Desinstalar** conserva tus palabras y correcciones. El CSV excluye los paquetes.
+
+**Estilo → Edición por voz**. Selecciona una frase en un campo editable, usa **Preguntar** y di «Prosa editar sustituir viernes por lunes». Mantén la misma selección y ventana hasta que Prosa pegue el resultado. Indica un fragmento que aparezca una sola vez, como en «Prosa editar borrar ayer» o «Prosa editar nuevo párrafo antes de después». Para «Prosa editar crear lista», separa los elementos con punto y coma o saltos de línea. Consulta los ejemplos en **Ver comandos de edición**. Para deshacer, selecciona **todo el resultado** en la misma posición, en el mismo campo y en la misma ventana en menos de dos minutos y usa **Preguntar** con «Prosa editar deshacer».
+
+**Dictar** escribe las palabras del comando. Si la transcripción falla al reconocer el prefijo, **Preguntar** puede enviar la selección a la IA como parte de una petición normal.
+
+**Estilo → Atajos de texto**. Usa **Nuevo atajo de texto** para guardar tu texto con el nombre «firma». Usa **Dictar** y di solo «insertar mi atajo de texto firma». Elige revisión **Ligera** o **Completa** para la aplicación de destino y supera el límite de **Entregar sin IA**. Mantén el foco en un campo fuera de terminales. El atajo inserta texto sin formato y no abre enlaces. **Eliminar** borra el atajo y conserva los dictados anteriores.
+
+En Linux, Windows y macOS, la edición y los atajos requieren que los servicios de accesibilidad identifiquen el campo y la posición del cursor o el intervalo de selección. En Mac, concede el permiso de Accesibilidad. Estos comandos no funcionan en terminales ni con **Reintentar**. Prosa los procesa localmente tras la transcripción. El proveedor de audio sigue siendo el mismo. El plazo del historial también se aplica a la selección y al texto insertado.
+
+**Historial**. Abre un dictado de Whisper local y elige **Revisado** si aparecen dos versiones. Pulsa una palabra subrayada. Para cambiar solo la copia del historial, desmarca **Aprender esta corrección en el diccionario**. Luego elige una sugerencia o escribe de 2 a 40 letras y pulsa **Corregir**. La transcripción original y el texto ya pegado quedan intactos. Usa **Deshacer corrección** antes de que se guarden otros cambios. Los elementos sin datos de confianza o con palabras ambiguas pueden aparecer sin subrayado.
+
 ## Modo Asistente
 
 1. Elige Whisper local en **Modelos** e instala un modelo. Para notas, resúmenes y sugerencias, elige **Ollama local** o la IA configurada en **Modelos**. Selecciona **Sin IA de texto** para usar solo transcripción, marcadores y búsqueda local.
-2. Abre **Asistente** en la ventana o en la bandeja. Elige **Vídeo o clase** o **Reunión** y la salida que reproduce el sonido. Linux usa el monitor de PipeWire/PulseAudio, Windows usa WASAPI en modo compartido y macOS 13+ pide permiso de ScreenCaptureKit para capturar el audio del sistema. En Mac la captura abarca el sistema. No hay selección de pestañas.
+2. Abre **Asistente** en la ventana o en la bandeja. Elige **Vídeo o clase** o **Reunión** y la salida que reproduce el sonido. Linux usa el monitor de PipeWire/PulseAudio, Windows usa WASAPI en modo compartido y macOS 13+ pide permiso de ScreenCaptureKit para capturar el audio del sistema. En Mac puedes [seleccionar una aplicación](#captura-y-fuentes).
 3. Para consultar un proyecto, elige la carpeta, revisa la lista y confirma los archivos. Evita datos sensibles. El filtro no detecta todos los secretos. Vuelve a seleccionar la carpeta antes de la sesión para actualizar los archivos.
    Si eliges otro proveedor, autoriza el envío de la transcripción, el resumen y las preguntas durante esta sesión. Compartir fragmentos y rutas de archivos requiere otra autorización. Sin ese permiso, la consulta al proyecto se queda en este ordenador. Durante la escucha, si la IA de texto no está habilitada para el proyecto, Prosa busca una respuesta directa en la documentación y los comentarios del código. Abre **Ver fuentes** para consultar los fragmentos. El proveedor puede guardar el texto y cobrar por consulta. Pausar no revierte los envíos anteriores.
 4. Avisa a los participantes y pide permiso. Se pueden oír otras aplicaciones y notificaciones. El micrófono opcional funciona independientemente del silencio de la llamada. Usa auriculares. El modo discreto oculta el texto del indicador, pero la ventana principal puede aparecer al compartir la pantalla.
@@ -162,6 +217,12 @@ El código debe estar entre los idiomas de destino en **Ajustes**; sin él, se u
 
 Para volver a transcribir, activa el guardado del audio antes de empezar. En **Transcripción**, elige **Volver a transcribir el audio guardado**. La copia conserva las notas y el plazo original. El audio, el resumen y la conversación quedan en la sesión anterior. Sin audio, usa **Corregir texto**. Vuelve a generar el análisis para incluir las correcciones.
 
+### Captura y fuentes
+
+- En macOS 13+, marca **Escuchar solo una aplicación** y elige una aplicación abierta antes de empezar. La captura incluye todas sus pestañas y ventanas. Si la aplicación se cierra o reinicia, la escucha se interrumpe sin pasar al audio de todo el sistema. Vuelve a seleccionarla. Linux y Windows capturan toda la salida elegida.
+- En **Reunión**, **Incluir mi micrófono** activa la reducción local de eco con el audio de salida como referencia. Puede quedar eco o perderse parte de las voces simultáneas. La grabación opcional conserva el audio original.
+- Tras confirmar la carpeta, escribe una pregunta y usa **Buscar en la base** o **Sugerir respuesta**. La búsqueda local combina términos exactos y algunas equivalencias en español, inglés y portugués, como «plazo» y «deadline». Abre **Ver fuentes** en la tarjeta. En **Conversación**, verifica cada afirmación por archivo y líneas o por sesión y hora. Si faltan fuentes o se contradicen, consulta los originales. Incluso una cita literal puede interpretarse mal.
+
 ### Biblioteca y revisión
 
 **Nueva escucha** guarda el texto localmente hasta que lo elimines. También puedes elegir 7, 30 o 90 días o una **Sesión temporal**. El plazo cuenta desde el inicio y se aplica al consultar la biblioteca o iniciar otra sesión guardada. La base de datos del Asistente es independiente del dictado y no está cifrada. El audio es opcional y viene desactivado. Es necesario para reproducir fragmentos. La agrupación experimental puede confundir voces simultáneas. Corrige las etiquetas en la transcripción. Las características acústicas se mantienen en memoria.
@@ -171,6 +232,12 @@ En **Biblioteca**, busca títulos, proyectos, notas o intervenciones. **Abrir** 
 Para traducir después, elige **Resumen y conversación locales** y deja la traducción en directo desactivada. En **Transcripción**, elige un idioma y pulsa **Traducir transcripción**. Esto usa la IA de traducción elegida y puede sustituir traducciones anteriores. Puedes detener el proceso y reanudarlo. El original sigue visible.
 
 Exporta Markdown, TXT, PDF (páginas de imagen) o SRT (subtítulos con horas aproximadas). Ollama local puede anticipar traducciones provisionales. Solo se guardan las confirmadas. Las exportaciones y copias de otros perfiles tienen una conservación independiente.
+
+### Revisión
+
+- Antes de empezar, activa **Voces y privacidad → Agrupar voces del sistema (experimental)**. En **Transcripción → Corregir voz**, cambia o quita la etiqueta de un fragmento. **Nombre para esta voz** se aplica a todo el grupo en la sesión. Guarda el campo vacío para quitar el nombre. La agrupación no identifica personas.
+- Guarda sesiones con el mismo **Proyecto**. En **Conversación → Comparar con otras sesiones**, marca hasta cuatro y usa **Comparar decisiones en este dispositivo** para revisar posibles discrepancias. **Guardar selección** conserva solo referencias durante 7, 30 o 90 días, hasta el vencimiento de cada sesión como máximo. Usa **Marcar sesiones de la memoria** para reutilizarlas. Al preguntar, la IA elegida puede recibir fragmentos de esas sesiones. **Borrar memoria del proyecto** conserva las sesiones y conversaciones.
+- En reuniones con **Notas y resúmenes**, abre **Resumen → Próximos pasos → Revisar tarea**. Comprueba las intervenciones por su hora, ajusta el título e incluye responsable y plazo solo si están confirmados. Tras corregir la transcripción, usa **Repetir análisis**. Revisa la vista previa antes de pulsar **Confirmar y guardar .ics**. Cada archivo contiene una tarea para importación manual. Prosa no envía invitaciones ni importa tareas automáticamente.
 
 ### Salida automática, subtítulos y traducción
 
@@ -231,7 +298,11 @@ En Linux, ejecuta `prosa quit`, luego `prosa 2>&1 | tee ~/prosa.log` y reproduce
 
 ## Actualizar y desinstalar
 
+Antes de actualizar, [haz una copia del perfil](#copia-de-seguridad-antes-de-actualizar). La versión 0.4.0 migra las bases de datos locales. Abre **Ajustes → Actualizaciones → Buscar ahora** y pulsa **Actualizar**.
+
 De forma predeterminada, Prosa **te avisa** cuando sale una versión nueva. Mientras está abierto, consulta GitHub una vez al día sin enviar nada sobre ti. Cámbialo en **Ajustes > Actualizaciones**, donde también puedes elegir **No buscar**.
+
+Prosa verifica la firma del proyecto antes de instalar la actualización. Usa el paquete de pacman en Arch u Omarchy, el instalador NSIS en Windows o Prosa en Aplicaciones en Mac. Si aparece **Descargar**, sigue las instrucciones de instalación manual que se indican a continuación.
 
 - **Arch y Omarchy**: haz clic en **Actualizar**. Prosa descarga el paquete, comprueba la firma del proyecto y usa polkit para pedir la contraseña del sistema. Prosa se vuelve a abrir tras la instalación. Si no aparece la ventana de contraseña, ejecuta en el terminal el comando que muestra Prosa y vuelve a abrir la aplicación.
 - **Windows**: haz clic en **Actualizar** o elige **Instalar automáticamente**.
@@ -241,7 +312,7 @@ Para actualizar a mano, cierra Prosa y descarga la [última versión](https://gi
 
 ```bash
 prosa quit
-sudo pacman -U ./prosa-0.3.1-1-x86_64.pkg.tar.zst
+sudo pacman -U ./prosa-0.4.0-1-x86_64.pkg.tar.zst
 prosa
 ```
 

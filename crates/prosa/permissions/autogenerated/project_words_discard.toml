@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-project-words-discard"
+description = "Enables the project_words_discard command without any pre-configured scope."
+commands.allow = ["project_words_discard"]
+
+[[permission]]
+identifier = "deny-project-words-discard"
+description = "Denies the project_words_discard command without any pre-configured scope."
+commands.deny = ["project_words_discard"]

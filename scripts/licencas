@@ -29,7 +29,7 @@ def crates():
             seen.add(i)
             todo += links[i]
     for p in (package[i] for i in seen):
-        if p["source"]:
+        if p["source"] or (ROOT / "crates/vendor") in pathlib.Path(p["manifest_path"]).parents:
             home = p["repository"] or p["homepage"] or ""
             yield f'{p["name"]} {p["version"]}', p["license"] or "?", home, p["authors"], pathlib.Path(p["manifest_path"]).parent
 

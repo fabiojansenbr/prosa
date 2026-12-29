@@ -1,0 +1,111 @@
+--- echo.rs
++++ r6.rs
+@@ -167,4 +166,0 @@
+-    fit_sums(xx, yy, xy, sum, n)
+-}
+-
+-fn fit_sums(xx: f32, yy: f32, xy: f32, sum: f32, n: f32) -> (f32, f32) {
+@@ -175,39 +170,0 @@
+-}
+-
+-// Acumular vários atrasos vizinhos por vez. A ordem das somas por
+-// atraso e o desempate pelo primeiro pico são os mesmos de fit.
+-fn peak(mic: &[f32], system: &[f32], first: usize, last: usize) -> usize {
+-    const WIDTH: usize = 16;
+-    const STEP: usize = 8;
+-    let n = mic.len().div_ceil(STEP) as f32;
+-    let yy = mic.iter().step_by(STEP).fold(0., |e, y| e + y * y);
+-    let mut best = (0., first);
+-    let mut start = first;
+-    let end = last + 1;
+-    while end - start >= WIDTH {
+-        let mut xx = [0.; WIDTH];
+-        let mut xy = [0.; WIDTH];
+-        let mut sum = [0.; WIDTH];
+-        for i in (0..mic.len()).step_by(STEP) {
+-            let xs = &system[start + i..start + i + WIDTH];
+-            for j in 0..WIDTH {
+-                xx[j] += xs[j] * xs[j];
+-                xy[j] += xs[j] * mic[i];
+-                sum[j] += xs[j];
+-            }
+-        }
+-        for j in 0..WIDTH {
+-            let score = fit_sums(xx[j], yy, xy[j], sum[j], n).0;
+-            if score > best.0 {
+-                best = (score, start + j);
+-            }
+-        }
+-        start += WIDTH;
+-    }
+-    for i in start..=last {
+-        let score = fit(mic, &system[i..i + mic.len()], STEP).0;
+-        if score > best.0 {
+-            best = (score, i);
+-        }
+-    }
+-    best.1
+@@ -245,2 +202,8 @@
+-        let best = peak(mic, system, first, last);
+-        let (score, gain) = fit(mic, reference(best), 1);
++        let mut best = (0., first);
++        for i in first..=last {
++            let score = fit(mic, reference(i), 8).0;
++            if score > best.0 {
++                best = (score, i);
++            }
++        }
++        let (score, gain) = fit(mic, reference(best.1), 1);
+@@ -249 +212 @@
+-                start: best,
++                start: best.1,
+@@ -256 +219 @@
+-            known = p.confirm(mic, reference(p.start), best);
++            known = p.confirm(mic, reference(p.start), best.1);
+@@ -260 +223 @@
+-                start: best,
++                start: best.1,
+@@ -335,43 +297,0 @@
+-    }
+-
+-    #[test]
+-    fn batched_search_matches_each_delay_tested_separately() {
+-        let signal = remote();
+-        let local = local();
+-        let compare = |mic: &[f32], system: &[f32], first, last| {
+-            let mut best = (0., first);
+-            for i in first..=last {
+-                let score = fit(mic, &system[i..i + mic.len()], 8).0;
+-                if score > best.0 {
+-                    best = (score, i);
+-                }
+-            }
+-            assert_eq!(peak(mic, system, first, last), best.1);
+-        };
+-        for len in [320, 321, 480, 639] {
+-            let mic = &local[18000..18000 + len];
+-            let system = &signal[19000..];
+-            for count in 1..=49 {
+-                compare(mic, system, 7, 7 + count - 1);
+-            }
+-            compare(mic, system, 0, DELAY + JITTER);
+-            // O último atraso possível e duas cópias idênticas em grupos distintos.
+-            let mut copies = vec![0.; len + 35];
+-            copies.extend_from_slice(mic);
+-            compare(mic, &copies, 0, len + 35);
+-            copies[1..1 + len].copy_from_slice(mic);
+-            assert_eq!(peak(mic, &copies, 0, len + 35), 1);
+-            compare(mic, &[0.2; 700], 2, 53);
+-        }
+-    }
+-
+-    #[test]
+-    fn nearby_tones_are_not_delayed_copies() {
+-        let sine = |i: usize, f: f32| (i as f32 * std::f32::consts::TAU * f / 16000.).sin();
+-        let system: Vec<_> = (0..16000).map(|i| 0.08 * sine(i, 220.)).collect();
+-        for freq in [215., 216., 218., 222., 224., 225.] {
+-            let voice: Vec<_> = (0..16000)
+-                .map(|i| 0.04 * sine(i, freq) + 0.06 * sine(i, 4150.))
+-                .collect();
+-            assert_eq!(process(&system, &voice, FRAME, false), voice);
+-        }

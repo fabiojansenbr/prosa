@@ -1,7 +1,7 @@
 # Compila a cópia do projeto em que este arquivo está, com ou sem commit:
 #   cd packaging/aur && makepkg -si
 pkgname=prosa
-pkgver=0.3.1
+pkgver=0.4.0
 pkgrel=1
 pkgdesc='Voice dictation with clean-up, translation and questions, for Omarchy and Hyprland'
 arch=(x86_64 aarch64)
@@ -31,7 +31,7 @@ prepare() {
   mkdir "$pkgname-$pkgver"
   # Só o que se compila: sem resultados de compilação, dependências baixadas nem histórico.
   tar -C "$startdir/../.." --exclude=.git --exclude=node_modules --exclude=./target --exclude=./dist \
-    --exclude=./ui/dist --exclude='./packaging/aur/*' -cf - . | tar -C "$pkgname-$pkgver" -xf -
+    --exclude=./release --exclude=./ui/dist --exclude='./packaging/aur/*' -cf - . | tar -C "$pkgname-$pkgver" -xf -
   cd "$pkgname-$pkgver"
   cargo fetch --locked
   npm --prefix ui ci --no-audit --no-fund

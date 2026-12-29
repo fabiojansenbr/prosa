@@ -1,7 +1,9 @@
 //! O motor arbitra o início com os atalhos. A captura nunca espera pela interface ou pela IA.
 mod answer;
 mod chat;
+mod echo;
 mod input;
+mod labels;
 pub mod library;
 #[cfg(target_os = "macos")]
 mod macos;
@@ -12,6 +14,7 @@ pub mod models;
 mod notes;
 mod question;
 mod speaker;
+pub(crate) mod task_export;
 use models::{Labels, Models, Routing};
 mod transcribe;
 mod translate;
@@ -97,6 +100,7 @@ pub struct Session {
     answer_cancel: Arc<AtomicBool>,
     last_question: Option<(u64, String)>,
     mic_id: String,
+    capture: Arc<input::Access>,
     pulse: Option<Instant>,
     cancel: Arc<AtomicBool>,
 }
@@ -112,14 +116,17 @@ impl Session {
         )
     }
     fn pause(&mut self) {
+        self.capture.stop();
         self.reset_translation();
         self.view.partial.clear();
         self.answer_cancel.store(true, Ordering::Release);
         self.content.card.pending = false;
+        // A captura já parou. O Whisper local ainda deve fechar a fala
+        // aceita antes da pausa, inclusive o último lote do filtro de eco.
         self.view.phase = Phase::Pausing;
-        self.cancel.store(true, Ordering::Release);
     }
     pub fn cancel(&mut self) {
+        self.capture.stop();
         let _ = self.flush_record();
         self.reset_translation();
         self.answer_cancel.store(true, Ordering::Release);
@@ -225,7 +232,10 @@ pub fn take_assistant() -> bool {
 }
 
 #[tauri::command(async)]
-pub fn assistant_outputs(app: Shared) -> Vec<input::Output> {
+pub fn assistant_outputs(app: Shared, applications: Option<bool>) -> Vec<input::Output> {
+    if applications == Some(true) {
+        return input::applications();
+    }
     // O ditado pode estar fixado na CPU. Descubra as opções próprias da escuta.
     let mut cfg = app.config().stt;
     if cfg.kind == SttKind::Local {
@@ -404,31 +414,8 @@ pub fn control(app: &Arc<App>, action: Action, free: bool) -> Result<(), String>
             state.changed();
             return Ok(());
         }
-        Action::Speaker { line, voice }
-            if phase == Phase::Review
-                && voice <= 8
-                && state
-                    .content
-                    .lines
-                    .get(line)
-                    .is_some_and(|l| l.kind == "system") =>
-        {
-            if voice == 0 {
-                state.content.speakers.remove(&line);
-            } else {
-                state.content.speakers.insert(line, voice);
-            }
-            state.changed();
-            return Ok(());
-        }
-        Action::Name { voice, name } if phase == Phase::Review && (1..=8).contains(&voice) => {
-            state
-                .content
-                .names
-                .insert(voice, name.trim().chars().take(60).collect());
-            state.changed();
-            return Ok(());
-        }
+        Action::Speaker { line, voice } => return state.set_voice(line, voice),
+        Action::Name { voice, name } => return state.name_voice(voice, &name),
         Action::Summarize if phase == Phase::Review => {
             drop(state);
             notes::update(app);
@@ -438,6 +425,9 @@ pub fn control(app: &Arc<App>, action: Action, free: bool) -> Result<(), String>
             if state.view.meeting
                 && (phase == Phase::Paused || (!enabled && phase == Phase::Listening)) =>
         {
+            if !enabled {
+                state.capture.mute();
+            }
             state.view.mic = enabled;
             return Ok(());
         }
@@ -492,6 +482,7 @@ pub fn control(app: &Arc<App>, action: Action, free: bool) -> Result<(), String>
         }
         Action::Stop if matches!(phase, Phase::Starting | Phase::Listening | Phase::Paused) => {
             if phase != Phase::Paused {
+                state.capture.stop();
                 state.view.phase = Phase::Stopping;
                 return Ok(());
             }
@@ -531,6 +522,10 @@ pub fn control(app: &Arc<App>, action: Action, free: bool) -> Result<(), String>
         state.prepare_record(archive, meeting)?;
     }
     state.cancel = Arc::default();
+    state.capture = Arc::default();
+    if !state.view.mic {
+        state.capture.mute();
+    }
     state.view.phase = Phase::Starting;
     state.view.error.clear();
     state.pulse = None;
@@ -548,6 +543,7 @@ pub fn control(app: &Arc<App>, action: Action, free: bool) -> Result<(), String>
         state.view.level = 0.;
         state.view.partial.clear();
         if state.view.phase == Phase::Pausing {
+            token.store(true, Ordering::Release);
             state.content.writing = false;
             let at = state.view.elapsed;
             state.content.lines.push(notes::Line {
@@ -575,6 +571,26 @@ pub fn control(app: &Arc<App>, action: Action, free: bool) -> Result<(), String>
     Ok(())
 }
 
+// A permissão do microfone já foi revogada. Dar ao último bloco aceito a
+// mesma janela de referência que o filtro usa enquanto o microfone está ativo.
+// Devolve true se a fila estava cheia e o marcador ainda precisa de uma vaga.
+fn finish_mic(
+    muted_at: &mut Option<Instant>,
+    now: Instant,
+    send: &mpsc::SyncSender<transcribe::Block>,
+) -> bool {
+    if muted_at.is_some_and(|at| now.duration_since(at) >= Duration::from_millis(echo::WAIT_MS)) {
+        if matches!(
+            send.try_send(transcribe::Block::MicOff),
+            Err(mpsc::TrySendError::Full(_))
+        ) {
+            return true;
+        }
+        *muted_at = None;
+    }
+    false
+}
+
 fn listen(
     app: &Arc<App>,
     token: &Arc<AtomicBool>,
@@ -584,28 +600,22 @@ fn listen(
     let missing = t!("Escuta interrompida. O indicador não está visível.");
     panels::show_assistant(&app.handle).map_err(|_| missing)?;
     let wait = Instant::now();
-    loop {
+    let access = loop {
         let state = lock(&app.assistant);
         if !state.current(token) || state.view.phase != Phase::Starting {
             return Ok(());
         }
         if state.pulse.is_some() {
-            break;
+            break state.capture.clone();
         }
         if wait.elapsed() > Duration::from_secs(8) {
             return Err(missing.into());
         }
         drop(state);
         thread::sleep(Duration::from_millis(50));
-    }
-    let (tx, rx) = mpsc::sync_channel(128);
-    let sink = input::Sink {
-        tx,
-        mic: false,
-        broken: Arc::default(),
-        locked: Arc::default(),
-        gap: Arc::default(),
     };
+    let (tx, rx) = mpsc::sync_channel(128);
+    let sink = input::Sink::new(tx, access);
     #[cfg(any(windows, target_os = "linux"))]
     if output != "test" {
         let locked = Arc::downgrade(&sink.locked);
@@ -625,8 +635,12 @@ fn listen(
     if let input::Source::System(ref system) = source {
         let opened = Instant::now();
         while !system.started() {
-            let s = lock(&app.assistant);
+            let mut s = lock(&app.assistant);
             if !s.current(token) || s.view.phase != Phase::Starting {
+                return Ok(());
+            }
+            if sink.locked.load(Ordering::Acquire) {
+                s.pause();
                 return Ok(());
             }
             if s.pulse
@@ -635,6 +649,9 @@ fn listen(
                 return Err(missing.into());
             }
             if sink.broken.load(Ordering::Acquire) || opened.elapsed() > Duration::from_secs(60) {
+                if output.starts_with("app:") {
+                    return Err(macos::unavailable().into());
+                }
                 return Err(t!("Autorize a captura do áudio do sistema nos Ajustes do macOS e tente novamente.").into());
             }
             drop(s);
@@ -646,18 +663,10 @@ fn listen(
         if !s.current(token) || s.view.phase != Phase::Starting {
             return Ok(());
         }
-        s.view.mic.then(|| s.mic_id.clone())
+        (s.view.mic && sink.active()).then(|| s.mic_id.clone())
     };
     let mut mic = mic_id
-        .map(|id| {
-            input::microphone(
-                &id,
-                input::Sink {
-                    mic: true,
-                    ..sink.clone()
-                },
-            )
-        })
+        .map(|id| input::microphone(&id, sink.microphone()))
         .transpose()?;
     // A gravação opcional não pode perder blocos quando o Whisper fica atrasado.
     let mut tape = lock(&app.assistant)
@@ -674,6 +683,8 @@ fn listen(
     let start = Instant::now();
     let offset = lock(&app.assistant).view.elapsed;
     let mut fault = None;
+    let mut muted_at = None;
+    let mut retry_mic_end = false;
     let mut previous = std::time::SystemTime::now();
     loop {
         let now = Instant::now();
@@ -687,28 +698,6 @@ fn listen(
             break;
         }
         previous = std::time::SystemTime::now();
-        source.tick(&sink);
-        let mut level = 0.0f32;
-        for (is_mic, pcm) in rx.try_iter() {
-            if is_mic && mic.is_none() {
-                continue;
-            }
-            level = level.max(audio::rms(&pcm));
-            let at = offset + start.elapsed().as_millis() as u64;
-            if let Some(tape) = &mut tape {
-                tape.push(app, is_mic, at, &pcm);
-            }
-            if send
-                .try_send(transcribe::Block {
-                    mic: is_mic,
-                    at,
-                    pcm,
-                })
-                .is_err()
-            {
-                sink.gap.store(true, Ordering::Release);
-            }
-        }
         if worker.is_finished() {
             break;
         }
@@ -725,8 +714,19 @@ fn listen(
             break;
         }
         if sink.broken.load(Ordering::Acquire) {
+            #[cfg(target_os = "macos")]
+            if output.starts_with("app:") {
+                fault = Some(macos::unavailable());
+                break;
+            }
             fault = Some(t!(
                 "Saída de áudio indisponível. Confira o dispositivo e as permissões."
+            ));
+            break;
+        }
+        if sink.microphone_failed() {
+            fault = Some(t!(
+                "Microfone indisponível. Verifique as permissões e o dispositivo."
             ));
             break;
         }
@@ -735,14 +735,52 @@ fn listen(
         if starting {
             translate::warm(app, &mut state)
         }
+        let muted = !state.view.mic;
+        drop(state);
+        if muted && mic.take().is_some() {
+            if let Some(tape) = &mut tape {
+                tape.write(app, true);
+            }
+            muted_at = Some(now);
+        }
+        // Depois da primeira tentativa, dar prioridade ao marcador para que
+        // uma saída contínua não ocupe todas as vagas que forem liberadas.
+        if retry_mic_end {
+            finish_mic(&mut muted_at, now, &send);
+        }
+        source.tick(&sink);
+        let mut level = 0.0f32;
+        for (is_mic, pcm) in sink.pending(&rx) {
+            if is_mic && mic.is_none() {
+                continue;
+            }
+            level = level.max(audio::rms(&pcm));
+            let at = offset + start.elapsed().as_millis() as u64;
+            if let Some(tape) = &mut tape {
+                tape.push(app, is_mic, at, &pcm);
+            }
+            if send
+                .try_send(transcribe::Block::Audio {
+                    mic: is_mic,
+                    at,
+                    pcm,
+                })
+                .is_err()
+            {
+                sink.gap.store(true, Ordering::Release);
+            }
+        }
+        // A saída já enfileirada precede o marcador. Se a fila estiver cheia,
+        // repetir na próxima rodada, mesmo que a saída tenha ficado em silêncio.
+        retry_mic_end = finish_mic(&mut muted_at, now, &send);
+        let mut state = lock(&app.assistant);
+        if !state.current(token) || state.view.phase != Phase::Listening {
+            break;
+        }
         state.view.elapsed = offset + start.elapsed().as_millis() as u64;
         state.view.level = level.max(state.view.level * 0.78);
         state.view.gap |= sink.gap.load(Ordering::Acquire);
-        let muted = !state.view.mic;
         drop(state);
-        if muted {
-            mic.take();
-        }
         thread::sleep(Duration::from_millis(50).saturating_sub(now.elapsed()));
     }
     drop(mic);
@@ -764,6 +802,36 @@ fn listen(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mic_end_waits_for_echo_and_retries_a_full_queue_once_space_is_available() {
+        use transcribe::Block;
+        let (send, receive) = mpsc::sync_channel(1);
+        let now = Instant::now();
+        let mut pending = Some(now);
+        let deadline = now + Duration::from_millis(echo::WAIT_MS);
+        assert!(!finish_mic(
+            &mut pending,
+            deadline - Duration::from_millis(1),
+            &send
+        ));
+        assert!(receive.try_recv().is_err());
+        send.try_send(Block::Audio {
+            mic: false,
+            at: 50,
+            pcm: vec![0.; 800],
+        })
+        .unwrap();
+        assert!(finish_mic(&mut pending, deadline, &send));
+        assert_eq!(pending, Some(now));
+        assert!(matches!(receive.try_recv(), Ok(Block::Audio { .. })));
+        assert!(!finish_mic(&mut pending, deadline, &send));
+        assert!(matches!(receive.try_recv(), Ok(Block::MicOff)));
+        finish_mic(&mut pending, deadline, &send);
+        assert!(receive.try_recv().is_err());
+        assert_eq!(pending, None);
+    }
+
     #[test]
     fn captions_survive_suggestions_and_respect_privacy() {
         let mut s = Session::default();
@@ -796,15 +864,18 @@ mod tests {
     }
 
     #[test]
-    fn pause_cancels_both_workers_and_protects_the_session_from_updates() {
+    fn pause_stops_capture_and_answers_but_keeps_local_transcription_until_drain() {
         let mut state = Session::default();
         state.view.phase = Phase::Listening;
         state.content.card.pending = true;
         state.view.partial = "parcial".into();
+        let (tx, _rx) = mpsc::sync_channel(1);
+        let sink = input::Sink::new(tx, state.capture.clone());
         state.pause();
         assert!(state.has_session());
         assert!(state.view.partial.is_empty());
-        assert!(state.cancel.load(Ordering::Acquire));
+        assert!(!sink.active());
+        assert!(!state.cancel.load(Ordering::Acquire));
         assert!(state.answer_cancel.load(Ordering::Acquire));
         assert!(!state.content.card.pending);
         state.view.phase = Phase::Review;
@@ -816,13 +887,7 @@ mod tests {
     #[test]
     fn saturated_input_never_blocks_capture() {
         let (tx, rx) = mpsc::sync_channel(1);
-        let sink = input::Sink {
-            tx,
-            mic: false,
-            broken: Arc::default(),
-            locked: Arc::default(),
-            gap: Arc::default(),
-        };
+        let sink = input::Sink::new(tx, Arc::default());
         sink.push(vec![0.3]);
         sink.push(vec![0.4]);
         assert!(sink.gap.load(Ordering::Acquire));

@@ -6,7 +6,7 @@ use crate::{
     vault::{self, Vault},
 };
 use prosa_core::{
-    config::{Cleanup, Config, LlmConfig, LlmKind, SttConfig, SttKind},
+    config::{Cleanup, Config, LlmConfig, LlmKind, Retention, SttConfig, SttKind},
     local,
     platform::{HotkeyEvent, Platform, Target},
     session::{Event, Mode},
@@ -22,7 +22,6 @@ use std::{
     fs,
     io::Write,
     sync::{
-        atomic::{AtomicU64, Ordering},
         mpsc::{self, Sender},
         Arc, Mutex, MutexGuard, PoisonError, RwLock,
     },
@@ -111,6 +110,9 @@ pub struct App {
     pub handle: AppHandle,
     pub platform: Arc<dyn Platform>,
     pub store: Store,
+    pub edits: crate::edit::Memory,
+    pub project_words: crate::project_words::Session,
+    pub snippets: crate::snippets::Snippets,
     pub vault: Vault,
     config: RwLock<Config>,
     /// Duas mudanças ao mesmo tempo não podem se desfazer.
@@ -124,7 +126,9 @@ pub struct App {
     to_engine: Sender<Msg>,
     listener: Mutex<Option<Box<dyn Send>>>,
     /// Muda a cada texto inserido: só o último é observado em busca de correções.
-    corrections: AtomicU64,
+    corrections: CorrectionTurns,
+    pub voices: crate::voice::Profiles,
+    pub diagnostics: crate::diagnostics::Diagnostics,
     pub updates: Updates,
 }
 
@@ -230,9 +234,12 @@ impl App {
         let store = Store::open(&paths::data_dir().join("prosa.db"))?;
         let app = Self {
             assistant: Mutex::default(),
+            edits: Default::default(),
+            project_words: Default::default(),
             handle,
             platform,
             store,
+            snippets: crate::snippets::Snippets::open(paths::data_dir().join("atalhos.json")),
             vault: Vault::default(),
             live: Mutex::new(Live {
                 phase: Phase::Idle,
@@ -251,7 +258,9 @@ impl App {
             local: Default::default(),
             to_engine,
             listener: Mutex::default(),
-            corrections: AtomicU64::default(),
+            corrections: CorrectionTurns::default(),
+            voices: Default::default(),
+            diagnostics: Default::default(),
             updates: Updates::default(),
         };
         Ok(app)
@@ -354,6 +363,9 @@ impl App {
             tray::relabel(&self.handle);
             self.emit("language", ());
         }
+        if old.voice_profile && !new.voice_profile {
+            self.voices.clear();
+        }
         if new.microphone != old.microphone {
             self.emit("microphone_changed", ());
         }
@@ -367,6 +379,7 @@ impl App {
             panels::retheme(&self.handle);
         }
         if new.retention != old.retention {
+            self.edits.clear();
             self.store.purge(new.retention, now_ms())?;
         }
         Ok(())
@@ -675,12 +688,24 @@ impl App {
 
     // Correções do usuário
 
+    /// Chamar antes de editar ou colar um atalho. O observador anterior
+    /// pode estar dormindo ou aguardando uma leitura do sistema.
+    pub fn stop_corrections(&self) {
+        self.corrections.next();
+    }
+
     /// Acompanha o campo por dois minutos depois de inserir e aprende os nomes corrigidos.
-    pub fn watch_corrections(self: &Arc<Self>, target: Target, inserted: String) {
+    pub fn watch_corrections(
+        self: &Arc<Self>,
+        target: Target,
+        inserted: String,
+        remember_app: bool,
+        sample: Option<u64>,
+    ) {
+        let turn = self.corrections.next();
         if target.terminal {
             return;
         }
-        let turn = self.corrections.fetch_add(1, Ordering::Relaxed) + 1;
         let app = Arc::clone(self);
         thread::spawn(move || {
             let start = Instant::now();
@@ -689,7 +714,7 @@ impl App {
                 // Quem está digitando pode enviar a qualquer momento, e aí o campo se esvazia.
                 let fast = moved.elapsed() < Duration::from_secs(10);
                 thread::sleep(Duration::from_millis(if fast { 300 } else { 3000 }));
-                if app.corrections.load(Ordering::Relaxed) != turn
+                if !app.corrections.current(turn)
                     || !app
                         .config
                         .read()
@@ -710,23 +735,22 @@ impl App {
                 }
             }
             if let Some(edited) = seen.settled {
-                app.learn(&inserted, &edited);
+                let name = if remember_app { &target.app[..] } else { "" };
+                let cfg = app.config();
+                if let Some(learned) = app.corrections.save_if_current(turn, || {
+                    save_corrections(&app.store, &cfg, name, &inserted, &edited)
+                }) {
+                    app.report_corrections(learned, sample, cfg.learn_words);
+                }
             }
         });
     }
 
-    fn learn(&self, inserted: &str, edited: &str) {
-        use prosa_core::{store::WordSource, text::learned_words};
-        if !self.config().learn_words {
-            return;
+    fn report_corrections(&self, learned: Learned, sample: Option<u64>, enabled: bool) {
+        let Learned { corrected, added } = learned;
+        if enabled && sample.is_some_and(|id| self.diagnostics.observe(id, corrected)) {
+            self.emit("diagnostics-changed", ());
         }
-        let added: Vec<_> = learned_words(inserted, edited)
-            .into_iter()
-            .filter_map(|(_, word)| {
-                let id = self.store.word_add(&word, WordSource::Auto).ok()??;
-                Some((id, format!("“{word}”")))
-            })
-            .collect();
         if added.is_empty() {
             return;
         }
@@ -753,6 +777,66 @@ impl App {
         self.platform.shutdown();
         local::shutdown();
     }
+}
+
+#[derive(Default)]
+struct CorrectionTurns(Mutex<u64>);
+
+impl CorrectionTurns {
+    fn next(&self) -> u64 {
+        let mut turn = lock(&self.0);
+        *turn = turn.wrapping_add(1);
+        *turn
+    }
+
+    fn current(&self, turn: u64) -> bool {
+        *lock(&self.0) == turn
+    }
+
+    // A invalidação e a gravação são mutuamente exclusivas. Assim, uma
+    // leitura atrasada nunca grava depois que stop_corrections retorna.
+    fn save_if_current(&self, turn: u64, save: impl FnOnce() -> Learned) -> Option<Learned> {
+        let current = lock(&self.0);
+        (*current == turn).then(save)
+    }
+}
+
+/// Corrigir uma palavra já cadastrada também conta no diagnóstico.
+pub(crate) struct Learned {
+    corrected: bool,
+    added: Vec<(i64, String)>,
+}
+
+/// A palavra continua sendo parte do dicionário. A associação com o que foi
+/// ouvido só é guardada para ditados que permitem essa memória no início e no fim.
+pub(crate) fn save_corrections(
+    store: &Store,
+    cfg: &Config,
+    app: &str,
+    inserted: &str,
+    edited: &str,
+) -> Learned {
+    if !cfg.learn_words {
+        return Learned {
+            corrected: false,
+            added: Vec::new(),
+        };
+    }
+    let app = if cfg.retention == Retention::Never {
+        ""
+    } else {
+        app
+    };
+    let pairs = prosa_core::text::learned_words(inserted, edited);
+    let corrected = !pairs.is_empty();
+    let added = pairs
+        .into_iter()
+        .filter_map(|(heard, word)| {
+            let id = store.learn_correction(app, &heard, &word).ok()??;
+            Some((id, format!("“{word}”")))
+        })
+        .collect();
+    Learned { corrected, added }
 }
 
 /// O que já foi lido do campo depois de colar.
@@ -803,6 +887,129 @@ fn related(inserted: &str, text: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stopped_observer_discards_settled_and_late_readings() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(&dir.path().join("prosa.db")).unwrap();
+        let cfg = Config::default();
+        let turns = CorrectionTurns::default();
+        let original = "Fale com a Tays amanhã cedo";
+        let changed = "Fale com a Thaís amanhã cedo";
+        for invalidate_before_last_read in [false, true] {
+            let turn = turns.next();
+            let mut seen = Readings::default();
+            assert!(seen.observe(original, changed.into()));
+            if invalidate_before_last_read {
+                turns.next();
+            }
+            assert!(seen.observe(original, changed.into()));
+            if !invalidate_before_last_read {
+                turns.next();
+            }
+            assert!(!turns.current(turn));
+            let edited = seen.settled.unwrap();
+            assert!(turns
+                .save_if_current(turn, || {
+                    save_corrections(&store, &cfg, "editor", original, &edited)
+                })
+                .is_none());
+        }
+        assert!(store.vocabulary("editor", "").unwrap().words.is_empty());
+        let next = turns.next();
+        let learned = turns
+            .save_if_current(next, || {
+                // A geração não pode mudar entre a conferência e a gravação.
+                assert!(turns.0.try_lock().is_err());
+                save_corrections(&store, &cfg, "editor", original, changed)
+            })
+            .unwrap();
+        assert_eq!(learned.added.len(), 1);
+        let hints = store.vocabulary("editor", "").unwrap();
+        assert_eq!(hints.words, ["Thaís"]);
+        assert!(hints.corrections.is_empty());
+    }
+
+    #[test]
+    fn addresses_do_not_become_spelling_pairs() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(&dir.path().join("prosa.db")).unwrap();
+        let cfg = Config::default();
+        for _ in 0..2 {
+            save_corrections(
+                &store,
+                &cfg,
+                "editor",
+                "contate maria@empresa.com hoje",
+                "contate MariaEmpresa hoje",
+            );
+        }
+        let v = store.vocabulary("editor", "").unwrap();
+        assert!(v.corrections.is_empty());
+        assert_eq!(v.words, ["MariaEmpresa"]);
+    }
+
+    #[test]
+    fn one_dictation_does_not_confirm_the_same_correction_twice() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(&dir.path().join("prosa.db")).unwrap();
+        let cfg = Config::default();
+        let Learned { corrected, added } = save_corrections(
+            &store,
+            &cfg,
+            "editor",
+            "fale com Taís hoje e procure tai\u{301}s amanhã",
+            "fale com Thaís hoje e procure Thaís amanhã",
+        );
+        assert_eq!(added.len(), 1);
+        assert!(corrected);
+        assert!(store
+            .vocabulary("editor", "")
+            .unwrap()
+            .corrections
+            .is_empty());
+    }
+
+    #[test]
+    fn diagnostic_counts_existing_corrections_but_not_unchanged_text() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(&dir.path().join("prosa.db")).unwrap();
+        let cfg = Config::default();
+        let original = "Fale com a Tays amanhã cedo";
+        let changed = "Fale com a Thaís amanhã cedo";
+        let learn = |edited| save_corrections(&store, &cfg, "editor", original, edited);
+        assert!(!learn(original).corrected);
+        assert_eq!(learn(changed).added.len(), 1);
+        let repeated = learn(changed);
+        assert!(repeated.corrected);
+        assert!(repeated.added.is_empty());
+    }
+
+    #[test]
+    fn corrections_respect_learning_and_retention() {
+        use prosa_core::config::Retention;
+        let before = "Fale com a Tays amanhã cedo";
+        let after = "Fale com a Thaís amanhã cedo";
+        for cfg in [
+            Config {
+                learn_words: false,
+                ..Config::default()
+            },
+            Config {
+                retention: Retention::Never,
+                ..Config::default()
+            },
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = Store::open(&dir.path().join("prosa.db")).unwrap();
+            for _ in 0..2 {
+                save_corrections(&store, &cfg, "editor", before, after);
+            }
+            let v = store.vocabulary("editor", "").unwrap();
+            assert!(v.corrections.is_empty());
+            assert_eq!(!v.words.is_empty(), cfg.learn_words);
+        }
+    }
 
     #[test]
     fn keeps_the_correction_before_sending() {

@@ -524,6 +524,9 @@ pub fn show_main(app: &AppHandle) {
             .on_page_load(move |window, load| {
                 // A página anterior pode ter deixado o microfone em teste.
                 if let Some(app) = window.try_state::<Arc<App>>() {
+                    if load.event() == PageLoadEvent::Started {
+                        app.project_words.clear();
+                    }
                     app.send(Msg::MicTest(false, mpsc::channel().0));
                 }
                 // Recarregada, ela não pode tomar o foco de quem está ditando em outro app.

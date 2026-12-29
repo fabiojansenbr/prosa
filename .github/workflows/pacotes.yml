@@ -256,6 +256,9 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
         run: scripts/assinar "${GITHUB_REF_NAME#v}" pacotes versao
 
+      - name: Conferir os pacotes e as assinaturas com a chave pública do aplicativo
+        run: python3 scripts/ensaio-pacotes atualizacao --conferir "${GITHUB_REF_NAME#v}" pacotes versao
+
       # Só aparece para as pessoas, e para o app, quando todos os arquivos já subiram.
       - name: Publicar
         env:

@@ -4,6 +4,7 @@
   import { onMount } from 'svelte'
   import Atualizacao from '../components/Atualizacao.svelte'
   import Compartilhar from '../components/Compartilhar.svelte'
+  import Diagnostico from '../components/Diagnostico.svelte'
   import Estado from '../components/Estado.svelte'
   import Mapa from '../components/Mapa.svelte'
   import Permissoes from '../components/Permissoes.svelte'
@@ -120,6 +121,8 @@
   </div>
   <button class="texto fim" onclick={() => (app.page = 'ajustes')}>{t('Mudar atalhos')}</button>
 </Secao>
+
+<Diagnostico />
 
 <style>
   .falta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; margin-bottom: 1.5rem; padding: 0.6rem 0.9rem; border-radius: 5px; background: var(--marca); color: var(--sobre-marca); }

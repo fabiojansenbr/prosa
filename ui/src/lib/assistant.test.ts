@@ -85,3 +85,25 @@ it('exporta a correção sem o texto substituído e sinaliza resumos antigos', (
   expect(text).toContain('Refaça a análise')
   expect(markdown({ ...data, outdated: false }, true)).not.toContain('Refaça a análise')
 })
+
+it('mantém falas simultâneas juntas até o próximo horário distinto no SRT', async () => {
+  const { srt } = await import('./assistant-export')
+  const data: Content = {
+    summary: '', warning: '', writing: false, notes: [],
+    lines: [
+      { kind:'mic', at:4500, text:'Depois' },
+      { kind:'system', at:1000, text:'Primeira' },
+      { kind:'pause', at:2100, text:'Pausa' },
+      { kind:'mic', at:1000, text:'Segunda' },
+    ],
+    names:{2:'Equipe'}, speakers:{1:2},
+    translations:{1:{at:1000,lang:'en',text:'First'},3:{at:1000,lang:'en',text:'Second'}},
+  }
+  expect(srt(data, 8000)).toBe(
+    '1\n00:00:01,000 --> 00:00:04,500\nEquipe · Primeira\nFirst\nSegunda\nSecond\n\n' +
+    '2\n00:00:04,500 --> 00:00:08,000\nDepois\n',
+  )
+  data.lines[0].kind = 'pause'
+  expect(srt(data, 13000)).toContain('00:00:01,000 --> 00:00:09,000')
+  expect(srt(data, 1000)).toContain('00:00:01,000 --> 00:00:03,000')
+})

@@ -3,10 +3,9 @@ use super::*;
 use prosa_core::{config::SttConfig, stt, Error};
 use prosa_local::window::{Excerpt, Window};
 
-pub(super) struct Block {
-    pub mic: bool,
-    pub at: u64,
-    pub pcm: Vec<f32>,
+pub(super) enum Block {
+    Audio { mic: bool, at: u64, pcm: Vec<f32> },
+    MicOff,
 }
 
 pub(super) fn work(
@@ -19,14 +18,6 @@ pub(super) fn work(
         let s = lock(&app.assistant);
         (s.speech.hints(), s.view.record.voices, s.view.meeting)
     };
-    let mut windows = [(); 2].map(|_| {
-        if meeting {
-            Window::for_meeting()
-        } else {
-            Window::default()
-        }
-    });
-    let mut last = [0; 2];
     let preview = std::cell::Cell::new(true);
     let read = |excerpt: Excerpt, now: u64, mic: bool| -> Result<(), String> {
         if token.load(Ordering::Acquire) {
@@ -42,7 +33,10 @@ pub(super) fn work(
         };
         preview.set(start.elapsed() < Duration::from_millis(1400));
         let mut s = lock(&app.assistant);
-        if !s.current(token) || token.load(Ordering::Acquire) {
+        if !s.current(token)
+            || token.load(Ordering::Acquire)
+            || (excerpt.provisional && s.view.phase != Phase::Listening)
+        {
             return Ok(());
         }
         if !device.is_empty() && device != s.content.device {
@@ -61,11 +55,7 @@ pub(super) fn work(
         }
         let at = now.saturating_sub(excerpt.ago_ms);
         let kind = if mic { "mic" } else { "system" };
-        if s.content.lines.iter().rev().take(4).any(|l| {
-            l.kind != kind && l.at.abs_diff(at) < 1600 && l.text.eq_ignore_ascii_case(&text)
-        }) {
-            return Ok(());
-        }
+        // O eco é tratado no áudio. Duas pessoas podem responder "sim" juntas.
         let question = if !mic && s.view.automatic && s.view.phase == Phase::Listening {
             question::detect(&text, at, &mut s.last_question)
         } else {
@@ -81,33 +71,86 @@ pub(super) fn work(
             kind: kind.into(),
         });
         s.changed();
-        translate::enqueue(app, &mut s);
+        if s.view.phase != Phase::Pausing {
+            translate::enqueue(app, &mut s);
+        }
         drop(s);
         if let Some(q) = question {
             let _ = answer::suggest(app, q);
         }
         Ok(())
     };
-    while let Ok(block) = rx.recv() {
-        if token.load(Ordering::Acquire) {
-            return Ok(());
-        }
-        let track = usize::from(block.mic);
-        last[track] = block.at;
+    let captions = |at| {
         let status = lock(&app.assistant);
-        let fast = status.fast_captions();
         // Não gaste tempo com prévias atrasadas enquanto há áudio por processar.
         let partial = preview.get()
             && status.view.phase == Phase::Listening
-            && status.view.elapsed.saturating_sub(block.at) < 500;
-        drop(status);
-        let excerpts = if fast {
-            windows[track].captions(&block.pcm, partial)
+            && status.view.elapsed.saturating_sub(at) < 500;
+        (status.fast_captions(), partial)
+    };
+    drain(rx.into_iter(), meeting, token, captions, read)
+}
+
+fn drain(
+    mut blocks: impl Iterator<Item = Block>,
+    meeting: bool,
+    token: &AtomicBool,
+    captions: impl Fn(u64) -> (bool, bool),
+    mut read: impl FnMut(Excerpt, u64, bool) -> Result<(), String>,
+) -> Result<(), String> {
+    let mut windows = [(); 2].map(|_| {
+        if meeting {
+            Window::for_meeting()
         } else {
-            windows[track].push(&block.pcm, partial)
+            Window::default()
+        }
+    });
+    let mut last = [0; 2];
+    let mut echo = echo::Echo::default();
+    let mut muted = false;
+    loop {
+        let block = blocks.next();
+        if token.load(Ordering::Acquire) {
+            return Ok(());
+        }
+        let mut feed = |mic: bool, at: u64, pcm: &[f32]| {
+            let track = usize::from(mic);
+            last[track] = at;
+            let (fast, partial) = captions(at);
+            let excerpts = if fast {
+                windows[track].captions(pcm, partial)
+            } else {
+                windows[track].push(pcm, partial)
+            };
+            for excerpt in excerpts {
+                read(excerpt, at, mic)?
+            }
+            Ok(())
         };
-        for excerpt in excerpts {
-            read(excerpt, block.at, block.mic)?
+        match block {
+            Some(Block::Audio { mic, at, pcm }) => {
+                if mic && muted {
+                    continue;
+                }
+                if meeting && !muted {
+                    echo.push(mic, at, &pcm, &mut feed)?;
+                } else {
+                    feed(mic, at, &pcm)?;
+                }
+            }
+            Some(Block::MicOff) => {
+                // O último bloco aceito pode estar esperando a referência do sistema.
+                // Concluir apenas este canal. Retomar abre outra fila e outra janela.
+                std::mem::take(&mut echo).finish(&mut feed)?;
+                muted = true;
+                if let Some(excerpt) = std::mem::take(&mut windows[1]).finish() {
+                    read(excerpt, last[1], true)?;
+                }
+            }
+            None => {
+                echo.finish(&mut feed)?;
+                break;
+            }
         }
     }
     for (track, window) in windows.iter().enumerate() {
@@ -298,10 +341,7 @@ fn review_audio(
         });
         Ok(())
     };
-    library::each_block(id, |mic, at, pcm| {
-        if token.load(Ordering::Acquire) {
-            return Err(String::new());
-        }
+    let mut feed = |mic: bool, at: u64, pcm: &[f32]| {
         let track = usize::from(mic);
         let previous = last[track];
         let window = &mut windows[track];
@@ -323,9 +363,24 @@ fn review_audio(
                 commit(part, at.saturating_sub((remaining / 16) as u64), track)?;
             }
         }
+        Ok(())
+    };
+    let mut echo = echo::Echo::default();
+    let mut previous_at = 0;
+    library::each_block(id, |mic, at, pcm| {
+        if token.load(Ordering::Acquire) {
+            return Err(String::new());
+        }
+        if pauses.iter().any(|p| *p >= previous_at && *p < at) {
+            echo.finish(&mut feed)?;
+            echo = echo::Echo::default();
+        }
+        previous_at = at;
+        echo.push(mic, at, pcm, &mut feed)?;
         progress(at);
         Ok(())
     })?;
+    echo.finish(&mut feed)?;
     for (i, window) in windows.iter().enumerate() {
         if let Some(part) = window.finish() {
             commit(part, last[i], i)?
@@ -341,6 +396,207 @@ fn review_audio(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn muting_commits_the_last_reply_while_system_audio_continues() {
+        let mic_done = std::cell::Cell::new(false);
+        let mut clips = vec![];
+        // Desligar o microfone após 250 ms de fala, sem pausar a reunião.
+        let blocks = (1..=5)
+            .map(|i| Block::Audio {
+                mic: true,
+                at: i * 50,
+                pcm: vec![0.125; 800],
+            })
+            .chain([Block::MicOff])
+            .chain((6..=10).map(|i| {
+                assert!(
+                    mic_done.get(),
+                    "a resposta ficou pendente até o fim da escuta"
+                );
+                Block::Audio {
+                    mic: false,
+                    at: i * 50,
+                    pcm: vec![0.2; 800],
+                }
+            }));
+        drain(
+            blocks,
+            true,
+            &AtomicBool::new(false),
+            |_| (false, false),
+            |part, at, mic| {
+                assert!(!part.provisional);
+                if mic {
+                    mic_done.set(true);
+                }
+                clips.push((mic, at, part.pcm.len()));
+                Ok(())
+            },
+        )
+        .unwrap();
+        assert_eq!(clips, [(true, 250, 4000), (false, 500, 4000)]);
+    }
+
+    #[test]
+    fn muting_does_not_split_the_output_or_accept_late_microphone_blocks() {
+        let audio = |mic, at| Block::Audio {
+            mic,
+            at,
+            pcm: vec![if mic { 0.125 } else { 0.2 }; 800],
+        };
+        let blocks = (1..=5)
+            .flat_map(|i| [audio(false, i * 50), audio(true, i * 50)])
+            .chain([Block::MicOff])
+            .chain((6..=10).flat_map(|i| [audio(true, i * 50), audio(false, i * 50)]));
+        let mut clips = vec![];
+        drain(
+            blocks,
+            true,
+            &AtomicBool::new(false),
+            |_| (false, false),
+            |part, at, mic| {
+                clips.push((mic, at, part.pcm.len()));
+                Ok(())
+            },
+        )
+        .unwrap();
+        assert_eq!(clips, [(true, 250, 4000), (false, 500, 8000)]);
+    }
+
+    #[test]
+    fn late_output_before_mute_cleans_the_tail_without_splitting_the_call() {
+        let speech = |wav: &[u8]| {
+            wav[44..]
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|b| i16::from_le_bytes(*b) as f32 / 32768.)
+                .collect::<Vec<_>>()
+        };
+        let reply =
+            &speech(include_bytes!("../../../prosa-local/tests/audio/fala1.wav"))[20000..24000];
+        let output =
+            &speech(include_bytes!("../../../prosa-local/tests/audio/fala3.wav"))[20000..28000];
+        let mut blocks = Vec::new();
+        for (i, pcm) in reply.as_chunks::<800>().0.iter().enumerate() {
+            let at = (i as u64 + 1) * 50;
+            blocks.push(Block::Audio {
+                mic: true,
+                at,
+                pcm: pcm.to_vec(),
+            });
+            blocks.push(Block::Audio {
+                mic: false,
+                at,
+                pcm: output[i * 800..(i + 1) * 800].to_vec(),
+            });
+        }
+        // Após a resposta de 250 ms, o último bloco contém apenas eco com
+        // atraso de 5 ms. A referência da saída chega 50 ms depois do microfone.
+        blocks.push(Block::Audio {
+            mic: true,
+            at: 300,
+            pcm: output[3920..4720].iter().map(|x| 0.5 * x).collect(),
+        });
+        for (i, pcm) in output[4000..].as_chunks::<800>().0.iter().enumerate() {
+            blocks.push(Block::Audio {
+                mic: false,
+                at: 350 + i as u64 * 50,
+                pcm: pcm.to_vec(),
+            });
+            if i == 0 {
+                blocks.push(Block::MicOff);
+            }
+        }
+        let mut clips = vec![];
+        drain(
+            blocks.into_iter(),
+            true,
+            &AtomicBool::new(false),
+            |_| (false, false),
+            |part, at, mic| {
+                clips.push((mic, at, part.pcm));
+                Ok(())
+            },
+        )
+        .unwrap();
+        assert_eq!(clips.len(), 2);
+        let (mic, at, pcm) = &clips[0];
+        assert!(*mic && *at == 300 && pcm.len() == 4800);
+        assert_eq!(&pcm[..4000], reply);
+        assert!(pcm[4000..].iter().all(|v| v.abs() < 0.001));
+        let (mic, at, pcm) = &clips[1];
+        assert!(!mic && *at == 550);
+        assert_eq!(pcm, output);
+    }
+
+    #[test]
+    fn discard_wins_over_a_queued_microphone_close() {
+        let token = AtomicBool::new(false);
+        let blocks = (1..=5)
+            .map(|i| Block::Audio {
+                mic: true,
+                at: i * 50,
+                pcm: vec![0.125; 800],
+            })
+            .chain(std::iter::once_with(|| {
+                token.store(true, Ordering::Release);
+                Block::MicOff
+            }));
+        drain(
+            blocks,
+            true,
+            &token,
+            |_| (false, false),
+            |_, _, _| panic!("o descarte não deve confirmar a fala"),
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn pause_finishes_an_open_reply_but_discard_drops_it() {
+        for discard in [false, true] {
+            let mut s = Session::default();
+            s.view.phase = Phase::Listening;
+            s.view.elapsed = 250;
+            let token = s.cancel.clone();
+            let blocks = (1..=5)
+                .map(|i| Block::Audio {
+                    mic: true,
+                    at: i * 50,
+                    pcm: vec![0.125; 800],
+                })
+                .chain(std::iter::from_fn(|| {
+                    // A janela já abriu e o último bloco ainda aguarda a saída.
+                    if discard {
+                        s.cancel();
+                    } else {
+                        s.pause();
+                    }
+                    None
+                }));
+            let mut clips = vec![];
+            drain(
+                blocks,
+                true,
+                &token,
+                |_| (false, false),
+                |part, at, mic| {
+                    assert!(mic && !part.provisional);
+                    clips.push((at, part.pcm.len()));
+                    Ok(())
+                },
+            )
+            .unwrap();
+            if discard {
+                assert!(clips.is_empty());
+            } else {
+                assert_eq!(clips, [(250, 4000)]);
+            }
+        }
+    }
+
     #[test]
     fn language_and_hints_are_session_local() {
         let original = SttConfig {

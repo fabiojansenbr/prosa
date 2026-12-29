@@ -25,6 +25,7 @@
   void about.then((info) => (os = info?.os ?? ''))
   let site = $state({ name: '', url: '' })
   let siteError = $state('')
+  let resetting = $state(false)
   const shown = $derived(config.indicator === 'glow' && !glows ? 'pill' : config.indicator)
   const edges: ['top' | 'bottom', string][] = [['top', t('No alto da tela')], ['bottom', t('No pé da tela')]]
   const place = {
@@ -40,6 +41,19 @@
     glow: t('As bordas da tela se acendem e seguem a sua voz, com uma cor para cada modo. A cápsula mostra os idiomas, o tempo que falta no último minuto e os avisos e erros.'),
     pill: t('Uma cápsula pequena com a sua voz, numa cor para cada modo. Passe o mouse para encerrar, cancelar ou trocar o idioma.'),
     bar: t('Uma faixa larga, que também mostra o tempo e para onde vão o áudio e o texto.'),
+  }
+
+  async function resetVoice() {
+    resetting = true
+    try {
+      await app.flush()
+      await call('voice_profile_reset')
+      app.say(t('Perfil de voz redefinido.'))
+    } catch (e) {
+      app.fail(e)
+    } finally {
+      resetting = false
+    }
   }
 
   function addSite(e: SubmitEvent) {
@@ -77,6 +91,11 @@
 <Secao title={t('Microfone')} hint={t('Só fica aberto enquanto você grava ou testa.')}>
   <Microfone bind:value={config.microphone} />
   <Chave bind:checked={config.whisper_boost} label={t('Reforçar fala baixa')} hint={t('Aumenta o volume quando você sussurra.')} />
+  <Chave bind:checked={config.voice_profile} label={t('Adaptar à minha voz')}
+    hint={t('Ajusta o ganho e a espera final ao seu ritmo e às suas pausas. O perfil de cada microfone fica só na memória e é apagado ao desligar esta opção.')} />
+  {#if config.voice_profile}
+    <button class="texto fim" disabled={resetting} onclick={resetVoice}>{t('Redefinir perfil de voz')}</button>
+  {/if}
 </Secao>
 
 <Secao title={t('Gravação')}>
