@@ -23,13 +23,12 @@ Em **Assistente → Transcrição → Opções avançadas**, marque **Legendas i
 
 ## Leitura ao vivo
 
-Durante a escuta, o texto aparece em dois lugares, com a tradução em primeiro plano quando há um idioma em **Traduzir legendas para**.
+Durante a escuta, o texto aparece em dois lugares: no indicador e na janela. Nos dois, a frase atual fica parada em um espaço fixo e troca no lugar, uma vez por fala. O que está sendo dito corre em uma linha separada. Nada muda de posição enquanto a pessoa fala. Com um idioma em **Traduzir legendas para**, a frase atual é a tradução.
 
-- **Indicador**. Três faixas: em cima, a frase anterior, esmaecida, em uma linha; no meio, a frase atual, em letra maior; embaixo, o original em uma linha. Com tradução, as duas primeiras faixas mostram as traduções e a de baixo mostra o que está sendo dito. Sem tradução, a frase em andamento ocupa o meio e a última fala confirmada sobe. Se a tradução falhar, o indicador volta ao original e avisa na faixa de baixo. Quando o texto não cabe, a faixa do meio e a de baixo mostram o fim. O **Modo discreto** continua ocultando todo o texto.
-- **Janela**. A **Transcrição** segue a ordem cronológica: a fala mais nova fica embaixo e a frase em andamento aparece no fim, sem horário. A lista acompanha a fala. Ao rolar para cima, o acompanhamento para e aparece o botão **Ao vivo ↓**, que volta ao fim e retoma.
-- **Tradução / Original**. A chave escolhe o texto em destaque nas falas traduzidas. O outro fica logo abaixo, menor. A escolha fica lembrada neste computador. A chave aparece quando há idioma de destino ou alguma fala traduzida. Falas ainda sem tradução mostram só o original.
-
-A tradução chega depois de cada fala confirmada. A frase em andamento ainda não é traduzida na janela.
+- **Indicador**. Duas faixas de altura fixa. Em cima, a frase atual, em letra maior: a tradução mais recente ou, sem idioma de destino, a última fala confirmada. Uma frase longa diminui a letra uma vez e, se ainda não couber, é cortada no fim. Embaixo, em uma linha, o que está sendo dito: as falas que ainda esperam tradução e a frase em andamento. Quando não cabe, essa linha mostra o fim. Se a tradução falhar, o indicador volta ao original e avisa na linha de baixo. O **Modo discreto** continua ocultando todo o texto.
+- **Janela**. A **Transcrição** tem três partes. O histórico lista as falas em ordem cronológica, a mais nova embaixo, e só anda quando uma fala termina. O palco **Agora** mostra a frase atual em um espaço fixo. **Ouvindo** mostra, em duas linhas, o que está sendo dito. Quem está no fim do histórico acompanha a fala. Ao rolar para cima, o acompanhamento para e aparece o botão **Ao vivo ↓**, que volta ao fim e retoma. **Consultar** fica no palco e, no histórico, aparece ao passar o ponteiro pela fala ou ao chegar a ela pelo teclado.
+- **Tradução atrasada**. A tradução chega depois de cada fala confirmada e troca a frase do palco uma vez por fala. A frase em andamento não é traduzida. Enquanto até três falas esperam, o palco mantém a última tradução e mostra **Traduzindo…** ao lado de **Agora**. Com mais de três, o palco mostra o original da fala mais antiga ainda sem tradução, esmaecido, em vez de parar na última traduzida.
+- **Tradução / Original**. A chave escolhe o texto em destaque no palco e nas falas traduzidas do histórico, onde o outro texto fica logo abaixo, menor. A escolha fica lembrada neste computador. A chave aparece quando há idioma de destino ou alguma fala traduzida. Falas ainda sem tradução mostram só o original.
 
 ## Perguntas e fontes
 

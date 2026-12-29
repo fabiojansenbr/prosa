@@ -71,10 +71,9 @@ pub struct Status {
     automatic: bool,
     discreet: bool,
     caption: String,
-    earlier: String,
+    waiting: String,
     target: String,
     translation: Option<translate::Translation>,
-    earlier_translation: Option<translate::Translation>,
     translating: bool,
     translation_error: String,
     has_card: bool,
@@ -273,15 +272,31 @@ impl Session {
         if overlay && (status.discreet || status.phase != Phase::Listening) {
             status.partial.clear();
         } else if status.phase == Phase::Listening {
-            let spoken = self.content.lines.split_last();
-            if let Some((line, before)) = spoken.filter(|(l, _)| l.kind != "pause") {
-                status.caption = line.text.clone();
-                if let Some(line) = before.iter().rev().find(|l| l.kind != "pause") {
-                    status.earlier = line.text.clone();
-                }
-            }
-            status.translation = self.last_translation();
-            status.earlier_translation = self.earlier_translation();
+            // Regra da leitura, a mesma de `palco` na interface: no fim, até 3 falas ainda sem
+            // tradução no idioma de destino; a atual é a fala logo antes delas.
+            let lines = &self.content.lines;
+            let saved = |i: usize| {
+                let found = self.content.translations.get(&i);
+                found.filter(|t| !status.target.is_empty() && t.lang == status.target)
+            };
+            let behind = lines
+                .iter()
+                .enumerate()
+                .rev()
+                .take_while(|(i, line)| {
+                    !status.target.is_empty() && line.kind != "pause" && saved(*i).is_none()
+                })
+                .take(3)
+                .count();
+            let (spoken, late) = lines.split_at(lines.len() - behind);
+            let current = spoken.last().filter(|line| line.kind != "pause");
+            let translation = current.and_then(|_| saved(spoken.len() - 1)).cloned();
+            let late: Vec<_> = late.iter().map(|line| line.text.as_str()).collect();
+            let waiting = late.join(" ");
+            let skip = waiting.chars().count().saturating_sub(400);
+            status.caption = current.map(|line| line.text.clone()).unwrap_or_default();
+            status.translation = translation;
+            status.waiting = waiting.chars().skip(skip).collect();
         }
         status
     }
@@ -868,42 +883,77 @@ mod tests {
     }
 
     #[test]
-    fn status_carries_the_line_spoken_before_the_caption() {
+    fn status_splits_the_current_line_from_the_ones_waiting_for_translation() {
         let line = |at, kind: &str, text: &str| notes::Line {
             at,
             kind: kind.into(),
             text: text.into(),
         };
+        let read = |s: &Session, overlay| {
+            let view = s.status(overlay);
+            (view.caption, view.translation.is_some(), view.waiting)
+        };
+        let shown =
+            |caption: &str, waiting: &str| (caption.to_string(), false, waiting.to_string());
         let mut s = Session::default();
         s.view.phase = Phase::Listening;
-        s.content.lines.push(line(1, "system", "a"));
-        for overlay in [false, true] {
-            assert_eq!(s.status(overlay).caption, "a");
-            assert_eq!(s.status(overlay).earlier, "");
+        s.view.target = "pt-BR".into();
+        for (at, text) in ["a", "b", "c"].into_iter().enumerate() {
+            s.content.lines.push(line(at as u64, "system", text));
         }
-        s.content.lines.push(line(2, "pause", "Pausa"));
-        s.content.lines.push(line(3, "mic", "b"));
-        s.content.lines.push(line(4, "system", "c"));
+        // Nenhuma tradução: as três falas esperam e não há fala atual.
         for overlay in [false, true] {
-            assert_eq!(s.status(overlay).caption, "c");
-            assert_eq!(s.status(overlay).earlier, "b");
+            assert_eq!(read(&s, overlay), shown("", "a b c"));
         }
-        // A pausa entre duas falas não apaga a anterior.
-        s.content.lines.remove(2);
-        assert_eq!(s.status(true).earlier, "a");
-        s.content.lines.push(line(5, "pause", "Pausa"));
+        // Só as 3 mais novas esperam. A atual é a anterior a elas, ainda no original.
+        s.content.lines.push(line(3, "mic", "d"));
+        s.content.lines.push(line(4, "system", "e"));
         for overlay in [false, true] {
-            assert_eq!(s.status(overlay).caption, "");
-            assert_eq!(s.status(overlay).earlier, "");
+            assert_eq!(read(&s, overlay), shown("b", "c d e"));
         }
+        // A espera para na pausa, e a pausa nunca é a fala atual.
+        s.content.lines.truncate(3);
+        s.content.lines[1] = line(1, "pause", "Pausa");
+        assert_eq!(read(&s, true), shown("", "c"));
+        s.content.lines.push(line(3, "pause", "Pausa"));
+        for overlay in [false, true] {
+            assert_eq!(read(&s, overlay), shown("", ""));
+        }
+        // Sem idioma de destino nada espera: a atual é a última fala.
         s.content.lines.pop();
+        s.view.target.clear();
+        for overlay in [false, true] {
+            assert_eq!(read(&s, overlay), shown("c", ""));
+        }
+        s.view.target = "pt-BR".into();
         s.view.discreet = true;
-        assert_eq!(s.status(true).earlier, "");
-        assert_eq!(s.status(false).earlier, "a");
+        assert_eq!(read(&s, true), shown("", ""));
+        assert_eq!(read(&s, false), shown("", "c"));
         s.view.discreet = false;
         s.view.phase = Phase::Paused;
-        assert_eq!(s.status(true).earlier, "");
-        assert_eq!(s.status(false).earlier, "");
+        for overlay in [false, true] {
+            assert_eq!(read(&s, overlay), shown("", ""));
+        }
+    }
+
+    #[test]
+    fn waiting_keeps_only_the_last_400_characters() {
+        let mut s = Session::default();
+        s.view.phase = Phase::Listening;
+        s.view.target = "pt-BR".into();
+        // Letras acentuadas: o corte conta caracteres, não bytes.
+        for (at, letter) in ["á", "é", "z"].into_iter().enumerate() {
+            s.content.lines.push(notes::Line {
+                at: at as u64,
+                kind: "system".into(),
+                text: letter.repeat(200),
+            });
+        }
+        let waiting = s.status(true).waiting;
+        assert_eq!(waiting.chars().count(), 400);
+        assert_eq!(waiting, format!("{} {}", "é".repeat(199), "z".repeat(200)));
+        s.content.lines.truncate(1);
+        assert_eq!(s.status(true).waiting, "á".repeat(200));
     }
 
     #[test]

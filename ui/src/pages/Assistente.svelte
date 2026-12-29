@@ -516,7 +516,7 @@
         <select id="live-language" value={s.target} onchange={e => session.act({ translate: { target: e.currentTarget.value } })}>{@render languages()}</select>
       </div>
     {/if}
-    {#if s.translating}<small>{t('Traduzindo…')}</small>{/if}
+    {#if s.translating && s.phase === 'review'}<small>{t('Traduzindo…')}</small>{/if}
     {#if s.translation_error}<p class="erro">{s.translation_error} · {t('A tradução foi interrompida. Confira a IA e selecione o idioma novamente.')}</p>{/if}
     {#if confirmDiscard}
       <div class="linha">
@@ -576,7 +576,7 @@
         </div>
       </article>
     {/if}
-    <AssistantTranscript {lines} partial={s.partial} target={s.target} consult={(s.can_suggest || s.project) && s.phase === 'listening' ? consult : undefined} />
+    <AssistantTranscript {lines} partial={s.partial} target={s.target} listening={s.phase === 'listening'} consult={(s.can_suggest || s.project) && s.phase === 'listening' ? consult : undefined} />
     {/if}
   {/if}
 </div>

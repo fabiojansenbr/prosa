@@ -231,7 +231,7 @@ En **Biblioteca**, busca títulos, proyectos, notas o intervenciones. **Abrir** 
 
 Para traducir después, elige **Resumen y conversación locales** y deja la traducción en directo desactivada. En **Transcripción**, elige un idioma y pulsa **Traducir transcripción**. Esto usa la IA de traducción elegida y puede sustituir traducciones anteriores. Puedes detener el proceso y reanudarlo. El original sigue visible.
 
-Exporta Markdown, TXT, PDF (páginas de imagen) o SRT (subtítulos con horas aproximadas). Ollama local puede anticipar traducciones provisionales. Solo se guardan las confirmadas. Las exportaciones y copias de otros perfiles tienen una conservación independiente.
+Exporta Markdown, TXT, PDF (páginas de imagen) o SRT (subtítulos con horas aproximadas). Las exportaciones y copias de otros perfiles tienen una conservación independiente.
 
 ### Revisión
 
@@ -245,7 +245,7 @@ En Omarchy, elige **Automático**. Con el panel abierto, Prosa revisa las salida
 
 La barra muestra la última frase y el avance de la siguiente. Pulsa **CC** para ocultar o mostrar el texto y **Sugerencia** para revisar una respuesta. Activa **Modo discreto** antes de compartir la pantalla. La ventana principal sigue mostrando el contenido.
 
-Elige una IA de texto y selecciona **Traducir subtítulos a** antes o durante la sesión. Whisper detecta el idioma y la IA traduce cada frase confirmada. En el indicador, la línea grande muestra la traducción más reciente, la de arriba muestra la anterior y la de abajo muestra el original. La latencia y el coste dependen del modelo. Al exportar la transcripción se incluyen las traducciones terminadas.
+Elige una IA de texto y selecciona **Traducir subtítulos a** antes o durante la sesión. Whisper detecta el idioma y la IA traduce cada frase confirmada. En el indicador, la frase actual queda en un espacio fijo y cambia una vez por frase, y la línea de abajo muestra lo que se está diciendo. La latencia y el coste dependen del modelo. Al exportar la transcripción se incluyen las traducciones terminadas.
 
 ### IA por tarea
 

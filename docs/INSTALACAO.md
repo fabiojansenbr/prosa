@@ -250,7 +250,7 @@ Em **Biblioteca**, busque título, projeto, notas ou falas. **Abrir** recupera o
 
 Para deixar a tradução para depois, escolha **Resumo e conversa locais** e mantenha **Traduzir legendas para** desligado. Na revisão, abra **Transcrição**, escolha o idioma e use **Traduzir transcrição**. Isso usa a IA de tradução selecionada e pode substituir traduções anteriores. É possível parar e retomar. O original permanece visível.
 
-Exporte em Markdown, TXT, PDF (páginas de imagem) ou SRT (legendas com horários aproximados). O Ollama local pode antecipar traduções provisórias. Só as confirmadas são salvas. Exportações e cópias de outros perfis têm retenção independente.
+Exporte em Markdown, TXT, PDF (páginas de imagem) ou SRT (legendas com horários aproximados). Exportações e cópias de outros perfis têm retenção independente.
 
 ### Revisão
 
@@ -266,7 +266,7 @@ No Omarchy, escolha **Automático**. Enquanto o painel está aberto, o Prosa ver
 
 A barra mostra a última fala e a prévia da próxima. Clique em **CC** para ocultar ou mostrar o texto e em **Sugestão** para conferir uma resposta. Ative **Modo discreto** antes de compartilhar a tela. A janela principal continua exibindo o conteúdo.
 
-Para traduzir, escolha uma IA de texto e selecione **Traduzir legendas para** antes ou durante a sessão. O Whisper detecta o idioma falado e a IA traduz cada fala confirmada. No indicador, a linha grande mostra a tradução mais recente, a de cima mostra a anterior e a de baixo mostra o original. A latência e o custo dependem do modelo. Ao exportar, **Incluir transcrição** inclui também as traduções concluídas.
+Para traduzir, escolha uma IA de texto e selecione **Traduzir legendas para** antes ou durante a sessão. O Whisper detecta o idioma falado e a IA traduz cada fala confirmada. No indicador, a frase atual fica em um espaço fixo e troca uma vez por fala, e a linha de baixo mostra o que está sendo dito. A latência e o custo dependem do modelo. Ao exportar, **Incluir transcrição** inclui também as traduções concluídas.
 
 ### IA por tarefa
 

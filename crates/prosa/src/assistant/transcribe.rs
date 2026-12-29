@@ -131,7 +131,7 @@ fn publish(app: &Arc<App>, token: &Arc<AtomicBool>, heard: Heard) -> Result<(), 
     };
     let (at, mic) = (heard.at, heard.mic);
     if heard.provisional {
-        s.preview_caption(app, text, at);
+        s.preview_caption(text);
         return Ok(());
     }
     let kind = if mic { "mic" } else { "system" };

@@ -231,7 +231,7 @@ In **Library**, search titles, projects, notes or speech. **Open** restores save
 
 To defer translation, choose **Local summary and chat** and leave live translation off. In the transcript tab, choose a language and click **Translate transcript**. This uses the selected translation model and can replace previous translations. You can stop and resume. The original remains visible.
 
-Export Markdown, TXT, PDF (image pages) or SRT (approximate caption times). Local Ollama can preview translations. Only confirmed translations are saved. Exports and copies in other profiles have independent retention.
+Export Markdown, TXT, PDF (image pages) or SRT (approximate caption times). Exports and copies in other profiles have independent retention.
 
 ### Review
 
@@ -245,7 +245,7 @@ On Omarchy, select **Automatic**. While the panel is open, Prosa checks outputs 
 
 The bar displays the last confirmed speech and the next preview. Click **CC** to hide or show text, or **Suggestion** to review an answer. Enable **Discreet mode** before sharing your screen. The main window still displays the content.
 
-Choose a text AI and set **Translate captions into** before or during the session. Whisper detects the spoken language and the AI translates each confirmed utterance. On the indicator, the large line shows the most recent translation, the line above shows the previous one and the line below shows the original. Latency and cost depend on the model. Exporting the transcript includes completed translations.
+Choose a text AI and set **Translate captions into** before or during the session. Whisper detects the spoken language and the AI translates each confirmed utterance. On the indicator, the current sentence stays in a fixed space and changes once per utterance, and the line below shows what is being said. Latency and cost depend on the model. Exporting the transcript includes completed translations.
 
 ### AI by task
 

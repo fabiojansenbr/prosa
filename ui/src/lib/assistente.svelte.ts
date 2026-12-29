@@ -29,9 +29,8 @@ type Status = {
   mic: boolean
   discreet: boolean
   caption: string
-  earlier: string
+  waiting: string
   translation: Translation | null
-  earlier_translation: Translation | null
   target: string
   translating: boolean
   translation_error: string
