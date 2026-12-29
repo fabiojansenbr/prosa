@@ -13,11 +13,21 @@ use rusqlite::{
 };
 use serde::{Deserialize, Serialize, Serializer};
 use std::{
+    collections::HashMap,
     fs, io,
     path::{Path, PathBuf},
-    sync::{Mutex, MutexGuard, PoisonError},
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 use unicode_normalization::{char::is_combining_mark, UnicodeNormalization};
+
+mod corrections;
+mod uncertain;
+pub use uncertain::{Correction, Uncertain};
+mod packs;
+mod project;
+pub use corrections::Vocabulary;
+pub use packs::WordPack;
+pub use project::ProjectBatch;
 
 /// Linhas aproveitadas por importação; as demais contam como ignoradas.
 pub const MAX_IMPORT: usize = 3000;
@@ -67,6 +77,29 @@ const MIGRATIONS: &[&str] = &[
     "ALTER TABLE history ADD COLUMN cleanup TEXT;",
     "ALTER TABLE style ADD COLUMN last_id INTEGER NOT NULL DEFAULT 0;
      UPDATE style SET last_id = COALESCE((SELECT MAX(id) FROM history), 0);",
+    "CREATE TABLE corrections (
+        app TEXT NOT NULL,
+        heard TEXT NOT NULL,
+        word_id INTEGER NOT NULL REFERENCES words(id) ON DELETE CASCADE,
+        hits INTEGER NOT NULL,
+        PRIMARY KEY (app, heard, word_id)
+     ) WITHOUT ROWID;
+     CREATE INDEX corrections_word ON corrections(word_id);
+     CREATE TRIGGER reset_corrections AFTER UPDATE OF word ON words
+     BEGIN DELETE FROM corrections WHERE word_id = OLD.id; END;",
+    "ALTER TABLE words ADD COLUMN project_batch INTEGER;
+     CREATE INDEX words_project ON words(project_batch) WHERE project_batch IS NOT NULL;",
+    "ALTER TABLE history ADD COLUMN uncertain TEXT NOT NULL DEFAULT '[]';
+     CREATE TABLE word_packs (
+        topic TEXT NOT NULL,
+        lang TEXT NOT NULL,
+        PRIMARY KEY (topic, lang)
+     ) WITHOUT ROWID;",
+    // Sobrevive à exclusão de history até o descarte do arquivo. Sem caminho nem texto.
+    "CREATE TABLE pending_audio (
+        id INTEGER PRIMARY KEY,
+        token BLOB NOT NULL UNIQUE DEFAULT (randomblob(16)) CHECK(length(token) = 16)
+     );",
 ];
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -87,6 +120,11 @@ pub struct Entry {
     pub mode: Mode,
     /// Transcrição como veio do modelo de fala.
     pub raw: String,
+    /// Posições na sequência de palavras do bruto. Não expor índices internos à interface.
+    #[serde(serialize_with = "has_uncertainty")]
+    pub uncertain: Vec<usize>,
+    /// Calculado pela aplicação antes de exibir o histórico.
+    pub local_command: bool,
     /// Texto final, entregue ao usuário.
     pub text: String,
     pub app: String,
@@ -111,6 +149,13 @@ pub struct Entry {
     pub cleanup: Option<Cleanup>,
 }
 
+fn has_uncertainty<S: Serializer>(
+    indices: &[usize],
+    serializer: S,
+) -> std::result::Result<S::Ok, S::Error> {
+    serializer.serialize_bool(!indices.is_empty())
+}
+
 impl Entry {
     pub fn new(mode: Mode, created_at: i64, day: i64) -> Self {
         Self {
@@ -119,6 +164,8 @@ impl Entry {
             day,
             mode,
             raw: String::new(),
+            uncertain: vec![],
+            local_command: false,
             text: String::new(),
             app: String::new(),
             title: String::new(),
@@ -145,6 +192,8 @@ impl Entry {
                 _ => Mode::Dictate,
             },
             raw: r.get("raw")?,
+            local_command: false,
+            uncertain: serde_json::from_str(&r.get::<_, String>("uncertain")?).unwrap_or_default(),
             text: r.get("text")?,
             app: r.get("app")?,
             title: r.get("title")?,
@@ -207,6 +256,8 @@ pub enum WordSource {
     Manual,
     /// Aprendida de uma correção do usuário.
     Auto,
+    /// Aprovada na prévia de uma pasta e ainda sem edição.
+    Project,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
@@ -216,6 +267,7 @@ pub enum WordFilter {
     All,
     Manual,
     Auto,
+    Project,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -268,18 +320,47 @@ pub struct Stats {
 
 /// Pode ser compartilhado entre threads.
 pub struct Store {
-    db: Mutex<Connection>,
+    db: Mutex<Database>,
     audio_dir: PathBuf,
+}
+
+/// A conexão e o vocabulário do último app compartilham a trava. Uma escrita
+/// local invalida a consulta antes que outro ditado possa reutilizar a lista.
+struct Database {
+    connection: Connection,
+    vocabulary: Option<Arc<corrections::Cached>>,
+    undo: Option<uncertain::Undo>,
+}
+
+impl std::ops::Deref for Database {
+    type Target = Connection;
+
+    fn deref(&self) -> &Connection {
+        &self.connection
+    }
+}
+
+impl std::ops::DerefMut for Database {
+    fn deref_mut(&mut self) -> &mut Connection {
+        &mut self.connection
+    }
 }
 
 impl Store {
     /// Abre ou cria o banco. Os áudios ficam na pasta `audio`, ao lado dele.
     pub fn open(path: &Path) -> Result<Self> {
+        // Recusar um esquema futuro antes de criar pastas, alterar permissões ou ativar WAL.
+        // A transação de migração consulta de novo, já com a trava de escrita.
+        if path.try_exists().map_err(disk)? {
+            let db = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+            pending_migrations(&db, MIGRATIONS)?;
+        }
         if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
             create_private_dir(parent).map_err(disk)?;
         }
         let audio_dir = path.with_file_name("audio");
         create_private_dir(&audio_dir).map_err(disk)?;
+        check_audio_dir(&audio_dir).map_err(disk)?;
         restrict(&audio_dir, 0o700).map_err(disk)?;
         // Criado antes do SQLite, que dá ao -wal e ao -shm a permissão deste arquivo.
         create_private_file(path).map_err(disk)?;
@@ -288,11 +369,17 @@ impl Store {
         let mut db = Connection::open(path)?;
         // secure_delete: texto apagado pelo usuário não pode sobrar em páginas livres.
         db.execute_batch(
-            "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA secure_delete = ON;",
+            "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA secure_delete = ON;
+             PRAGMA foreign_keys = ON;",
         )?;
         migrate(&mut db, MIGRATIONS)?;
+        recover_audio(&mut db, &audio_dir)?;
         Ok(Self {
-            db: Mutex::new(db),
+            db: Mutex::new(Database {
+                connection: db,
+                vocabulary: None,
+                undo: None,
+            }),
             audio_dir,
         })
     }
@@ -310,15 +397,15 @@ impl Store {
         add_usage(&tx, e.day, e.usage(words))?;
         if retention == Retention::Never {
             tx.commit()?;
-            self.remove_audio(&db, e.audio.as_deref(), 0)?;
+            self.remove_audio(&db, e.audio.as_deref())?;
             return Ok(None);
         }
         tx.execute(
             "INSERT INTO history (created_at, day, mode, raw, text, app, title, duration_ms,
-                words, language, provider, failed, error, audio, selection, cleanup, search)
+                words, language, provider, failed, error, audio, selection, cleanup, search, uncertain)
              VALUES (:created_at, :day, :mode, :raw, :text, :app, :title, :duration_ms,
                 :words, :language, :provider, :failed, :error, :audio, :selection, :cleanup,
-                :search)",
+                :search, :uncertain)",
             named_params! {
                 ":created_at": e.created_at, ":day": e.day, ":mode": mode_name(e.mode),
                 ":raw": e.raw, ":text": e.text, ":app": e.app, ":title": e.title,
@@ -327,6 +414,7 @@ impl Store {
                 ":error": e.error, ":audio": e.audio, ":selection": e.selection,
                 ":cleanup": e.cleanup.map(cleanup_name),
                 ":search": e.search_text(),
+                ":uncertain": json(&e.uncertain),
             },
         )?;
         let id = tx.last_insert_rowid();
@@ -406,7 +494,7 @@ impl Store {
                 title = :title, duration_ms = :duration_ms, words = :words,
                 language = :language, provider = :provider, failed = :failed,
                 error = :error, audio = :audio, selection = :selection, cleanup = :cleanup,
-                search = :search
+                search = :search, uncertain = :uncertain
              WHERE id = :id",
             named_params! {
                 ":id": e.id, ":mode": mode_name(e.mode),
@@ -416,11 +504,12 @@ impl Store {
                 ":error": e.error, ":audio": e.audio, ":selection": e.selection,
                 ":cleanup": e.cleanup.map(cleanup_name),
                 ":search": e.search_text(),
+                ":uncertain": json(&e.uncertain),
             },
         )?;
         tx.commit()?;
         if old.audio != e.audio {
-            self.remove_audio(&db, old.audio.as_deref(), e.id)?;
+            self.remove_audio(&db, old.audio.as_deref())?;
         }
         Ok(true)
     }
@@ -449,23 +538,27 @@ impl Store {
 
     /// Mais recentes primeiro.
     pub fn words(&self, filter: WordFilter, query: &str) -> Result<Vec<Word>> {
-        let auto = match filter {
-            WordFilter::All => None,
-            WordFilter::Manual => Some(false),
-            WordFilter::Auto => Some(true),
+        let (auto, project) = match filter {
+            WordFilter::All => (None, None),
+            WordFilter::Manual => (Some(false), Some(false)),
+            WordFilter::Auto => (Some(true), None),
+            WordFilter::Project => (None, Some(true)),
         };
         let db = self.lock();
         let mut stmt = db.prepare_cached(
-            "SELECT id, word, auto FROM words
+            "SELECT id, word, auto, project_batch IS NOT NULL FROM words
              WHERE (?1 IS NULL OR auto = ?1)
-               AND NOT EXISTS (SELECT 1 FROM json_each(?2) WHERE instr(search, value) = 0)
+               AND (?2 IS NULL OR (project_batch IS NOT NULL) = ?2)
+               AND NOT EXISTS (SELECT 1 FROM json_each(?3) WHERE instr(search, value) = 0)
              ORDER BY id DESC",
         )?;
-        let rows = stmt.query_map(params![auto, terms(query)], |r| {
+        let rows = stmt.query_map(params![auto, project, terms(query)], |r| {
             Ok(Word {
                 id: r.get(0)?,
                 word: r.get(1)?,
-                source: if r.get(2)? {
+                source: if r.get(3)? {
+                    WordSource::Project
+                } else if r.get(2)? {
                     WordSource::Auto
                 } else {
                     WordSource::Manual
@@ -478,14 +571,21 @@ impl Store {
     /// `None` se a palavra já existe, sem diferenciar maiúsculas.
     pub fn word_add(&self, word: &str, source: WordSource) -> Result<Option<i64>> {
         let word = clean_word(word).ok_or_else(invalid_word)?;
-        let db = self.lock();
-        Ok(insert_word(&db, &word, source)?.then(|| db.last_insert_rowid()))
+        let mut db = self.lock();
+        if source == WordSource::Project {
+            return project::insert(&mut db, &[word]).map(|(_, id)| id);
+        }
+        if !insert_word(&db, &word, source)? {
+            return Ok(None);
+        }
+        db.vocabulary = None;
+        Ok(Some(db.last_insert_rowid()))
     }
 
     /// Corrige uma palavra, que passa a contar como manual. `false` se ela não existe mais.
     pub fn word_update(&self, id: i64, word: &str) -> Result<bool> {
         let word = clean_word(word).ok_or_else(invalid_word)?;
-        let db = self.lock();
+        let mut db = self.lock();
         let key = word.to_lowercase();
         let taken: bool = db.query_row(
             "SELECT EXISTS (SELECT 1 FROM words WHERE key = ?1 AND id <> ?2)",
@@ -499,19 +599,21 @@ impl Store {
             )));
         }
         let changed = db.execute(
-            "UPDATE words SET word = ?2, key = ?3, search = ?4, auto = 0 WHERE id = ?1",
+            "UPDATE words SET word = ?2, key = ?3, search = ?4, auto = 0, project_batch = NULL WHERE id = ?1",
             params![id, word, key, fold(&word)],
         )?;
+        db.vocabulary = None;
         forget(&db);
         Ok(changed > 0)
     }
 
     pub fn words_delete(&self, ids: &[i64]) -> Result<usize> {
-        let db = self.lock();
+        let mut db = self.lock();
         let deleted = db.execute(
             "DELETE FROM words WHERE id IN (SELECT value FROM json_each(?1))",
             [json(ids)],
         )?;
+        db.vocabulary = None;
         forget(&db);
         Ok(deleted)
     }
@@ -547,6 +649,9 @@ impl Store {
             }
         }
         tx.commit()?;
+        if result.added > 0 {
+            db.vocabulary = None;
+        }
         Ok(result)
     }
 
@@ -670,50 +775,197 @@ impl Store {
     }
 
     // Um pânico em outra thread já desfez a transação dela; a conexão segue utilizável.
-    fn lock(&self) -> MutexGuard<'_, Connection> {
+    fn lock(&self) -> MutexGuard<'_, Database> {
         self.db.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// O áudio sai antes da linha: se ele não puder ser apagado, o item continua no
-    /// histórico e o erro aparece, em vez de sobrar uma gravação que ninguém mais vê.
+    /// Só descarta os áudios após o COMMIT. Se uma remoção falhar, desfaz apenas
+    /// aquela linha. Uma falha SQL reverte o lote e devolve os arquivos aos nomes originais.
     fn delete_where(&self, condition: &str, param: impl ToSql) -> Result<usize> {
         let mut db = self.lock();
-        let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let rows = tx
-            .prepare(&format!("SELECT id, audio FROM history WHERE {condition}"))?
-            .query_map([param], |r| Ok((r.get(0)?, r.get(1)?)))?
-            .collect::<rusqlite::Result<Vec<(i64, Option<String>)>>>()?;
-        let mut deleted = 0;
-        let mut failure = None;
-        for (id, audio) in rows {
-            match self.remove_audio(&tx, audio.as_deref(), id) {
-                Ok(()) => deleted += tx.execute("DELETE FROM history WHERE id = ?1", [id])?,
-                Err(e) => failure = Some(e),
-            }
-        }
-        tx.commit()?;
-        if deleted > 0 {
+        let outcome = self.delete_batch(&mut db, condition, param);
+        // A transação terminou. O mesmo procedimento vale para sucesso, erro e reabertura.
+        let cleanup = recover_audio(&mut db, &self.audio_dir);
+        if !matches!(outcome, Ok(0)) {
             forget(&db);
         }
+        cleanup?;
+        outcome
+    }
+
+    fn delete_batch(
+        &self,
+        db: &mut Connection,
+        condition: &str,
+        param: impl ToSql,
+    ) -> Result<usize> {
+        let mut tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        // Registrar a intenção antes da primeira mudança no disco. Se outra conexão
+        // abriu o banco entre as transações, renovar as reservas que ela já encerrou.
+        let reserve = format!(
+            "INSERT OR IGNORE INTO pending_audio(id)
+             SELECT id FROM history WHERE audio IS NOT NULL AND ({condition})"
+        );
+        while tx.execute(&reserve, [&param])? > 0 {
+            tx.commit()?;
+            tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        }
+        let rows = tx
+            .prepare(&format!(
+                "SELECT id, audio, (SELECT hex(token) FROM pending_audio WHERE id=history.id)
+                 FROM history WHERE {condition}"
+            ))?
+            .query_map([param], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+            .collect::<rusqlite::Result<Vec<(i64, Option<String>, Option<String>)>>>()?;
+        let mut refs = if rows.iter().any(|(_, audio, _)| audio.is_some()) {
+            Some(AudioRefs::read(&tx, &self.audio_dir)?)
+        } else {
+            None
+        };
+        let mut deleted = 0;
+        let mut failure = None;
+        for (id, audio, token) in rows {
+            let (Some(audio), Some(refs)) = (audio.as_deref(), refs.as_mut()) else {
+                deleted += tx.execute("DELETE FROM history WHERE id = ?1", [id])?;
+                continue;
+            };
+            let key = refs.key(audio);
+            let remaining = refs.counts.get_mut(&key).ok_or(Error::Internal)?;
+            if *remaining > 1 {
+                let changed = tx.execute("DELETE FROM history WHERE id = ?1", [id])?;
+                *remaining -= changed;
+                deleted += changed;
+                continue;
+            }
+            let point = tx.savepoint()?;
+            let changed = point.execute("DELETE FROM history WHERE id = ?1", [id])?;
+            if changed != 0 {
+                let token = token.ok_or(Error::Internal)?;
+                if let Err(e) = stage_audio(&self.audio_dir, Path::new(audio), &token) {
+                    failure = Some(disk(e));
+                    point.finish()?; // ROLLBACK TO seguido de RELEASE.
+                    continue;
+                }
+            }
+            point.commit()?;
+            deleted += changed;
+        }
+        tx.commit()?;
         failure.map_or(Ok(deleted), Err)
     }
 
-    /// Ignora caminhos fora da pasta de áudio e arquivos usados por outro item que não `id`.
-    fn remove_audio(&self, db: &Connection, audio: Option<&str>, id: i64) -> Result<()> {
+    fn remove_audio(&self, db: &Connection, audio: Option<&str>) -> Result<()> {
         let Some(audio) = audio else { return Ok(()) };
-        let shared: bool = db.query_row(
-            "SELECT EXISTS (SELECT 1 FROM history WHERE audio = ?1 AND id <> ?2)",
-            params![audio, id],
-            |r| r.get(0),
-        )?;
-        if shared {
+        let refs = AudioRefs::read(db, &self.audio_dir)?;
+        if refs.counts.contains_key(&refs.key(audio)) {
             return Ok(());
         }
-        match remove_inside(&self.audio_dir, Path::new(audio)) {
+        let Some(file) = inside_audio(&self.audio_dir, Path::new(audio)).map_err(disk)? else {
+            return Ok(());
+        };
+        match fs::remove_file(file) {
             Err(e) if e.kind() != io::ErrorKind::NotFound => Err(disk(e)),
             _ => Ok(()),
         }
     }
+}
+
+// Uma leitura por lote, incluindo os itens que não serão excluídos. Path compara
+// componentes (ignorando ./), e a pasta pode aparecer pelo nome lógico ou físico.
+struct AudioRefs {
+    base: PathBuf,
+    real: PathBuf,
+    counts: HashMap<PathBuf, usize>,
+}
+
+impl AudioRefs {
+    fn read(db: &Connection, dir: &Path) -> Result<Self> {
+        let mut refs = Self {
+            base: std::path::absolute(dir).map_err(disk)?,
+            real: dir.canonicalize().map_err(disk)?,
+            counts: HashMap::new(),
+        };
+        let mut query = db.prepare("SELECT audio FROM history WHERE audio IS NOT NULL")?;
+        let mut rows = query.query([])?;
+        while let Some(row) = rows.next()? {
+            let key = refs.key(&row.get::<_, String>(0)?);
+            *refs.counts.entry(key).or_default() += 1;
+        }
+        Ok(refs)
+    }
+
+    fn key(&self, name: &str) -> PathBuf {
+        let absolute = self.base.join(name);
+        match absolute.strip_prefix(&self.base) {
+            Ok(relative) => self.real.join(relative),
+            Err(_) => absolute,
+        }
+    }
+}
+
+fn check_audio_dir(dir: &Path) -> io::Result<()> {
+    if !dir.symlink_metadata()?.is_dir() {
+        return Err(io::ErrorKind::NotADirectory.into());
+    }
+    Ok(())
+}
+
+// Sem varrer a pasta nem interpretar nomes fornecidos por arquivos. O nome opaco
+// vem exclusivamente de hex(token) no diário deste banco.
+fn staged_path(dir: &Path, token: &str) -> PathBuf {
+    dir.join(format!(".prosa-{token}.pending"))
+}
+
+fn move_exclusive(from: PathBuf, to: &Path) -> io::Result<()> {
+    let mut file = tempfile::TempPath::try_from_path(from)?;
+    // Um erro de persistência nunca pode apagar a origem.
+    file.disable_cleanup(true);
+    file.persist_noclobber(to).map_err(|e| e.error)
+}
+
+fn stage_audio(dir: &Path, audio: &Path, token: &str) -> io::Result<()> {
+    check_audio_dir(dir)?;
+    let dest = staged_path(dir, token);
+    if dest.try_exists()? {
+        return Err(io::ErrorKind::AlreadyExists.into());
+    }
+    if let Some(path) = inside_audio(dir, audio)? {
+        move_exclusive(path, &dest)?;
+    }
+    Ok(())
+}
+
+fn recover_audio(db: &mut Connection, dir: &Path) -> Result<()> {
+    // A trava de escrita impede que a recuperação observe outra exclusão em andamento.
+    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let mut query = tx.prepare(
+        "SELECT hex(p.token), h.id IS NOT NULL, h.audio
+         FROM pending_audio p LEFT JOIN history h ON h.id=p.id",
+    )?;
+    let mut rows = query.query([])?;
+    while let Some(row) = rows.next()? {
+        check_audio_dir(dir).map_err(disk)?;
+        let staged = staged_path(dir, &row.get::<_, String>(0)?);
+        match staged.symlink_metadata() {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
+            Err(e) => return Err(disk(e)),
+            Ok(meta) if !meta.is_file() => return Err(disk(io::ErrorKind::InvalidData.into())),
+            Ok(_) => (),
+        }
+        if row.get::<_, bool>(1)? {
+            let name = row.get::<_, String>(2)?;
+            let dest = audio_path(dir, Path::new(&name))
+                .map_err(disk)?
+                .ok_or_else(|| disk(io::ErrorKind::InvalidInput.into()))?;
+            move_exclusive(staged, &dest).map_err(disk)?;
+        } else {
+            fs::remove_file(staged).map_err(disk)?;
+        }
+    }
+    drop(rows);
+    drop(query);
+    tx.execute("DELETE FROM pending_audio", [])?;
+    Ok(tx.commit()?)
 }
 
 /// Dia local de um instante. `utc_offset_secs` é positivo a leste de Greenwich.
@@ -747,13 +999,16 @@ fn disk(e: io::Error) -> Error {
     Error::Storage(e.to_string())
 }
 
+fn pending_migrations<'a>(db: &Connection, migrations: &'a [&'a str]) -> Result<&'a [&'a str]> {
+    let version = db.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))?;
+    migrations.get(version as usize..).ok_or_else(|| {
+        Error::Storage(t!("os dados foram criados por uma versão mais nova do Prosa").into())
+    })
+}
+
 fn migrate(db: &mut Connection, migrations: &[&str]) -> Result<()> {
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    let version: usize = tx.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))? as usize;
-    let pending = migrations.get(version..).ok_or_else(|| {
-        Error::Storage(t!("os dados foram criados por uma versão mais nova do Prosa").into())
-    })?;
-    for sql in pending {
+    for sql in pending_migrations(&tx, migrations)? {
         tx.execute_batch(sql)?;
     }
     tx.pragma_update(None, "user_version", migrations.len() as u32)?;
@@ -913,21 +1168,35 @@ fn is_header(cell: &str) -> bool {
     )
 }
 
-/// Apaga `path` se, resolvidos `..` e links, a pasta dele estiver dentro de `dir`.
-fn remove_inside(dir: &Path, path: &Path) -> io::Result<()> {
+/// Só arquivos cujo diretório, resolvidos `..` e links, fica dentro de `dir`.
+fn audio_path(dir: &Path, path: &Path) -> io::Result<Option<PathBuf>> {
     let path = dir.join(path);
     let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
-        return Ok(());
+        return Ok(None);
     };
-    let parent = parent.canonicalize()?;
+    let parent = match parent.canonicalize() {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        result => result?,
+    };
     if !parent.starts_with(dir.canonicalize()?) {
-        return Ok(());
+        return Ok(None);
     }
-    let file = parent.join(name);
-    if file.symlink_metadata()?.is_dir() {
-        return Ok(());
+    if !parent.metadata()?.is_dir() {
+        return Err(io::ErrorKind::NotADirectory.into());
     }
-    fs::remove_file(file)
+    Ok(Some(parent.join(name)))
+}
+
+fn inside_audio(dir: &Path, path: &Path) -> io::Result<Option<PathBuf>> {
+    let Some(file) = audio_path(dir, path)? else {
+        return Ok(None);
+    };
+    match file.symlink_metadata() {
+        Ok(meta) if !meta.is_file() => Ok(None),
+        Ok(_) => Ok(Some(file)),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e),
+    }
 }
 
 fn create_private_dir(dir: &Path) -> io::Result<()> {
@@ -965,7 +1234,7 @@ mod tests {
     const NOW: i64 = 1_798_113_600_000; // 2026-12-24 12:00 UTC
     const TODAY: i64 = 20_811;
 
-    fn store() -> (TempDir, Store) {
+    pub(super) fn store() -> (TempDir, Store) {
         let dir = tempfile::tempdir().unwrap();
         let store = Store::open(&dir.path().join("dados/prosa.db")).unwrap();
         (dir, store)
@@ -1220,28 +1489,27 @@ mod tests {
         assert!(private.join("x.wav").exists());
     }
 
-    #[cfg(unix)]
     #[test]
     fn keeps_the_entry_when_its_audio_cannot_be_deleted() {
-        use std::os::unix::fs::PermissionsExt;
         let (_d, s) = store();
-        let locked = s.audio_dir().join("travada");
-        fs::create_dir(&locked).unwrap();
-        fs::write(locked.join("x.wav"), b"x").unwrap();
-        fs::set_permissions(&locked, fs::Permissions::from_mode(0o500)).unwrap();
-        // Root ignora permissões; nesse caso não há o que verificar.
-        let is_root = fs::File::create(locked.join("teste")).is_ok();
+        // Um arquivo no lugar da pasta força o erro mesmo com privilégios elevados.
+        let blocked = s.audio_dir().join("travada");
+        fs::write(&blocked, b"controle").unwrap();
         let mut e = entry(Mode::Dictate, "x");
         e.audio = Some("travada/x.wav".into());
         let stuck = add(&s, &e);
-        add(&s, &entry(Mode::Dictate, "y"));
-        let result = s.clear();
-        fs::set_permissions(&locked, fs::Permissions::from_mode(0o700)).unwrap();
-        if !is_root {
-            assert!(result.is_err());
-            assert_eq!(found(&s, HistoryFilter::All, ""), [stuck]);
-            assert_eq!(s.clear().unwrap(), 1);
-        }
+        let (valid, audio) = audio(&s, "valido.wav");
+        e.audio = audio;
+        add(&s, &e);
+        assert!(matches!(s.clear(), Err(Error::Storage(_))));
+        assert_eq!(found(&s, HistoryFilter::All, ""), [stuck]);
+        assert!(!valid.exists());
+        assert_eq!(fs::read(&blocked).unwrap(), b"controle");
+        fs::remove_file(&blocked).unwrap();
+        fs::create_dir(&blocked).unwrap();
+        fs::write(blocked.join("x.wav"), b"x").unwrap();
+        assert_eq!(s.clear().unwrap(), 1);
+        assert!(!blocked.join("x.wav").exists());
     }
 
     #[test]
@@ -1363,11 +1631,209 @@ mod tests {
         assert_eq!(ids(100), [light]);
     }
 
-    fn on_disk(dir: &Path, needle: &str) -> bool {
+    pub(super) fn on_disk(dir: &Path, needle: &str) -> bool {
         ["prosa.db", "prosa.db-wal"].iter().any(|name| {
             let bytes = fs::read(dir.join("dados").join(name)).unwrap_or_default();
             bytes.windows(needle.len()).any(|w| w == needle.as_bytes())
         })
+    }
+
+    #[test]
+    fn corrections_are_confirmed_per_app_and_rank_by_frequency_after_reopening() {
+        let (dir, s) = store();
+        let first = s.learn_correction("Code", "Tays", "Thaís").unwrap();
+        assert!(first.is_some());
+        assert!(s.vocabulary("Code", "").unwrap().corrections.is_empty());
+        assert_eq!(s.learn_correction(" code ", "TAYS", "THAÍS").unwrap(), None);
+        s.learn_correction("Code", "hyper land", "Hyprland")
+            .unwrap();
+        s.word_add("Recente", WordSource::Manual).unwrap();
+        drop(s);
+        let s = Store::open(&dir.path().join("dados/prosa.db")).unwrap();
+        let code = s.vocabulary("CODE", "").unwrap();
+        assert_eq!(code.words, ["Thaís", "Hyprland", "Recente"]);
+        assert_eq!(code.corrections, [("tays".into(), "Thaís".into())]);
+        for app in ["", "Code Insiders"] {
+            let other = s.vocabulary(app, "").unwrap();
+            assert_eq!(other.words, ["Recente", "Hyprland", "Thaís"]);
+            assert!(other.corrections.is_empty());
+        }
+        s.learn_correction("Code", "Tays", "Taís").unwrap();
+        assert!(s.vocabulary("Code", "").unwrap().corrections.is_empty());
+    }
+
+    #[test]
+    fn known_names_do_not_replace_each_other_but_case_corrections_are_allowed() {
+        let (_dir, s) = store();
+        for _ in 0..2 {
+            s.learn_correction("A", "Sara", "Sarah").unwrap();
+            s.learn_correction("A", "github", "GitHub").unwrap();
+        }
+        s.word_add("Sara", WordSource::Manual).unwrap();
+        let v = s.vocabulary("A", "").unwrap();
+        assert_eq!(v.corrections, [("github".into(), "GitHub".into())]);
+    }
+
+    #[test]
+    fn changing_or_removing_a_word_forgets_its_corrections() {
+        let (dir, s) = store();
+        for (heard, word, edit) in [("versel", "Vercel", true), ("tays", "Thaís", false)] {
+            let id = s.learn_correction("A", heard, word).unwrap().unwrap();
+            s.learn_correction("A", heard, word).unwrap();
+            s.learn_correction("B", heard, word).unwrap();
+            assert_eq!(s.vocabulary("A", "").unwrap().corrections.len(), 1);
+            assert!(on_disk(dir.path(), heard));
+            if edit {
+                assert!(s.word_update(id, "Outra").unwrap());
+            } else {
+                assert_eq!(s.words_delete(&[id]).unwrap(), 1);
+            }
+            assert!(s.vocabulary("A", "").unwrap().corrections.is_empty());
+            assert!(!on_disk(dir.path(), heard));
+        }
+    }
+
+    #[test]
+    fn subject_promotes_whole_dictionary_terms_without_adding_or_storing_title_words() {
+        let (dir, s) = store();
+        s.word_add("São Paulo", WordSource::Manual).unwrap();
+        s.word_add("Rio", WordSource::Manual).unwrap();
+        let csv = (1..=150).map(|n| format!("Novo{n}\n")).collect::<String>();
+        s.words_import(&csv).unwrap();
+        let title = "Relatório confidencial — SAO PAULO!";
+        let v = s.vocabulary("Code", title).unwrap();
+        assert_eq!(&v.words[..2], ["São Paulo", "Novo150"]);
+        assert_eq!(v.words.last().unwrap(), "Rio");
+        assert_eq!(v.words.len(), 152);
+        assert!(!on_disk(dir.path(), "confidencial"));
+    }
+
+    fn term_queries(s: &Store) -> i32 {
+        s.lock()
+            .prepare_cached(corrections::TERMS)
+            .unwrap()
+            .get_status(rusqlite::StatementStatus::Run)
+    }
+
+    #[test]
+    fn vocabulary_reuses_the_query_but_ranks_each_title_separately() {
+        let (_dir, s) = store();
+        for _ in 0..2 {
+            s.learn_correction("Code", "Tays", "Thaís").unwrap();
+        }
+        s.words_import("São Paulo\nRecente").unwrap();
+        let code = s.vocabulary("Code", "").unwrap();
+        assert_eq!(code.words, ["Thaís", "Recente", "São Paulo"]);
+        assert_eq!(code.corrections.len(), 1);
+        assert_eq!(term_queries(&s), 1);
+        assert_eq!(s.vocabulary("Code", "").unwrap().words, code.words);
+        // Salvar o próprio ditado entre a captura e a revisão não muda o dicionário.
+        add(&s, &entry(Mode::Dictate, "olá"));
+        let title = s.vocabulary(" CODE ", "reunião em Sao Paulo").unwrap();
+        assert_eq!(title.words, ["São Paulo", "Thaís", "Recente"]);
+        assert_eq!(
+            s.vocabulary("Code", "Outro assunto").unwrap().words,
+            code.words
+        );
+        assert_eq!(term_queries(&s), 1);
+        for app in ["chat", ""] {
+            let v = s.vocabulary(app, "").unwrap();
+            assert_eq!(v.words, ["Recente", "São Paulo", "Thaís"]);
+            assert!(v.corrections.is_empty());
+        }
+        assert_eq!(
+            s.vocabulary("Code", "").unwrap().corrections,
+            code.corrections
+        );
+    }
+
+    #[test]
+    fn vocabulary_sees_dictionary_writes_on_this_and_other_connections() {
+        for external in [false, true] {
+            let (dir, s) = store();
+            let other = external.then(|| Store::open(&dir.path().join("dados/prosa.db")).unwrap());
+            let writer = other.as_ref().unwrap_or(&s);
+            let read = || s.vocabulary("Code", "").unwrap();
+            assert!(read().words.is_empty());
+            let id = writer
+                .word_add("Thaís", WordSource::Manual)
+                .unwrap()
+                .unwrap();
+            assert_eq!(read().words, ["Thaís"]);
+            writer.words_import("GitHub\nSvelte").unwrap();
+            assert_eq!(read().words, ["Svelte", "GitHub", "Thaís"]);
+            assert_eq!(
+                writer.learn_correction("Code", "Tays", "Thaís").unwrap(),
+                None
+            );
+            let once = read();
+            assert_eq!(once.words, ["Thaís", "Svelte", "GitHub"]);
+            assert!(once.corrections.is_empty());
+            assert_eq!(
+                writer.learn_correction("Code", "Tays", "Thaís").unwrap(),
+                None
+            );
+            assert_eq!(read().corrections, [("tays".into(), "Thaís".into())]);
+            writer.word_update(id, "Alice").unwrap();
+            let edited = read();
+            assert!(edited.corrections.is_empty());
+            assert_eq!(edited.words, ["Svelte", "GitHub", "Alice"]);
+            writer.words_delete(&[id]).unwrap();
+            assert_eq!(read().words, ["Svelte", "GitHub"]);
+        }
+    }
+
+    #[test]
+    #[ignore = "medição isolada de consultas ao dicionário"]
+    fn measure_vocabulary_reuse() {
+        use std::time::{Duration, Instant};
+        let (_dir, s) = store();
+        let csv = (1..=3000)
+            .map(|n| format!("Termo{n}\n"))
+            .collect::<String>();
+        assert_eq!(s.words_import(&csv).unwrap().added, 3000);
+        let read = || s.vocabulary("Code", "Relatório do Termo1").unwrap();
+        let expected = read();
+        assert_eq!(expected.words[0], "Termo1");
+        assert_eq!(expected.words.len(), 3000);
+        for reuse in [false, true] {
+            let before = term_queries(&s);
+            let mut elapsed = Duration::ZERO;
+            for _ in 0..100 {
+                if !reuse {
+                    s.lock().vocabulary = None;
+                }
+                let start = Instant::now();
+                let result = read();
+                elapsed += start.elapsed();
+                assert_eq!(result.words, expected.words);
+            }
+            let queries = term_queries(&s) - before;
+            assert_eq!(queries, if reuse { 0 } else { 100 });
+            eprintln!(
+                "100 leituras, reuso={reuse}, consultas de termos={queries}, total={elapsed:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn dictionary_upgrade_preserves_manual_words_and_rolls_back_failed_pairs() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("prosa.db");
+        let mut db = Connection::open(&path).unwrap();
+        migrate(&mut db, &MIGRATIONS[..4]).unwrap();
+        insert_word(&db, "Svelte", WordSource::Manual).unwrap();
+        drop(db);
+        let s = Store::open(&path).unwrap();
+        assert_eq!(s.learn_correction("A", "Svelt", "Svelte").unwrap(), None);
+        assert_eq!(s.words(WordFilter::Manual, "").unwrap()[0].word, "Svelte");
+        s.lock().execute_batch(
+            "CREATE TRIGGER fail BEFORE INSERT ON corrections BEGIN SELECT RAISE(ABORT, 'test'); END;"
+        ).unwrap();
+        assert!(s.learn_correction("A", "Versel", "Vercel").is_err());
+        assert_eq!(s.vocabulary("A", "").unwrap().words, ["Svelte"]);
+        assert!(s.learn_correction(" ", "heard", "Outro").unwrap().is_some());
+        assert_eq!(s.vocabulary("", "").unwrap().words, ["Outro", "Svelte"]);
     }
 
     #[test]

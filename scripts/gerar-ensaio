@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Empacota o comparador de recortes de microfone para Omarchy, sem instalação.
+# Uso no Arch x86_64 com ui/dist pronto: scripts/gerar-ensaio [binário compilado com ensaio-microfones]
+set -euo pipefail
+cd "$(dirname "$0")/.."
+[[ $(uname -sm) == 'Linux x86_64' ]] || { echo 'Use o Arch x86_64 para montar o pacote.' >&2; exit 1; }
+bin=${1:-}
+if [[ -z $bin ]]; then
+    cargo build --release --locked -p prosa --features ensaio-microfones --bin prosa
+    bin=${CARGO_TARGET_DIR:-target}/release/prosa
+fi
+stage=$(mktemp -d)
+trap 'rm -rf -- "$stage"' EXIT
+mkdir -p "$stage/app" release
+install -m755 "$bin" "$stage/app/prosa"
+# A entrada recusa execução sem terminal antes de consultar áudio ou modelos.
+if PROSA_HOME="$stage/check" "$stage/app/prosa" --ensaio-microfones </dev/null >"$stage/info" 2>&1 ||
+    ! grep -qF 'Use um terminal interativo' "$stage/info"; then
+    echo 'O binário não contém o ensaio ou não pôde ser iniciado.' >&2
+    exit 1
+fi
+cp LICENSE LICENCAS-DE-TERCEIROS.txt "$stage/app/"
+cp crates/prosa-local/vendor/whisper.cpp/LICENSE "$stage/app/LICENSE-whisper.cpp"
+tar --sort=name --mtime=@0 --owner=0 --group=0 -C "$stage/app" -czf "$stage/archive" .
+out=validar-prosa-omarchy.sh
+hash=$(sha256sum "$stage/archive" | cut -d' ' -f1)
+sed "s/^hash=@SHA256@/hash=$hash/" packaging/omarchy/ensaio > "$stage/$out"
+cat "$stage/archive" >> "$stage/$out"
+install -m755 "$stage/$out" "release/$out"
+(cd release && sha256sum "$out" | tee "$out.sha256")

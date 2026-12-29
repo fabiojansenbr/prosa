@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-project-words-pick"
+description = "Enables the project_words_pick command without any pre-configured scope."
+commands.allow = ["project_words_pick"]
+
+[[permission]]
+identifier = "deny-project-words-pick"
+description = "Denies the project_words_pick command without any pre-configured scope."
+commands.deny = ["project_words_pick"]

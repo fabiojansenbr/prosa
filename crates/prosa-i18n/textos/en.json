@@ -1,4 +1,9 @@
 {
+  "A sessão mudou. Revise a tarefa novamente antes de salvar.": "The session changed. Review the task again before saving.",
+  "A correção não está mais disponível. Confira o histórico.": "This correction is no longer available. Check your history.",
+  "Use uma palavra de 2 a 40 letras.": "Use a word with 2 to 40 letters.",
+  "Aplicativo indisponível. Confira se continua aberto e se o macOS permite a captura de áudio.": "App unavailable. Check that it is still open and that macOS allows audio capture.",
+  "Pacote de vocabulário desconhecido.": "Unknown vocabulary pack.",
   " Atenção: {conflito}.": " Note: {conflito}.",
   " O Hyprland não aceita {atalhos} aqui: junte outra tecla ou escolha outro.": " Hyprland does not accept {atalhos} here: add another key or choose a different one.",
   " com a busca `{busca}`": " with the search `{busca}`",
@@ -207,6 +212,9 @@
   "Pausa na escuta": "Listening paused",
   "Escolha uma pergunta na transcrição.": "Select a question in the transcript.",
   "Não encontrei uma resposta confirmada nas fontes.": "I couldn't confirm an answer from the sources.",
+  "As fontes divergem. Confira os trechos.": "The sources disagree. Check the excerpts.",
+  "Encontrei respostas diferentes. Confira os trechos.": "I found different answers. Check the excerpts.",
+  "A seleção não é mais válida. Escolha a pasta de novo.": "This selection is no longer valid. Choose the folder again.",
   "Não foi possível preparar esta pasta.": "Could not prepare this folder.",
   "Transcrição": "Transcript",
   "Microfone indisponível. Verifique as permissões e o dispositivo.": "Microphone unavailable. Check permissions and device.",
@@ -227,5 +235,16 @@
   "Vídeo ou aula": "Video or lecture",
   "Dispositivo indisponível. Escolha Automático ou outro dispositivo.": "Device unavailable. Choose Automatic or another device.",
   "Nova transcrição": "New transcript",
-  "Não foi possível reconhecer falas no áudio salvo.": "Could not recognize speech in the saved audio."
+  "Não foi possível reconhecer falas no áudio salvo.": "Could not recognize speech in the saved audio.",
+  "Já existe um atalho de texto com esse nome.": "A text shortcut already uses this name.",
+  "Os atalhos mudaram. Reabra Estilo e tente de novo.": "The shortcuts changed. Reopen Style and try again.",
+  "Não foi possível acessar os atalhos de texto locais.": "Could not access local text shortcuts.",
+  "O atalho de texto exige um campo em foco fora do terminal.": "Text shortcuts require a focused field outside the terminal.",
+  "É possível guardar até 100 atalhos de texto.": "You can save up to 100 text shortcuts.",
+  "Confira o nome e o texto do atalho.": "Check the shortcut name and text.",
+  "Selecione o resultado da última edição na mesma janela em até dois minutos.": "Select the result of the last edit in the same window within two minutes.",
+  "Confira o comando em Estilo. O trecho deve aparecer uma única vez na seleção.": "Check the command in Style. The phrase must appear exactly once in the selection.",
+  "Selecione o texto em um campo editável e mantenha a mesma seleção e janela.": "Select text in an editable field and keep the selection and window unchanged.",
+  "Houve uma falha no áudio. Repita o comando de edição.": "Some audio was lost. Repeat the editing command.",
+  "Houve uma falha no áudio. Repita o atalho de texto.": "An audio error occurred. Repeat the text shortcut."
 }

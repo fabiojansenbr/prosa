@@ -18,6 +18,9 @@
 - [Chaves de API](#chaves-de-api)
 - [Assinaturas](#assinaturas)
 - [Atalhos e uso diário](#atalhos-e-uso-diário)
+- [Cópia de segurança antes de testar](#cópia-de-segurança-antes-de-testar)
+- [Ditado e edição em desenvolvimento](#ditado-e-edição-em-desenvolvimento)
+- [Modo Assistente](#modo-assistente)
 - [Privacidade](#privacidade)
 - [Resolver problemas](#resolver-problemas)
 - [Atualizar e desinstalar](#atualizar-e-desinstalar)
@@ -74,13 +77,13 @@ No Arch com Hyprland 0.57+ **sem Omarchy**, instale o pacote e acrescente esta l
 dofile("/usr/share/prosa/omarchy/hyprland.lua")
 ```
 
-No Sway ou X11, associe teclas aos [comandos](#atalhos-e-uso-diário), inclusive para cancelar. A colagem requer `wtype` no Sway ou `xclip` e `xdotool` no X11. No X11, **Perguntar** ignora a seleção e mostra as respostas num cartão. Os comandos para abrir sites continuam funcionando. No GNOME e no KDE com Wayland, copie o texto do cartão.
+No Sway ou X11, associe teclas aos [comandos](#atalhos-e-uso-diário), inclusive para cancelar. A colagem requer `wtype` no Sway ou `xclip` e `xdotool` no X11. Ao usar a versão 0.3.1 no X11, **Perguntar** ignora a seleção e mostra as respostas num cartão. Os comandos para abrir sites continuam funcionando. No GNOME e no KDE com Wayland, copie o texto do cartão.
 
 ## Ditado local
 
 1. Em **Modelos > Transcrição > Neste computador**, baixe um modelo do Whisper. Reserve cerca de 1 GB para o maior e espaço extra para gravações. O Prosa confere o arquivo do Hugging Face. Se parar, inicie o download de novo para retomar.
 2. Selecione o modelo baixado. Em **Estilo > Revisão**, escolha **Literal** para ditar sem internet. Regras por aplicativo têm prioridade. Confira cada uma. **Leve** e **Completa** podem enviar texto para revisão.
-3. **Perguntar** e **Traduzir** sempre precisam de um modelo de texto. Para processar o texto aqui também, instale o Ollama e selecione-o em **Modelos > Revisão**. Mantenha o endereço local. Estes comandos instalam e iniciam o serviço no Arch e baixam vários GB.
+3. Os pedidos comuns de **Perguntar** e o modo **Traduzir** precisam de um modelo de texto. Para processar o texto aqui também, instale o Ollama e selecione-o em **Modelos > Revisão**. Mantenha o endereço local. Estes comandos instalam e iniciam o serviço no Arch e baixam vários GB.
 
 ```bash
 sudo pacman -S ollama
@@ -147,10 +150,71 @@ prosa toggle traduzir en
 
 O código precisa estar entre os idiomas de destino em **Ajustes**; sem ele, vale o primeiro. Trocar o idioma do Prosa também troca os idiomas de destino, a não ser que você já os tenha mudado. Use `prosa stop` para encerrar a gravação, `prosa cancel` para descartar, `prosa status --json` para ver o estado e `prosa show` para abrir a janela.
 
+## Cópia de segurança antes de testar
+
+Antes de testar a [versão em desenvolvimento](novidades/em-desenvolvimento.md), encerre o Prosa e copie as pastas de preferências e dados indicadas em [Privacidade](#privacidade). Proteja a cópia, que pode incluir áudio, transcrições, atalhos e a biblioteca do Assistente. A migração é automática. Para voltar à 0.3.1, encerre o app, guarde o perfil de teste à parte e restaure a cópia anterior à migração.
+
+## Correções por aplicativo na versão em desenvolvimento
+
+O Prosa prioriza no dicionário os termos presentes no título da janela, quando o contexto está habilitado, e os corrigidos com frequência no aplicativo. Somente palavras já cadastradas entram nessa lista. Se o sistema não identificar a janela a tempo, a transcrição ao vivo usa o dicionário geral.
+
+Com **Aprender com as minhas correções** e o histórico ativos, o dicionário guarda localmente a grafia anterior, a palavra corrigida, o aplicativo e a contagem. Após a mesma correção em dois ditados no mesmo aplicativo, o Prosa pode usá-la antes da revisão. Grafias conflitantes bloqueiam a troca. O modo literal e os textos curtos que pulam a IA não fazem essa substituição. Se a revisão alterar um dado protegido, como os zeros de um código, o Prosa pode entregar a transcrição original. Confira dados importantes antes de enviar.
+
+Desligar o aprendizado ou escolher **Nunca** para o histórico suspende a criação e o uso dessas associações. Os termos do dicionário continuam disponíveis. As associações pertencem ao dicionário e não expiram com o histórico. Edite ou exclua uma palavra para apagar suas associações. O aviso de palavra nova permite desfazer a inclusão. Em terminais e em aplicativos sem acesso ao campo, use a inclusão manual.
+
+## Desempenho do ditado na versão em desenvolvimento
+
+Em **Início → Diagnóstico**, confira os tempos dos últimos 100 ditados colados na sessão. A mediana representa o meio da amostra. O p95 é o tempo que pelo menos 95% das medições não ultrapassaram. O total começa ao soltar o atalho e termina quando a colagem retorna. A revisão só aparece quando usada. As correções dependem do aprendizado e da possibilidade de observar a edição. Apagar as medidas preserva o histórico e o dicionário.
+
+Em **Modelos**, o Whisper **Leve** usa Base e o **Equilibrado** usa Small. O **Perfil de transcrição** é uma escolha separada. Rápido dedica menos tempo a trechos incertos, Equilibrado mantém o comportamento anterior e Máxima precisão permite mais tentativas. Repetir continua relendo a gravação inteira.
+
+Use **Calibrar** com o motor livre. O teste compara os modelos instalados ou seu arquivo próprio, a CPU, as placas disponíveis e o número de threads com áudio sintético local. A primeira opção foi a mais rápida nesse ensaio. Confira a precisão antes de aplicar. Cancelar pode aguardar o processamento atual. Liberar memória mais cedo respeita o limite escolhido e nunca age se ele for zero.
+
+Em **Estilo**, **Pular a IA em frases prontas** vale para revisão leve de frases simples já pontuadas. Em **Ajustes**, **Adaptar à minha voz** usa ritmo e pausas e só reforça o volume se o reforço estiver ligado. Selecione cada microfone pelo nome para separar os perfis. A entrada padrão conta como uma só. Redefinir, desativar ou encerrar o Prosa apaga as medidas de voz. As duas opções começam desligadas.
+
+## Vocabulário do projeto na versão em desenvolvimento
+
+1. Em **Dicionário → Vocabulário do projeto**, clique em **Escolher pasta**. O Prosa lê a pasta uma vez neste computador, sem manter vínculo nem salvar o nome ou o caminho no banco.
+2. Busque sugestões ou filtre por identificadores e bibliotecas. Marque cada termo ou use **Selecionar termos visíveis**. Confira também os itens selecionados que os filtros ocultaram.
+3. Desmarque dados sensíveis que tenham passado pelos filtros. Os termos importados entram no dicionário geral e, conforme seus ajustes, podem ser enviados aos provedores de transcrição e revisão. Clique em **Importar seleção** para adicionar os termos ou em **Cancelar** para sair sem salvar.
+
+Para editar, filtre por **De projetos** e clique na palavra. Para desfazer uma importação, abra a lista de importações de pastas, clique em **Remover** e confirme. O Prosa mantém as palavras anteriores e as que você editou.
+
+## Modo desenvolvedor na versão em desenvolvimento
+
+Ative **Estilo → Código → Modo desenvolvedor** e dite um trecho por vez. A opção começa desligada. Com revisão Leve ou Completa, diga “código camel case nome do cliente” para escrever `nomeDoCliente`. O modo Literal e as exceções por aplicativo continuam valendo. O limite de **Entregar sem a IA** preserva ditados curtos como vieram, inclusive os comandos. Para testar todos os exemplos, escolha **nenhum ditado**. Isso também permite a revisão normal por IA de frases curtas comuns.
+
+| Diga | Resultado |
+| --- | --- |
+| código snake case total da compra | `total_da_compra` |
+| código Pascal case pedido de venda | `PedidoDeVenda` |
+| código caminho src barra main ponto rs | `src/main.rs` |
+| código URL exemplo ponto com | `https://exemplo.com` |
+| código símbolo seta | `=>` |
+| código biblioteca react | `React` |
+
+Também pode dizer “camelo”, “sublinhado” e “classe” no lugar de “camel case”, “snake case” e “Pascal case”. A formatação converte acentos comuns dos identificadores, conserva zeros e respeita a caixa dos caminhos. Para uma biblioteca própria, cadastre a grafia exata no dicionário. Confira o resultado antes de usar, pois a voz pode ser transcrita com outra grafia.
+
+O Prosa insere texto. Não abre URLs, não consulta pastas e não executa o código. A formatação acontece no aparelho depois da transcrição, inclusive em **Repetir**. Com prefixo e categoria reconhecidos, a revisão por IA é dispensada mesmo quando falta conteúdo. Uma instrução não reconhecida segue o fluxo normal de revisão. A escolha do provedor de transcrição de áudio permanece a mesma.
+
+## Ditado e edição em desenvolvimento
+
+**Dicionário → Pacotes de vocabulário**. Escolha português, inglês ou espanhol, independentemente da interface. Abra Tecnologia, Medicina, Direito ou Engenharia para conferir os termos antes de clicar em **Instalar**. Os pacotes começam desligados. Os termos ativos podem chegar aos provedores de transcrição e revisão. **Desinstalar** preserva suas palavras e correções. O CSV não inclui os pacotes.
+
+**Estilo → Edição por voz**. Selecione uma frase em um campo editável, acione **Perguntar** e diga “Editar texto, substituir hoje por amanhã”. Mantenha a seleção e a janela até a colagem. Para apagar ou substituir um trecho, indique algo que apareça uma única vez, como em “Editar texto, apagar ontem”. Para abrir um parágrafo, diga “Editar texto, nova linha antes de depois”. Para “Editar texto, criar lista”, separe os itens com ponto e vírgula ou quebras de linha. Veja os exemplos em **Ver comandos de edição**. Para desfazer, selecione **todo o resultado** na mesma posição, no mesmo campo e na mesma janela em até dois minutos e use **Perguntar** com “Editar texto, desfazer”.
+
+**Ditar** escreve as palavras do comando. Se a transcrição errar o prefixo, **Perguntar** pode enviar a seleção à IA como num pedido comum.
+
+**Estilo → Atalhos de texto**. Em **Novo atalho de texto**, cadastre “assinatura” e o texto desejado. Use **Ditar** e diga apenas “inserir meu atalho de texto assinatura”. Escolha revisão **Leve** ou **Completa** no aplicativo de destino e ultrapasse o limite de **Entregar sem a IA**. Mantenha o foco fora de terminais. O atalho insere texto simples, sem abrir links. **Apagar** remove o atalho e mantém os ditados anteriores.
+
+No Linux, Windows e macOS, os recursos de acessibilidade precisam identificar o campo e a posição do cursor ou da seleção para editar ou inserir um atalho. No Mac, autorize Acessibilidade. Esses comandos não funcionam em terminais nem com **Repetir**. O Prosa os processa localmente após a transcrição. O provedor de áudio continua o mesmo. A retenção do histórico vale também para a seleção e o texto inserido.
+
+**Histórico**. Abra um ditado do Whisper local e escolha **Revisado** se houver duas versões. Clique numa palavra sublinhada. Para mudar só a cópia do histórico, desmarque **Aprender esta correção no dicionário**. Depois escolha uma sugestão ou digite de 2 a 40 letras e clique em **Corrigir**. A transcrição bruta e o texto já colado ficam intactos. Use **Desfazer correção** antes que o Prosa salve outras alterações. Itens sem dados de confiança ou com palavras ambíguas podem não ter destaques.
+
 ## Modo Assistente
 
 1. Escolha Whisper local em **Modelos** e instale um modelo. Para notas, resumos e sugestões, escolha **Ollama local** ou a IA configurada em **Modelos**. Selecione **Sem IA de texto** para usar só transcrição, marcações e busca local.
-2. Abra **Assistente** na janela ou na bandeja. Escolha **Vídeo ou aula** ou **Reunião** e a saída que reproduz o som. Linux usa o monitor do PipeWire/PulseAudio, Windows usa WASAPI em modo compartilhado e macOS 13+ pede permissão para áudio do sistema pelo ScreenCaptureKit. No Mac, a origem abrange o sistema. Não há seleção de aba.
+2. Abra **Assistente** na janela ou na bandeja. Escolha **Vídeo ou aula** ou **Reunião** e a saída que reproduz o som. Linux usa o monitor do PipeWire/PulseAudio, Windows usa WASAPI em modo compartilhado e macOS 13+ pede permissão para áudio do sistema pelo ScreenCaptureKit. A seleção por aplicativo está [em desenvolvimento](#captura-e-fontes-em-desenvolvimento).
 3. Para consultar um projeto, use **Escolher pasta**, confira a lista e clique em **Usar estes arquivos**. Evite dados sigilosos. A filtragem não identifica todo segredo. Para refletir mudanças nos arquivos, selecione a pasta novamente antes da sessão.
    Ao escolher outro provedor, autorize o envio da transcrição, do resumo e das perguntas para esta sessão. O envio de trechos e caminhos de arquivos da base exige uma segunda autorização. Sem essa autorização, a consulta ao projeto fica neste computador. Durante a escuta, se a IA de texto não estiver habilitada para a base, o Prosa procura uma resposta direta na documentação e nos comentários do código. Abra **Ver fontes** para conferir os trechos. O provedor pode guardar o texto e cobrar por consulta. Pausar não desfaz envios anteriores.
 4. Avise os participantes e obtenha autorização. Outros aplicativos e notificações podem entrar na transcrição. Em reuniões, o microfone é opcional e independente do botão de mudo da chamada. Use fones. O modo discreto oculta o texto no indicador, mas a janela principal pode aparecer no compartilhamento.
@@ -161,6 +225,12 @@ O código precisa estar entre os idiomas de destino em **Ajustes**; sem ele, val
 
 Se quiser refazer a transcrição, abra **Salvar neste computador** e marque a opção de guardar o áudio antes de iniciar. Em **Transcrição**, escolha **Refazer transcrição com o áudio salvo**. A cópia mantém as notas e o prazo original. O áudio, o resumo e a conversa ficam na sessão anterior. Sem áudio, use **Corrigir texto**. Gere a análise de novo para incluir as correções.
 
+### Captura e fontes em desenvolvimento
+
+- No macOS 13+, marque **Ouvir apenas um aplicativo** e escolha o app aberto antes de iniciar. A escuta inclui todas as abas e janelas desse app. Se ele fechar ou reiniciar, selecione-o de novo. O Prosa interrompe a escuta sem mudar para o sistema inteiro. Linux e Windows capturam toda a saída escolhida.
+- Em **Reunião**, **Incluir meu microfone** ativa a redução local de eco com o som da saída como referência. Ainda pode haver eco ou perda de falas simultâneas. A gravação opcional preserva o áudio original.
+- Após confirmar a pasta, digite uma pergunta e use **Buscar na base** ou **Sugerir resposta**. A busca local combina termos exatos e alguns equivalentes em português, inglês e espanhol, como “prazo” e “deadline”. No cartão, abra **Ver fontes**. Em **Conversa**, confira cada afirmação pelo arquivo e linhas ou pela sessão e horário. Se faltarem fontes ou houver divergências, confira os originais. Mesmo uma citação literal pode ser mal interpretada.
+
 ### Biblioteca e revisão
 
 **Nova escuta** guarda o texto localmente até você excluir. Também é possível escolher 7, 30 ou 90 dias ou **Sessão temporária**. Os prazos contam desde o início e são aplicados ao acessar a biblioteca ou iniciar outra sessão salva. O banco do Assistente é separado do ditado e não é criptografado. O áudio é opcional e vem desmarcado. **Ouvir trecho** depende dessa escolha. O agrupamento experimental pode confundir vozes e falas sobrepostas. Corrija os rótulos na transcrição. As características acústicas usadas pelo agrupamento ficam em memória.
@@ -170,6 +240,14 @@ Em **Biblioteca**, busque título, projeto, notas ou falas. **Abrir** recupera o
 Para deixar a tradução para depois, escolha **Resumo e conversa locais** e mantenha **Traduzir legendas para** desligado. Na revisão, abra **Transcrição**, escolha o idioma e use **Traduzir transcrição**. Isso usa a IA de tradução selecionada e pode substituir traduções anteriores. É possível parar e retomar. O original permanece visível.
 
 Exporte em Markdown, TXT, PDF (páginas de imagem) ou SRT (legendas com horários aproximados). O Ollama local pode antecipar traduções provisórias. Só as confirmadas são salvas. Exportações e cópias de outros perfis têm retenção independente.
+
+### Revisão em desenvolvimento
+
+- Antes da escuta, marque **Vozes e privacidade → Agrupar vozes do sistema (experimental)**. Em **Transcrição → Corrigir voz**, troque ou remova o rótulo de uma fala. **Nome para esta voz** vale para todo o grupo na sessão. Salve o campo vazio para retirar o nome. Os grupos não identificam pessoas.
+- Salve sessões com o mesmo **Projeto**. Em **Conversa → Comparar com outras sessões**, marque até quatro e use **Comparar decisões neste dispositivo** para conferir possíveis divergências. **Guardar seleção** memoriza só referências por 7, 30 ou 90 dias, respeitando o vencimento de cada sessão. Use **Marcar sessões da memória** para reutilizá-las. Ao perguntar, a IA escolhida pode receber trechos dessas sessões. **Excluir memória do projeto** preserva sessões e conversas.
+- Em reuniões com **Notas e resumos**, abra **Resumo → Próximos passos → Revisar tarefa**. Confira as falas pelos horários, ajuste o título e marque responsável e prazo apenas se confirmados. Após corrigir a transcrição, use **Refazer análise**. Use **Ver prévia da tarefa** e depois **Confirmar e salvar .ics**. Cada arquivo contém uma tarefa para importação manual, sem convites nem envio automático.
+
+Veja [como revisar as fontes e os dados salvos](MODO-ASSISTENTE.md).
 
 ### Saída automática, legendas e tradução
 

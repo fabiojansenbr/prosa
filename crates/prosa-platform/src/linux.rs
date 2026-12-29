@@ -3,7 +3,7 @@
 //! nem enviar teclas, então o texto vai para o cartão.
 use prosa_core::{
     config::Shortcuts,
-    platform::{Delivery, HotkeyEvent, Permissions, Platform, Target},
+    platform::{Delivery, EditField, HotkeyEvent, Permissions, Platform, Target},
     Error, Result,
 };
 use prosa_i18n::{nt, t};
@@ -29,8 +29,8 @@ mod field;
 use field::Field;
 
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(2);
-/// Folga entre assumir a área de transferência e enviar a tecla.
-const SETTLE: Duration = Duration::from_millis(60);
+/// No X11 ainda esperamos o xclip assumir a seleção antes de enviar a tecla.
+const X11_SETTLE: Duration = Duration::from_millis(60);
 /// Tempo para o app de destino ler a área de transferência antes de ela ser devolvida.
 const READ_TIME: Duration = Duration::from_millis(1000);
 const MODIFIERS_TIMEOUT: Duration = Duration::from_secs(3);
@@ -105,6 +105,17 @@ fn run_limited(
     limit: u64,
     timeout: Duration,
 ) -> io::Result<Output> {
+    run_with_child(cmd, input, capture, limit, timeout, |_| true)
+}
+
+fn run_with_child(
+    cmd: &mut Command,
+    input: Option<&[u8]>,
+    capture: bool,
+    limit: u64,
+    timeout: Duration,
+    before_input: impl FnOnce(u32) -> bool,
+) -> io::Result<Output> {
     let piped = |on| if on { Stdio::piped() } else { Stdio::null() };
     let mut child = cmd
         .stdin(piped(input.is_some()))
@@ -122,6 +133,14 @@ fn run_limited(
             ),
             _ => e,
         })?;
+    let deadline = Instant::now() + timeout;
+    if !before_input(child.id()) {
+        // Fechar stdin sem matar o filho poderia publicar uma cópia vazia.
+        // O wl-copy pode já ter aberto um cat para consumir a entrada.
+        unsafe { libc::kill(-(child.id() as i32), libc::SIGKILL) };
+        let _ = child.wait();
+        return Err(ErrorKind::Interrupted.into());
+    }
     let (stdin, stdout) = (child.stdin.take(), child.stdout.take());
     thread::scope(|s| {
         if let (Some(mut pipe), Some(data)) = (stdin, input) {
@@ -133,7 +152,6 @@ fn run_limited(
                 out.take(limit).read_to_end(&mut bytes).map(|_| bytes)
             })
         });
-        let deadline = Instant::now() + timeout;
         let status = loop {
             match child.try_wait() {
                 Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(2)),
@@ -423,6 +441,30 @@ const PLAIN_NAMES: &[&str] = &[
 /// Prazo para copiar os formatos secundários, que o app de origem gera na hora.
 const EXTRAS_TIMEOUT: Duration = Duration::from_millis(600);
 
+/// O byte a mais distingue o ditado de outra cópia que começa pelo mesmo texto.
+fn read_wayland_copy(text: &str, timeout: Duration) -> io::Result<Output> {
+    run_limited(
+        Command::new("wl-paste").args(["--no-newline", "--type", PLAIN]),
+        None,
+        true,
+        text.len() as u64 + 1,
+        timeout,
+    )
+}
+
+/// Uma leitura do compositor confirma que a cópia já está disponível no Wayland.
+fn check_wayland_copy(text: &str, cancel: &AtomicBool) -> Result<Option<&'static str>> {
+    let out = read_wayland_copy(text, Duration::from_millis(600));
+    if cancel.load(Ordering::SeqCst) {
+        return Err(Error::Cancelled);
+    }
+    Ok(match out {
+        Ok(out) if out.ok && out.bytes == text.as_bytes() => None,
+        Ok(out) if out.ok => Some(nt!("a área de transferência não aceitou o texto")),
+        _ => Some(nt!("a área de transferência não pôde ser lida")),
+    })
+}
+
 #[derive(Debug, Clone, Copy)]
 enum Clipboard {
     Wayland,
@@ -445,6 +487,71 @@ struct Format {
     bytes: Vec<u8>,
 }
 
+// Com ExitType=cgroup, até o dono da última cópia mantém o autostart ativo
+// depois de sair do Prosa. Mover só o nosso filho enquanto ele espera stdin,
+// antes que wl-copy ou xclip crie o processo que vai servir a cópia.
+fn clipboard_scope(cgroups: &str, pid: u32) -> Option<Command> {
+    if !cgroups
+        .lines()
+        .any(|line| line.starts_with("0::/") && line.ends_with("/app-prosa@autostart.service"))
+    {
+        return None;
+    }
+    let mut cmd = Command::new("busctl");
+    cmd.args([
+        "--user",
+        "call",
+        "org.freedesktop.systemd1",
+        "/org/freedesktop/systemd1",
+        "org.freedesktop.systemd1.Manager",
+        "StartTransientUnit",
+        "ssa(sv)a(sa(sv))",
+        &format!("prosa-clipboard-{pid}.scope"),
+        "fail",
+        "1",
+        "PIDs",
+        "au",
+        "1",
+        &pid.to_string(),
+        "0",
+    ]);
+    Some(cmd)
+}
+
+fn wait_for_scope(pid: u32, deadline: Instant, mut read: impl FnMut() -> io::Result<String>) {
+    let suffix = format!("/prosa-clipboard-{pid}.scope");
+    while Instant::now() < deadline {
+        let Ok(groups) = read() else { break };
+        if groups
+            .lines()
+            .any(|line| line.starts_with("0::/") && line.ends_with(&suffix))
+        {
+            break;
+        }
+        thread::sleep(Duration::from_millis(2));
+    }
+}
+
+fn detach_clipboard(pid: u32, still_current: impl FnOnce() -> bool) -> bool {
+    let Ok(groups) = fs::read_to_string("/proc/self/cgroup") else {
+        return true;
+    };
+    let Some(mut cmd) = clipboard_scope(&groups, pid) else {
+        return true;
+    };
+    // StartTransientUnit só enfileira a mudança. Se o filho criar um processo
+    // antes da migração, esse processo ainda pertence ao serviço do Prosa.
+    // Em caso de falha ou demora, manter a escrita única no filho original.
+    let limit = Duration::from_millis(200);
+    let deadline = Instant::now() + limit;
+    if run_limited(&mut cmd, None, false, 0, limit).is_ok_and(|out| out.ok) {
+        let file = format!("/proc/{pid}/cgroup");
+        wait_for_scope(pid, deadline, || fs::read_to_string(&file));
+    }
+    // A cópia pode ter mudado enquanto aguardávamos o gerenciador.
+    still_current()
+}
+
 impl Clipboard {
     fn types(self) -> io::Result<Vec<String>> {
         let out = match self {
@@ -464,6 +571,16 @@ impl Clipboard {
     }
 
     fn write(self, mime: &str, bytes: &[u8], sensitive: bool) -> io::Result<()> {
+        self.write_with(mime, bytes, sensitive, |pid| detach_clipboard(pid, || true))
+    }
+
+    fn write_with(
+        self,
+        mime: &str,
+        bytes: &[u8],
+        sensitive: bool,
+        before_input: impl FnOnce(u32) -> bool,
+    ) -> io::Result<()> {
         let mut cmd = match self {
             Self::Wayland => {
                 let mut cmd = Command::new("wl-copy");
@@ -482,7 +599,16 @@ impl Clipboard {
                 cmd
             }
         };
-        match run(&mut cmd, Some(bytes), false)?.ok {
+        match run_with_child(
+            &mut cmd,
+            Some(bytes),
+            false,
+            0,
+            COMMAND_TIMEOUT,
+            before_input,
+        )?
+        .ok
+        {
             true => Ok(()),
             false => Err(io::Error::other(t!(
                 "a área de transferência recusou o conteúdo"
@@ -526,11 +652,15 @@ impl Clipboard {
     /// Devolve o conteúdo anterior, a menos que alguém já tenha copiado outra coisa. O
     /// resultado é o formato principal quando quem passa a servir a cópia é este processo.
     fn restore(self, saved: Saved, ours: &str) -> io::Result<Option<Format>> {
-        let plain = match self {
-            Self::Wayland => PLAIN,
-            Self::X11 => "UTF8_STRING",
+        let current = || -> io::Result<bool> {
+            let copy = match self {
+                Self::Wayland => read_wayland_copy(ours, COMMAND_TIMEOUT)?,
+                Self::X11 => self.read("UTF8_STRING")?,
+            };
+            Ok(copy.ok && copy.bytes == ours.as_bytes())
         };
-        if self.read(plain)?.bytes != ours.as_bytes() {
+        let prepare = |pid| detach_clipboard(pid, || current().unwrap_or(false));
+        if !current()? {
             return Ok(None);
         }
         match (saved, self) {
@@ -541,10 +671,10 @@ impl Clipboard {
                 if formats.len() > 1 && serve(formats).is_ok() {
                     return Ok(Some(main));
                 }
-                self.write(&main.mime, &main.bytes, sensitive)?;
+                self.write_with(&main.mime, &main.bytes, sensitive, prepare)?;
             }
             (Saved::Empty, Self::Wayland) => drop(query("wl-copy", &["--clear"])?),
-            (Saved::Empty, Self::X11) => self.write(PLAIN, b"", false)?,
+            (Saved::Empty, Self::X11) => self.write_with(PLAIN, b"", false, prepare)?,
         }
         Ok(None)
     }
@@ -728,7 +858,45 @@ impl Linux {
     }
 }
 
+fn editing_window(target: &Target, current: &Target, pid: u32) -> bool {
+    pid != 0
+        && !target.id.is_empty()
+        && !target.app.is_empty()
+        && target.id == current.id
+        && target.app == current.app
+        && target.title == current.title
+        && !target.terminal
+        && !current.terminal
+        && target.editable != Some(false)
+}
+
 impl Platform for Linux {
+    fn editing_field(&self, target: &Target) -> Option<EditField> {
+        const LIMIT: Duration = Duration::from_millis(400);
+        let desktop = self.desktop;
+        let target = target.clone();
+        let deadline = Instant::now() + LIMIT;
+        // A conexão ao D-Bus e o compositor também entram no prazo. A
+        // seleção primária pode estar obsoleta e nunca serve de alternativa.
+        let read = move || {
+            let (current, pid) = desktop.window().ok()?;
+            if !editing_window(&target, &current, pid) {
+                return None;
+            }
+            let field = field::editing(pid, deadline)?;
+            let (last, owner) = desktop.window().ok()?;
+            (pid == owner && editing_window(&target, &last, owner) && Instant::now() < deadline)
+                .then_some(field)
+        };
+        let (answer, wait) = mpsc::channel();
+        thread::Builder::new()
+            .spawn(move || answer.send(read()))
+            .ok()?;
+        wait.recv_timeout(deadline.checked_duration_since(Instant::now())?)
+            .ok()
+            .flatten()
+    }
+
     fn active_target(&self) -> Result<Target> {
         let (target, pid) = self.desktop.window().map_err(insert_error)?;
         let editable = field::focused(pid).map(|field| field == Field::Editable);
@@ -804,7 +972,13 @@ impl Platform for Linux {
         Ok(wait.recv_timeout(LIMIT).ok().flatten())
     }
 
-    fn insert(&self, target: &Target, text: &str, cancel: &AtomicBool) -> Result<Delivery> {
+    fn insert_checked(
+        &self,
+        target: &Target,
+        text: &str,
+        cancel: &AtomicBool,
+        expected: Option<&prosa_core::platform::EditField>,
+    ) -> Result<Delivery> {
         let refused = |why: &'static str| Ok(Delivery::NotDelivered(prosa_i18n::text(why).into()));
         if text.is_empty() {
             return refused(nt!("Não há texto para inserir"));
@@ -823,7 +997,8 @@ impl Platform for Linux {
         }
         // O foco pode ter mudado de campo dentro da mesma janela desde o início da gravação.
         let refusal = || {
-            let why = refusal(field::focused(pid));
+            let why = refusal(field::focused(pid))
+                .or_else(|| (!self.field_matches(target, expected)).then_some(FOCUS_LOST));
             match cancel.load(Ordering::SeqCst) {
                 true => Err(Error::Cancelled),
                 false => Ok(why),
@@ -838,9 +1013,28 @@ impl Platform for Linux {
         let Ok(saved) = clipboard.save() else {
             return refused(CLIPBOARD_BUSY);
         };
-        let written = clipboard.write(PLAIN, text.as_bytes(), true);
+        // O ditado é temporário. Só a cópia restaurada precisa sobreviver ao app.
+        let written = clipboard.write_with(PLAIN, text.as_bytes(), true, |_| true);
         let delivery = written.map_err(insert_error).and_then(|()| {
-            thread::sleep(SETTLE);
+            match clipboard {
+                Clipboard::X11 => thread::sleep(X11_SETTLE),
+                Clipboard::Wayland if self.desktop == Desktop::Hyprland => {
+                    // Cada tentativa após soltar modificadores ou recorrer ao wtype
+                    // precisa confirmar a cópia novamente antes de conferir o campo.
+                    return self.desktop.paste(
+                        target,
+                        &|| match check_wayland_copy(text, cancel)? {
+                            Some(why) => Ok(Some(why)),
+                            None => refusal(),
+                        },
+                    );
+                }
+                Clipboard::Wayland => {
+                    if let Some(why) = check_wayland_copy(text, cancel)? {
+                        return refused(why);
+                    }
+                }
+            }
             self.desktop.paste(target, &refusal)
         });
         let pasted = matches!(delivery, Ok(Delivery::Pasted));
@@ -981,8 +1175,11 @@ impl Platform for Linux {
         // O wl-copy continua servindo depois que o app sai, mas só o formato principal.
         if let Some(Format { mime, bytes }) = lock(&self.served).take() {
             let same = |out: Output| out.ok && out.bytes == bytes;
-            if self.clipboard.read(&mime).is_ok_and(same) {
-                let _ = self.clipboard.write(&mime, &bytes, false);
+            let current = || self.clipboard.read(&mime).is_ok_and(same);
+            if current() {
+                let _ = self
+                    .clipboard
+                    .write_with(&mime, &bytes, false, |pid| detach_clipboard(pid, current));
             }
         }
     }
@@ -1205,6 +1402,27 @@ mod tests {
         assert_eq!(with(&["WAYLAND_DISPLAY", "DISPLAY"]), Desktop::Other);
         assert_eq!(with(&["DISPLAY"]), Desktop::X11);
         assert_eq!(Desktop::detect(|_| Some(String::new())), Desktop::Other);
+    }
+
+    #[test]
+    fn editing_requires_a_known_owner_and_the_same_non_terminal_window() {
+        let original = target("42", "editor", "nota", false);
+        assert!(editing_window(&original, &original, 123));
+        assert!(!editing_window(&original, &original, 0));
+        for changed in [
+            target("43", "editor", "nota", false),
+            target("42", "outro", "nota", false),
+            target("42", "editor", "outra", false),
+            target("42", "editor", "nota", true),
+        ] {
+            assert!(!editing_window(&original, &changed, 123));
+        }
+        let fixed = Target {
+            editable: Some(false),
+            ..original.clone()
+        };
+        assert!(!editing_window(&fixed, &original, 123));
+        assert!(!editing_window(&Target::default(), &Target::default(), 123));
     }
 
     #[test]
@@ -1469,6 +1687,89 @@ mod tests {
     }
 
     #[test]
+    fn only_the_prosa_autostart_moves_its_clipboard_helper() {
+        let group = "0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-prosa@autostart.service";
+        for other in [
+            "0::/",
+            "0::/app-other@autostart.service",
+            "1:name=systemd:/app-prosa@autostart.service",
+            &format!("{group}/child.scope"),
+            &format!("{group}.bak"),
+        ] {
+            assert!(clipboard_scope(other, 1234).is_none());
+        }
+        let cmd = clipboard_scope(&format!("{group}\n"), 1234).unwrap();
+        assert_eq!(cmd.get_program(), "busctl");
+        let args: Vec<_> = cmd.get_args().map(|s| s.to_str().unwrap()).collect();
+        assert_eq!(args[0], "--user");
+        assert_eq!(
+            &args[5..],
+            &[
+                "StartTransientUnit",
+                "ssa(sv)a(sa(sv))",
+                "prosa-clipboard-1234.scope",
+                "fail",
+                "1",
+                "PIDs",
+                "au",
+                "1",
+                "1234",
+                "0",
+            ]
+        );
+    }
+
+    #[test]
+    fn clipboard_waits_for_actual_migration_with_a_deadline() {
+        let mut reads = [
+            "0::/app-prosa@autostart.service",
+            "0::/prosa-clipboard-12345.scope",
+            "0::/app.slice/prosa-clipboard-1234.scope\n",
+        ]
+        .into_iter();
+        wait_for_scope(1234, Instant::now() + COMMAND_TIMEOUT, || {
+            Ok(reads.next().unwrap().into())
+        });
+        assert_eq!(reads.len(), 0);
+        wait_for_scope(1234, Instant::now(), || panic!("prazo esgotado"));
+        let mut attempts = 0;
+        wait_for_scope(1234, Instant::now() + COMMAND_TIMEOUT, || {
+            attempts += 1;
+            Err(ErrorKind::NotFound.into())
+        });
+        assert_eq!(attempts, 1);
+    }
+
+    #[test]
+    fn clipboard_input_reaches_the_same_child_even_if_scope_fails() {
+        let mut seen = None;
+        let mut cmd = Command::new("sh");
+        cmd.args(["-c", "echo $$; cat"]);
+        let output = run_with_child(&mut cmd, Some(b"a\0b"), true, 128, COMMAND_TIMEOUT, |pid| {
+            seen = Some(pid);
+            let failure = run_limited(&mut Command::new("false"), None, false, 0, COMMAND_TIMEOUT);
+            assert!(!failure.unwrap().ok);
+            true
+        })
+        .unwrap();
+        assert!(output.ok);
+        assert_eq!(output.bytes, format!("{}\na\0b", seen.unwrap()).as_bytes());
+    }
+
+    #[test]
+    fn aborts_before_writing_if_the_copy_changed_during_setup() {
+        let result = run_with_child(
+            &mut Command::new("cat"),
+            Some(b"antiga"),
+            true,
+            128,
+            COMMAND_TIMEOUT,
+            |_| false,
+        );
+        assert_eq!(result.err().unwrap().kind(), ErrorKind::Interrupted);
+    }
+
+    #[test]
     fn commands_have_a_deadline_and_receive_input() {
         let echoed = run(&mut Command::new("cat"), Some("ação".as_bytes()), true).unwrap();
         assert_eq!(echoed.text(), "ação");
@@ -1579,6 +1880,86 @@ mod tests {
             insert(&p, &field.target, "dois").unwrap();
             until(|| (field.received() == format!("{TEXT}um dois")).then_some(()));
             until(|| (copied() == "cópia anterior: maçã").then_some(()));
+        }
+
+        #[test]
+        #[ignore = "precisa de uma sessão gráfica"]
+        fn live_pastes_repeated_and_distinct_text_in_order() {
+            let p = Linux::new();
+            let field = Terminal::open(&p, "sequência");
+            p.set_clipboard("ação").unwrap();
+            // O primeiro ditado já estava na área de transferência. Pedimos as
+            // próximas inserções sem aguardar o terminal entre elas.
+            let parts = ["ação", "ação", " ~ ", "café\n🎉", "fim"];
+            for part in parts {
+                assert_eq!(insert(&p, &field.target, part).unwrap(), Delivery::Pasted);
+            }
+            finish(&mut lock(&p.pending));
+            until(|| (field.received() == parts.concat()).then_some(()));
+            assert_eq!(copied(), "ação");
+        }
+
+        #[test]
+        #[ignore = "precisa de uma sessão gráfica"]
+        fn live_refuses_a_replaced_clipboard_before_paste() {
+            use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+
+            const REPLACEMENT: &str = "PROSA_TEST_CLIPBOARD_REPLACEMENT";
+            let p = Linux::new();
+            if env::var_os(REPLACEMENT).is_some() {
+                let target = p.active_target().unwrap();
+                assert_eq!(target.title, "troca-antes-da-tecla");
+                assert!(matches!(
+                    insert(&p, &target, "ditado").unwrap(),
+                    Delivery::NotDelivered(_)
+                ));
+                finish(&mut lock(&p.pending));
+                return;
+            }
+
+            let field = Terminal::open(&p, "troca-antes-da-tecla");
+            p.set_clipboard("antes").unwrap();
+            // Só o processo filho recebe o PATH alterado. Após a escrita real do
+            // ditado e antes de retornar ao Prosa, simula outra cópia com o mesmo
+            // prefixo. Comparar apenas os primeiros bytes deixaria passar a troca.
+            let dir = env::temp_dir().join(format!("prosa-clipboard-{}", std::process::id()));
+            fs::DirBuilder::new().mode(0o700).create(&dir).unwrap();
+            let wrapper = dir.join("wl-copy");
+            fs::write(
+                &wrapper,
+                r#"#!/bin/sh
+set -e
+PATH="${PATH#*:}"
+wl-copy "$@"
+if [ "$3" = "--sensitive" ]; then
+    printf %s "$PROSA_TEST_CLIPBOARD_REPLACEMENT" | wl-copy --type text/plain
+fi
+"#,
+            )
+            .unwrap();
+            fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o700)).unwrap();
+            let path = env::var_os("PATH").unwrap();
+            let paths = std::iter::once(dir.clone()).chain(env::split_paths(&path));
+            let other = "ditado de outro aplicativo";
+            let status = Command::new(env::current_exe().unwrap())
+                .args([
+                    "--ignored",
+                    "--exact",
+                    "linux::tests::live::live_refuses_a_replaced_clipboard_before_paste",
+                ])
+                .env("PATH", env::join_paths(paths).unwrap())
+                .env(REPLACEMENT, other)
+                .status();
+            fs::remove_file(wrapper).unwrap();
+            fs::remove_dir(dir).unwrap();
+            assert!(status.unwrap().success());
+            assert_eq!(copied(), other);
+            // Uma colagem de controle comprova que o terminal recebe teclas e
+            // não recebeu o ditado nem a cópia concorrente.
+            assert_eq!(insert(&p, &field.target, "ok").unwrap(), Delivery::Pasted);
+            finish(&mut lock(&p.pending));
+            until(|| (field.received() == "ok").then_some(()));
+            assert_eq!(copied(), other);
         }
 
         #[test]

@@ -2456,6 +2456,9 @@ static bool whisper_encode_internal(
                    void * abort_callback_data) {
     const int64_t t_start_us = ggml_time_us();
 
+    // PROSA: the convolution can fail before the scheduler asks about cancellation.
+    wstate.encode_aborted = false;
+
     // conv
     {
         auto & sched = wstate.sched_conv.sched;
@@ -2541,7 +2544,6 @@ static bool whisper_encode_internal(
 
         // PROSA
         wstate.encode_nodes = 0;
-        wstate.encode_aborted = false;
         ggml_backend_sched_set_eval_callback(sched, wstate.encode_abort ? prosa_encode_eval : nullptr, &wstate);
 
         if (!ggml_graph_compute_helper(sched, gf, n_threads) || wstate.encode_aborted) {
@@ -9477,14 +9479,31 @@ bool whisper_prosa_use_silence(struct whisper_context * ctx, int frames) {
     return true;
 }
 
+// PROSA: prepare the same spectrogram and window as whisper_full without starting a decoder.
+int whisper_prosa_mel(struct whisper_context * ctx, const float * pcm, int n, int threads, int audio_ctx) {
+    if (n <= 0 || audio_ctx < 0 || audio_ctx > whisper_n_audio_ctx(ctx)) {
+        WHISPER_LOG_ERROR("%s: invalid audio window (samples=%d, audio_ctx=%d)\n", __func__, n, audio_ctx);
+        return -1;
+    }
+    if (whisper_pcm_to_mel(ctx, pcm, n, threads) != 0) {
+        return -1;
+    }
+    ctx->state->exp_n_audio_ctx = audio_ctx;
+    return 0;
+}
+
 // PROSA: 0 - done, 1 - given up because `abort` returned true, -1 - failed
 int whisper_prosa_encode(struct whisper_context * ctx, int n_threads, ggml_abort_callback abort, void * data) {
     whisper_state & state = *ctx->state;
     state.encode_abort = abort;
     state.encode_abort_data = data;
-    const bool ok = whisper_encode(ctx, 0, n_threads) == 0;
+    const bool ok = whisper_encode_internal(*ctx, state, 0, n_threads, nullptr, nullptr);
     state.encode_abort = nullptr;
-    return ok ? 0 : state.encode_aborted ? 1 : -1;
+    state.encode_abort_data = nullptr;
+    if (ok) return 0;
+    if (state.encode_aborted) return 1;
+    WHISPER_LOG_ERROR("%s: failed to eval\n", __func__);
+    return -1;
 }
 
 // PROSA: like whisper_decode, but keeps the logits of the `last` tokens and not only of the final one

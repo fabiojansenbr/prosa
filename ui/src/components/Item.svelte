@@ -8,6 +8,7 @@
   import { providerName } from '../lib/providers'
   import { cancelled } from '../lib/sobre'
   import Escolha from './Escolha.svelte'
+  import Incertas from './Incertas.svelte'
   import Marcas from './Marcas.svelte'
 
   let { entry, open, ontoggle, onchange }: {
@@ -20,6 +21,7 @@
 
   let view = $state<'final' | 'raw' | 'marks'>('final')
   let busy = $state(false)
+  let last = $state<{ token: string; learned: boolean; index: number }>()
   const waiting = $derived(entry.error === UNDER_WAY)
   const failed = $derived(entry.status === 'failed' && !waiting)
   const dropped = $derived(failed && cancelled(entry.error))
@@ -58,6 +60,7 @@
     busy = true
     try {
       onchange(await call('history_retry', { id: entry.id }))
+      last = undefined
     } catch (e) {
       app.fail(e)
     }
@@ -92,8 +95,12 @@
         <Escolha bind:value={view} label={t('Versão do texto')} options={ask ? [['final', t('Resposta')], ['raw', t('Pergunta')]] : [['final', t('Revisado')], ['raw', t('Bruto')], ['marks', t('O que mudou')]]} />
       {/if}
       {#if shown}
-        <!-- svelte-ignore a11y_no_noninteractive_tabindex (rola, então precisa do teclado) -->
-        <div class="escrita integra" {@attach pickWord} tabindex="0" role="region" aria-label={t('Texto completo')}>{#if view === 'marks' && both}<Marcas before={entry.raw} after={entry.text} />{:else}{shown}{/if}</div>
+        {#if (entry.uncertain || last) && entry.mode === 'dictate' && !failed && !waiting && (!both || view === 'final')}
+          <Incertas {entry} {onchange} {pickWord} bind:busy bind:last />
+        {:else}
+          <!-- svelte-ignore a11y_no_noninteractive_tabindex (rola, então precisa do teclado) -->
+          <div class="escrita integra" {@attach pickWord} tabindex="0" role="region" aria-label={t('Texto completo')}>{#if view === 'marks' && both}<Marcas before={entry.raw} after={entry.text} />{:else}{shown}{/if}</div>
+        {/if}
         <form class="linha" onsubmit={addWord}>
           <input class="cresce" aria-label={t('Palavra para o dicionário')} placeholder={t('Selecione no texto ou digite um nome')} maxlength="100" bind:value={word} />
           <button class="botao" disabled={!word.trim()}>{t('Adicionar ao dicionário')}</button>
@@ -112,7 +119,7 @@
       <div class="linha">
         {#if shown}<button class="botao" onclick={() => app.copy(shown)}>{view === 'raw' && both && !ask ? t('Copiar bruto') : t('Copiar')}</button>{/if}
         {#if entry.audio}
-          <button class="botao" disabled={busy || waiting} onclick={retry}>{busy ? t('Repetindo…') : t('Repetir')}</button>
+          {#if !entry.local_command}<button class="botao" disabled={busy || waiting} onclick={retry}>{busy ? t('Repetindo…') : t('Repetir')}</button>{/if}
           <button class="botao" onclick={exportAudio}>{t('Salvar áudio')}</button>
         {:else}<span class="miudo fraco">{t('Sem áudio guardado')}</span>{/if}
         <button class="texto miudo fraco" onclick={() => app.report(failed ? entry.error : undefined)}>{t('Relatar um problema')}</button>

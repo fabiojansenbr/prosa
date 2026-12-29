@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
 members = ["crates/prosa", "crates/prosa-core", "crates/prosa-i18n", "crates/prosa-local", "crates/prosa-platform"]
+exclude = ["crates/vendor/pulseaudio"]
 
 [workspace.package]
 version = "0.3.1"
@@ -20,3 +21,7 @@ prosa-platform = { path = "crates/prosa-platform" }
 lto = "thin"
 codegen-units = 1
 strip = true
+
+[patch.crates-io]
+# 0.3.2 encerra a conexão de áudio em EINTR. Ver crates/vendor/pulseaudio.
+pulseaudio = { path = "crates/vendor/pulseaudio" }

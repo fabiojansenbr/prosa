@@ -1,4 +1,6 @@
 //! Banco privado do Assistente. O ditado e o índice de arquivos não entram nele.
+mod memory;
+
 use super::*;
 use rusqlite::{params, Connection};
 use std::{fs, path::Path};
@@ -54,6 +56,7 @@ fn open(path: &Path) -> rusqlite::Result<Connection> {
     CREATE TABLE IF NOT EXISTS sessions(id INTEGER PRIMARY KEY AUTOINCREMENT,meta TEXT NOT NULL, content TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS audio(id INTEGER REFERENCES sessions ON DELETE CASCADE, mic INTEGER, at INTEGER, pcm BLOB);
     CREATE INDEX IF NOT EXISTS clips ON audio(id,mic,at);")?;
+    memory::init(&db)?;
     Ok(db)
 }
 
@@ -75,9 +78,13 @@ fn read(db: &Connection, id: i64) -> Result<(Meta, notes::Content), String> {
         .map_err(failure)?;
     let mut meta: Meta = serde_json::from_str(&raw).map_err(failure)?;
     meta.id = id;
-    let mut content: notes::Content = serde_json::from_str(&data).map_err(failure)?;
+    Ok((meta, parse_content(&data)?))
+}
+
+fn parse_content(data: &str) -> Result<notes::Content, String> {
+    let mut content: notes::Content = serde_json::from_str(data).map_err(failure)?;
     content.writing = false;
-    Ok((meta, content))
+    Ok(content)
 }
 
 pub(super) fn delete(id: i64) -> Result<(), String> {
@@ -96,11 +103,25 @@ fn pcm_samples(pcm: &[u8]) -> impl Iterator<Item = f32> + '_ {
 
 pub(super) fn each_block(
     id: i64,
+    consume: impl FnMut(bool, u64, &[f32]) -> Result<(), String>,
+) -> Result<(), String> {
+    read_blocks(&database()?, id, consume)
+}
+
+fn read_blocks(
+    db: &Connection,
+    id: i64,
     mut consume: impl FnMut(bool, u64, &[f32]) -> Result<(), String>,
 ) -> Result<(), String> {
-    let db = database()?;
+    // O último lote do microfone pode ficar na fita até o fim da reunião.
+    // Intercalar as duas leituras do índice clips evita ordenar os BLOBs.
     let mut stmt = db
-        .prepare("SELECT mic,at,pcm FROM audio WHERE id=? ORDER BY rowid")
+        .prepare(
+            "SELECT mic,at,pcm,rowid FROM audio WHERE id=?1 AND mic=0
+             UNION ALL
+             SELECT mic,at,pcm,rowid FROM audio WHERE id=?1 AND mic=1
+             ORDER BY at,mic,rowid",
+        )
         .map_err(failure)?;
     let mut rows = stmt.query([id]).map_err(failure)?;
     while let Some(row) = rows.next().map_err(failure)? {
@@ -334,6 +355,10 @@ pub fn assistant_clip(app: Shared, at: u64, mic: bool) -> Result<tauri::ipc::Res
 pub enum Request {
     List,
     Related,
+    Memory {
+        id: i64,
+        action: memory::Action,
+    },
     Excerpt {
         id: i64,
         line: usize,
@@ -356,6 +381,7 @@ pub enum Request {
 }
 
 fn prune(db: &Connection, current: i64, stamp: i64) -> rusqlite::Result<()> {
+    memory::expire(db, stamp)?;
     db.execute(
         "DELETE FROM sessions WHERE id!=? AND json_extract(meta,'$.days')>0
         AND json_extract(meta,'$.created')+json_extract(meta,'$.days')*86400000<=?",
@@ -400,25 +426,47 @@ fn list(db: &Connection, query: &str) -> Result<Vec<Meta>, String> {
 fn same_group(current: &Meta, item: &Meta) -> bool {
     current.id != item.id && !current.group.trim().is_empty() && current.group == item.group
 }
-fn selection(
-    db: &Connection,
-    current: &Meta,
-    ids: &[i64],
-) -> Result<Vec<(Meta, notes::Content)>, String> {
-    if ids.len() > 4 {
+fn selection_meta(db: &Connection, current: &Meta, ids: &[i64]) -> Result<Vec<Meta>, String> {
+    if ids.len() > 4 || ids.iter().enumerate().any(|(i, id)| ids[..i].contains(id)) {
         return Err(failure(""));
     }
     prune(db, current.id, now()).map_err(failure)?;
     ids.iter()
         .map(|&id| {
-            let row = read(db, id)?;
-            if !same_group(current, &row.0) {
+            let raw: String = db
+                .query_row("SELECT meta FROM sessions WHERE id=?", [id], |r| r.get(0))
+                .map_err(failure)?;
+            let mut meta: Meta = serde_json::from_str(&raw).map_err(failure)?;
+            meta.id = id;
+            if !same_group(current, &meta) {
                 return Err(failure(""));
             }
-            Ok(row)
+            Ok(meta)
         })
         .collect()
 }
+
+fn selection(
+    db: &Connection,
+    current: &Meta,
+    ids: &[i64],
+) -> Result<Vec<(Meta, notes::Content)>, String> {
+    // Valide a seleção inteira antes de ler a primeira transcrição.
+    selection_meta(db, current, ids)?
+        .into_iter()
+        .map(|meta| {
+            let data: String = db
+                .query_row(
+                    "SELECT content FROM sessions WHERE id=? AND json_extract(meta,'$.group')=?",
+                    params![meta.id, current.group],
+                    |r| r.get(0),
+                )
+                .map_err(failure)?;
+            Ok((meta, parse_content(&data)?))
+        })
+        .collect()
+}
+
 pub(super) fn selected(current: &Meta, ids: &[i64]) -> Result<Vec<(Meta, notes::Content)>, String> {
     if ids.is_empty() {
         return Ok(vec![]);
@@ -433,6 +481,9 @@ pub fn assistant_library(app: Shared, request: Request) -> Result<serde_json::Va
     if s.view.phase == Phase::Review {
         let current = &s.view.record;
         match request {
+            Request::Memory { id, action } if id == current.id => {
+                return memory::handle(&db, current, &s.content, action);
+            }
             Request::Related => {
                 prune(&db, current.id, now()).map_err(failure)?;
                 let items: Vec<_> = list(&db, "")?
@@ -454,7 +505,9 @@ pub fn assistant_library(app: Shared, request: Request) -> Result<serde_json::Va
     }
     prune(&db, 0, now()).map_err(failure)?;
     match request {
-        Request::Related | Request::Excerpt { .. } => return Err(failure("")),
+        Request::Related | Request::Excerpt { .. } | Request::Memory { .. } => {
+            return Err(failure(""))
+        }
         Request::List => return serde_json::to_value(list(&db, "")?).map_err(failure),
         Request::Search { query } => {
             return serde_json::to_value(list(&db, &query)?).map_err(failure)
@@ -498,6 +551,46 @@ pub fn assistant_library(app: Shared, request: Request) -> Result<serde_json::Va
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn replay_merges_tracks_by_time_even_if_the_mic_tail_was_written_last() {
+        let db = open(Path::new(":memory:")).unwrap();
+        let mut meta = Meta::default();
+        create(&db, &mut meta).unwrap();
+        let pcm: Vec<u8> = (0..16000_i16)
+            .flat_map(|i| ((i % 32 - 16) * 256).to_le_bytes())
+            .collect();
+        let insert = |mic: bool, at: i64, data: &[u8]| {
+            db.execute(
+                "INSERT INTO audio VALUES(?,?,?,?)",
+                params![meta.id, mic, at, data],
+            )
+            .unwrap();
+        };
+        insert(true, 1000, &pcm);
+        for second in 1..=10 {
+            insert(false, second * 1000, &pcm);
+        }
+        insert(true, 1500, &pcm[..16000]);
+        let mut order = vec![];
+        let mut echo = echo::Echo::default();
+        let mut clean = vec![];
+        let mut feed = |mic, _, samples: &[f32]| {
+            if mic {
+                clean.extend_from_slice(samples);
+            }
+            Ok(())
+        };
+        read_blocks(&db, meta.id, |mic, at, samples| {
+            order.push((mic, at));
+            echo.push(mic, at, samples, &mut feed)
+        })
+        .unwrap();
+        echo.finish(&mut feed).unwrap();
+        assert_eq!(&order[..3], &[(false, 1000), (true, 1000), (true, 1500)]);
+        assert_eq!(clean.len(), 24000);
+        assert!(clean.iter().all(|x| x.abs() < 0.0001));
+    }
 
     #[test]
     fn pcm_reads_complete_signed_little_endian_samples() {

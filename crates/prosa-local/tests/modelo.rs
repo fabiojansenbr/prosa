@@ -406,3 +406,35 @@ fn leaving_at_any_moment_is_clean() {
         assert!(status.success(), "saindo depois de {wait} ms: {status}");
     }
 }
+
+#[test]
+#[ignore = "precisa de modelo"]
+fn shutdown_joins_a_model_even_when_the_audio_sender_is_alive() {
+    let group = prosa_local::EngineGroup::new();
+    let engine = Arc::new(engine());
+    group.track(&engine);
+    let held = Arc::clone(&engine);
+    let (sent, shown) = std::sync::mpsc::channel();
+    let stream = held
+        .start_stream(
+            &portuguese(),
+            Some(Box::new(move |s| {
+                if !s.is_empty() {
+                    let _ = sent.send(());
+                }
+            })),
+        )
+        .unwrap();
+    let feeder = stream.feeder();
+    feeder.push(&phrase(3));
+    feeder.push(&vec![0.0; 2 * RATE]);
+    shown
+        .recv_timeout(Duration::from_secs(60))
+        .expect("ditado ativo");
+    drop(engine);
+    group.shutdown();
+    assert!(!held.is_loaded());
+    assert_eq!(held.warm_up().unwrap_err(), Error::Cancelled);
+    assert_eq!(stream.finish(&never()), Err(Error::Cancelled));
+    drop(feeder);
+}

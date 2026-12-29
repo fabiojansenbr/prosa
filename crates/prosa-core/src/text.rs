@@ -8,6 +8,21 @@ use prosa_i18n::{t, Lang};
 use std::collections::HashSet;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
+mod developer;
+mod protection;
+mod spelling;
+pub use developer::developer_text;
+pub use protection::review_is_safe;
+pub use spelling::{apply_corrections, dictionary_case};
+
+/// As duas entradas já devem estar na mesma normalização e caixa.
+pub(crate) fn mentions(subject: &str, term: &str) -> bool {
+    let part = |c: char| c.is_alphanumeric() || c == '_';
+    subject.match_indices(term).any(|(at, _)| {
+        !subject[..at].ends_with(part) && !subject[at + term.len()..].starts_with(part)
+    })
+}
+
 #[derive(Debug, Clone, Copy)]
 pub struct Context<'a> {
     pub target: &'a Target,
@@ -367,6 +382,65 @@ pub fn dictate_prompt(raw: &str, ctx: &Context) -> Option<Prompt> {
 /// O Histórico e a decisão de revisar usam a mesma contagem da transcrição.
 pub fn ready_as_spoken(raw: &str, ctx: &Context) -> bool {
     ctx.cfg.short_words > 0 && crate::store::count_words(raw) <= ctx.cfg.short_words
+}
+
+/// Indícios de autocorreção, enumeração, pontuação ou instruções de edição.
+/// É preferível revisar uma frase ambígua a colar uma instrução literalmente.
+static REVIEW_CUES: std::sync::LazyLock<HashSet<&str>> = std::sync::LazyLock::new(|| {
+    let pt = "digo aliás corrigindo desculpa melhor ops quer dizer retificando corrija apague
+        risca não primeiro segundo terceiro primeira segunda terceira tipo ahn hum
+        negrito itálico maiúscula maiúsculas minúscula minúsculas título sublinhado sublinhe
+        formate escreva coloque ponha mude separe destaque deixe transforme converta adicione
+        insira alíneas recuo centralize alinhe caixa altas baixas parênteses colchetes
+        interrogação exclamação ponto pontos vírgula linha linhas lista parágrafo parágrafos
+        tópico tópicos aspas item itens travessão hífen quebra espaço tabulação";
+    let en = "mean sorry actually rather no scratch instead correction first second third uh
+        bold italic uppercase lowercase upper lower caps capital capitals capitalize underline
+        heading format quote quotes paragraph line list comma period bullet bullets colon
+        semicolon dash hyphen parentheses brackets indent newline break font";
+    let es = "decir perdón corrijo borra primero segundo tercera tercero mejor eh negrita cursiva
+        mayúscula mayúsculas minúscula minúsculas subrayado escribe formato comillas
+        párrafo párrafos línea líneas coma punto puntos paréntesis guion pon separa";
+    [pt, en, es]
+        .into_iter()
+        .flat_map(str::split_whitespace)
+        .collect()
+});
+
+/// Uma frase curta e já pontuada pode dispensar a revisão leve. Qualquer
+/// sinal de instrução, hesitação, grafia especial ou regra preserva a revisão.
+pub fn can_skip_light_review(raw: &str, ctx: &Context) -> bool {
+    if !ctx.cfg.skip_ready
+        || ctx.cfg.cleanup != Cleanup::Light
+        || !ctx.style.is_empty()
+        || ctx.cfg.rule_for(&ctx.target.app).is_some()
+    {
+        return false;
+    }
+    let Some(sentence) = raw.trim().strip_suffix(['.', '!', '?']) else {
+        return false;
+    };
+    if !sentence.starts_with(char::is_uppercase)
+        || !sentence.chars().all(|c| c.is_alphabetic() || c == ' ')
+    {
+        return false;
+    }
+    let mut last = String::new();
+    let mut count = 0;
+    for word in sentence.split(' ') {
+        count += 1;
+        let lower = word.to_lowercase();
+        if word.is_empty()
+            || count > 15
+            || last == lower
+            || protection::spoken_number(&lower)
+            || REVIEW_CUES.contains(lower.as_str())
+        {
+            return false;
+        }
+        last = lower;
+    }
+    count >= 2
 }
 
 pub fn translate_prompt(raw: &str, lang: &str, ctx: &Context) -> Prompt {
@@ -1310,10 +1384,15 @@ pub fn learned_words(inserted: &str, edited: &str) -> Vec<(String, String)> {
     if before.len() >= 6 && changed * 2 > before.len() {
         return vec![]; // reescrita
     }
+    // O banco identifica um par pela grafia NFC sem distinção de caixa.
+    // Duas ocorrências no mesmo ditado contam como uma única observação.
+    use unicode_normalization::UnicodeNormalization;
+    let key = |s: &str| s.nfc().collect::<String>().to_lowercase();
+    let mut seen = HashSet::new();
     let mut found = vec![];
     for (old, new) in changes {
         for pair in corrections(old, new) {
-            if !found.contains(&pair) {
+            if seen.insert((key(&pair.0), key(&pair.1))) {
                 found.push(pair);
             }
         }
@@ -1468,7 +1547,7 @@ fn plausible(old: &[Token], new: &[Token]) -> Option<f32> {
     (distance <= 0.45).then_some(distance)
 }
 
-fn levenshtein(a: &[char], b: &[char]) -> usize {
+pub(crate) fn levenshtein(a: &[char], b: &[char]) -> usize {
     let mut row: Vec<usize> = (0..=b.len()).collect();
     for (i, x) in a.iter().enumerate() {
         let mut diagonal = std::mem::replace(&mut row[0], i + 1);
@@ -1482,7 +1561,7 @@ fn levenshtein(a: &[char], b: &[char]) -> usize {
 }
 
 /// Minúsculas sem os acentos das línguas latinas.
-pub(crate) fn fold(text: &str) -> String {
+pub fn fold(text: &str) -> String {
     text.to_lowercase()
         .chars()
         .filter(|c| !('\u{300}'..='\u{36F}').contains(c))

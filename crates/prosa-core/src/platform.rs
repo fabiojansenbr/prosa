@@ -57,7 +57,19 @@ pub struct Permissions {
     pub selection: bool,
 }
 
+/// Identidade acessível do campo e intervalo ativo, somente durante a entrega.
+#[derive(Debug, PartialEq, Eq)]
+pub struct EditField {
+    pub id: String,
+    pub start: usize,
+    pub selected: String,
+}
+
 pub trait Platform: Send + Sync {
+    /// Ausência de acesso seguro impede comandos locais. Nunca consultar o clipboard.
+    fn editing_field(&self, _target: &Target) -> Option<EditField> {
+        None
+    }
     fn active_target(&self) -> Result<Target>;
     fn still_focused(&self, target: &Target) -> bool {
         self.active_target().is_ok_and(|t| t.id == target.id)
@@ -72,7 +84,30 @@ pub trait Platform: Send + Sync {
     }
     /// Insere no destino se ele continuar em foco, preservando a área de transferência.
     /// Com `cancel` ligado logo antes da tecla de colar, devolve `Error::Cancelled` sem colar.
-    fn insert(&self, target: &Target, text: &str, cancel: &AtomicBool) -> Result<Delivery>;
+    fn insert(&self, target: &Target, text: &str, cancel: &AtomicBool) -> Result<Delivery> {
+        self.insert_checked(target, text, cancel, None)
+    }
+    /// Conferir novamente o campo após preparar o clipboard e esperar as teclas modificadoras.
+    fn insert_checked(
+        &self,
+        target: &Target,
+        text: &str,
+        cancel: &AtomicBool,
+        expected: Option<&EditField>,
+    ) -> Result<Delivery>;
+    fn field_matches(&self, target: &Target, expected: Option<&EditField>) -> bool {
+        expected.is_none_or(|field| {
+            !field.id.is_empty()
+                && self.editing_field(target).as_ref() == Some(field)
+                && self.active_target().is_ok_and(|current| {
+                    current.id == target.id
+                        && current.app == target.app
+                        && current.title == target.title
+                        && !current.terminal
+                        && current.editable != Some(false)
+                })
+        })
+    }
     fn set_clipboard(&self, text: &str) -> Result<()>;
     /// Silencia os outros apps; soltar o guarda devolve o estado anterior de cada um.
     fn mute_others(&self) -> Result<Box<dyn Send>>;

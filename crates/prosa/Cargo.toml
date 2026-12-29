@@ -19,6 +19,8 @@ required-features = ["cli"]
 default = ["custom-protocol"]
 # Comando leve à parte, para os pacotes Linux; ver src/bin/prosa-cli.rs.
 cli = []
+# Ensaio de bancada, fora dos pacotes normais.
+ensaio-microfones = []
 # Sem isto o Tauri procura a interface no servidor de desenvolvimento.
 custom-protocol = ["tauri/custom-protocol"]
 
@@ -57,9 +59,14 @@ sha2 = "0.10"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 keyring = { version = "3", features = ["apple-native"] }
+libc = "0.2"
 objc2 = "0.6"
 objc2-app-kit = "0.3"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem"] }
+windows-sys = { version = "0.61", features = [
+    "Win32_Storage_FileSystem",
+    "Win32_System_ProcessStatus",
+    "Win32_System_Threading",
+] }
 keyring = { version = "3", features = ["windows-native"] }

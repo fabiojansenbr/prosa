@@ -6,16 +6,18 @@ import { t } from './texto'
 export type Line = { speaker?:string; at: number; text: string; kind: 'mark' | 'pause' | 'note' | 'system' | 'mic' }
 export type Preview = { name: string; files: string[]; skipped: string[]; limited: boolean }
 type Hit = { path: string; first: number; last: number; body: string }
-export type Card = { question: string; answer: string; hits: Hit[]; pending: boolean }
+type Reply = { question: string; answer: string; evidence?: { claim: string | null; quote: string }[] }
+export type Card = Reply & { hits: Hit[]; pending: boolean }
 export type Translation = { text: string; lang: string; at: number }
 export const categories = {
   chapter: t('Capítulos'), decision: t('Decisões'), task: t('Próximos passos'), question: t('Questões em aberto'),
   concept: t('Conceitos'), example: t('Exemplos'), study: t('Perguntas para revisar'), flashcard: t('Cartões de estudo'), glossary: t('Glossário'),
 }
-export type Point = { kind: keyof typeof categories; text: string; line: number }
+export type TaskField = { text: string; line: number; confirmed: boolean }
+export type Point = { kind: keyof typeof categories; text: string; line: number; owner?: TaskField; deadline?: TaskField }
 export type Source = { kind:'file'; path:string; first:number; last:number } | { kind:'speech'; session:number; title:string; line:number; at:number }
-type Turn = { question:string; answer:string; sources:Source[] }
-export type Content = { recognition?:string; device?:string; outdated?:boolean; originals?:Record<number,string>; speakers?:Record<number,number>; names?:Record<number,string>; chat?: Turn[]; points?: Point[]; translations?: Record<number, Translation>; card?: Card; lines: Line[]; notes: Line[]; summary: string; writing: boolean; warning: string }
+export type Turn = Reply & { sources: Source[] }
+export type Content = { revision?: number; recognition?:string; device?:string; outdated?:boolean; originals?:Record<number,string>; speakers?:Record<number,number>; names?:Record<number,string>; chat?: Turn[]; points?: Point[]; translations?: Record<number, Translation>; card?: Card; lines: Line[]; notes: Line[]; summary: string; writing: boolean; warning: string }
 export const origin = (line: Line) => line.speaker || ({
   mark: t('Destaque'), pause: t('Pausa'), note: t('Nota'), system: t('Sistema'), mic: t('Microfone'),
 })[line.kind]
@@ -71,9 +73,16 @@ export function sessionAI(modes: Choices, cfg: Config['llm'], consent: boolean, 
 export type Device = { id: string; name: string; active: boolean; preferred: boolean }
 
 export function autoOutput(devices: Device[]) {
+  devices = devices.filter(d => !d.id.startsWith('app:'))
   const playing = devices.filter(d => d.active)
   const choices = playing.length ? playing : devices
   return choices.find(d => d.preferred) ?? (choices.length === 1 ? choices[0] : undefined)
+}
+
+export function selectedOutput(devices: Device[], byApp: boolean, selection: string) {
+  if (!selection) return byApp ? undefined : autoOutput(devices)?.id
+  if (byApp !== selection.startsWith('app:')) return undefined
+  return devices.find(d => d.id === selection)?.id
 }
 
 export function outputLabel(device: Device) {

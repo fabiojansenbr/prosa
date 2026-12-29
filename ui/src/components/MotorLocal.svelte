@@ -6,6 +6,7 @@
   import { bytes, fits, percent } from '../lib/local'
   import { motor } from '../lib/motor.svelte'
   import Chave from './Chave.svelte'
+  import Calibracao from './Calibracao.svelte'
   import Confirmar from './Confirmar.svelte'
 
   let { config = $bindable(), simple = false }: { config: Config; simple?: boolean } = $props()
@@ -15,6 +16,7 @@
   const recommended = $derived(status?.models.find(m => m.recommended))
   const lighter = $derived(status?.models.find(m => m.id === status?.lighter))
   const own = $derived(!!config.stt.local_model_path.trim())
+  const installed = $derived(status?.models.filter(m => m.installed) ?? [])
   const chosen = $derived(!own && status?.models.find(m => m.chosen && m.installed))
   const tooLarge = (m: LocalModel) => !m.installed && !fits(status?.free ?? null, m.size, m.partial)
   let confirm = $state<Confirmar>()
@@ -139,8 +141,16 @@
         </li>
       {/each}
     </ul>
+    <label class="linha">{t('Perfil de transcrição')}
+      <select bind:value={config.stt.local_profile}>
+        <option value="fast">{t('Rápido')}</option>
+        <option value="balanced">{t('Equilibrado')}</option>
+        <option value="accurate">{t('Máxima precisão')}</option>
+      </select>
+    </label>
+    <p class="miudo fraco">{t('O perfil define quanto tempo o motor dedica à leitura e à revisão de trechos incertos. Repetir no histórico mantém a leitura completa.')}</p>
     <label class="linha">{t('Onde rodar')}
-      <select bind:value={config.stt.local_device}>
+      <select bind:value={config.stt.local_device} disabled={motor.busy}>
         <option value="">{t('Automático')}</option>
         {#each status.devices.filter(d => d.id !== 'cpu') as d (d.id)}
           <option value={d.id}>{d.name}</option>
@@ -148,12 +158,25 @@
         <option value="cpu">{t('Só o processador')}</option>
       </select>
     </label>
+    <label class="linha">{t('Threads do processador')}
+      <select bind:value={config.stt.local_threads} disabled={motor.busy}>
+        <option value={0}>{t('Automático')}</option>
+        {#each Array.from({ length: 16 }, (_, i) => i + 1) as count}<option value={count}>{count}</option>{/each}
+      </select>
+    </label>
+    {#key JSON.stringify([config.stt.local_model_path.trim(), installed.map(m => m.id)])}
+      <Calibracao bind:config {installed} />
+    {/key}
     <label class="linha">{t('Soltar a memória depois de')}
       <select bind:value={config.stt.local_idle_minutes}>
         {#each [5, 30, 60] as minutes (minutes)}<option value={minutes}>{t('{tempo} minutos', { tempo: minutes })}</option>{/each}
         <option value={0}>{t('Nunca')}</option>
       </select>
     </label>
+    {#if config.stt.local_idle_minutes > 0}
+      <Chave bind:checked={config.stt.local_adaptive_idle} label={t('Liberar a memória mais cedo')}
+        hint={t('O modelo pode sair da memória antes do prazo se o uso for baixo ou se faltar memória livre.')} />
+    {/if}
     <Chave bind:checked={config.live_text} label={t('Mostrar o texto enquanto falo')} hint={t('A prévia aparece na Faixa, escolhida em Ajustes, e pode mudar até o fim do ditado.')} />
     <details>
       <summary>{t('Usar um arquivo meu')}</summary>

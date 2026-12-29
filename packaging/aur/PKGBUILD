@@ -31,7 +31,7 @@ prepare() {
   mkdir "$pkgname-$pkgver"
   # Só o que se compila: sem resultados de compilação, dependências baixadas nem histórico.
   tar -C "$startdir/../.." --exclude=.git --exclude=node_modules --exclude=./target --exclude=./dist \
-    --exclude=./ui/dist --exclude='./packaging/aur/*' -cf - . | tar -C "$pkgname-$pkgver" -xf -
+    --exclude=./release --exclude=./ui/dist --exclude='./packaging/aur/*' -cf - . | tar -C "$pkgname-$pkgver" -xf -
   cd "$pkgname-$pkgver"
   cargo fetch --locked
   npm --prefix ui ci --no-audit --no-fund

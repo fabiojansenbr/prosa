@@ -4,7 +4,7 @@
 use crate::{
     decode::{Decoded, Failure, Hint, Whisper},
     device::{self, Device, DeviceChoice},
-    ffi,
+    ffi, memory,
     model::plausible,
     segment::{Segmenter, Span, RATE},
     text,
@@ -37,10 +37,63 @@ const MAX_RETRIES: u32 = 5;
 /// quem lê a janela toda é a releitura, e trechos curtos mostram o que ela pular.
 const TOGETHER: usize = 20 * RATE;
 const TOGETHER_WHOLE: usize = 10 * RATE;
-/// Uma leitura mais demorada que isto atrasa as outras: só se faz a que não dá para evitar.
-const SLOW: Duration = Duration::from_millis(1_000);
 /// Demora no fim do ditado que vai para o registro, com o que o motor fez nela.
 const NOTABLE: Duration = Duration::from_secs(2);
+
+/// Limites de trabalho opcional. A leitura de um trecho fechado sempre termina,
+/// a menos que a pessoa cancele o ditado ou o aparelho falhe.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Profile {
+    Fast,
+    #[default]
+    Balanced,
+    Accurate,
+}
+
+impl Profile {
+    fn budget(self) -> Duration {
+        Duration::from_millis(match self {
+            Self::Fast => 500,
+            Self::Balanced => 1_000,
+            Self::Accurate => 2_000,
+        })
+    }
+
+    // Antes da primeira leitura, zero indica custo desconhecido. Até ter
+    // uma medida, poupar a CPU e interromper o rascunho se a fala voltar.
+    fn slow(self, estimate: Duration) -> bool {
+        estimate.is_zero() || estimate > self.budget()
+    }
+
+    fn guess_due(
+        self,
+        estimate: Duration,
+        samples: usize,
+        quiet: usize,
+        elapsed: Duration,
+    ) -> bool {
+        let slow = self.slow(estimate);
+        if quiet >= GUESS_AFTER {
+            return !slow || self != Self::Fast;
+        }
+        // Na fala contínua, usar no máximo um terço do tempo para adiantar o texto.
+        !slow && samples >= RATE && elapsed >= GUESS_EVERY.max(estimate * 2)
+    }
+
+    fn patience(self, purpose: Purpose, ended: bool, full_window: bool) -> Duration {
+        let whole = matches!(
+            purpose,
+            Purpose::Reread { whole: true } | Purpose::Commit { whole: true }
+        );
+        if full_window || (whole && self != Self::Fast) {
+            Duration::MAX
+        } else if ended || whole {
+            self.budget()
+        } else {
+            self.budget() * 2
+        }
+    }
+}
 
 #[derive(Debug, Clone, Default)]
 pub struct Options {
@@ -49,6 +102,10 @@ pub struct Options {
     pub threads: usize,
     /// Solta a memória do modelo depois deste tempo sem uso. Ele volta sozinho no ditado seguinte.
     pub idle_unload: Option<Duration>,
+    /// Pode antecipar a descarga em função do uso recente e da pressão de memória.
+    pub adaptive_idle: bool,
+    /// Quanto trabalho extra aceitar enquanto há tempo.
+    pub profile: Profile,
     /// Só para testes: a placa falha depois de tantas leituras, uma vez.
     #[doc(hidden)]
     pub break_gpu_after: Option<usize>,
@@ -79,9 +136,75 @@ pub struct Speed {
 
 /// Um modelo aberto. Soltar o valor fecha o modelo.
 pub struct Engine {
-    requests: Option<Sender<Request>>,
-    worker: Option<JoinHandle<()>>,
+    control: Arc<Control>,
+}
+
+/// Um ditado pode reter o motor anterior depois da troca nas preferências.
+/// O grupo guarda só o controle da thread. Soltar o motor ainda a encerra,
+/// inclusive quando a última referência é solta num callback da própria thread.
+#[derive(Default)]
+pub struct EngineGroup(Mutex<Vec<Arc<Control>>>);
+
+impl EngineGroup {
+    pub const fn new() -> Self {
+        Self(Mutex::new(Vec::new()))
+    }
+
+    /// O chamador serializa a abertura de modelos com o encerramento do grupo.
+    pub fn track(&self, engine: &Engine) {
+        let mut controls = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        controls.retain(|c| {
+            !c.worker
+                .try_lock()
+                .is_ok_and(|slot| slot.as_ref().is_none_or(JoinHandle::is_finished))
+        });
+        controls.push(Arc::clone(&engine.control));
+    }
+
+    /// Cancelar também os ditados que ainda esperam áudio e aguardar o fim
+    /// das threads antes de devolver as bibliotecas nativas ao sistema.
+    pub fn shutdown(&self) {
+        // Outro pedido de saída simultâneo também precisa aguardar as threads.
+        let running = self
+            .0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        for control in &running {
+            control.stop();
+        }
+        for control in running {
+            control.join();
+        }
+    }
+}
+
+struct Control {
+    requests: Mutex<Option<Sender<Request>>>,
+    worker: Mutex<Option<JoinHandle<()>>>,
+    thread: thread::ThreadId,
     status: Arc<Status>,
+}
+
+impl Control {
+    fn stop(&self) {
+        // Fechar a fila sob a mesma trava do envio. Nenhum pedido novo
+        // pode ser aceito depois que a thread ociosa acordar para sair.
+        let mut requests = self.requests.lock().unwrap_or_else(PoisonError::into_inner);
+        self.status.closing.store(true, Ordering::Release);
+        *requests = None;
+    }
+
+    fn join(&self) {
+        // O callback de texto parcial pode soltar a última referência.
+        if thread::current().id() == self.thread {
+            return;
+        }
+        let mut slot = self.worker.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(worker) = slot.take() {
+            let _ = worker.join();
+        }
+    }
 }
 
 struct Status {
@@ -100,9 +223,19 @@ impl Status {
 }
 
 enum Request {
-    Warm(Sender<Result<Speed>>),
+    Warm {
+        waiting: fn() -> bool,
+        reply: Sender<Result<Option<Speed>>>,
+    },
     Unload,
     Run(Job),
+}
+
+/// O texto e as grafias que tiveram ao menos uma leitura local incerta.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Recognition {
+    pub text: String,
+    pub weak_terms: Vec<String>,
 }
 
 struct Job {
@@ -112,7 +245,7 @@ struct Job {
     partial: Option<OnPartial>,
     /// Áudio que já chegou inteiro: usa trechos longos e não adianta nada.
     whole: bool,
-    reply: Sender<Result<String>>,
+    reply: Sender<Result<Recognition>>,
 }
 
 enum Audio {
@@ -175,36 +308,53 @@ impl Engine {
                 }
             })
             .map_err(|_| Error::Internal)?;
-        let status = opened.recv().map_err(|_| Error::Internal)??;
+        let status = match opened.recv().unwrap_or(Err(Error::Internal)) {
+            Ok(status) => status,
+            Err(error) => {
+                let _ = worker.join();
+                return Err(error);
+            }
+        };
         Ok(Self {
-            requests: Some(requests),
-            worker: Some(worker),
-            status,
+            control: Arc::new(Control {
+                requests: Mutex::new(Some(requests)),
+                thread: worker.thread().id(),
+                worker: Mutex::new(Some(worker)),
+                status,
+            }),
         })
     }
 
     /// Aparelho em uso. Pode virar o processador se a placa falhar no meio do caminho.
     pub fn device(&self) -> Device {
-        self.status.device().clone()
+        self.control.status.device().clone()
     }
 
     /// O processador está fazendo o trabalho de uma placa que falhou ou ficou sem memória? O motor
     /// tenta a placa de novo sozinho; até lá, um modelo pesado fica lento, e vale avisar a pessoa.
     pub fn is_fallback(&self) -> bool {
-        self.status.fallback.load(Ordering::Relaxed)
+        self.control.status.fallback.load(Ordering::Relaxed)
     }
 
     /// O modelo está na memória agora?
     pub fn is_loaded(&self) -> bool {
-        let alive = self.worker.as_ref().is_some_and(|w| !w.is_finished());
-        alive && self.status.loaded.load(Ordering::Relaxed)
+        !self.control.status.closing.load(Ordering::Acquire)
+            && self.control.status.loaded.load(Ordering::Relaxed)
     }
 
     /// Prepara a placa e faz uma primeira volta, para que o primeiro ditado não espere por isso.
     /// Bloqueia; chame numa thread.
     pub fn warm_up(&self) -> Result<Speed> {
+        self.warm_up_until(|| false)?.ok_or(Error::Internal)
+    }
+
+    /// Aquece como em [Self::warm_up], mas libera a CPU primária antes de
+    /// cada volta se já houver fala à espera. Nesse caso não há medição
+    /// estável para comparar modelos. A consulta roda na thread do modelo,
+    /// deve ser breve e não pode esperar pelo próprio motor.
+    pub fn warm_up_until(&self, waiting: fn() -> bool) -> Result<Option<Speed>> {
         let (reply, answer) = mpsc::channel();
-        self.send(Request::Warm(reply))?;
+        self.send(Request::Warm { waiting, reply })?;
         answer.recv().map_err(|_| Error::Internal)?
     }
 
@@ -227,13 +377,23 @@ impl Engine {
 
     /// Releitura manual do áudio salvo com a janela completa do Whisper.
     pub fn retranscribe(&self, pcm: &[f32], d: &Dictation, cancel: &AtomicBool) -> Result<String> {
+        self.recognize(pcm, d, cancel, true).map(|r| r.text)
+    }
+
+    pub fn recognize(
+        &self,
+        pcm: &[f32],
+        d: &Dictation,
+        cancel: &AtomicBool,
+        full_window: bool,
+    ) -> Result<Recognition> {
         let settings = Settings {
-            full_window: true,
+            full_window,
             ..Settings::new(d)
         };
         let stream = self.start(settings, None, true)?;
         stream.push(pcm);
-        stream.finish(cancel)
+        stream.finish_with_terms(cancel)
     }
 
     fn start(&self, settings: Settings, partial: Option<OnPartial>, whole: bool) -> Result<Stream> {
@@ -256,19 +416,21 @@ impl Engine {
     }
 
     fn send(&self, request: Request) -> Result<()> {
-        let requests = self.requests.as_ref().ok_or(Error::Internal)?;
-        requests.send(request).map_err(|_| Error::Internal)
+        self.control
+            .requests
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_ref()
+            .ok_or(Error::Cancelled)?
+            .send(request)
+            .map_err(|_| Error::Internal)
     }
 }
 
 impl Drop for Engine {
     fn drop(&mut self) {
-        // Fechar a fila encerra a thread; esperar por ela garante que a memória já foi solta.
-        self.status.closing.store(true, Ordering::Relaxed);
-        self.requests = None;
-        if let Some(worker) = self.worker.take() {
-            let _ = worker.join();
-        }
+        self.control.stop();
+        self.control.join();
     }
 }
 
@@ -276,7 +438,7 @@ impl Drop for Engine {
 pub struct Stream {
     audio: Sender<Audio>,
     cancel: Arc<AtomicBool>,
-    answer: Receiver<Result<String>>,
+    answer: Receiver<Result<Recognition>>,
 }
 
 impl Stream {
@@ -293,6 +455,10 @@ impl Stream {
 
     /// Encerra e espera o texto final. `cancel` interrompe a espera.
     pub fn finish(self, cancel: &AtomicBool) -> Result<String> {
+        self.finish_with_terms(cancel).map(|r| r.text)
+    }
+
+    pub fn finish_with_terms(self, cancel: &AtomicBool) -> Result<Recognition> {
         let _ = self.audio.send(Audio::End);
         loop {
             match self.answer.recv_timeout(POLL) {
@@ -322,8 +488,37 @@ pub struct Feeder(Sender<Audio>);
 
 impl Feeder {
     pub fn push(&self, pcm: &[f32]) {
-        let _ = self.0.send(Audio::Samples(pcm.to_vec()));
+        self.push_owned(pcm.to_vec());
     }
+
+    /// Transfere o bloco já preparado sem copiar as amostras outra vez.
+    pub fn push_owned(&self, pcm: Vec<f32>) {
+        let _ = self.0.send(Audio::Samples(pcm));
+    }
+}
+
+// Whisper::open já passou o silêncio pelo codificador. Na CPU primária,
+// a primeira leitura de fala também pode ensinar o custo ao motor.
+// Uma volta iniciada sempre termina. A terceira mede o motor aquecido.
+fn warm_passes(
+    cpu: bool,
+    waiting: impl Fn() -> bool,
+    mut run: impl FnMut() -> std::result::Result<(), Failure>,
+) -> std::result::Result<Option<Speed>, Failure> {
+    if cpu && waiting() {
+        return Ok(None);
+    }
+    for _ in 0..2 {
+        run()?;
+        if cpu && waiting() {
+            return Ok(None);
+        }
+    }
+    let started = Instant::now();
+    run()?;
+    Ok(Some(Speed {
+        five_seconds: started.elapsed(),
+    }))
 }
 
 struct Worker {
@@ -334,6 +529,12 @@ struct Worker {
     /// Quando tentar de novo a placa que falhou, e quantas vezes isso já foi marcado.
     retry_at: Option<Instant>,
     retries: u32,
+}
+
+impl Drop for Worker {
+    fn drop(&mut self) {
+        self.status.loaded.store(false, Ordering::Release);
+    }
 }
 
 impl Worker {
@@ -415,23 +616,38 @@ impl Worker {
 
     /// Ninguém está ditando: hora boa para voltar à placa.
     fn try_card_again(&mut self) {
+        if self.status.closing.load(Ordering::Acquire) {
+            return;
+        }
         if self.candidates().first().is_some_and(|d| self.fits(d)) {
             // A primeira volta prepara a placa, para o próximo ditado não esperar por isso.
-            let _ = self.open().and_then(|()| self.warm());
+            let _ = self.open().and_then(|()| self.warm(|| false));
         } else {
             self.rest_card();
         }
     }
 
     fn serve(&mut self, inbox: &Receiver<Request>) {
-        let mut used = Instant::now();
+        let mut usage = memory::Usage::new(Instant::now());
         loop {
-            let open = self.whisper.is_some();
-            let idle = self.options.idle_unload.map(|idle| used + idle);
+            let open = self.whisper.is_some() && !self.status.closing.load(Ordering::Acquire);
+            let idle = if open {
+                usage.deadline(&self.options, memory::pressure)
+            } else {
+                None
+            };
             let next = [idle, self.retry_at].into_iter().flatten().min();
             let request = match next.filter(|_| open) {
                 Some(at) => {
-                    match inbox.recv_timeout(at.saturating_duration_since(Instant::now())) {
+                    let remaining = at.saturating_duration_since(Instant::now());
+                    let wait = if self.options.adaptive_idle && idle.is_some() {
+                        remaining.min(memory::CHECK)
+                    } else {
+                        remaining
+                    };
+                    match inbox.recv_timeout(wait) {
+                        // Reavaliar a memória sem reiniciar o relógio de ociosidade.
+                        Err(RecvTimeoutError::Timeout) if wait < remaining => continue,
                         Err(RecvTimeoutError::Timeout) if idle == Some(at) => {
                             self.close();
                             continue;
@@ -446,14 +662,27 @@ impl Worker {
                 None => inbox.recv().ok(),
             };
             let Some(request) = request else { return };
+            if self.status.closing.load(Ordering::Acquire) {
+                match request {
+                    Request::Warm { reply, .. } => {
+                        let _ = reply.send(Err(Error::Cancelled));
+                    }
+                    Request::Run(job) => {
+                        let _ = job.reply.send(Err(Error::Cancelled));
+                    }
+                    Request::Unload => {}
+                }
+                continue;
+            }
+            let dictated = matches!(request, Request::Run(_));
             self.guard(|worker| match request {
                 Request::Unload => worker.close(),
-                Request::Warm(reply) => {
-                    let _ = reply.send(worker.warm());
+                Request::Warm { waiting, reply } => {
+                    let _ = reply.send(worker.warm(waiting));
                 }
                 Request::Run(job) => worker.run(job),
             });
-            used = Instant::now();
+            usage.finished(Instant::now(), dictated);
         }
     }
 
@@ -471,17 +700,14 @@ impl Worker {
         }
     }
 
-    fn warm(&mut self) -> Result<Speed> {
+    fn warm(&mut self, waiting: fn() -> bool) -> Result<Option<Speed>> {
         self.ready()?;
         loop {
+            let cpu = self.status.device().index.is_none()
+                && !self.status.fallback.load(Ordering::Relaxed);
             let whisper = self.whisper.as_mut().ok_or(Error::Internal)?;
-            // A primeira volta compila os programas da placa; só a segunda mede.
-            if whisper.warm().and_then(|_| whisper.warm()).is_ok() {
-                let started = Instant::now();
-                if whisper.warm().is_ok() {
-                    let five_seconds = started.elapsed();
-                    return Ok(Speed { five_seconds });
-                }
+            if let Ok(speed) = warm_passes(cpu, waiting, || whisper.warm()) {
+                return Ok(speed);
             }
             self.give_up_on_device()?;
         }
@@ -519,6 +745,7 @@ impl Worker {
             shown: String::new(),
             looked: Instant::now(),
             reads: vec![],
+            weak_terms: vec![],
         };
         let result = self
             .ready()
@@ -530,7 +757,10 @@ impl Worker {
         let text = dictated.transcript.text();
         let _ = job.reply.send(match result {
             Ok(()) if text.is_empty() => Err(Error::NoSpeech),
-            Ok(()) => Ok(text),
+            Ok(()) => Ok(Recognition {
+                text,
+                weak_terms: dictated.weak_terms,
+            }),
             Err(e) => Err(e),
         });
     }
@@ -593,7 +823,7 @@ impl Worker {
 
     fn is_slow(&self, span: Span) -> bool {
         let whisper = self.whisper.as_ref();
-        whisper.is_some_and(|w| w.estimate(span.end - span.start) > SLOW)
+        whisper.is_some_and(|w| self.options.profile.slow(w.estimate(span.end - span.start)))
     }
 
     /// Adiantar o texto do trecho em aberto: numa pausa ele pode já ser o final, e no meio da fala
@@ -606,10 +836,12 @@ impl Worker {
             return false;
         };
         let long = span.end - span.start;
-        // No máximo um terço do tempo, para não esquentar o computador à toa.
-        let rest = GUESS_EVERY.max(whisper.estimate(long) * 2);
-        let due = out.looked.elapsed() >= rest && long >= RATE && !self.is_slow(span);
-        live.segmenter.quiet() >= GUESS_AFTER || due
+        self.options.profile.guess_due(
+            whisper.estimate(long),
+            long,
+            live.segmenter.quiet(),
+            out.looked.elapsed(),
+        )
     }
 
     fn guess(&mut self, live: &mut Live, out: &mut Dictated, span: Span) -> Result<()> {
@@ -659,6 +891,7 @@ impl Worker {
         out.beyond = out.draft.take_if(|d| ahead(d)).map(|(_, done)| done.text);
         if !done.text.is_empty() {
             out.language = done.language;
+            out.remember(done.weak_terms);
             out.transcript.add(span, done.text);
         }
         out.show();
@@ -675,7 +908,12 @@ impl Worker {
             return Ok(false);
         }
         match self.read(live, out, &reading, Purpose::Reread { whole }) {
-            Ok(done) => out.transcript.revise(&reading, &done.text),
+            Ok(done) => {
+                if !done.text.is_empty() {
+                    out.remember(done.weak_terms);
+                }
+                out.transcript.revise(&reading, &done.text);
+            }
             Err(Failure::Stopped) if live.cancelled() => return Err(Error::Cancelled),
             Err(Failure::Stopped) => {}
             Err(Failure::Device) => self.give_up_on_device()?,
@@ -703,11 +941,12 @@ impl Worker {
             before: &reading.before,
             languages: &out.settings.languages,
             language: out.language,
-            patience: match purpose {
-                Purpose::Reread { whole: true } | Purpose::Commit { whole: true } => Duration::MAX,
-                _ if live.ended.is_none() => SLOW * 2,
-                _ => SLOW,
-            },
+            profile: self.options.profile,
+            patience: self.options.profile.patience(
+                purpose,
+                live.ended.is_some(),
+                out.settings.full_window,
+            ),
         };
         let draft = match (&out.draft, purpose) {
             (_, Purpose::Reread { .. }) => &[],
@@ -802,7 +1041,7 @@ impl Live {
     }
 
     fn drain(&mut self) {
-        while self.ended.is_none() {
+        while self.ended.is_none() && !self.cancelled() {
             match self.inbox.try_recv() {
                 Ok(audio) => self.take(audio),
                 Err(TryRecvError::Empty) => return,
@@ -844,9 +1083,21 @@ struct Dictated {
     shown: String,
     looked: Instant,
     reads: Vec<Read>,
+    weak_terms: Vec<String>,
 }
 
 impl Dictated {
+    fn remember(&mut self, terms: Vec<String>) {
+        for term in terms {
+            if self.weak_terms.len() >= 32 {
+                break;
+            }
+            if !self.weak_terms.contains(&term) {
+                self.weak_terms.push(term);
+            }
+        }
+    }
+
     fn show(&mut self) {
         let Some(partial) = &mut self.partial else {
             return;
@@ -883,5 +1134,259 @@ impl Dictated {
             } = r;
             eprintln!("  {purpose:?}: {sound:.1?} de som em {took:.0?} {again}");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn prepared_audio_keeps_its_allocation_until_consumed() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let feeder = Feeder(tx);
+        let pcm = vec![0.2, -0.3, 0.7];
+        let storage = pcm.as_ptr();
+        feeder.push_owned(pcm);
+        let Audio::Samples(received) = rx.recv().unwrap() else {
+            panic!("expected samples")
+        };
+        assert_eq!(received.as_ptr(), storage);
+        assert_eq!(received, [0.2, -0.3, 0.7]);
+        drop(rx);
+        feeder.push_owned(received);
+    }
+
+    #[test]
+    fn startup_checks_for_speech_before_each_primary_cpu_pass() {
+        use std::cell::Cell;
+        for (cpu, requested_at, expected) in [
+            (true, 0, 0),
+            (true, 1, 1),
+            (true, 2, 2),
+            (true, 3, 3),
+            (false, 0, 3),
+        ] {
+            let done = Cell::new(0);
+            let measured = warm_passes(
+                cpu,
+                || done.get() >= requested_at,
+                || {
+                    done.set(done.get() + 1);
+                    Ok(())
+                },
+            )
+            .unwrap();
+            assert_eq!(done.get(), expected);
+            assert_eq!(measured.is_some(), expected == 3);
+        }
+    }
+
+    #[test]
+    fn speech_arriving_during_a_pass_does_not_mask_a_device_failure() {
+        use std::cell::Cell;
+        for cpu in [true, false] {
+            let waiting = Cell::new(false);
+            let failed = warm_passes(
+                cpu,
+                || waiting.get(),
+                || {
+                    waiting.set(true);
+                    Err(Failure::Device)
+                },
+            );
+            assert!(matches!(failed, Err(Failure::Device)));
+        }
+    }
+
+    #[test]
+    fn cold_engine_waits_for_a_pause_before_speculating() {
+        for profile in [Profile::Fast, Profile::Balanced, Profile::Accurate] {
+            let due = |quiet| profile.guess_due(Duration::ZERO, RATE, quiet, GUESS_EVERY);
+            assert!(!due(0));
+            assert_eq!(due(GUESS_AFTER), profile != Profile::Fast);
+        }
+    }
+
+    #[test]
+    fn shutdown_waits_for_retained_engines_and_does_not_keep_old_ones_alive() {
+        let group = EngineGroup::new();
+        let start = || {
+            let mut engine = Worker::new(PathBuf::new(), Options::default());
+            let status = Arc::clone(&engine.status);
+            let (requests, inbox) = mpsc::channel();
+            let (done, finished) = mpsc::channel();
+            let worker = thread::spawn(move || {
+                engine.serve(&inbox);
+                drop(engine);
+                done.send(()).unwrap();
+            });
+            let engine = Engine {
+                control: Arc::new(Control {
+                    requests: Mutex::new(Some(requests)),
+                    thread: worker.thread().id(),
+                    worker: Mutex::new(Some(worker)),
+                    status,
+                }),
+            };
+            group.track(&engine);
+            (Arc::new(engine), finished)
+        };
+        let (old, released) = start();
+        drop(old);
+        assert_eq!(released.try_recv(), Ok(()));
+        let (first, ended) = start();
+        let (second, also_ended) = start();
+        assert_eq!(group.0.lock().unwrap().len(), 2);
+        group.shutdown();
+        assert_eq!(ended.try_recv(), Ok(()));
+        assert_eq!(also_ended.try_recv(), Ok(()));
+        assert_eq!(first.warm_up().unwrap_err(), Error::Cancelled);
+        assert_eq!(second.warm_up().unwrap_err(), Error::Cancelled);
+        group.shutdown();
+    }
+
+    fn phrase() -> Vec<f32> {
+        include_bytes!("../tests/audio/fala3.wav")[44..]
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|&bytes| f32::from(i16::from_le_bytes(bytes)) / 32_768.0)
+            .collect()
+    }
+
+    #[test]
+    #[ignore = "requer PROSA_TEST_MODEL com o modelo small-q8_0"]
+    fn pending_cpu_dictation_learns_cost_from_real_speech() {
+        let path = std::env::var_os("PROSA_TEST_MODEL").unwrap();
+        let options = Options {
+            device: DeviceChoice::Cpu,
+            threads: 2,
+            ..Options::default()
+        };
+        let mut worker = Worker::new(path.into(), options);
+        assert!(worker.warm(|| true).unwrap().is_none());
+        let estimate = |w: &Worker| w.whisper.as_ref().unwrap().estimate(RATE);
+        assert!(estimate(&worker).is_zero());
+        let dictate = |w: &mut Worker, pcm| {
+            let (tx, audio) = mpsc::channel();
+            let (reply, result) = mpsc::channel();
+            tx.send(Audio::Samples(pcm)).unwrap();
+            tx.send(Audio::End).unwrap();
+            w.run(Job {
+                settings: Settings::new(&Dictation {
+                    languages: vec!["pt".into()],
+                    ..Dictation::default()
+                }),
+                audio,
+                cancel: Arc::default(),
+                partial: None,
+                whole: false,
+                reply,
+            });
+            result.recv().unwrap()
+        };
+        assert_eq!(dictate(&mut worker, vec![0.; RATE]), Err(Error::NoSpeech));
+        assert!(estimate(&worker).is_zero());
+        let result = dictate(&mut worker, phrase()).unwrap();
+        assert!(result.text.contains("maior ilha do mar"), "{result:?}");
+        assert!(!estimate(&worker).is_zero());
+        assert!(worker.warm(|| false).unwrap().is_some());
+    }
+
+    #[test]
+    #[ignore = "requer PROSA_TEST_MODEL com o modelo small-q8_0"]
+    fn profiles_keep_speech_and_the_same_manual_replay_after_cancellation() {
+        let path = std::env::var_os("PROSA_TEST_MODEL").unwrap();
+        let audio = phrase();
+        let dictation = Dictation {
+            languages: vec!["pt".into()],
+            words: vec!["Sicília".into(), "Mediterrâneo".into()],
+        };
+        let mut reference = None;
+        for profile in [Profile::Balanced, Profile::Fast, Profile::Accurate] {
+            let options = Options {
+                device: DeviceChoice::Cpu,
+                profile,
+                adaptive_idle: true,
+                idle_unload: Some(Duration::from_secs(120)),
+                ..Options::default()
+            };
+            let engine = Engine::load(Path::new(&path), options).unwrap();
+            engine.warm_up().unwrap();
+            let (shown, partial) = mpsc::channel();
+            let mut stream = engine
+                .start_stream(
+                    &dictation,
+                    Some(Box::new(move |text| {
+                        if !text.is_empty() {
+                            let _ = shown.send(());
+                        }
+                    })),
+                )
+                .unwrap();
+            // Esperar uma leitura real e manter o canal de áudio aberto. Assim só
+            // o cancelamento pode encerrar este ditado, não a queda do último emissor.
+            let feeder = stream.feeder();
+            stream.push(&audio);
+            stream.push(&vec![0.0; RATE * 2]);
+            let timeout = Duration::from_secs(90);
+            partial
+                .recv_timeout(timeout)
+                .expect("o ditado precisa estar em andamento");
+            // cancel consome o stream. Conservar a resposta do próprio motor para conferi-la.
+            let answer = std::mem::replace(&mut stream.answer, mpsc::channel().1);
+            stream.cancel();
+            assert_eq!(
+                answer.recv_timeout(timeout),
+                Ok(Err(Error::Cancelled)),
+                "{profile:?}"
+            );
+            drop(feeder);
+            let stop = AtomicBool::new(false);
+            let raw = engine.transcribe(&audio, &dictation, &stop).unwrap();
+            assert!(raw.contains("maior ilha do mar"), "{profile:?}: {raw}");
+            let replay = engine.retranscribe(&audio, &dictation, &stop).unwrap();
+            assert!(
+                replay.contains("maior ilha do mar"),
+                "{profile:?}: {replay}"
+            );
+            assert_eq!(&replay, reference.get_or_insert_with(|| replay.clone()));
+        }
+    }
+
+    #[test]
+    fn profiles_gate_drafts_but_leave_closed_audio_and_history_available() {
+        use Profile::*;
+        assert_eq!(Options::default().profile, Balanced);
+        assert!(!Options::default().adaptive_idle);
+        let ms = Duration::from_millis;
+        let due = |profile: Profile, estimate| profile.guess_due(ms(estimate), RATE, 0, ms(5000));
+        assert!(due(Fast, 500));
+        assert!(!due(Fast, 501));
+        assert!(due(Balanced, 501));
+        assert!(due(Balanced, 1000));
+        assert!(!due(Balanced, 1001));
+        assert!(due(Accurate, 2000));
+        assert!(!due(Accurate, 2001));
+        assert!(!Balanced.guess_due(ms(100), RATE, 0, ms(899)));
+        assert!(Balanced.guess_due(ms(100), RATE, 0, ms(900)));
+        assert!(!Balanced.guess_due(ms(700), RATE, 0, ms(1399)));
+        assert!(Balanced.guess_due(ms(700), RATE, 0, ms(1400)));
+        assert!(Balanced.guess_due(ms(1500), RATE, 3, ms(0)));
+        assert!(!Fast.guess_due(ms(1500), RATE, 3, ms(0)));
+        let live = Purpose::Commit { whole: false };
+        let wav = Purpose::Commit { whole: true };
+        for (profile, limit) in [(Fast, 500), (Balanced, 1000), (Accurate, 2000)] {
+            assert_eq!(profile.patience(live, false, false), ms(limit * 2));
+            assert_eq!(profile.patience(live, true, false), ms(limit));
+            assert_eq!(profile.patience(wav, true, true), Duration::MAX);
+            assert_eq!(
+                profile.patience(Purpose::Reread { whole: true }, true, true),
+                Duration::MAX
+            );
+        }
+        assert_eq!(Balanced.patience(wav, true, false), Duration::MAX);
+        assert_eq!(Fast.patience(wav, true, false), ms(500));
     }
 }

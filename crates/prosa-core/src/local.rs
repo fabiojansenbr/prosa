@@ -1,8 +1,9 @@
 //! O Whisper dentro do Prosa: um motor só, que fica aberto entre um ditado e outro.
 use prosa_i18n::t;
+pub mod calibration;
 mod guard;
 use crate::{
-    config::{SttConfig, SttKind},
+    config::{LocalProfile, SttConfig, SttKind},
     Error, Result,
 };
 use prosa_local::{
@@ -21,12 +22,50 @@ use std::{
 
 static DIR: OnceLock<PathBuf> = OnceLock::new();
 static OPEN: Mutex<Option<Open>> = Mutex::new(None);
+static ENGINES: prosa_local::EngineGroup = prosa_local::EngineGroup::new();
 
-/// O motor aberto e as preferências com que foi aberto.
-struct Open {
+/// A identidade do motor inclui apenas ajustes que mudam o carregamento.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Settings {
     path: PathBuf,
     device: DeviceChoice,
     idle_minutes: u32,
+    adaptive_idle: bool,
+    threads: usize,
+    profile: LocalProfile,
+}
+
+impl Settings {
+    fn new(cfg: &SttConfig) -> Result<Self> {
+        Ok(Self {
+            path: file(cfg)?,
+            device: choice(cfg),
+            idle_minutes: cfg.local_idle_minutes,
+            adaptive_idle: cfg.local_idle_minutes > 0 && cfg.local_adaptive_idle,
+            threads: cfg.local_threads.min(16),
+            profile: cfg.local_profile,
+        })
+    }
+
+    fn options(&self) -> Options {
+        let idle = Duration::from_secs(60 * u64::from(self.idle_minutes));
+        Options {
+            device: self.device.clone(),
+            threads: self.threads,
+            idle_unload: (!idle.is_zero()).then_some(idle),
+            adaptive_idle: self.adaptive_idle,
+            profile: match self.profile {
+                LocalProfile::Fast => prosa_local::Profile::Fast,
+                LocalProfile::Balanced => prosa_local::Profile::Balanced,
+                LocalProfile::Accurate => prosa_local::Profile::Accurate,
+            },
+            ..Options::default()
+        }
+    }
+}
+
+struct Open {
+    settings: Settings,
     engine: Arc<Engine>,
     /// Modelo do catálogo, se não for um arquivo próprio.
     model: Option<&'static Model>,
@@ -41,7 +80,7 @@ impl Open {
         let lighter = falling.and_then(Model::lighter).map(|m| m.id);
         State {
             device: Some(self.engine.device().id),
-            from: Some((self.path.clone(), self.device.clone())),
+            from: Some(self.settings.clone()),
             lighter: self.lighter.or(lighter),
             ..State::default()
         }
@@ -118,7 +157,7 @@ static DEVICES: OnceLock<Vec<prosa_local::Device>> = OnceLock::new();
 pub struct State {
     pub device: Option<String>,
     /// O arquivo e o aparelho pedidos quando este modelo foi aberto.
-    from: Option<(PathBuf, DeviceChoice)>,
+    from: Option<Settings>,
     pub opening: bool,
     pub lighter: Option<&'static str>,
     pub error: Option<String>,
@@ -148,7 +187,7 @@ pub fn state() -> State {
 
 /// O que está aberto é o que `cfg` pede? Durante um ditado, a troca de modelo fica esperando.
 pub fn serves(state: &State, cfg: &SttConfig) -> bool {
-    let wanted = file(cfg).ok().map(|path| (path, choice(cfg)));
+    let wanted = Settings::new(cfg).ok();
     cfg.kind == SttKind::Local && wanted.is_some() && state.from == wanted
 }
 
@@ -210,6 +249,7 @@ pub fn reserve(cfg: &mut SttConfig) -> Option<Reservation> {
         return None;
     }
     *lock(&USERS) += 1;
+    calibration::cancel();
     if let Some(model) = chosen(cfg) {
         cfg.model = model.id.into();
     }
@@ -231,7 +271,7 @@ pub fn delete(model: &Model) -> Result<()> {
         return Err(busy());
     }
     let path = dir().join(model.file);
-    if open.as_ref().is_some_and(|o| o.path == path) {
+    if open.as_ref().is_some_and(|o| o.settings.path == path) {
         *open = None;
         publish(State::default());
     }
@@ -279,13 +319,16 @@ pub fn refresh() {
 /// O fim da sessão pode dar pouco tempo ao app para sair.
 pub fn closing() {
     CLOSING.store(true, Ordering::Release);
+    calibration::cancel();
     guard::close();
 }
 
 pub fn shutdown() {
     closing();
     // A destruição das bibliotecas do sistema não pode coincidir com Engine::load.
-    *lock(&OPEN) = None;
+    let last = lock(&OPEN).take();
+    ENGINES.shutdown();
+    drop(last);
 }
 
 fn suggestion(model: Option<&Model>, elapsed: Duration) -> Option<&'static str> {
@@ -312,14 +355,9 @@ fn ensure(open: &mut Option<Open>, cfg: &SttConfig) -> Result<Arc<Engine>> {
     if CLOSING.load(Ordering::Acquire) {
         return Err(Error::Cancelled);
     }
-    let path = file(cfg)?;
-    let device = choice(cfg);
+    let settings = Settings::new(cfg)?;
     if let Some(o) = open.as_ref() {
-        if o.path == path
-            && o.device == device
-            && o.idle_minutes == cfg.local_idle_minutes
-            && o.engine.is_loaded()
-        {
+        if o.settings == settings && o.engine.is_loaded() {
             return Ok(Arc::clone(&o.engine));
         }
     }
@@ -329,35 +367,33 @@ fn ensure(open: &mut Option<Open>, cfg: &SttConfig) -> Result<Arc<Engine>> {
     });
     *open = None;
     let load = || -> Result<_> {
+        let path = &settings.path;
         if !path.is_file() {
             return Err(Error::NotConfigured(
                 t!("não encontrei o arquivo do modelo. Escolha outro em Modelos").into(),
             ));
         }
-        let gpu = device != DeviceChoice::Cpu;
+        let gpu = settings.device != DeviceChoice::Cpu;
         if gpu {
             detect()?;
         }
         let _guard = guard::protect(gpu && devices().iter().any(|d| d.id != "cpu"))?;
-        let idle = Duration::from_secs(60 * u64::from(cfg.local_idle_minutes));
-        let options = Options {
-            device: device.clone(),
-            idle_unload: (!idle.is_zero()).then_some(idle),
-            ..Options::default()
-        };
+        let options = settings.options();
         let model = chosen(cfg);
         if let Some(model) = model.filter(|_| fell_back()) {
             // O Prosa caiu com o modelo em uso: a causa também pode ser o arquivo.
             prosa_local::verify(model, dir())?;
         }
-        let engine = Engine::load(&path, options).inspect_err(|e| {
+        let engine = Engine::load(path, options).inspect_err(|e| {
             if let (prosa_local::Error::BadModel, Some(model)) = (e, model) {
                 // Se estiver danificado, é apagado, e a tela oferece baixar de novo.
                 let _ = prosa_local::verify(model, dir());
             }
         });
         let engine = Arc::new(engine?);
-        let speed = engine.warm_up()?;
+        // OPEN fica reservado até o fim desta função. Se um ditado chegar
+        // enquanto o modelo abre, não o prender às voltas de medição na CPU.
+        let speed = engine.warm_up_until(|| *lock(&USERS) != 0)?;
         Ok((engine, speed))
     };
     let (engine, speed) = load().inspect_err(|e| {
@@ -367,13 +403,12 @@ fn ensure(open: &mut Option<Open>, cfg: &SttConfig) -> Result<Arc<Engine>> {
         });
     })?;
     let model = chosen(cfg);
+    ENGINES.track(&engine);
     let now = Open {
-        path,
-        device,
-        idle_minutes: cfg.local_idle_minutes,
+        settings,
         engine: Arc::clone(&engine),
         model,
-        lighter: suggestion(model, speed.five_seconds),
+        lighter: speed.and_then(|s| suggestion(model, s.five_seconds)),
     };
     publish(now.state());
     *open = Some(now);
@@ -419,6 +454,10 @@ impl Live {
     pub fn finish(self, cancel: &AtomicBool) -> Result<String> {
         Ok(self.stream.finish(cancel)?)
     }
+
+    pub(crate) fn finish_with_terms(self, cancel: &AtomicBool) -> Result<prosa_local::Recognition> {
+        Ok(self.stream.finish_with_terms(cancel)?)
+    }
 }
 
 /// Um áudio já gravado inteiro.
@@ -429,15 +468,11 @@ pub(crate) fn transcribe(
     languages: &[String],
     cancel: &AtomicBool,
     replay: bool,
-) -> Result<String> {
+) -> Result<prosa_local::Recognition> {
     let engine = engine(cfg, cancel)?;
     let _guard = guard::protect(engine.device().id != "cpu")?;
     let d = dictation(languages, words);
-    Ok(if replay {
-        engine.retranscribe(pcm, &d, cancel)?
-    } else {
-        engine.transcribe(pcm, &d, cancel)?
-    })
+    Ok(engine.recognize(pcm, &d, cancel, replay)?)
 }
 
 #[cfg(test)]
@@ -466,7 +501,7 @@ mod tests {
         };
         let state = State {
             device: Some("cpu".into()),
-            from: Some(("/a.bin".into(), DeviceChoice::Cpu)),
+            from: Some(Settings::new(&cfg("/a.bin", "cpu")).unwrap()),
             ..State::default()
         };
         assert!(serves(&state, &cfg("/a.bin", "cpu")));
@@ -477,6 +512,52 @@ mod tests {
             ..cfg("/a.bin", "cpu")
         };
         assert!(!serves(&state, &cloud));
+    }
+
+    #[test]
+    fn preferred_threads_profile_and_memory_invalidate_open_model() {
+        let cfg = SttConfig {
+            local_model_path: "/modelo.bin".into(),
+            local_device: "cpu".into(),
+            ..SttConfig::default()
+        };
+        let state = State {
+            from: Some(Settings::new(&cfg).unwrap()),
+            ..State::default()
+        };
+        for different in [
+            SttConfig {
+                local_threads: 3,
+                ..cfg.clone()
+            },
+            SttConfig {
+                local_profile: LocalProfile::Fast,
+                ..cfg.clone()
+            },
+            SttConfig {
+                local_adaptive_idle: true,
+                ..cfg.clone()
+            },
+            SttConfig {
+                local_idle_minutes: 0,
+                ..cfg.clone()
+            },
+        ] {
+            assert!(!serves(&state, &different));
+        }
+        let settings = Settings::new(&SttConfig {
+            local_threads: usize::MAX,
+            local_idle_minutes: 0,
+            local_adaptive_idle: true,
+            local_profile: LocalProfile::Accurate,
+            ..cfg
+        })
+        .unwrap();
+        let opts = settings.options();
+        assert_eq!(opts.threads, 16);
+        assert_eq!(opts.profile, prosa_local::Profile::Accurate);
+        assert!(!opts.adaptive_idle);
+        assert_eq!(opts.idle_unload, None);
     }
 
     #[test]

@@ -4,6 +4,9 @@
 #include "ggml-backend.h"
 #ifdef GGML_USE_VULKAN
 #    include "ggml-vulkan.h"
+#    ifdef __linux__
+extern "C" void ggml_vk_prosa_shutdown() noexcept;
+#    endif
 #endif
 
 #include <algorithm>
@@ -19,6 +22,7 @@
 #include <vector>
 
 // Acréscimo nosso ao whisper.cpp; ver vendor/whisper.cpp/PROSA.md.
+int whisper_prosa_mel(struct whisper_context * ctx, const float * pcm, int n, int threads, int audio_ctx);
 bool whisper_prosa_keep_silence(struct whisper_context * ctx);
 bool whisper_prosa_use_silence(struct whisper_context * ctx, int frames);
 int whisper_prosa_encode(struct whisper_context * ctx, int n_threads, ggml_abort_callback abort, void * data);
@@ -69,6 +73,11 @@ static void release_all() {
         whisper_free(c->wctx);
         c->wctx = nullptr;
     }
+#if defined(__linux__) && defined(GGML_USE_VULKAN)
+    // O prazo de espera pode ter vencido. Nunca desmonte a GPU enquanto
+    // outra thread ainda abre, enumera ou libera dispositivos e modelos.
+    if (moving == 0) ggml_vk_prosa_shutdown();
+#endif
 }
 
 // A lista de aparelhos do ggml pode ganhar as placas depois de criada, então quem a percorre se
@@ -122,7 +131,6 @@ static whisper_context * read_model(const char * path, whisper_context_params pa
     loader.context = &file;
     loader.read = [](void * file, void * out, size_t size) {
         // O cabeçalho e o vocabulário são lidos até o fim: um deles pela metade derrubaria o ggml.
-        if (closing && size > 1 << 16) return size;
         static_cast<std::ifstream *>(file)->read((char *) out, size);
         return size;
     };
@@ -158,6 +166,14 @@ template <typename T, typename F> static T guarded(ps_ctx * c, T fail, F f) {
 }
 
 extern "C" {
+
+#if defined(__linux__) && defined(GGML_USE_VULKAN)
+// O driver pode registrar destruidores enquanto enumera as placas. Esperar só
+// no atexit é tarde demais se esses destruidores entrarem na fila depois.
+void ps_before_exit() {
+    release_all();
+}
+#endif
 
 void ps_quiet() {
     whisper_log_set(on_log, nullptr);
@@ -208,12 +224,21 @@ ps_ctx * ps_open(const char * path, int gpu) {
     try {
         std::lock_guard<std::mutex> devices(devices_mutex);
         if (gpu >= 0) find_cards();
+        if (closing) return nullptr;
         static const bool prepared = (prepare_exit(), true);
         auto params = whisper_context_default_params();
         params.use_gpu = gpu >= 0;
         params.gpu_device = std::max(gpu, 0);
         params.flash_attn = true; // o silêncio guardado depende disto
         whisper_context * wctx = read_model(path, params);
+#if defined(__linux__) && defined(GGML_USE_VULKAN)
+        // O primeiro modelo pode ter usado CPU. Na saída normal por retorno
+        // de main, precisamos preceder os destruidores instalados pelo driver.
+        if (gpu >= 0) {
+            static const int after_gpu = atexit(release_all);
+            (void) after_gpu;
+        }
+#endif
         if (!wctx) return nullptr;
         // De novo, por causa do que uma placa só cria com o modelo aberto.
         static const int again = atexit(release_all);
@@ -244,15 +269,7 @@ void ps_close(ps_ctx * c) {
 // Calcula o espectro e o que o codificador vai ler: `audio_ctx` quadros de 20 ms, 0 para 30 s.
 int ps_mel(ps_ctx * c, const float * pcm, int n, int threads, int audio_ctx) {
     return guarded(c, -1, [&](whisper_context * w) {
-        // O whisper.cpp só aceita mudar `audio_ctx` por aqui; parar antes do codificador deixa o
-        // resto do trabalho com `ps_encode` e `ps_decode`.
-        auto params = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
-        params.n_threads = threads;
-        params.language = "en";
-        params.audio_ctx = audio_ctx;
-        params.no_context = true;
-        params.encoder_begin_callback = [](whisper_context *, whisper_state *, void *) { return false; };
-        return whisper_full(w, params, pcm, n);
+        return whisper_prosa_mel(w, pcm, n, threads, audio_ctx);
     });
 }
 

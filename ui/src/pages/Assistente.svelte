@@ -1,12 +1,14 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { invoke } from '@tauri-apps/api/core'
+  import AssistantSource from '../components/AssistantSource.svelte'
   import AssistantSpeech from '../components/AssistantSpeech.svelte'
   import { motor } from '../lib/motor.svelte'
   import AssistantReview from '../components/AssistantReview.svelte'
+  import AssistantAnswer from '../components/AssistantAnswer.svelte'
   import AssistantLibrary from '../components/AssistantLibrary.svelte'
   import { Assistant, type Saved } from '../lib/assistente.svelte'
-  import { origin, localOllama, sessionAI, external, roles, choice, type Choices, type Mode, type Role, autoOutput, outputLabel, withTranslations, type Device, type Preview } from '../lib/assistant'
+  import { origin, localOllama, sessionAI, external, roles, choice, type Choices, type Mode, type Role, selectedOutput, withTranslations, type Device, type Preview } from '../lib/assistant'
   import { isExposed, parseServer } from '../lib/address'
   import { LLM, needsKey, providerName } from '../lib/providers'
   import { app } from '../lib/app.svelte'
@@ -20,8 +22,9 @@
   const s = $derived(session.status)
   let devices = $state<Device[]>([])
   let selection = $state('')
-  const detected = $derived(autoOutput(devices))
-  const output = $derived(selection ? devices.find(d => d.id === selection)?.id : detected?.id)
+  let byApp = $state(false)
+  let supportsApps = $state(false)
+  const output = $derived(selectedOutput(devices, byApp, selection))
   let target = $state('')
   let speech = $state({model:localStorage.getItem('assistant.whisper.model') || '',device:localStorage.getItem('assistant.whisper.device') || 'auto',language:'',terms:''})
   $effect(()=>{
@@ -203,14 +206,31 @@
   const latest = $derived(lines.find(l => l.kind === 'system')?.text ?? '')
   let loaded = $state(false)
   let refreshing = false
+  function changeMode(enabled: boolean) {
+    byApp = enabled
+    selection = ''
+    devices = []
+    loaded = false
+    void refresh()
+  }
   async function refresh() {
-    if (refreshing || (s && s.phase !== 'idle')) return
+    if (refreshing || (s && s.phase !== 'idle') || library || reopening) return
     refreshing = true
+    const applications = byApp
     try {
-      devices = await invoke<Device[]>('assistant_outputs')
-      loaded = true
-    } catch (e) { session.failure = String(e) }
-    finally { refreshing = false }
+      const list = await invoke<Device[]>('assistant_outputs', { applications })
+      if (applications === byApp) {
+        if (!applications) supportsApps = list.some(d => d.id === 'sck')
+        devices = list
+        loaded = true
+      }
+    } catch (e) {
+      devices = []
+      session.failure = String(e)
+    } finally {
+      refreshing = false
+      if (applications !== byApp) void refresh()
+    }
   }
   onMount(() => {
     if (inTauri) { void refresh(); void refreshModels() }
@@ -269,20 +289,7 @@
       </button>
     </div>
     <article class="pilha">
-    <div class="linha">
-      <label for="output">{t('Saída de áudio')}</label>
-      <select id="output" bind:value={selection} disabled={!devices.length} class="cresce">
-        <option value="">{t('Automático')} · {detected ? outputLabel(detected) : t('Escolha uma saída')}</option>
-        {#if selection && !output}<option value={selection}>{t('Saída desconectada')}</option>{/if}
-        {#each devices as d (d.id)}
-          <option value={d.id} title={d.name}>{outputLabel(d)}{d.active ? ' · ' + t('Em uso') : d.preferred ? ' · ' + t('Padrão do sistema') : ''}</option>
-        {/each}
-      </select>
-      <button class="texto" onclick={refresh}>{t('Atualizar')}</button>
-    </div>
-    {#if devices.length && !output}<small>{t('Selecione a saída que você está ouvindo.')}</small>{/if}
-    {#if loaded && !devices.length}<p role="alert">{t('Nenhuma saída compatível encontrada.')}</p>{/if}
-    <p class="fraco">{t('Outros aplicativos e notificações também podem ser ouvidos. Avise os participantes e obtenha autorização antes de iniciar.')}</p>
+    <AssistantSource {devices} {supportsApps} {byApp} bind:selection {loaded} {changeMode} {refresh} />
     {#if meeting}
       <label class="linha"><input type="checkbox" bind:checked={mic} />{t('Incluir meu microfone')}</label>
       {#if mic}<p class="erro miudo">{t('Silenciar a chamada não silencia o Prosa. Use fones e desligue o microfone aqui quando necessário.')}</p>{/if}
@@ -535,18 +542,11 @@
     {#if card?.question}
       <article class="resposta">
         <h2>{card.question}</h2>
-        <p aria-live="polite">{card.pending ? t('Consultando fontes…') : card.answer}</p>
-        {#if card.hits.length}
+        <div aria-live="polite">
           {#key card.question}
-            <details>
-              <summary>{t('Ver fontes')} ({card.hits.length})</summary>
-              {#each card.hits as hit}
-                <small>{hit.path} · {s.project ? hit.first + '–' + hit.last : clock(hit.first * 1000)}</small>
-                <pre>{hit.body}</pre>
-              {/each}
-            </details>
+            <AssistantAnswer reply={card} project={s.project} />
           {/key}
-        {/if}
+        </div>
         {#if card.answer}
           <div class="linha">
             <button class="texto" onclick={() => app.copy(card.answer)}>{t('Copiar')}</button>
@@ -625,7 +625,6 @@
   .tarefa label { min-width: 9rem; }
   .tarefa select { min-width: 0; width: 10rem; }
   .atalhos { flex-wrap: wrap; }
-  #output { min-width: 0; }
   .resposta { border-left: 4px solid var(--acafrao); }
   summary { cursor: pointer; overflow-wrap: anywhere; margin-top: .5rem; }
   pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 12rem; overflow: auto; font-size: .86rem; }

@@ -172,7 +172,7 @@ pub(crate) fn cpu_supported() -> bool {
 }
 
 /// Threads para o Whisper: os núcleos de verdade, até oito. Mais que isso só disputa memória.
-pub(crate) fn default_threads() -> usize {
+pub fn default_threads() -> usize {
     let logical = std::thread::available_parallelism().map_or(4, |n| n.get());
     // Sem saber, supõe duas threads por núcleo, o comum nos PCs.
     let real = cores().unwrap_or(logical / 2);

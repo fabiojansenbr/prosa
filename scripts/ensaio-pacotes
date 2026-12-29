@@ -1,0 +1,481 @@
+#!/usr/bin/env python3
+"""Ensaios locais e descartáveis de distribuição, em diretórios temporários. O modo distribuicoes executa somente a CLI."""
+import argparse
+import base64
+import hashlib
+import json
+import os
+import plistlib
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+DOCKER = ["docker", "--host", "unix:///var/run/docker.sock", "run", "--rm", "--pull=never",
+          "--network=none", "--read-only", "--tmpfs", "/tmp:exec"]
+OFFLINE = ["sandbox-exec", "-p", "(version 1)(allow default)(deny network-outbound)"]
+
+
+def copy_files(base, *files):
+    for name in files:
+        name = (ROOT / name).resolve().relative_to(ROOT)
+        dest = base / name
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / name, dest)
+
+
+def arch(base):
+    copy_files(base, "scripts/ensaio-pacotes-arch", "LICENSE", "LICENCAS-DE-TERCEIROS.txt",
+               "crates/prosa-local/vendor/whisper.cpp/LICENSE",
+               "packaging/aur/PKGBUILD", "packaging/aur/instalar-pacote", "packaging/aur/prosa.desktop",
+               *(f"packaging/omarchy/{name}" for name in (
+                   "omarchy-dictation-prosa", "omarchy-install-dictation-prosa", "shortcuts.lua",
+                   "hyprland.lua", "altgr.lua", "menu.jsonc")),
+               *(f"crates/prosa/icons/{icon}.png" for icon in ("32x32", "128x128", "128x128@2x")))
+    (base / "pacman.conf").write_text(
+        "[options]\nRootDir = /tmp/sistema\nArchitecture = auto\nLocalFileSigLevel = Optional\n")
+    subprocess.run([
+        *DOCKER, "--platform=linux/amd64",
+        "--tmpfs", "/var/cache", "-v", f"{base}:/ensaio:ro",
+        "-v", f"{base}/pacman.conf:/etc/pacman.conf:ro", "-w", "/ensaio",
+        "archlinux:base-devel", "bash", "scripts/ensaio-pacotes-arch",
+    ], check=True)
+
+
+def assistente(base):
+    # A imagem x86_64 não tem desktop-file-utils. Encaminhar o .desktop, sem
+    # alterar o teste ou o instalador, para a imagem local que tem o validador.
+    copy_files(base, "scripts/testar-atualizador", "packaging/omarchy/assistente")
+    result = subprocess.run([
+        *DOCKER, "--platform=linux/amd64", "-v", f"{base}:/ensaio:ro", "-w", "/ensaio",
+        "archlinux:base-devel", "bash", "-ec", """
+            printf '%s\\n' '#!/bin/bash' 'cat "$1" >&3' > /tmp/desktop-file-validate
+            chmod 755 /tmp/desktop-file-validate
+            runuser -u nobody -- env PATH=/tmp:/usr/bin bash scripts/testar-atualizador 3>&1 1>&2
+        """,
+    ], stdout=subprocess.PIPE, check=True)
+    if b"[Desktop Entry]" not in result.stdout:
+        raise RuntimeError("O instalador não gerou o atalho do assistente")
+    subprocess.run([
+        *DOCKER, "-i", "prosa-devbox:latest", "bash", "-ec",
+        "cat > /tmp/prosa.desktop && desktop-file-validate /tmp/prosa.desktop",
+    ], input=result.stdout, check=True)
+    print("Assistente OK — perfis, alternância, retorno ao habitual e atalho.")
+
+
+def tauri_env(base):
+    # Usar somente a CLI já disponível. Nunca chamar npx, baixar ferramentas ou
+    # herdar identidade de assinatura, credenciais ou um CARGO_TARGET_DIR externo.
+    cli = shutil.which("tauri")
+    if not cli:
+        raise SystemExit("Inclua a CLI tauri 2.13.1 já instalada no PATH.")
+    home = base / "casa de teste"
+    home.mkdir()
+    env = dict(PATH=os.environ["PATH"], HOME=str(home), TMPDIR=str(base),
+               CARGO_NET_OFFLINE="true", CI="true", COPYFILE_DISABLE="1",
+               CARGO_TARGET_DIR=str(base / "target"), MACOSX_DEPLOYMENT_TARGET="13.0")
+    version = subprocess.check_output([*OFFLINE, cli, "--version"], cwd=base, env=env, text=True)
+    if version.strip() != "tauri-cli 2.13.1":
+        raise SystemExit("Este ensaio usa a mesma CLI do projeto, tauri 2.13.1.")
+    return env
+
+
+def sums(files):
+    return "".join(f"{hashlib.sha256(data).hexdigest()}  {name}\n"
+                   for name, data in sorted(files.items()))
+
+
+def validate_manifest(out, originals, version, names, public, env):
+    # As referências vêm de antes da assinatura, inclusive para os DMGs.
+    if {p.name for p in out.iterdir()} != {*originals, "latest.json", "SHA256SUMS"}:
+        raise ValueError("Conjunto de arquivos inesperado")
+    if any((out / name).read_bytes() != data for name, data in originals.items()):
+        raise ValueError("Pacote divergente da entrada")
+    manifest = (out / "latest.json").read_bytes()
+    if (out / "SHA256SUMS").read_text() != sums({**originals, "latest.json": manifest}):
+        raise ValueError("Somas divergentes")
+    listing = json.loads(manifest)
+    releases = "https://github.com/fabiojansenbr/prosa/releases"
+    if (listing["version"] != version or listing["platforms"].keys() != names.keys()
+            or listing["notes"] != f"{releases}/tag/v{version}"):
+        raise ValueError("Versão, notas ou plataformas inesperadas")
+    checks = []
+    for platform, name in names.items():
+        entry = listing["platforms"][platform]
+        if entry["url"] != f"{releases}/download/v{version}/{name}":
+            raise ValueError("URL inesperada")
+        lines = base64.b64decode(entry["signature"], validate=True).splitlines()
+        if len(lines) != 4 or not lines[2].startswith(b"trusted comment: timestamp:"):
+            raise ValueError("Formato de assinatura inválido")
+        comment = lines[2].removeprefix(b"trusted comment: ")
+        if comment.split(b"\t")[1:] != [f"file:{name}".encode(), f"version:{version}".encode()]:
+            raise ValueError("Nome ou versão da assinatura divergente")
+        signature = base64.b64decode(lines[1], validate=True)
+        if len(signature) != 74 or signature[:10] != b"ED" + public[2:10]:
+            raise ValueError("Chave de assinatura inesperada")
+        # Minisign ED da CLI 2.13.1. Verificar o pacote original e o comentário
+        # autenticado que associa nome e versão à assinatura.
+        checks.extend([
+            (hashlib.blake2b(originals[name]).digest(), signature[10:]),
+            (signature[10:] + comment, base64.b64decode(lines[3], validate=True)),
+        ])
+    result = subprocess.run([*OFFLINE, "node", "-e", """
+        const { createPublicKey, verify } = require("node:crypto");
+        const { x, checks } = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+        const key = createPublicKey({format: "jwk", key: {kty: "OKP", crv: "Ed25519", x}});
+        for (const [data, sig] of checks) {
+            if (!verify(null, Buffer.from(data, "base64"), key, Buffer.from(sig, "base64"))) process.exit(2);
+        }
+    """], cwd=out, env=env, text=True, input=json.dumps({
+        "x": base64.urlsafe_b64encode(public[10:]).decode().rstrip("="),
+        "checks": [[base64.b64encode(value).decode() for value in pair] for pair in checks],
+    }))
+    if result.returncode == 2:
+        raise ValueError("Assinatura inválida")
+    result.check_returncode()
+
+
+def package_names(version):
+    return {
+        "arch-x86_64": f"prosa-{version}-1-x86_64.pkg.tar.zst",
+        "darwin-aarch64": f"Prosa_{version}_aarch64.app.tar.gz",
+        "darwin-x86_64": f"Prosa_{version}_x64.app.tar.gz",
+        "windows-x86_64": f"Prosa_{version}_x64-setup.exe",
+    }
+
+
+def manifesto(base):
+    # Os arquivos são marcadores, inclusive o .exe. Só o contrato de distribuição é exercitado.
+    env = tauri_env(base)
+    version = "0.3.1"
+    inputs, out = base / "entradas", base / "saida"
+    inputs.mkdir()
+    names = package_names(version)
+    for name in [*names.values(), f"Prosa_{version}_x64.dmg", f"Prosa_{version}_aarch64.dmg"]:
+        (inputs / name).write_text(f"teste {name}\n")
+    originals = {p.name: p.read_bytes() for p in inputs.iterdir()}
+    # Redireciona exclusivamente a chamada de assinatura à CLI local, sem npm.
+    wrapper = base / "npx"
+    wrapper.write_text("""#!/bin/bash
+[[ $1 == --yes && $2 == @tauri-apps/cli@2.13.1 && $3 == signer && $4 == sign ]] || exit 1
+shift 2
+exec tauri "$@"
+""")
+    wrapper.chmod(0o700)
+    env.update(PATH=f"{base}:{env['PATH']}", TAURI_SIGNING_PRIVATE_KEY_PASSWORD="",
+               TAURI_SIGNING_PRIVATE_KEY_PATH=str(base / "chave"))
+    cmd = [*OFFLINE, sys.executable, ROOT / "scripts/assinar", version, inputs, out]
+    installer = inputs / names["windows-x86_64"]
+    wrong = installer.rename(inputs / f"Prosa_{version}_arm64-setup.exe")
+    failed = subprocess.run(cmd, cwd=base, env=env, capture_output=True)
+    if not failed.returncode or b"windows-x86_64:" not in failed.stderr or out.exists():
+        raise RuntimeError("O conjunto sem instalador x64 não foi recusado como esperado")
+    wrong.rename(installer)
+    subprocess.run([*OFFLINE, "tauri", "signer", "generate", "--ci", "-p", "", "-w", base / "chave"],
+                   cwd=base, env=env, check=True, stdout=subprocess.DEVNULL)
+    key = base64.b64decode((base / "chave.pub").read_text().strip(), validate=True)
+    public = base64.b64decode(key.splitlines()[1], validate=True)
+    if len(public) != 42 or public[:2] != b"Ed":
+        raise RuntimeError("Formato de chave pública inesperado")
+    subprocess.run(cmd, cwd=base, env=env, check=True, stdout=subprocess.DEVNULL)
+    validate_manifest(out, originals, version, names, public, env)
+
+    # Cada controle parte da saída válida e recebe somas atualizadas. A recusa
+    # deve ser causada pela alteração ensaiada, não por um índice desatualizado.
+    def reject(reason, alter):
+        files = {**originals, "latest.json": (out / "latest.json").read_bytes()}
+        listing = json.loads(files["latest.json"])
+        alter(files, listing["platforms"])
+        files["latest.json"] = json.dumps(listing).encode()
+        bad = base / "controle"
+        bad.mkdir(exist_ok=True)
+        for name, data in files.items():
+            (bad / name).write_bytes(data)
+        (bad / "SHA256SUMS").write_text(sums(files))
+        try:
+            validate_manifest(bad, originals, version, names, public, env)
+        except ValueError as error:
+            if str(error) == reason:
+                return
+            raise
+        raise RuntimeError(f"Controle negativo aceito: {reason}")
+
+    def wrong_host(files, platforms):
+        win = platforms["windows-x86_64"]
+        win["url"] = win["url"].replace("github.com", "example.invalid")
+
+    def only_version(files, platforms):
+        for entry in platforms.values():
+            entry["signature"] = base64.b64encode(version.encode()).decode()
+
+    def reused(files, platforms):
+        platforms["darwin-x86_64"]["signature"] = platforms["darwin-aarch64"]["signature"]
+
+    def corrupt_signature(files, platforms):
+        entry = platforms["arch-x86_64"]
+        lines = base64.b64decode(entry["signature"]).splitlines()
+        lines[3] = base64.b64encode(bytes(64))
+        entry["signature"] = base64.b64encode(b"\n".join(lines)).decode()
+
+    def replaced(files, platforms):
+        files[names["windows-x86_64"]] = b"outro instalador"
+
+    reject("URL inesperada", wrong_host)
+    reject("Formato de assinatura inválido", only_version)
+    reject("Nome ou versão da assinatura divergente", reused)
+    reject("Assinatura inválida", corrupt_signature)
+    reject("Pacote divergente da entrada", replaced)
+    print("Manifesto OK — quatro assinaturas, sete somas e seis controles negativos.")
+
+
+def macos(base):
+    env = tauri_env(base)
+    home = Path(env["HOME"])
+    project = base / "crates/prosa"
+    config = json.loads((ROOT / "crates/prosa/tauri.conf.json").read_text())
+    resources = config["bundle"]["resources"]
+    copy_files(base, "crates/prosa/tauri.conf.json", "crates/prosa/Info.plist",
+               "crates/prosa/Entitlements.plist",
+               *(f"crates/prosa/{p}" for p in [*resources, *config["bundle"]["icon"],
+                                              *config["bundle"]["macOS"]["files"].values()]))
+    (project / "src").mkdir()
+    (project / "src/main.rs").write_text("fn main() {}\n")
+
+    def run(*cmd, **kwargs):
+        return subprocess.run(cmd, check=True, cwd=project, env=env, **kwargs)
+
+    for cpu, label in (("arm64", "aarch64"), ("x86_64", "x64")):
+        cycle = base / cpu
+        cycle.mkdir()
+        active = cycle / "Applications/Prosa.app"
+        active.parent.mkdir()
+        env["HOME"] = str(home / cpu)
+        Path(env["HOME"]).mkdir()
+        profile = Path(env["HOME"]) / "Library/Application Support/prosa"
+        files = {"config.json": b'{"interface":"es"}', "prosa.db": b"historico sintetico"}
+        build = base / "target/release"
+        build.mkdir(parents=True, exist_ok=True)
+        app = build / "bundle/macos/Prosa.app"
+
+        def package(version):
+            (project / "Cargo.toml").write_text(
+                f'[package]\nname = "prosa"\nversion = "{version}"\nedition = "2021"\n')
+            run("clang", "-arch", cpu, "-x", "c", "-", "-o", build / "prosa",
+                input=f'const char *version = "{version}"; int main(void) {{return 0;}}'.encode())
+            run(*OFFLINE, "tauri", "bundle", "--ci", "--bundles", "app", "--no-binary-patching")
+            check(app, version)
+
+        def check(bundle, version):
+            contents = bundle / "Contents"
+            plist = plistlib.loads((contents / "Info.plist").read_bytes())
+            binary = contents / "MacOS/prosa"
+            run("lipo", binary, "-verify_arch", cpu)
+            run("codesign", "--verify", "--strict", bundle)
+            if (plist["CFBundleShortVersionString"] != version or
+                    plist["CFBundleIdentifier"] != config["identifier"] or
+                    version.encode() not in binary.read_bytes()):
+                raise RuntimeError(f"Identidade ou versão incorreta em {bundle}")
+            for source, dest in resources.items():
+                if (contents / "Resources" / dest).read_bytes() != (project / source).read_bytes():
+                    raise RuntimeError(f"Licença divergente em {dest}")
+            if bundle == active and {f.name: f.read_bytes() for f in profile.iterdir()} != files:
+                raise RuntimeError("Perfil alterado")
+
+        package("0.3.0")
+        dmg = cycle / f"Prosa_0.3.0_{label}.dmg"
+        mount = cycle / "volume"
+        mount.mkdir()
+        run("hdiutil", "create", "-quiet", "-fs", "HFS+", "-nospotlight", "-srcfolder", app.parent, dmg)
+        run("hdiutil", "attach", "-quiet", "-readonly", "-nobrowse", "-noautoopen", "-mountpoint", mount, dmg)
+        try:
+            run("ditto", mount / "Prosa.app", active)
+        finally:
+            run("hdiutil", "detach", "-quiet", mount)
+        profile.mkdir(parents=True)
+        for name, data in files.items():
+            (profile / name).write_bytes(data)
+        check(active, "0.3.0")
+        package("0.3.1")
+        archive = cycle / f"Prosa_0.3.1_{label}.app.tar.gz"
+        run("tar", "-czf", archive, "-C", app.parent, "Prosa.app")
+        broken = cycle / "incompleto.tar.gz"
+        broken.write_bytes(archive.read_bytes()[:100])
+        stage = cycle / "nova"
+        stage.mkdir()
+        try:
+            run("tar", "-xzf", broken, "-C", stage, stderr=subprocess.PIPE)
+        except subprocess.CalledProcessError:
+            check(active, "0.3.0")
+        else:
+            raise RuntimeError("O tar aceitou o arquivo truncado")
+        run("tar", "-xzf", archive, "-C", stage)
+        check(stage / "Prosa.app", "0.3.1")
+        backup = cycle / "anterior.app"
+        active.rename(backup)
+        (stage / "Prosa.app").rename(active)
+        check(active, "0.3.1")
+        active.rename(cycle / "nova.app")
+        backup.rename(active)
+        check(active, "0.3.0")
+        print(f"macOS {cpu} OK — instalação, arquivo truncado, troca e restauração.")
+
+
+def released(source, work, version):
+    """Cópia privada, verificada com a chave de atualização do repositório."""
+    config = json.loads((ROOT / "crates/prosa/tauri.conf.json").read_text())
+    public = base64.b64decode(config["plugins"]["updater"]["pubkey"]).splitlines()
+    key = base64.b64decode(public[1], validate=True)
+    names = package_names(version)
+    files = [*names.values(), f"Prosa_{version}_x64.dmg", f"Prosa_{version}_aarch64.dmg"]
+    originals = {name: (source / name).read_bytes() for name in files}
+    # As assinaturas do atualizador cobrem os .tar.gz, não os DMGs. Fixar
+    # também as somas destes volumes antes de pedir ao macOS que os monte.
+    dmg_hashes = {
+        "Prosa_0.3.0_aarch64.dmg": "cc682ceea5869a164dd3afc171b114b3c77dc821e4f217611551be09b229545f",
+        "Prosa_0.3.0_x64.dmg": "830b93fff875a5484f275f1f678a90ecc3d3487939c3d5685a71cbb3ed642c3c",
+        "Prosa_0.3.1_aarch64.dmg": "785e5a5edc785049cdd482b65fbb7ad9d9ad41b9ac3be0d99673d26b8653073d",
+        "Prosa_0.3.1_x64.dmg": "a465023e324892af96c4865a965b826c308e8d9bf640c032bbe5b822babab6c3",
+    }
+    for name, data in originals.items():
+        if name.endswith(".dmg") and hashlib.sha256(data).hexdigest() != dmg_hashes[name]:
+            raise ValueError(f"DMG divergente da distribuição original: {name}")
+    out = work / version
+    out.mkdir()
+    for name, data in originals.items():
+        (out / name).write_bytes(data)
+    for name in ["latest.json", "SHA256SUMS"]:
+        shutil.copyfile(source / name, out / name)
+    validate_manifest(out, originals, version, names, key, {"PATH": os.environ["PATH"]})
+    print(f"{version} OK — quatro assinaturas e sete somas.", flush=True)
+    return out
+
+
+def mac_release(base, releases, cpu, label, local_dmg):
+    home = base / cpu
+    home.mkdir()
+    profile = home / "Library/Application Support/prosa"
+    active = home / "Applications/Prosa.app"
+    active.parent.mkdir()
+    env = dict(HOME=str(home), PROSA_HOME=str(profile), PATH=os.environ["PATH"], TMPDIR=str(home))
+
+    def run(*cmd):
+        return subprocess.run(cmd, env=env, cwd=home, check=True, stdout=subprocess.PIPE,
+                              timeout=180).stdout
+
+    def contents(app):
+        result = {}
+        for path in app.rglob("*"):
+            if path.is_symlink():
+                raise RuntimeError(f"Link inesperado no pacote: {path}")
+            if path.is_file():
+                result[str(path.relative_to(app))] = hashlib.sha256(path.read_bytes()).hexdigest()
+        return result
+
+    def install(dmg, dest):
+        mount = home / "volume"
+        mount.mkdir(exist_ok=True)
+        run("hdiutil", "attach", "-quiet", "-readonly", "-nobrowse", "-noautoopen",
+            "-mountpoint", mount, dmg)
+        try:
+            run("ditto", mount / "Prosa.app", dest)
+        finally:
+            run("hdiutil", "detach", "-quiet", mount)
+
+    def check(app, version, reference):
+        if contents(app) != reference:
+            raise RuntimeError(f"Conteúdo divergente em {app}")
+        plist = plistlib.loads((app / "Contents/Info.plist").read_bytes())
+        if (plist["CFBundleIdentifier"], plist["CFBundleShortVersionString"]) != ("dev.prosa.desktop", version):
+            raise RuntimeError("Identidade ou versão divergente")
+        binary = app / "Contents/MacOS/prosa"
+        run("codesign", "--verify", "--strict", app)
+        run("lipo", binary, "-verify_arch", cpu)
+        if run(*OFFLINE, binary, "--version").decode().strip() != f"prosa {version}":
+            raise RuntimeError("Versão da CLI divergente")
+        if files and {f.name: f.read_bytes() for f in profile.iterdir()} != files:
+            raise RuntimeError("Perfil alterado pela troca de aplicativo")
+
+    files = {}
+    refs = []
+    for release in releases:
+        version = release.name
+        stage = home / version
+        stage.mkdir()
+        run("tar", "-xzf", release / f"Prosa_{version}_{label}.app.tar.gz", "-C", stage)
+        refs.append(contents(stage / "Prosa.app"))
+        installed = active if not files else home / "conferencia.app"
+        install(release / f"Prosa_{version}_{label}.dmg", installed)
+        check(installed, version, refs[-1])
+        if not files:
+            profile.mkdir(parents=True)
+            files = {"config.json": b'{"interface":"es"}', "prosa.db": b"perfil de teste",
+                     "atalhos.json": b"[]"}
+            for name, data in files.items():
+                (profile / name).write_bytes(data)
+    backup = home / "anterior.app"
+    active.rename(backup)
+    (home / "0.3.1/Prosa.app").rename(active)
+    check(active, "0.3.1", refs[1])
+    active.rename(home / "atualizada.app")
+    backup.rename(active)
+    check(active, "0.3.0", refs[0])
+    print(f"macOS {cpu} OK — DMGs, atualização pelo arquivo assinado e reversão.", flush=True)
+    if local_dmg:
+        built = local_dmg.resolve().parents[1] / "macos/Prosa.app"
+        reference = contents(built)
+        binary = "Contents/MacOS/prosa"
+        if not reference or reference.get(binary) == refs[1][binary]:
+            raise RuntimeError("O pacote em desenvolvimento está ausente ou é idêntico ao publicado")
+        for resource, src in [("Prosa", "LICENSE"), ("Terceiros", "LICENCAS-DE-TERCEIROS.txt"),
+                              ("whisper.cpp", "crates/prosa-local/vendor/whisper.cpp/LICENSE")]:
+            if (built / f"Contents/Resources/licencas/{resource}.txt").read_bytes() != (ROOT / src).read_bytes():
+                raise RuntimeError(f"Licença divergente: {resource}")
+        active.rename(backup)
+        install(local_dmg.resolve(), active)
+        check(active, "0.3.1", reference)
+        active.rename(home / "desenvolvimento.app")
+        backup.rename(active)
+        check(active, "0.3.0", refs[0])
+        print(f"macOS {cpu} OK — pacote local conferido contra a compilação atual.", flush=True)
+
+
+def distribuicoes(base, args):
+    releases = [released(src, base, version)
+                for src, version in zip(args.versoes, ["0.3.0", "0.3.1"], strict=True)]
+    if args.arch:
+        # Imagem preparada antes do ensaio. Não repassar o socket ou pastas pessoais.
+        subprocess.run(["docker", "--host", "unix:///var/run/docker.sock", "run", "--rm",
+                        "--pull=never", "--network=none", "--platform=linux/amd64", "-i",
+                        *(v for path in releases for v in ["-v", f"{path}:/pacotes/{path.name}:ro"]),
+                        args.arch, "bash", "-s"], check=True,
+                       input=(ROOT / "scripts/ensaio-distribuicoes-arch").read_bytes())
+    mac_release(base, releases, "arm64", "aarch64", args.dmg_local)
+    mac_release(base, releases, "x86_64", "x64", args.dmg_local_x64)
+
+
+if __name__ == "__main__":
+    tests = {"arch": arch, "assistente": assistente, "macos": macos, "manifesto": manifesto}
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("sistema", choices=[*tests, "distribuicoes"])
+    parser.add_argument("--versoes", nargs=2, type=Path, metavar=("PASTA_030", "PASTA_031"))
+    parser.add_argument("--arch", metavar="IMAGEM", help="ensaiar o Arch na imagem local preparada")
+    parser.add_argument("--dmg-local", type=Path, help="testar também o DMG arm64 recém-compilado")
+    parser.add_argument("--dmg-local-x64", type=Path, help="testar também o DMG x64 recém-compilado")
+    args = parser.parse_args()
+    if (args.sistema == "distribuicoes") != bool(args.versoes):
+        parser.error("Use distribuicoes com --versoes PASTA_030 PASTA_031")
+    if (args.arch or args.dmg_local or args.dmg_local_x64) and not args.versoes:
+        parser.error("As opções de Arch e DMG exigem o modo distribuicoes")
+    with tempfile.TemporaryDirectory(prefix="prosa-024-") as folder:
+        # O usuário sem privilégios do contêiner precisa atravessar a raiz do
+        # volume. Só a subpasta é montada, a pasta temporária externa é privada.
+        base = Path(folder).resolve() / "ensaio"
+        base.mkdir()
+        if args.sistema in ("arch", "assistente"):
+            base.chmod(0o755)
+        if args.versoes:
+            distribuicoes(base, args)
+        else:
+            tests[args.sistema](base)

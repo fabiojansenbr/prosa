@@ -1,9 +1,14 @@
 <script lang="ts">
   import { onDestroy, tick } from 'svelte'
   import { invoke } from '@tauri-apps/api/core'
+  import AssistantMemory from './AssistantMemory.svelte'
   import AssistantSpeech from './AssistantSpeech.svelte'
+  import AssistantVoice from './AssistantVoice.svelte'
+  import AssistantAnswer from './AssistantAnswer.svelte'
+  import AssistantTask from './AssistantTask.svelte'
   import { motor } from '../lib/motor.svelte'
-  import type { Assistant, Saved, Speech } from '../lib/assistente.svelte'
+  import type { Assistant, Speech } from '../lib/assistente.svelte'
+  import { nextExpiry, type Memory } from '../lib/assistant-memory'
   import { categories, origin, withTranslations } from '../lib/assistant'
   import { fold, documentFile } from '../lib/assistant-export'
   import { LANGS } from '../lib/langs'
@@ -21,19 +26,34 @@
   const s = $derived(session.status!)
   const data = $derived(session.content)
   const busy = $derived(data.writing || s.translating || !!data.card?.pending)
+  const correctionBusy = $derived(busy || session.voiceBusy)
   let tab = $state('overview')
-  let related = $state<Saved[]>([])
   let sessions = $state<number[]>([])
-  let citations = $state<Record<string,string>>({})
-  const group=$derived(s.record.group)
-  $effect(()=>{
-    if (group) void invoke<Saved[]>('assistant_library',{request:'related'}).then(rows=>related=rows).catch(e=>session.failure=String(e))
-  })
-  async function excerpt(id:number,line:number){
+  const reviewKey = $derived(JSON.stringify([s.record.id, s.record.created, s.record.group]))
+  let citations = $state<Record<number, Record<number, { text: string }>>>({})
+  let available = $state.raw(new Set<number>())
+  let validUntil = 0
+  function sourcesChanged(memory?: Memory) {
+    citations = {}
+    available = new Set(memory?.related.map(item => item.id))
+    validUntil = memory ? nextExpiry(memory) : 0
+  }
+  async function excerpt(id: number, line: number) {
+    // Cada tentativa substitui a anterior antes de consultar a biblioteca.
+    // Uma resposta atrasada não pode repor uma fala removida ou de outra revisão.
+    citations[id] ??= {}
+    citations[id][line] = { text: '' }
+    const entry = citations[id][line]
+    if (!available.has(id) || Date.now() >= validUntil) return
     try {
-      const row = await invoke<{text:string}>('assistant_library',{request:{excerpt:{id,line}}})
-      citations[id+'-'+line]=row.text
-    } catch(e){session.failure=String(e)}
+      const row = await invoke<{text: string}>('assistant_library', { request: { excerpt: { id, line } } })
+      if (citations[id]?.[line] === entry && Date.now() < validUntil) entry.text = row.text
+    } catch (e) {
+      if (citations[id]?.[line] === entry) {
+        delete citations[id]
+        session.failure = String(e)
+      }
+    }
   }
   let question = $state('')
   async function ask() {
@@ -88,6 +108,7 @@
   }
   onDestroy(() => { stop(); void context?.close() })
   async function download() {
+    if (saving || session.voiceBusy) return
     saving = true
     try {
       const name = s.record.title.replace(/[^\p{L}\p{N} _-]/gu,'').trim() || 'Prosa'
@@ -125,7 +146,11 @@
         {#each rows as point}
           <div class="item">
             <button class="tempo" onclick={()=>jump(point.line)}>{clock(data.lines[point.line].at)}</button>
-            {#if kind==='flashcard' && point.text.includes('→')}
+            {#if kind==='task'}
+              {#key point}
+                <AssistantTask {data} {point} {jump} />
+              {/key}
+            {:else if kind==='flashcard' && point.text.includes('→')}
               <details><summary>{point.text.split('→')[0]}</summary>{point.text.slice(point.text.indexOf('→')+1)}</details>
             {:else}<p>{point.text}</p>{/if}
           </div>
@@ -136,38 +161,38 @@
 {:else if tab==='chat'}
   <article class="pilha resumo">
     <h2>{s.can_suggest ? t('Pergunte sobre a sessão') : t('Busca local')}</h2>
-    {#if related.length}
-      <details>
-        <summary>{t('Comparar com outras sessões')} · {sessions.length}/4</summary>
-        <small>{t('Ao perguntar, a IA escolhida poderá receber trechos das sessões marcadas. A resposta ficará nesta conversa.')}</small>
-        {#each related as item}
-          <label class="linha"><input type="checkbox" bind:group={sessions} value={item.id} disabled={sessions.length>=4 && !sessions.includes(item.id)} />{item.title} · {new Date(item.created).toLocaleString()}</label>
-        {/each}
-      </details>
+    {#if s.record.group}
+      {#key reviewKey}
+        <AssistantMemory current={s.record} {sourcesChanged} bind:sessions {jump} {busy} />
+      {/key}
     {/if}
     <form class="linha" onsubmit={e=>{e.preventDefault();void ask()}}>
       <input class="cresce" maxlength="1200" bind:value={question} aria-label={t('Pergunta')} placeholder={s.can_suggest ? t('O que ficou pendente e por quê?') : t('Buscar palavras nas falas')} />
       <button class="botao cheio" disabled={!question.trim() || data.card?.pending}>{s.can_suggest ? t('Perguntar') : t('Buscar')}</button>
     </form>
     {#if data.card?.pending}<small role="status">{t('Consultando fontes…')}</small>{/if}
+    {#if s.record.id && s.can_suggest}<small>{t('Os trechos citados ficam salvos com a resposta nesta sessão.')}</small>{/if}
   </article>
   {#each [...data.chat ?? []].reverse() as turn}
     <article class="pilha">
       <h2>{turn.question}</h2>
-      <p>{turn.answer}</p>
-      {#each turn.sources as ref}
-        {#if ref.kind==='file'}
-          <small class="arquivo">{t('Arquivo')} · {ref.path} · {ref.first}–{ref.last}</small>
-        {:else if ref.session!==s.record.id}
-          <button class="fonte" onclick={()=>excerpt(ref.session,ref.line)}>
-            <strong>{ref.title} · {clock(ref.at)}</strong> {citations[ref.session+'-'+ref.line] || t('Ver trecho')}
-          </button>
-        {:else}
-        <button class="fonte" onclick={()=>jump(ref.line)}>
-          <strong>{t('Transcrição')} · {clock(ref.at)}</strong> {data.lines[ref.line]?.text}
-        </button>
-        {/if}
-      {/each}
+      <AssistantAnswer reply={turn}>
+        {#snippet source(ref, quote)}
+          {#if ref.kind==='file'}
+            <small class="arquivo">{t('Arquivo')} · {ref.path} · {ref.first}–{ref.last}</small>
+          {:else}
+            {const local = $derived(ref.session === s.record.id)}
+            {const current = $derived(local ? data.lines[ref.line]?.text : citations[ref.session]?.[ref.line]?.text)}
+            <button class="fonte" disabled={local ? !current : !available.has(ref.session)} onclick={()=>local ? jump(ref.line) : excerpt(ref.session,ref.line)}>
+              <strong>{local ? t('Transcrição') : ref.title} · {clock(ref.at)}</strong>
+              {local && quote ? t('Ver trecho') : current || t('Ver trecho')}
+            </button>
+            {#if quote && (local || current) && !current?.includes(quote)}
+              <small>{t('O trecho citado não consta mais na transcrição atual.')}</small>
+            {/if}
+          {/if}
+        {/snippet}
+      </AssistantAnswer>
     </article>
   {/each}
 {:else if tab==='text'}
@@ -198,36 +223,23 @@
         <div><small>{origin(line)}</small>
           {#if editing===line.id}
             <form class="pilha" onsubmit={e=>{e.preventDefault();void correct(line.id,draft)}}>
-              <textarea rows="4" aria-label={t('Corrigir texto')} bind:value={draft} maxlength="5000"></textarea>
+              <textarea rows="4" aria-label={t('Corrigir texto')} bind:value={draft} maxlength="5000" disabled={session.voiceBusy}></textarea>
               <div class="linha">
-                <button class="botao" disabled={!draft.trim() || busy}>{t('Salvar')}</button>
-                <button type="button" class="texto" onclick={()=>editing=-1}>{t('Cancelar')}</button>
+                <button class="botao" disabled={!draft.trim() || correctionBusy}>{t('Salvar')}</button>
+                <button type="button" class="texto" disabled={session.voicePending} onclick={()=>editing=-1}>{t('Cancelar')}</button>
               </div>
             </form>
           {:else}
             <p>{line.text}</p>
             {#if line.kind!=='pause'}
-              <button class="texto miudo" disabled={busy} onclick={()=>{editing=line.id;draft=line.text}}>{t('Corrigir texto')}</button>
+              <button class="texto miudo" disabled={correctionBusy} onclick={()=>{editing=line.id;draft=line.text}}>{t('Corrigir texto')}</button>
               {#if data.originals?.[line.id]}
-                <button class="texto miudo" disabled={busy} onclick={()=>correct(line.id,data.originals![line.id])}>{t('Restaurar original')}</button>
+                <button class="texto miudo" disabled={correctionBusy} onclick={()=>correct(line.id,data.originals![line.id])}>{t('Restaurar original')}</button>
               {/if}
             {/if}
           {/if}
           {#if line.kind==='system' && s.record.voices}
-            <details>
-              <summary>{t('Corrigir voz')}</summary>
-              <div class="linha">
-                <select aria-label={t('Corrigir voz')} value={line.voice ?? 0} onchange={e=>session.act({speaker:{line:line.id,voice:Number(e.currentTarget.value)}})}>
-                  <option value={0}>{t('Sistema')}</option>
-                  {#each [1,2,3,4,5,6,7,8] as n}
-                    <option value={n}>{data.names?.[n] || t('Voz {n}',{n})}</option>
-                  {/each}
-                </select>
-                {#if line.voice}
-                  <label>{t('Nome para esta voz')} <input maxlength="60" value={data.names?.[line.voice] || ''} onchange={e=>session.act({name:{voice:line.voice!,name:e.currentTarget.value}})} /></label>
-                {/if}
-              </div>
-            </details>
+            <AssistantVoice {session} line={line.id} />
           {/if}
           {#if line.translation}<p class="traducao" lang={line.translation.lang}>{line.translation.text}</p>{/if}
           {#if s.record.audio && line.kind!=='pause'}<button class="texto" onclick={()=>listen(line.id)}>{playing===line.id ? t('Parar') : t('Ouvir trecho')}</button>{/if}
@@ -251,7 +263,7 @@
     {#each ['md','txt','pdf','srt'] as ext}<option value={ext}>{ext==='md'?'Markdown':ext.toUpperCase()}</option>{/each}
   </select>
   {#if format!=='srt'}<label class="linha cresce"><input type="checkbox" bind:checked={include} />{t('Incluir transcrição')}</label>{/if}
-  <button class="botao" disabled={saving} onclick={download}>{t('Exportar')}</button>
+  <button class="botao" disabled={saving || session.voiceBusy} onclick={download}>{t('Exportar')}</button>
 </div>
 
 <style>
@@ -271,7 +283,6 @@
   .tempo:hover { text-decoration:underline; }
   .falas { padding:0; max-height:55vh; overflow:auto; }
   summary { cursor:pointer; color:var(--tinta-3); }
-  .fala summary { font-size:.85rem; margin:.25rem 0; }
   .refazer { padding:1rem; background:var(--folha); border:1px solid var(--pauta); border-radius:14px; }
   .refazer[open] summary { margin-bottom:.8rem; }
   .fala button { margin-right:.6rem; }

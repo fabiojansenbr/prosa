@@ -1,0 +1,188 @@
+#!/usr/bin/env python3
+"""Ensaia troca e reversão de dois pacotes Arch ARM locais de mesma versão.
+
+Uso: scripts/ensaio-arch-arm-local IMAGEM antigo/arch-aarch64 novo/arch-aarch64
+A imagem local precisa de Python 3.10+, pacman, binutils, desktop-file-utils e
+dependências de execução do Prosa. O resultado em JSON vai para a saída padrão.
+"""
+import argparse
+import inspect
+from pathlib import Path
+import re
+import subprocess
+
+
+def cycle():
+    # Executada somente no contêiner descartável. Recebe os dois pacotes somente leitura.
+    from pathlib import Path
+    import hashlib
+    import json
+    import os
+    import platform
+    import pwd
+    import subprocess
+    import sys
+    import tarfile
+
+    def require(ok, reason):
+        if not ok:
+            raise RuntimeError(reason)
+
+    def sha(data):
+        return hashlib.sha256(data).hexdigest()
+
+    def run(*cmd, failure=None, **opts):
+        proc = subprocess.run(cmd, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                              timeout=120, **opts)
+        if failure is None:
+            require(proc.returncode == 0, f"{cmd[0]} falhou: {proc.stdout}")
+        else:
+            require(proc.returncode == 1 and proc.stdout.strip() == "error: " + failure,
+                    f"Recusa inesperada: {proc.stdout}")
+        return proc.stdout.strip()
+
+    require(platform.machine() == "aarch64" and Path("/.dockerenv").exists(), "Esperado Docker ARM")
+    require(not any(Path("/dev", d).exists() for d in ("dri", "snd", "input")), "Dispositivo real")
+    require(not Path("/proc/net/route").read_text().splitlines()[1:], "Rota externa")
+    os.environ.clear()
+    os.environ.update(LC_ALL="C", PATH="/usr/bin", HOME="/root")
+    packages = [Path(f"/versao-{i}.pkg.tar.xz") for i in range(2)]
+    sums = sys.argv[2:]
+    app = Path("/usr/lib/prosa/prosa")
+    cli = Path("/usr/bin/prosa")
+    installer = app.with_name("instalar-pacote")
+    files, versions, dirs = [], [], []
+    for package, expected in zip(packages, sums):
+        require(sha(package.read_bytes()) == expected, "SHA-256 divergente do manifesto")
+        name, version = run("pacman", "-Qp", package).split()
+        require(name == "prosa", "Pacote incorreto")
+        versions.append(version)
+        content, folders = {}, set()
+        with tarfile.open(package, "r:xz") as archive:
+            for member in archive:
+                if member.name in (".BUILDINFO", ".MTREE", ".PKGINFO"):
+                    continue
+                path = Path("/") / member.name
+                require(not member.name.startswith("/") and path.is_relative_to("/usr")
+                        and ".." not in path.parts and path not in content and path not in folders,
+                        f"Caminho inesperado: {path}")
+                if member.isdir():
+                    folders.add(path)
+                else:
+                    require(member.isfile(), f"Entrada inesperada: {path}")
+                    content[path] = sha(archive.extractfile(member).read())
+        files.append(content)
+        dirs.append(folders)
+    require(versions[0] == versions[1], "O ensaio compara a mesma versão interna")
+    require(files[0][app] != files[1][app], "Aplicativos idênticos")
+    home = Path("/tmp/perfil")
+    user = pwd.getpwnam("nobody")
+    home.mkdir(mode=0o700)
+    os.chown(home, user.pw_uid, user.pw_gid)
+    config = home / ".config/prosa"
+    data = home / ".local/share/prosa"
+    profile, steps = {}, []
+    pacman = ["pacman", "--noconfirm"]
+
+    def remove():
+        if "prosa" in run("pacman", "-Qq").splitlines():
+            run(*pacman, "-R", "prosa")
+        require("prosa" not in run("pacman", "-Qq").splitlines(), "Prosa ainda instalado")
+        for path in files[0].keys() | files[1].keys():
+            require(not os.path.lexists(path), f"Arquivo residual: {path}")
+        require(not config.exists() and not data.exists(), "Perfil antes da instalação limpa")
+
+    def check(i, action, rejection=None):
+        require(run("pacman", "-Q", "prosa") == "prosa " + version, "Versão do pacote")
+        summary = run("pacman", "-Qk", "prosa")
+        expected = files[i].keys() | dirs[i]
+        require(summary == f"prosa: {len(expected)} total files, 0 missing files", summary)
+        require(set(map(Path, run("pacman", "-Qlq", "prosa").splitlines())) == expected,
+                "Lista de arquivos divergente")
+        for path in dirs[i]:
+            require(path.is_dir() and not path.is_symlink(), f"Pasta divergente: {path}")
+        for path, digest in (files[i] | profile).items():
+            require(path.is_file() and not path.is_symlink() and sha(path.read_bytes()) == digest,
+                    f"Conteúdo divergente: {path}")
+        for path in profile:
+            require(path.resolve() == path and path.stat().st_uid == user.pw_uid,
+                    f"Perfil redirecionado ou com proprietário incorreto: {path}")
+        for binary in (app, cli):
+            require("AArch64" in run("readelf", "-h", binary), "Arquitetura inesperada")
+            output = run(binary, "--version", env=dict(os.environ, HOME=str(home)),
+                         user=user.pw_uid, group=user.pw_gid, extra_groups=[])
+            require(output == "prosa " + version.rsplit("-", 1)[0], "Versão do executável")
+        run("desktop-file-validate", "/usr/share/applications/prosa.desktop")
+        require(not list(Path("/var/cache").glob("prosa.*")), "Cache do instalador não removido")
+        steps.append(dict(etapa=action, pacote=i, caminhos=len(expected), arquivos=len(files[i]),
+                          perfil=len(profile), recusa=rejection, executavel=files[i][app]))
+
+    def install(i, action):
+        run(*pacman, "-U", packages[i])
+        check(i, action)
+
+    def refuse(active, candidate, checksum, reason, action):
+        run(installer, packages[candidate], checksum, failure=reason)
+        check(active, action, reason)
+
+    remove()
+    install(1, "instalação limpa da atual")
+    remove()
+    install(0, "instalação limpa da anterior")
+    markers = {config / "config.json": '{"interface":"pt"}', data / "prosa.db": "histórico",
+               data / "atalhos.json": '[{"name":"a","text":"teste"}]',
+               data / "audio/amostra.wav": "áudio", data / "assistant/library.sqlite3": "biblioteca",
+               data / "modelos/ggml-base-q8_0.bin": "modelo"}
+    for path, marker in markers.items():
+        require(not os.path.lexists(path), f"Marcador já existente: {path}")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(marker, encoding="utf-8")
+        profile[path] = sha(marker.encode())
+    for path in home.rglob("*"):
+        os.chown(path, user.pw_uid, user.pw_gid)
+    same = "Prosa " + version + " is already installed"
+    refuse(0, 1, sums[0], "the package changed after it was checked", "soma incorreta")
+    refuse(0, 1, sums[1], same, "outra compilação de mesma versão")
+    install(1, "troca explícita pela atual")
+    refuse(1, 1, sums[1], same, "repetição")
+    refuse(1, 0, sums[0], same, "retorno automático à anterior")
+    install(0, "reversão explícita")
+    for package, digest in zip(packages, sums):
+        require(sha(package.read_bytes()) == digest, "Pacote alterado")
+    print(json.dumps(dict(imagem=sys.argv[1], arquitetura=platform.machine(), pacotes=sums,
+                          versao=version, etapas=steps, perfil_sintetico=True,
+                          atualizacao_entre_versoes=False), ensure_ascii=False, indent=2))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("imagem")
+    parser.add_argument("pastas", nargs=2, type=Path)
+    args = parser.parse_args()
+    docker = ["docker", "--host", "unix:///var/run/docker.sock"]
+    image = subprocess.check_output([*docker, "image", "inspect", "--format", "{{.Id}}",
+                                     args.imagem], text=True).strip()
+    mounts, sums = [], []
+    for i, folder in enumerate(args.pastas):
+        try:
+            package, = folder.glob("prosa-*-aarch64.pkg.tar.xz")
+            digest, name = (folder / "SHA256SUMS").read_text().split()
+        except (ValueError, OSError):
+            parser.error("Esperado um único pacote Arch ARM e um SHA256SUMS por pasta")
+        if (not re.fullmatch("[0-9a-f]{64}", digest) or name != package.name
+                or not package.is_file() or package.is_symlink()):
+            parser.error("Esperado um pacote regular e uma soma SHA-256 por pasta")
+        sums.append(digest)
+        mounts.extend(["--mount", f"type=bind,source={package.resolve()},"
+                       f"target=/versao-{i}.pkg.tar.xz,readonly"])
+    if sums[0] == sums[1]:
+        parser.error("Pacotes idênticos")
+    subprocess.run([*docker, "run", "-i", "--rm", "--pull=never", "--platform=linux/arm64",
+                    "--network=none", "--cpus=2", "--user=0", "--workdir=/tmp", "--tmpfs=/home",
+                    "--tmpfs=/root", "--tmpfs=/tmp", "--tmpfs=/work", "--security-opt=no-new-privileges",
+                    "--entrypoint=/usr/bin/python3", *mounts, image, "-IB", "-", image, *sums],
+                   input=inspect.getsource(cycle) + "\ncycle()\n", text=True, check=True)
+
+
+if __name__ == "__main__":
+    main()

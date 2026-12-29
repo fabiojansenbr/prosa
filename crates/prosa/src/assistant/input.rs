@@ -3,28 +3,9 @@ use crate::capture::INPUT;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use prosa_core::audio::{self, Resampler};
 use prosa_i18n::t;
-use std::sync::{
-    atomic::{AtomicBool, Ordering},
-    mpsc::SyncSender,
-    Arc,
-};
 
-#[derive(Clone)]
-pub(super) struct Sink {
-    pub tx: SyncSender<(bool, Vec<f32>)>,
-    pub mic: bool,
-    pub broken: Arc<AtomicBool>,
-    pub locked: Arc<AtomicBool>,
-    pub gap: Arc<AtomicBool>,
-}
-
-impl Sink {
-    pub fn push(&self, samples: Vec<f32>) {
-        if self.tx.try_send((self.mic, samples)).is_err() {
-            self.gap.store(true, Ordering::Release);
-        }
-    }
-}
+mod queue;
+pub(super) use queue::{Access, Sink};
 
 #[derive(serde::Serialize)]
 pub struct Output {
@@ -44,6 +25,22 @@ pub fn outputs() -> Vec<Output> {
         }];
     }
     available()
+}
+
+pub fn applications() -> Vec<Output> {
+    #[cfg(target_os = "macos")]
+    if std::env::var_os("PROSA_TEST_WAV").is_none() {
+        return super::macos::applications()
+            .into_iter()
+            .map(|app| Output {
+                id: app.id(),
+                name: app.name,
+                active: false,
+                preferred: false,
+            })
+            .collect();
+    }
+    Vec::new()
 }
 
 #[cfg(target_os = "macos")]
@@ -143,22 +140,25 @@ impl Source {
 
 pub(super) fn open(id: &str, sink: Sink) -> Result<Source, String> {
     let unavailable = t!("Saída de áudio indisponível. Confira o dispositivo e as permissões.");
-    if !outputs().iter().any(|d| d.id == id) {
-        return Err(unavailable.into());
-    }
-    if id == "test" {
-        let wav = std::env::var_os("PROSA_TEST_WAV")
-            .and_then(|path| std::fs::read(path).ok())
+    if let Some(path) = std::env::var_os("PROSA_TEST_WAV") {
+        if id != "test" {
+            return Err(unavailable.into());
+        }
+        let wav = std::fs::read(path)
+            .ok()
             .and_then(|data| audio::decode_wav(&data))
             .ok_or(unavailable)?;
         return Ok(Source::File(wav.into_iter()));
     }
     #[cfg(target_os = "macos")]
     {
-        Ok(Source::System(super::macos::System::open(sink)))
+        super::macos::System::open(id, sink).map(Source::System)
     }
     #[cfg(not(target_os = "macos"))]
     {
+        if !outputs().iter().any(|d| d.id == id) {
+            return Err(unavailable.into());
+        }
         let host = INPUT.host();
         let device = host
             .device_by_id(&id.parse().map_err(|_| unavailable)?)
@@ -212,6 +212,14 @@ fn capture(
     }
 }
 
+fn stream_error(sink: Sink) -> impl Fn(cpal::Error) {
+    move |error| {
+        if error.kind() != cpal::ErrorKind::RealtimeDenied {
+            sink.fail();
+        }
+    }
+}
+
 fn stream<T: cpal::SizedSample + 'static>(
     device: &cpal::Device,
     mut cfg: cpal::StreamConfig,
@@ -225,10 +233,13 @@ where
     }
     let mut resampler = Resampler::new(cfg.sample_rate);
     let channels = cfg.channels;
-    let broken = sink.broken.clone();
+    let on_error = stream_error(sink.clone());
     let stream = device.build_input_stream(
         cfg,
         move |data: &[T], _| {
+            if !sink.active() {
+                return;
+            }
             let data: Vec<f32> = data
                 .iter()
                 .map(|x| <f32 as cpal::FromSample<T>>::from_sample_(*x))
@@ -237,20 +248,40 @@ where
             resampler.push(&audio::to_mono(&data, channels), &mut samples);
             sink.push(samples);
         },
-        move |e| {
-            if e.kind() != cpal::ErrorKind::RealtimeDenied {
-                broken.store(true, Ordering::Release)
-            }
-        },
+        on_error,
         Some(std::time::Duration::from_secs(3)),
     )?;
     stream.play()?;
     Ok(Source::Stream { _stream: stream })
 }
 
+#[test]
+fn cpal_errors_respect_the_source_and_its_current_permission() {
+    use cpal::ErrorKind::{DeviceNotAvailable, RealtimeDenied};
+    use std::sync::{mpsc, Arc};
+
+    let (tx, _rx) = mpsc::sync_channel(2);
+    let access = Arc::<Access>::default();
+    let sink = Sink::new(tx, access.clone());
+    let mic_error = stream_error(sink.microphone());
+    let output_error = stream_error(sink.clone());
+    mic_error(RealtimeDenied.into());
+    output_error(RealtimeDenied.into());
+    assert!(sink.active() && sink.microphone().active());
+    mic_error(DeviceNotAvailable.into());
+    assert!(sink.microphone_failed());
+    access.mute();
+    mic_error(DeviceNotAvailable.into());
+    assert!(!sink.microphone_failed());
+    assert!(sink.active());
+    output_error(DeviceNotAvailable.into());
+    assert!(!sink.active());
+}
+
 #[cfg(all(test, target_os = "linux"))]
 mod tests {
     use super::*;
+    use std::sync::atomic::Ordering;
     #[test]
     #[ignore = "requer HDMI padrão em silêncio e bluez_output.P30i tocando"]
     fn identifies_active_bluetooth_even_when_hdmi_is_default() {
@@ -275,13 +306,7 @@ mod tests {
             .find(|d| d.id.ends_with("prosa_qa.monitor"))
             .unwrap();
         let (tx, rx) = mpsc::sync_channel(128);
-        let sink = Sink {
-            tx,
-            mic: false,
-            broken: Arc::default(),
-            locked: Arc::default(),
-            gap: Arc::default(),
-        };
+        let sink = Sink::new(tx, Default::default());
         let _source = open(&device.id, sink.clone()).unwrap();
         let mut player = std::process::Command::new("paplay")
             .arg("--device=prosa_qa")

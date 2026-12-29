@@ -1,0 +1,57 @@
+#!/usr/bin/env python3
+"""Testa o pacote Arch x86_64 no Docker local do Mac, sem tocar na instalação do usuário."""
+import argparse
+import hashlib
+from pathlib import Path
+import runpy
+import shutil
+import subprocess
+import tempfile
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--versoes", required=True, nargs=2, type=Path, metavar=("PASTA_030", "PASTA_031"))
+    parser.add_argument("--arch", required=True, metavar="IMAGEM", help="imagem local com as dependências do Prosa")
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--controle", action="store_true", help="somente as duas distribuições publicadas")
+    mode.add_argument("--pacote", type=Path, help="pacote local 0.3.1-1 de uma compilação de confiança")
+    parser.add_argument("--sha256", help="soma registrada na compilação local")
+    args = parser.parse_args()
+    if bool(args.pacote) != bool(args.sha256):
+        parser.error("Use --pacote e --sha256 juntos.")
+    if args.arch.startswith("-"):
+        parser.error("Nome de imagem inválido.")
+    scripts = Path(__file__).resolve().parent
+    verifier = runpy.run_path(str(scripts / "ensaio-pacotes"))
+    with tempfile.TemporaryDirectory(prefix="prosa-arch-") as folder:
+        work = Path(folder).resolve()
+        mount = work / "pacotes"
+        for src, version in zip(args.versoes, ["0.3.0", "0.3.1"], strict=True):
+            verified = verifier["released"](src, work, version)
+            dest = mount / version
+            dest.mkdir(parents=True)
+            name = verifier["package_names"](version)["arch-x86_64"]
+            shutil.copyfile(verified / name, dest / name)
+        command = ["controle"]
+        if args.pacote:
+            name = verifier["package_names"]("0.3.1")["arch-x86_64"]
+            data = args.pacote.read_bytes()
+            digest = hashlib.sha256(data).hexdigest()
+            if digest != args.sha256:
+                raise SystemExit("Soma divergente do pacote local.")
+            if data == (mount / "0.3.1" / name).read_bytes():
+                raise SystemExit("O pacote informado como local é a distribuição publicada.")
+            (mount / "local").mkdir()
+            (mount / "local" / name).write_bytes(data)
+            print(f"Arquivo em avaliação local, sem verificação de assinatura de publicação. SHA-256 {digest}", flush=True)
+            command = ["local", digest]
+        subprocess.run([
+            "docker", "--host", "unix:///var/run/docker.sock", "run", "--rm",
+            "--pull=never", "--network=none", "--platform=linux/amd64", "-i",
+            "-v", f"{mount}:/pacotes:ro", args.arch, "bash", "-s", "--", *command,
+        ], input=(scripts / "ensaio-distribuicoes-arch").read_bytes(), check=True)
+
+
+if __name__ == "__main__":
+    main()

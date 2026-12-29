@@ -75,10 +75,54 @@ pub(super) fn complete(
 }
 
 #[derive(Clone, Serialize, Deserialize)]
+struct TaskField {
+    text: String,
+    line: usize,
+    confirmed: bool,
+}
+
+// A IA pode citar a fala da ação, do responsável e do prazo separadamente.
+// O texto literal precisa ocorrer inteiro na fala, sem recortar nomes ou números.
+fn grounded(field: &TaskField, rows: &[(usize, &Line)]) -> bool {
+    let text = field.text.as_str();
+    field.confirmed
+        && text.trim() == text
+        && text.chars().any(char::is_alphanumeric)
+        && !text.chars().any(char::is_control)
+        && text.chars().count() <= 120
+        && rows.iter().any(|(id, line)| {
+            *id == field.line
+                && matches!(line.kind.as_str(), "system" | "mic")
+                && line.text.match_indices(text).any(|(at, _)| {
+                    !line.text[..at].ends_with(char::is_alphanumeric)
+                        && !line.text[at + text.len()..].starts_with(char::is_alphanumeric)
+                })
+        })
+}
+
+fn task_field<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<TaskField>, D::Error> {
+    let mut raw = serde_json::Value::deserialize(d)?;
+    numeric_line(&mut raw);
+    Ok(serde_json::from_value(raw).ok())
+}
+
+#[derive(Clone, Serialize, Deserialize)]
 pub struct Point {
     pub kind: String,
     pub text: String,
     pub line: usize,
+    #[serde(
+        default,
+        deserialize_with = "task_field",
+        skip_serializing_if = "Option::is_none"
+    )]
+    owner: Option<TaskField>,
+    #[serde(
+        default,
+        deserialize_with = "task_field",
+        skip_serializing_if = "Option::is_none"
+    )]
+    deadline: Option<TaskField>,
 }
 
 #[derive(Deserialize)]
@@ -88,18 +132,27 @@ struct Part {
     items: Vec<Point>,
 }
 
+fn numeric_line(item: &mut serde_json::Value) {
+    if let Some(line) = item
+        .get("line")
+        .and_then(|v| v.as_str())
+        .and_then(|s| s.parse::<usize>().ok())
+    {
+        item["line"] = line.into();
+    }
+}
+
 // Um item malformado não invalida a síntese nem os outros capítulos.
 fn valid_items<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<Point>, D::Error> {
     let raw = serde_json::Value::deserialize(d)?;
     let mut points = vec![];
     for mut item in raw.as_array().into_iter().flatten().cloned() {
-        if let Some(line) = item
-            .get("line")
-            .and_then(|v| v.as_str())
-            .and_then(|s| s.parse::<usize>().ok())
-        {
-            item["line"] = line.into();
+        // Só a resposta nova do modelo exige confirmação. Sessões antigas
+        // continuam desserializando Point diretamente, sem esse marcador.
+        if item["kind"] == "task" && item["confirmed"] != true {
+            continue;
         }
+        numeric_line(&mut item);
         if let Ok(point) = serde_json::from_value(item) {
             points.push(point)
         }
@@ -166,17 +219,29 @@ fn parse_part(text: &str, rows: &[(usize, &Line)]) -> Result<Part, String> {
                     | "flashcard"
                     | "glossary"
             )
-            && rows.iter().any(|(id, _)| *id == p.line)
+            && rows.iter().any(|(id, line)| {
+                *id == p.line
+                    && (p.kind != "task"
+                        || (matches!(line.kind.as_str(), "system" | "mic")
+                            && !line.text.trim().is_empty()))
+            })
     });
     part.items.truncate(50);
     for item in &mut part.items {
         item.text = item.text.chars().take(800).collect();
+        for field in [&mut item.owner, &mut item.deadline] {
+            if item.kind != "task" || !field.as_ref().is_some_and(|f| grounded(f, rows)) {
+                *field = None;
+            }
+        }
     }
     if !part.items.iter().any(|p| p.kind == "chapter") {
         part.items.push(Point {
             line: rows[0].0,
             kind: "chapter".into(),
             text: part.summary.chars().take(120).collect(),
+            owner: None,
+            deadline: None,
         })
     }
     Ok(part)
@@ -188,7 +253,7 @@ fn analyze(
     mut ask: impl FnMut(llm::Prompt) -> Result<String, String>,
 ) -> Result<Part, String> {
     let focus = if meeting {
-        "Include chapter, decision, task and question (unresolved). Put only explicitly agreed owners and deadlines in the task text. Distinguish proposals from decisions."
+        r#"Include chapter, decision, task and question (unresolved). Distinguish proposals from decisions. Only explicitly agreed, outstanding actions are tasks. Task format: {"kind":"task","confirmed":true,"line":0,"text":"action only","owner":{"text":"exact name","line":1,"confirmed":true},"deadline":{"text":"exact time expression","line":2,"confirmed":true}}. Keep names and deadlines out of the action title. Cite the action and each field independently. Include an optional field only when explicitly agreed for that action, copying the value verbatim from its own utterance, even in another language. Omit uncertain, conflicting or superseded fields. Never infer identities or convert relative dates."#
     } else {
         "Create a study guide with chapter, concept, example, study (review question), flashcard (question and answer separated by →) and glossary (foreign terms with explanations)."
     };
@@ -271,6 +336,98 @@ pub(super) fn update(app: &Arc<App>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn speech(text: &str, at: u64) -> Line {
+        Line {
+            at,
+            text: text.into(),
+            kind: "system".into(),
+        }
+    }
+
+    #[test]
+    fn task_and_fields_keep_their_own_sources_after_sorting_and_reopening() {
+        let lines = vec![
+            speech("O prazo é amanhã.", 3000),
+            speech("Ficou combinado revisar o contrato.", 1000),
+            speech("A Lia ficou responsável.", 2000),
+        ];
+        let report = analyze(&lines, true, |prompt| {
+            assert!(!prompt.web_search);
+            assert!(prompt.system.contains("verbatim"));
+            Ok(serde_json::json!({"summary":"Contrato","items":[
+                {"kind":"task","confirmed":true,"text":"Revisar contrato","line":1,
+                    "owner":{"confirmed":true,"text":"Lia","line":"2"},
+                    "deadline":{"confirmed":true,"text":"amanhã","line":0}},
+                {"kind":"task","confirmed":false,"text":"Proposta","line":2},
+                {"kind":"task","text":"Sem acordo","line":0},
+                {"kind":"task","confirmed":true,"text":"Sem fonte","line":99}
+            ]})
+            .to_string())
+        })
+        .unwrap();
+        let data = Content {
+            lines,
+            points: report.items,
+            ..Default::default()
+        };
+        let restored: Content =
+            serde_json::from_slice(&serde_json::to_vec(&data).unwrap()).unwrap();
+        let tasks: Vec<_> = restored
+            .points
+            .iter()
+            .filter(|p| p.kind == "task")
+            .collect();
+        assert_eq!(tasks.len(), 1);
+        assert_eq!(tasks[0].line, 1);
+        assert_eq!(tasks[0].owner.as_ref().unwrap().line, 2);
+        assert_eq!(tasks[0].deadline.as_ref().unwrap().line, 0);
+    }
+
+    #[test]
+    fn bad_task_fields_are_dropped_independently() {
+        let action = speech("Mariana vai revisar até 15 de maio.", 0);
+        let pause = Line {
+            kind: "pause".into(),
+            ..speech("Mariana", 5)
+        };
+        let rows = [(3, &action), (4, &pause)];
+        let result = parse_part(
+            &serde_json::json!({"summary":"Teste","items":[
+                {"kind":"task","text":"A","confirmed":true,"line":3,
+                    "owner":{"text":"Mariana","line":3,"confirmed":true},"deadline":"amanhã"},
+                {"kind":"task","text":"B","confirmed":true,"line":3,
+                    "owner":{"text":"Mariana","line":3,"confirmed":false},
+                    "deadline":{"text":"15 de maio","line":3,"confirmed":true}},
+                {"kind":"task","text":"C","confirmed":true,"line":3,
+                    "owner":{"text":"Mari","line":3,"confirmed":true},
+                    "deadline":{"text":"5 de maio","line":3,"confirmed":true}},
+                {"kind":"task","text":"D","confirmed":true,"line":3,
+                    "owner":{"text":"Mariana","line":4,"confirmed":true},
+                    "deadline":{"text":"15 de maio","line":0,"confirmed":true}},
+                {"kind":"task","text":"E","confirmed":true,"line":4},
+                {"kind":"chapter","text":"F","line":3,
+                    "owner":{"text":"Mariana","line":3,"confirmed":true}}
+            ]})
+            .to_string(),
+            &rows,
+        )
+        .unwrap();
+        assert_eq!(result.items.len(), 5);
+        assert!(result.items[0].owner.is_some() && result.items[0].deadline.is_none());
+        assert!(result.items[1].owner.is_none() && result.items[1].deadline.is_some());
+        assert!(result.items[2..]
+            .iter()
+            .all(|p| p.owner.is_none() && p.deadline.is_none()));
+    }
+
+    #[test]
+    fn legacy_task_needs_no_new_fields() {
+        let old = serde_json::json!({"kind":"task","text":"Revisar","line":0});
+        let point: Point = serde_json::from_value(old.clone()).unwrap();
+        assert_eq!(serde_json::to_value(point).unwrap(), old);
+    }
+
     #[test]
     fn all_parts_contribute_and_bad_citations_are_removed() {
         let lines: Vec<_> = (0..12)

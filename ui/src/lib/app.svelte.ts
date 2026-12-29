@@ -1,3 +1,4 @@
+import { SvelteMap } from 'svelte/reactivity'
 import { t } from './texto'
 import { motor } from './motor.svelte'
 import { issue } from './sobre'
@@ -15,7 +16,7 @@ export interface Toast { id: number; text: string; bad?: boolean; undo?: () => v
 /** O que decide para onde vão a voz e o texto, e o que fica guardado. */
 const privacy = (c: Config) => JSON.stringify([
   c.stt.kind, c.llm.kind, c.llm.web_search, c.cleanup, c.app_rules.map((r) => [r.app, r.cleanup]),
-  c.send_app_context, c.learn_style, c.learn_words, c.retention, c.keep_audio, c.microphone,
+  c.send_app_context, c.learn_style, c.learn_words, c.retention, c.keep_audio, c.microphone, c.voice_profile, c.skip_ready, c.developer_mode,
 ])
 
 /** A troca de idioma recarrega a janela; ela volta à mesma página. */
@@ -194,7 +195,8 @@ export const app = new App()
  */
 export class Bin {
   ids = $state<number[]>([])
-  #pending = new Map<number, number[]>()
+  #pending = new SvelteMap<number, number[]>()
+  get pending() { return this.#pending.size > 0 }
   #erase: (ids: number[]) => Promise<unknown>
 
   constructor(erase: (ids: number[]) => Promise<unknown>) {
@@ -206,13 +208,13 @@ export class Bin {
     this.ids.push(...ids)
     const restore = () => {
       this.#pending.delete(toast)
-      this.ids = this.ids.filter((id) => !ids.includes(id))
+      const restored = new Set(ids)
+      this.ids = this.ids.filter((id) => !restored.has(id))
     }
     const toast = app.say(text, {
       undo: restore,
       end: () => {
-        this.#pending.delete(toast)
-        this.#erase(ids).catch((e) => {
+        this.#erase(ids).then(() => this.#pending.delete(toast)).catch((e) => {
           restore()
           app.fail(e)
         })
@@ -222,4 +224,7 @@ export class Bin {
   }
 }
 export const historyBin = new Bin((ids) => call('history_delete', { ids }))
-export const wordBin = new Bin((ids) => call('words_delete', { ids }))
+export const wordBin = new Bin(async (ids) => {
+  await call('words_delete', { ids })
+  app.wordsRev++
+})

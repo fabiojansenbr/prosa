@@ -6,6 +6,8 @@ mod assistant;
 mod capture;
 mod cli;
 mod commands;
+mod diagnostics;
+mod edit;
 mod engine;
 #[cfg(target_os = "linux")]
 mod glow;
@@ -14,10 +16,13 @@ mod hyprland;
 mod panels;
 mod paths;
 mod pipeline;
+mod project_words;
+mod snippets;
 mod sounds;
 mod tray;
 mod updates;
 mod vault;
+mod voice;
 
 use app::App;
 use cli::Request;
@@ -39,6 +44,16 @@ use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 const HIDDEN: &str = "PROSA_HIDDEN";
 
 fn main() -> ExitCode {
+    #[cfg(feature = "ensaio-microfones")]
+    if env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--ensaio-microfones")) {
+        return match capture::ensaio::run() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("Ensaio interrompido. {e}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     if paths::PREVIEW {
         if let Err(error) = paths::init_preview() {
             eprintln!("Prosa Assistente: {error}");
@@ -109,13 +124,30 @@ fn main() -> ExitCode {
             commands::history_delete,
             commands::history_clear,
             commands::history_retry,
+            commands::history_uncertain,
+            commands::history_correct,
+            commands::history_uncorrect,
             commands::history_export_audio,
+            commands::word_packs_list,
+            commands::word_pack_set,
             commands::words_list,
             commands::word_add,
             commands::word_update,
             commands::words_delete,
             commands::words_import,
+            project_words::project_words_pick,
+            project_words::project_words_discard,
+            project_words::project_words_apply,
+            project_words::project_words_list,
+            project_words::project_words_remove,
             commands::stats,
+            commands::diagnostics,
+            commands::diagnostics_clear,
+            commands::local_calibrate,
+            commands::local_calibrate_cancel,
+            commands::voice_profile_reset,
+            snippets::snippets_get,
+            snippets::snippets_set,
             commands::style_get,
             commands::style_reset,
             commands::microphones,
@@ -185,6 +217,7 @@ fn main() -> ExitCode {
             ..
         } if panels::main_closed(handle, &label) => {
             if let Some(app) = handle.try_state::<Arc<App>>() {
+                app.project_words.clear();
                 app.send(Msg::MicTest(false, mpsc::channel().0));
             }
         }

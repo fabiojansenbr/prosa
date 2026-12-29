@@ -18,6 +18,9 @@
 - [API keys](#api-keys)
 - [Subscriptions](#subscriptions)
 - [Shortcuts and daily use](#shortcuts-and-daily-use)
+- [Back up before testing](#back-up-before-testing)
+- [Dictation and editing in development](#dictation-and-editing-in-development)
+- [Assistant mode](#assistant-mode)
 - [Privacy](#privacy)
 - [Troubleshooting](#troubleshooting)
 - [Updates and removal](#updates-and-removal)
@@ -74,13 +77,13 @@ On Arch with Hyprland 0.57+ **without Omarchy**, install the package and add thi
 dofile("/usr/share/prosa/omarchy/hyprland.lua")
 ```
 
-On Sway or X11, bind the [commands](#shortcuts-and-daily-use) yourself, including cancel. Pasting needs `wtype` on Sway or `xclip` and `xdotool` on X11. On X11, **Ask** ignores selected text and shows answers on a card. Commands to open websites still work. On GNOME and KDE under Wayland, copy the text from the card.
+On Sway or X11, bind the [commands](#shortcuts-and-daily-use) yourself, including cancel. Pasting needs `wtype` on Sway or `xclip` and `xdotool` on X11. In version 0.3.1 on X11, **Ask** ignores selected text and shows answers on a card. Commands to open websites still work. On GNOME and KDE under Wayland, copy the text from the card.
 
 ## Local dictation
 
 1. In **Models > Transcription > On this computer**, download one Whisper model. Allow about 1 GB for the largest, plus space for recordings. Prosa checks the download from Hugging Face. If interrupted, start the download again to resume.
 2. Select the downloaded model. In **Style > Cleanup**, choose **Verbatim** to dictate offline. App rules override this setting. Check each one. **Light** and **Full** can send text for cleanup.
-3. **Ask** and **Translate** always need a text model. To process text locally too, install Ollama and select it in **Models > Cleanup**. Keep its address local. These commands install and start the service on Arch and download several GB.
+3. Regular questions in **Ask** and translations in **Translate** need a text model. To process text locally too, install Ollama and select it in **Models > Cleanup**. Keep its address local. These commands install and start the service on Arch and download several GB.
 
 ```bash
 sudo pacman -S ollama
@@ -147,10 +150,62 @@ prosa toggle translate es
 
 The code must be one of the target languages in **Settings**. Omit it to use the first one. Changing the Prosa language also changes the target languages, unless you have edited them. Use `prosa stop` to finish, `prosa cancel` to discard, `prosa status --json` to inspect state and `prosa show` to open the window.
 
+## Back up before testing
+
+Before trying the development build, quit Prosa and back up the preferences and data folders listed under [Privacy](#privacy). Protect the backup, which may contain audio, transcripts, shortcuts and the Assistant library. Migration is automatic. To return to 0.3.1, quit the app, keep the test profile separate and restore the backup you made before migration.
+
+## Per-app corrections in the development version
+
+Prosa prioritizes dictionary entries mentioned in the window title when app context is enabled, followed by words corrected frequently in that app. Only existing entries appear in this list. If the window takes too long to identify, live transcription uses the global dictionary.
+
+With **Learn from my corrections** and history enabled, the dictionary stores the previous spelling, corrected word, app and count locally. After the same correction in two dictations in the same app, Prosa can use it before cleanup. Conflicting spellings prevent substitution. Verbatim mode and short dictations that skip AI do not apply these substitutions. If cleanup changes protected data such as leading zeros in a code, Prosa can return the original transcript. Check important details before sending.
+
+Turning off learning or setting history to **Never** suspends creating and using associations. Dictionary words remain available. Associations belong to the dictionary and do not expire with history. Edit or delete a word to remove its associations. You can undo a new entry from the notification. In terminals and apps without field access, add words manually.
+
+## Dictation performance in the development version
+
+In **Home → Diagnostics**, see the last 100 dictations pasted this session. The median is the middle value. The p95 is the time at or below which 95% of measurements fall. Total time runs from the stop request until paste returns. Revision counts only when used. Correction counts depend on word learning and whether edits could be observed. Clearing measurements keeps history and the dictionary.
+
+Under **Models**, the light Whisper model uses Base and the balanced model uses Small. **Transcription profile** is separate. Fast spends less time on uncertain passages, Balanced preserves the previous behavior and Maximum accuracy allows more work. Replay still reads the full recording.
+
+Use **Calibrate** when the engine is idle. It uses local synthetic audio to compare installed models or your own file, CPU, available GPUs and thread counts. The first result was fastest in this test. Check accuracy before applying it. Cancellation can wait for the current operation. Early memory release respects the manual limit and is disabled at zero.
+
+In **Style**, **Skip AI for finished sentences** applies to simple punctuated sentences with light revision. In **Settings**, **Adapt to my voice** uses pace and pauses and only raises volume when boost is on. Select each microphone by name to keep separate profiles. The system default counts as a single input. Resetting, disabling or quitting clears voice measurements. Both options start off.
+
+## Project vocabulary in the development build
+
+1. In **Dictionary → Project vocabulary**, click **Choose folder**. Prosa scans the folder once on your computer. It keeps no link to the folder and saves neither its name nor its path in the database.
+2. Search the suggestions or filter by identifier or library. Check individual terms or use **Select visible terms**. Review any selected terms hidden by the filters, too.
+3. Uncheck any sensitive information the filters missed. Imported terms go into the general dictionary and may be sent to your transcription and cleanup providers depending on your settings. Click **Import selection** to add the terms or **Cancel** to leave without saving.
+
+To edit a word, filter by **From projects** and click the word. To undo an import, expand the list of folder imports, click **Remove** and confirm. Prosa keeps words you already had and any terms you edited.
+
+## Developer mode in the development build
+
+Turn on **Style → Code → Developer mode** and dictate one snippet at a time. It starts off. With Light or Full cleanup, say “code camel case last payment date” to get `lastPaymentDate`. You can also use snake case and Pascal case. Verbatim and app overrides still apply. To try every example, choose **no dictations** under **Skip AI for**. Otherwise short dictations remain unformatted. Removing the limit also allows normal AI cleanup of ordinary short phrases.
+
+Try “code path src slash main dot rs” for `src/main.rs`, “code URL example dot com” for `https://example.com`, “code symbol arrow” for `=>` or “code library react” for `React`. Save custom library spellings in the dictionary. Check the result for transcription mistakes.
+
+Prosa produces text without opening links, reading folders or executing code. Formatting runs locally after transcription, including when retrying a history entry. A recognized prefix and category skip AI cleanup even if the instruction is incomplete. Unrecognized speech follows normal cleanup settings. Your audio transcription provider remains unchanged.
+
+## Dictation and editing in development
+
+**Dictionary → Vocabulary packs**. Choose Portuguese, English or Spanish independently of the interface language. Expand Technology, Medicine, Law or Engineering to review the terms before clicking **Install**. Packs are off by default. Active terms may go to your transcription and editing providers. **Uninstall** keeps your words and corrections. CSV exports exclude packs.
+
+**Style → Voice editing**. Select a sentence in an editable field, use **Ask** and say “Prosa edit replace Friday with Monday”. Keep the window and selection unchanged until Prosa pastes. Name a phrase that appears only once, as in “Prosa edit delete yesterday” or “Prosa edit new paragraph before next”. For “Prosa edit make a list”, separate items with semicolons or line breaks. See **Show editing commands** for examples. To undo, select **the entire result** at the same position in the same field and window within two minutes and use **Ask** with “Prosa edit undo”.
+
+**Dictate** writes the words of the command. If the prefix is mistranscribed, **Ask** may send the selection to the AI as part of a regular request.
+
+**Style → Text shortcuts**. Use **New text shortcut** to save your text under “signature”. Use **Dictate** and say only “insert my saved text shortcut signature”. Choose **Light** or **Full** editing for the target app and use more words than the **Skip AI for** limit. Keep focus in a field outside a terminal. Shortcuts insert plain text without opening links. **Delete** removes the shortcut and keeps earlier dictations.
+
+On Linux, Windows and macOS, editing and text shortcuts require accessibility services to identify the field and the cursor position or selection range. On Mac, allow Accessibility access. These commands are unavailable in terminals and through **Retry**. Prosa processes them locally after transcription. Your audio provider stays the same. History retention also applies to selected and inserted text.
+
+**History**. Open a local Whisper dictation and choose **Cleaned up** if both versions appear. Click an underlined word. To change only the history copy, clear **Teach this correction to the dictionary**. Then pick a suggestion or type 2 to 40 letters and click **Edit**. The raw transcript and pasted text stay intact. Use **Undo correction** before other changes are saved. Entries without confidence data or with ambiguous words may have no highlights.
+
 ## Assistant mode
 
 1. Choose local Whisper in **Models** and install a model. For notes, summaries and suggestions, choose **Local Ollama** or the AI configured in **Models**. Select **No text AI** to use only transcription, bookmarks and local search.
-2. Open **Assistant** in the main window or tray. Pick **Video or lecture** or **Meeting** and the output playing the audio. Linux uses a PipeWire/PulseAudio monitor, Windows uses shared-mode WASAPI, and macOS 13+ asks for ScreenCaptureKit permission to capture system audio. Mac capture covers system sound. There is no tab picker.
+2. Open **Assistant** in the main window or tray. Pick **Video or lecture** or **Meeting** and the output playing the audio. Linux uses a PipeWire/PulseAudio monitor, Windows uses shared-mode WASAPI, and macOS 13+ asks for ScreenCaptureKit permission to capture system audio. Single-app capture is [in development](#capture-and-sources-in-development).
 3. To consult a project, choose a folder, review the list and confirm the files. Avoid sensitive data. Filtering cannot detect every secret. Select the folder again before a session to refresh changed files.
    When choosing another provider, authorize sending the transcript, summary and questions for this session. Sharing project excerpts and file paths requires separate permission. Without that permission, project searches stay on this computer. While listening, if text AI is unavailable for the project, Prosa looks for a direct answer in documentation and code comments. Open **View sources** to check the excerpts. Providers may retain text and charge per request. Pausing cannot undo previous sends.
 4. Inform participants and obtain permission. Other apps and notifications can be heard. The optional meeting microphone is independent of call mute. Use headphones. Discreet mode hides text in the indicator, but screen sharing may reveal the main window.
@@ -161,6 +216,12 @@ The code must be one of the target languages in **Settings**. Omit it to use the
 
 To transcribe again, enable audio retention before starting. Under **Transcription**, choose **Transcribe again from saved audio**. The new copy keeps notes and the original retention period. Audio, summary and chat stay in the previous session. Without audio, use **Edit text**. Run the analysis again to include corrections.
 
+### Capture and sources in development
+
+- On macOS 13+, check **Listen to one app only** and select an open app before starting. Capture includes all its tabs and windows. If the app closes or restarts, listening stops without switching to system audio. Select the app again. Linux and Windows capture the entire selected output.
+- In **Meeting**, **Include my microphone** enables local echo reduction using the output as a reference. Echo may remain and overlapping speech may be lost. Optional recordings keep the original audio.
+- After confirming a folder, enter a question and use **Search sources** or **Suggest answer**. Local search combines exact terms with some Portuguese, English and Spanish equivalents such as “deadline” and “prazo”. Open **View sources** on the card. In **Chat**, check each claim against the file and lines or the session and timestamp. Check the originals if evidence is missing or conflicts. Even a literal quote can be misinterpreted.
+
 ### Library and review
 
 **New session** saves text locally until deleted. You can also choose 7, 30 or 90 days or a **Temporary session**. Expiration runs from the start and is checked on library access or when starting a new saved session. The Assistant database is separate from dictation and unencrypted. Audio is opt-in and required for excerpt playback. Experimental voice grouping can confuse speakers and overlapping speech. Correct labels in the transcript. Grouping features stay in memory.
@@ -170,6 +231,12 @@ In **Library**, search titles, projects, notes or speech. **Open** restores save
 To defer translation, choose **Local summary and chat** and leave live translation off. In the transcript tab, choose a language and click **Translate transcript**. This uses the selected translation model and can replace previous translations. You can stop and resume. The original remains visible.
 
 Export Markdown, TXT, PDF (image pages) or SRT (approximate caption times). Local Ollama can preview translations. Only confirmed translations are saved. Exports and copies in other profiles have independent retention.
+
+### Review in development
+
+- Before listening, enable **Voices and privacy → Group system voices (experimental)**. Under **Transcription → Correct voice**, change or remove a label for one segment. **Name for this voice** applies to the whole group in this session. Save an empty name to remove it. Grouping does not identify people.
+- Save sessions under the same **Project**. Under **Chat → Compare with other sessions**, select up to four and use **Compare decisions on this device** to check for possible conflicts. **Save selection** stores only references for 7, 30 or 90 days, capped by each session’s expiration. Use **Select remembered sessions** to reuse them. Asking a question can send excerpts to the selected AI. **Delete project memory** keeps sessions and chats.
+- For meetings with **Notes and summaries**, open **Summary → Next steps → Review task**. Check the timestamps, edit the title and include the owner and deadline only if confirmed. After correcting the transcript, use **Redo analysis**. Use **Preview task**, then **Confirm and save .ics**. Each file holds one task for manual import. Prosa sends no invitations and imports nothing automatically.
 
 ### Automatic output, captions and translation
 
