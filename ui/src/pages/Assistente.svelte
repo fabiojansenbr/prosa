@@ -2,7 +2,7 @@
   import { onMount } from 'svelte'
   import { invoke } from '@tauri-apps/api/core'
   import AssistantSource from '../components/AssistantSource.svelte'
-  import AssistantSpeech from '../components/AssistantSpeech.svelte'
+  import AssistantSpeech, { remember, remembered, transcriptionLabel } from '../components/AssistantSpeech.svelte'
   import { motor } from '../lib/motor.svelte'
   import AssistantReview from '../components/AssistantReview.svelte'
   import AssistantAnswer from '../components/AssistantAnswer.svelte'
@@ -26,10 +26,11 @@
   let supportsApps = $state(false)
   const output = $derived(selectedOutput(devices, byApp, selection))
   let target = $state('')
-  let speech = $state({model:localStorage.getItem('assistant.whisper.model') || '',device:localStorage.getItem('assistant.whisper.device') || 'auto',language:'',terms:''})
+  let speech = $state({model:localStorage.getItem('assistant.whisper.model') || '',device:localStorage.getItem('assistant.whisper.device') || 'auto',language:'',terms:'',instant:remembered()})
   $effect(()=>{
     localStorage.setItem('assistant.whisper.model',speech.model)
     localStorage.setItem('assistant.whisper.device',speech.device)
+    remember(speech.instant)
   })
   let saveOpen = $state(false)
   let extrasOpen = $state(false)
@@ -308,7 +309,7 @@
     {#if !reopening && config.stt.kind==='local'}
       <article class="pilha">
         <h2>{t('Transcrição')}</h2>
-        <AssistantSpeech bind:speech />
+        <AssistantSpeech bind:speech live />
       </article>
     {/if}
     {#if !reopening && config.stt.kind !== 'local'}
@@ -471,7 +472,7 @@
     </article>
   {:else if s}
     {#if data.recognition}
-      <small>{t('Transcrição')} · {motor.status?.models.find(m=>m.id===data.recognition?.split(' · ')[0])?.name || 'Whisper'}{data.device ? ' · ' + (data.device==='cpu' ? t('Processador') : data.device.replace(/^[a-z]+:/,'')) : ''}</small>
+      <small>{transcriptionLabel(data, motor.status?.models ?? [])}</small>
     {/if}
     <details class="rotas"><summary>{t('IA por tarefa')}</summary>
     {#each roles as role}

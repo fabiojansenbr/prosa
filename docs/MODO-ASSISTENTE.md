@@ -11,6 +11,15 @@ Avise os participantes e obtenha autorização. O indicador é local. Fechar a j
 - **Vozes e privacidade → Agrupar vozes do sistema (experimental)**. O agrupamento local pode atribuir até oito rótulos por sessão. Não identifica pessoas nem separa falas misturadas. As características acústicas ficam em memória. Em **Transcrição → Corrigir voz**, corrija uma fala ou escolha **Sem rótulo (sistema)**. Já **Nome para esta voz** muda o nome do grupo inteiro na sessão. Para removê-lo, salve o campo vazio.
 - **Salvar neste computador**. A biblioteca local guarda o texto sem criptografia até a exclusão ou pelo prazo escolhido. O áudio é opcional. Use **Sessão temporária** para dispensar o salvamento na biblioteca. Exportações e [cópias de segurança](INSTALACAO.md#cópia-de-segurança-antes-de-atualizar) têm retenção própria.
 
+## Legendas instantâneas (experimental)
+
+Em **Assistente → Transcrição → Opções avançadas**, marque **Legendas instantâneas (experimental)**. O texto ao vivo passa a vir do [tinyasr](https://github.com/dkaraush/tinyasr) e aparece enquanto a pessoa fala. A opção vem desmarcada e fica lembrada neste computador.
+
+- **Idiomas**. Português, inglês, espanhol e italiano. Escolha um deles em **Idioma falado**. Em **Automático**, vale o primeiro dos idiomas do ditado que o modelo cobre.
+- **Modelo**. Use **Baixar** nas opções avançadas. O modelo de 34 MB vem de `huggingface.co/TelegramMessenger/TinyASR` (Apache-2.0; Silero VAD, MIT) e é conferido pela soma antes do uso.
+- **Onde roda**. Nesta máquina, no processador. O áudio não sai do computador.
+- **Whisper**. Um modelo local do Whisper continua necessário para iniciar a escuta, e a releitura continua com o Whisper. **Nomes e termos esperados** valem só para ele.
+
 ## Perguntas e fontes
 
 1. Em **Base de conhecimento → Escolher pasta**, confira os arquivos antes de clicar em **Usar estes arquivos**. Evite pastas sigilosas. O índice local em memória reflete a seleção confirmada. Para atualizar a cópia, selecione a pasta novamente.

@@ -211,6 +211,8 @@ export interface LocalStatus {
   lighter: string | null
   fell_back: boolean
   error: string | null
+  /** O modelo das legendas instantâneas do Assistente: dois arquivos somados. */
+  instant: { installed: boolean; size: number; partial: number }
 }
 
 export interface Calibration {
@@ -251,6 +253,8 @@ export interface Commands {
   voice_profile_reset(): void
   local_download(a: { id: string }): void
   local_download_cancel(): void
+  /** Baixa o modelo das legendas instantâneas; o evento `download` leva `id: 'tinyasr'`. */
+  instant_download(): void
   local_delete(a: { id: string }): void
   /** Traz de volta à memória o modelo que saiu dela por falta de uso. */
   local_open(): void

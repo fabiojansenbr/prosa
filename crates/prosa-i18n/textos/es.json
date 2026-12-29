@@ -246,5 +246,8 @@
   "Confira o comando em Estilo. O trecho deve aparecer uma única vez na seleção.": "Revisa el comando en Estilo. El fragmento debe aparecer una sola vez en la selección.",
   "Selecione o texto em um campo editável e mantenha a mesma seleção e janela.": "Selecciona el texto en un campo editable y mantén la misma selección y ventana.",
   "Houve uma falha no áudio. Repita o comando de edição.": "Se perdió parte del audio. Repite el comando de edición.",
-  "Houve uma falha no áudio. Repita o atalho de texto.": "Se produjo un fallo en el audio. Repite el atajo de texto."
+  "Houve uma falha no áudio. Repita o atalho de texto.": "Se produjo un fallo en el audio. Repite el atajo de texto.",
+  "Baixe o modelo das legendas instantâneas nas opções avançadas.": "Descarga el modelo de los subtítulos instantáneos en las opciones avanzadas.",
+  "As legendas instantâneas funcionam em português, inglês, espanhol e italiano. Escolha um deles em Idioma falado.": "Los subtítulos instantáneos funcionan en portugués, inglés, español e italiano. Elige uno de ellos en Idioma hablado.",
+  "Não foi possível abrir o modelo das legendas instantâneas. Baixe-o de novo nas opções avançadas.": "No se pudo abrir el modelo de los subtítulos instantáneos. Descárgalo de nuevo en las opciones avanzadas."
 }

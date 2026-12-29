@@ -62,19 +62,37 @@ class Motor {
       const model = this.status?.models.find((m) => m.id === id)
       if (!this.status || !model || !fits(this.status.free, model.size, model.partial)) return
       this.progress = { id, done: model.partial, total: model.size }
-      try {
+      await this.#transfer(async () => {
         await call('local_download', { id })
         // O arquivo já chegou: não ofereça cancelar enquanto a escolha é salva.
         this.progress = undefined
         // Cancelar no último instante: o arquivo fica, mas quem desistiu não troca de modelo.
         if (!this.cancelling) await choose()
-      } catch (e) {
-        if (!this.cancelling && (e as { kind?: string })?.kind !== 'cancelled') throw e
-      } finally {
-        this.progress = undefined
-        this.cancelling = false
-      }
+      })
     })
+  }
+
+  /** O modelo das legendas instantâneas do Assistente: dois arquivos, um progresso só. */
+  downloadInstant() {
+    return this.run(async () => {
+      await this.refresh()
+      const model = this.status?.instant
+      if (!this.status || !model || model.installed || !fits(this.status.free, model.size, model.partial)) return
+      this.progress = { id: 'tinyasr', done: model.partial, total: model.size }
+      await this.#transfer(() => call('instant_download'))
+    })
+  }
+
+  /** Cancelar não é falha. No fim, com ou sem erro, a barra some. */
+  async #transfer(action: () => Promise<void>) {
+    try {
+      await action()
+    } catch (e) {
+      if (!this.cancelling && (e as { kind?: string })?.kind !== 'cancelled') throw e
+    } finally {
+      this.progress = undefined
+      this.cancelling = false
+    }
   }
 
   async cancel() {

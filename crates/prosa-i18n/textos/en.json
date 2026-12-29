@@ -246,5 +246,8 @@
   "Confira o comando em Estilo. O trecho deve aparecer uma única vez na seleção.": "Check the command in Style. The phrase must appear exactly once in the selection.",
   "Selecione o texto em um campo editável e mantenha a mesma seleção e janela.": "Select text in an editable field and keep the selection and window unchanged.",
   "Houve uma falha no áudio. Repita o comando de edição.": "Some audio was lost. Repeat the editing command.",
-  "Houve uma falha no áudio. Repita o atalho de texto.": "An audio error occurred. Repeat the text shortcut."
+  "Houve uma falha no áudio. Repita o atalho de texto.": "An audio error occurred. Repeat the text shortcut.",
+  "Baixe o modelo das legendas instantâneas nas opções avançadas.": "Download the instant captions model in the advanced options.",
+  "As legendas instantâneas funcionam em português, inglês, espanhol e italiano. Escolha um deles em Idioma falado.": "Instant captions work in Portuguese, English, Spanish and Italian. Choose one of them in Spoken language.",
+  "Não foi possível abrir o modelo das legendas instantâneas. Baixe-o de novo nas opções avançadas.": "Could not open the instant captions model. Download it again in the advanced options."
 }

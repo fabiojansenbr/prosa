@@ -3,6 +3,7 @@ mod answer;
 mod chat;
 mod echo;
 mod input;
+pub mod instant;
 mod labels;
 pub mod library;
 #[cfg(target_os = "macos")]
@@ -511,14 +512,22 @@ pub fn control(app: &Arc<App>, action: Action, free: bool) -> Result<(), String>
         _ => return Err(t!("Assistente indisponível.").into()),
     }
     let (mut cfg, reservation) = app.speech_config();
+    let dictation = std::mem::take(&mut cfg.stt.languages);
     state.speech.apply(&mut cfg.stt)?;
     if cfg.stt.kind != SttKind::Local
         || (cfg.stt.local_model_path.trim().is_empty() && local::chosen(&cfg.stt).is_none())
     {
         return Err(t!("Escolha e instale um modelo local do Whisper em Modelos.").into());
     }
+    // O Whisper continua exigido: as legendas instantâneas só trocam o texto ao vivo.
+    let instant = state.speech.instant_language(local::dir(), &dictation)?;
     if let Some((archive, meeting)) = new_record {
-        state.content.recognition = transcribe::description(&cfg.stt);
+        if let Some(lang) = instant {
+            state.content.recognition = instant::description(lang);
+            state.content.device = instant::DEVICE.into();
+        } else {
+            state.content.recognition = transcribe::description(&cfg.stt);
+        }
         state.prepare_record(archive, meeting)?;
     }
     state.cancel = Arc::default();
@@ -533,7 +542,7 @@ pub fn control(app: &Arc<App>, action: Action, free: bool) -> Result<(), String>
     let output = state.view.output.clone();
     let app = app.clone();
     thread::spawn(move || {
-        let result = listen(&app, &token, &output, cfg.stt);
+        let result = listen(&app, &token, &output, cfg.stt, instant);
         drop(reservation);
         app.open_local();
         let mut state = lock(&app.assistant);
@@ -596,6 +605,7 @@ fn listen(
     token: &Arc<AtomicBool>,
     output: &str,
     cfg: prosa_core::config::SttConfig,
+    instant: Option<&'static str>,
 ) -> Result<(), String> {
     let missing = t!("Escuta interrompida. O indicador não está visível.");
     panels::show_assistant(&app.handle).map_err(|_| missing)?;
@@ -678,7 +688,7 @@ fn listen(
     let worker = {
         let app = app.clone();
         let token = token.clone();
-        thread::spawn(move || transcribe::work(&app, &cfg, &token, work))
+        thread::spawn(move || transcribe::work(&app, &cfg, instant, &token, work))
     };
     let start = Instant::now();
     let offset = lock(&app.assistant).view.elapsed;

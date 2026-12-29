@@ -4,7 +4,7 @@ members = ["crates/prosa", "crates/prosa-core", "crates/prosa-i18n", "crates/pro
 exclude = ["crates/vendor/pulseaudio"]
 
 [workspace.package]
-version = "0.4.0"
+version = "0.4.1-beta"
 edition = "2021"
 license = "MIT"
 
@@ -21,6 +21,10 @@ prosa-platform = { path = "crates/prosa-platform" }
 lto = "thin"
 codegen-units = 1
 strip = true
+
+# Sem otimização o tinyasr fica mais lento que a fala, e a legenda ao vivo depende de ele acompanhar.
+[profile.dev.package.tinyasr]
+opt-level = 3
 
 [patch.crates-io]
 # 0.3.2 encerra a conexão de áudio em EINTR. Ver crates/vendor/pulseaudio.

@@ -281,6 +281,7 @@ export function create() {
   let fallback = local === 'placa'
   let opening = local === 'abrindo'
   let cancelled = false
+  let instant = { installed: false, size: 34_138_702, partial: 0 }
   let cancelledCalibration = false
   const changed = () => emit('local', undefined)
   const prepare = async () => {
@@ -316,6 +317,7 @@ export function create() {
         ready, opening, pending: false, error, fell_back: fallback,
         lighter: local === 'lento' && chosen === models[0] ? models[2].id : null,
         free: local === 'espaco' ? 1e8 : local === 'metade' ? 3e8 : local === 'desconhecido' ? null : 20e9,
+        instant,
       }
     },
     local_open: () => { if (!loaded) void prepare() },
@@ -342,6 +344,18 @@ export function create() {
       changed()
     },
     local_download_cancel: () => { cancelled = true },
+    instant_download: async () => {
+      cancelled = false
+      const total = instant.size
+      while (instant.partial < total) {
+        await wait(100)
+        if (cancelled) throw { kind: 'cancelled' }
+        instant = { ...instant, partial: Math.min(total, instant.partial + Math.ceil(total / 15)) }
+        emit('download', { id: 'tinyasr', done: instant.partial, total })
+      }
+      instant = { installed: true, size: total, partial: 0 }
+      changed()
+    },
     local_download: async ({ id }) => {
       cancelled = false
       if (local === 'rede') throw { kind: 'network', detail: t('o servidor dos modelos') }

@@ -3,6 +3,7 @@
 //! roda fora da thread principal.
 use crate::{
     app::{lock, App, Status},
+    assistant::instant,
     capture::{self, Microphone},
     engine::Msg,
     panels, pipeline, updates,
@@ -440,6 +441,8 @@ pub struct LocalStatus {
     lighter: Option<&'static str>,
     fell_back: bool,
     error: Option<String>,
+    /// O modelo das legendas instantâneas do Assistente.
+    instant: instant::Status,
 }
 
 #[derive(Serialize)]
@@ -513,6 +516,7 @@ pub fn local_status(app: Shared) -> LocalStatus {
         lighter: state.lighter,
         fell_back,
         error: state.error,
+        instant: instant::status(local::dir()),
         device: state.device,
         devices: if found.is_empty() {
             vec![LocalDevice {
@@ -563,7 +567,7 @@ fn free_space(dir: &std::path::Path) -> Option<u64> {
     }
 }
 
-fn partial(model: &model::Model, dir: &std::path::Path) -> u64 {
+pub(crate) fn partial(model: &model::Model, dir: &std::path::Path) -> u64 {
     if model.installed(dir) {
         return 0;
     }
@@ -614,15 +618,16 @@ impl Drop for Download {
     }
 }
 
+#[derive(Clone, Serialize)]
+struct Progress {
+    id: &'static str,
+    done: u64,
+    total: u64,
+}
+
 /// Volta quando o modelo está pronto para uso. O progresso vai no evento `download`.
 #[tauri::command(async)]
 pub fn local_download(app: Shared, id: String) -> Result<()> {
-    #[derive(Clone, Serialize)]
-    struct Progress {
-        id: &'static str,
-        done: u64,
-        total: u64,
-    }
     let model = model::by_id(&id).ok_or(Error::Internal)?;
     let download = Download::start()?;
     check_space(model, local::dir(), free_space(local::dir()))?;
@@ -644,6 +649,32 @@ pub fn local_download(app: Shared, id: String) -> Result<()> {
     }
     app.open_local();
     Ok(())
+}
+
+/// Baixa o modelo das legendas instantâneas. O evento `download` soma os dois arquivos, e
+/// `local_download_cancel` interrompe.
+#[tauri::command(async)]
+pub fn instant_download(app: Shared) -> Result<()> {
+    let download = Download::start()?;
+    let dir = local::dir();
+    let free = free_space(dir);
+    for file in &instant::FILES {
+        check_space(file, dir, free)?;
+    }
+    let mut tell = |done, total| {
+        app.emit(
+            "download",
+            Progress {
+                id: instant::ID,
+                done,
+                total,
+            },
+        )
+    };
+    let result = instant::download(dir, &download.0, &mut tell);
+    drop(download);
+    app.emit("local", ());
+    Ok(result?)
 }
 
 /// O que já chegou fica guardado para continuar depois.
