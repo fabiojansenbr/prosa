@@ -2,7 +2,7 @@
 //! aparecem sobre as janelas sem tirar o foco do campo do usuário.
 use crate::{app::App, engine::Msg};
 use prosa_core::{
-    config::{Edge, Indicator},
+    config::{Config, Edge, Indicator},
     session::Mode,
 };
 use prosa_i18n::t;
@@ -39,6 +39,67 @@ pub enum Strip {
     Message,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Place {
+    Edge(Edge),
+    /// Onde a pessoa soltou a cápsula; ver `anchor`.
+    Free([i32; 2]),
+}
+
+impl Place {
+    fn of(config: &Config) -> Self {
+        match (config.indicator, config.pill_spot) {
+            (Indicator::Bar, _) => Self::Edge(config.strip_edge),
+            (_, Some(spot)) if config.pill_free => Self::Free(spot),
+            _ => Self::Edge(config.pill_edge),
+        }
+    }
+}
+
+/// Uma área: x, y, largura e altura.
+type Area = [i32; 4];
+
+/// O ponto a guardar para uma cápsula solta em `pill`: divide a tela na mesma proporção em que ela
+/// divide o espaço que lhe sobra. Vale assim para qualquer largura dela, que muda com o mouse e com
+/// os avisos, e diz também em que monitor ela está.
+fn anchor(area: Area, pill: Area) -> [i32; 2] {
+    [0, 1].map(|i| {
+        let room = f64::from((area[i + 2] - pill[i + 2]).max(1));
+        let share = (f64::from(pill[i] - area[i]) / room).clamp(0.0, 1.0);
+        area[i] + (share * f64::from(area[i + 2] - 1)).round() as i32
+    })
+}
+
+/// A proporção que `anchor` guardou, de 0 a 1 em cada eixo.
+fn shares(area: Area, spot: [i32; 2]) -> [f64; 2] {
+    [0, 1].map(|i| {
+        (f64::from(spot[i] - area[i]) / f64::from((area[i + 2] - 1).max(1))).clamp(0.0, 1.0)
+    })
+}
+
+/// Canto da janela que, com a cápsula na mesma proporção dentro dela, a deixa onde foi solta. A
+/// janela fica inteira na tela: alguns gerenciadores não a aceitam de outro jeito.
+fn corner(area: Area, size: [i32; 2], shares: [f64; 2]) -> [i32; 2] {
+    [0, 1].map(|i| area[i] + (shares[i] * f64::from((area[i + 2] - size[i]).max(0))).round() as i32)
+}
+
+/// Diz à página em que ponto da janela desenhar a cápsula; `None` a deixa na borda.
+fn tell_spot(window: &WebviewWindow, shares: Option<[f64; 2]>) {
+    let _ = window.emit("spot", shares);
+}
+
+/// Guarda onde a cápsula foi solta, fora da thread principal: grava no disco.
+fn save_spot(app: &AppHandle, spot: [i32; 2]) {
+    if let Some(app) = app.try_state::<Arc<App>>() {
+        let app = Arc::clone(&app);
+        thread::spawn(move || {
+            if let Err(e) = app.set_pill_spot(spot) {
+                eprintln!("prosa: lugar da cápsula: {e}");
+            }
+        });
+    }
+}
+
 /// A página do cartão pode terminar de carregar depois de uma gravação já o ter dispensado.
 /// Há superfícies sobre a tela para o brilho. Só se pode perguntar na thread principal.
 static GLOWS: AtomicBool = AtomicBool::new(false);
@@ -49,7 +110,7 @@ static CARD_WANTED: AtomicBool = AtomicBool::new(false);
 #[derive(Default)]
 struct Gate {
     open: bool,
-    wanted: Option<(Strip, Edge)>,
+    wanted: Option<(Strip, Place)>,
     /// Aviso ou erro que a página talvez ainda não estivesse escutando.
     message: Option<(&'static str, Value)>,
     /// Conta os preparos: o prazo de um não pode abrir a faixa no meio do seguinte.
@@ -58,8 +119,8 @@ struct Gate {
 
 impl Gate {
     /// `true` se a faixa pode aparecer já; senão, ela aparece quando a página ficar pronta.
-    fn show(&mut self, kind: Strip, edge: Edge) -> bool {
-        self.wanted = (!self.open).then_some((kind, edge));
+    fn show(&mut self, kind: Strip, place: Place) -> bool {
+        self.wanted = (!self.open).then_some((kind, place));
         self.message = None;
         self.open
     }
@@ -252,20 +313,16 @@ pub fn working(app: &AppHandle, searching: bool) {
 
 fn show_strip(app: &AppHandle, kind: Strip) {
     if let Some(window) = app.get_webview_window(STRIP) {
-        let edge = app.try_state::<Arc<App>>().map_or(Edge::Bottom, |app| {
-            let config = app.config();
-            match config.indicator {
-                Indicator::Bar => config.strip_edge,
-                Indicator::Glow | Indicator::Pill => config.pill_edge,
-            }
-        });
+        let place = app
+            .try_state::<Arc<App>>()
+            .map_or(Place::Edge(Edge::Bottom), |app| Place::of(&app.config()));
         let _ = app.run_on_main_thread(move || {
             #[cfg(target_os = "linux")]
             if kind == Strip::Message {
                 crate::glow::hide();
             }
-            if GATE.with_borrow_mut(|gate| gate.show(kind, edge)) {
-                native::show_strip(&window, kind, edge);
+            if GATE.with_borrow_mut(|gate| gate.show(kind, place)) {
+                native::show_strip(&window, kind, place);
             }
         });
     }
@@ -305,7 +362,7 @@ fn open_gate(window: &WebviewWindow) {
         return;
     };
     match waited.wanted {
-        Some((kind, edge)) => native::show_strip(window, kind, edge),
+        Some((kind, place)) => native::show_strip(window, kind, place),
         None => drop(window.hide()),
     }
     if let Some((event, message)) = waited.message {
@@ -341,7 +398,7 @@ pub fn drag_assistant(window: WebviewWindow, origin: [f64; 2]) -> Result<()> {
         let panel = window.clone();
         window.run_on_main_thread(move || {
             if layered() {
-                native::start_drag(&panel, origin);
+                native::start_drag(&panel, origin, None);
             } else {
                 let _ = panel.start_dragging();
             }
@@ -354,11 +411,38 @@ pub fn drag_assistant(window: WebviewWindow, origin: [f64; 2]) -> Result<()> {
     }
 }
 
+/// Arrasta a cápsula. `pill` é a área dela na janela, cuja parte transparente pode sair da tela.
+pub fn drag_strip(window: WebviewWindow, origin: [f64; 2], pill: [f64; 4]) -> Result<()> {
+    #[cfg(target_os = "linux")]
+    {
+        let panel = window.clone();
+        window.run_on_main_thread(move || {
+            let pill = pill.map(|v| v.round() as i32);
+            if layered() {
+                native::start_drag(&panel, origin, Some(pill));
+            } else if panel.start_dragging().is_ok() {
+                native::watch_drop(&panel, pill);
+            }
+        })
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = origin;
+        // O arraste pode terminar antes da primeira leitura da thread.
+        let start = window.outer_position().ok();
+        window.start_dragging()?;
+        native::watch_drop(window, pill, start);
+        Ok(())
+    }
+}
+
+/// Margem nova de uma janela arrastada. Só `size`, que começa em `offset` dentro dela, precisa
+/// continuar na tela.
 #[cfg(any(target_os = "linux", test))]
-fn drag_margin(current: i32, delta: f64, available: i32, size: i32) -> i32 {
+fn drag_margin(current: i32, delta: f64, available: i32, offset: i32, size: i32) -> i32 {
     current
         .saturating_add(delta.round() as i32)
-        .clamp(0, (available - size).max(0))
+        .clamp(-offset, (available - size).max(0) - offset)
 }
 
 pub fn hide_assistant(app: &AppHandle) {
@@ -488,10 +572,14 @@ pub use native::{attach_sides, layered};
 #[cfg(target_os = "linux")]
 mod native {
     use super::*;
-    use gtk::{cairo, ffi::GtkWindow, glib, glib::translate::ToGlibPtr, prelude::*};
+    use gtk::{
+        cairo, ffi::GtkWindow, gdk, gdk::ffi::GdkMonitor, glib, glib::translate::ToGlibPtr,
+        prelude::*,
+    };
     use std::{
         cell::Cell,
         ffi::{c_char, c_int, CStr},
+        ptr,
         time::Duration,
     };
 
@@ -502,6 +590,7 @@ mod native {
         fn gtk_layer_init_for_window(window: *mut GtkWindow);
         fn gtk_layer_set_namespace(window: *mut GtkWindow, name: *const c_char);
         fn gtk_layer_set_layer(window: *mut GtkWindow, layer: c_int);
+        fn gtk_layer_set_monitor(window: *mut GtkWindow, monitor: *mut GdkMonitor);
         fn gtk_layer_set_anchor(window: *mut GtkWindow, edge: c_int, on: c_int);
         fn gtk_layer_get_anchor(window: *mut GtkWindow, edge: c_int) -> c_int;
         fn gtk_layer_get_margin(window: *mut GtkWindow, edge: c_int) -> c_int;
@@ -529,8 +618,9 @@ mod native {
     }
 
     // O layer-shell não aceita o arraste de uma janela normal. Durante a captura
-    // do ponteiro, o deslocamento é relativo ao local onde começou o gesto.
-    pub fn start_drag(panel: &WebviewWindow, origin: [f64; 2]) {
+    // do ponteiro, o deslocamento é relativo ao local onde começou o gesto. Com `pill`, é a cápsula
+    // que não pode sair da tela, e o lugar dela é guardado ao soltar.
+    pub fn start_drag(panel: &WebviewWindow, origin: [f64; 2], pill: Option<Area>) {
         let Ok(window) = panel.gtk_window() else {
             return;
         };
@@ -544,8 +634,13 @@ mod native {
         let Some(pointer) = display.default_seat().and_then(|seat| seat.pointer()) else {
             return;
         };
-        let area = monitor.workarea();
+        let area = match pill {
+            Some(_) => monitor.geometry(),
+            None => monitor.workarea(),
+        };
         let (width, height) = (window.allocated_width(), window.allocated_height());
+        let inner = pill.unwrap_or([0, 0, width, height]);
+        let app = panel.app_handle().clone();
         let layer = raw(&window);
         let (left, top) = unsafe {
             let left = if gtk_layer_get_anchor(layer, EDGE_LEFT) == 0 {
@@ -553,24 +648,91 @@ mod native {
             } else {
                 gtk_layer_get_margin(layer, EDGE_LEFT)
             };
-            (left, gtk_layer_get_margin(layer, EDGE_TOP))
+            let top = if gtk_layer_get_anchor(layer, EDGE_BOTTOM) == 0 {
+                gtk_layer_get_margin(layer, EDGE_TOP)
+            } else {
+                area.height() - height - gtk_layer_get_margin(layer, EDGE_BOTTOM)
+            };
+            (left, top)
         };
+        let last = Cell::new([left, top]);
         // O WebKit deixa de receber movimentos ao sair da área original da janela.
         window.add_tick_callback(move |window, _| {
             let (_, px, py, mask) = surface.device_position_double(&pointer);
-            if !mask.contains(gtk::gdk::ModifierType::BUTTON1_MASK) {
+            if !mask.contains(gdk::ModifierType::BUTTON1_MASK) {
+                if pill.is_some() && last.get() != [left, top] {
+                    let [x, y] = last.get();
+                    let area = rect(&area);
+                    let dropped = [
+                        area[0] + x + inner[0],
+                        area[1] + y + inner[1],
+                        inner[2],
+                        inner[3],
+                    ];
+                    save_spot(&app, anchor(area, dropped));
+                }
                 return glib::ControlFlow::Break;
             }
-            let x = drag_margin(left, px - origin[0], area.width(), width);
-            let y = drag_margin(top, py - origin[1], area.height(), height);
+            let x = drag_margin(left, px - origin[0], area.width(), inner[0], inner[2]);
+            let y = drag_margin(top, py - origin[1], area.height(), inner[1], inner[3]);
+            last.set([x, y]);
             let layer = raw(window);
             unsafe {
+                if pill.is_some() {
+                    gtk_layer_set_anchor(layer, EDGE_TOP, 1);
+                    gtk_layer_set_anchor(layer, EDGE_BOTTOM, 0);
+                    gtk_layer_set_exclusive_zone(layer, OVER_BARS);
+                }
                 gtk_layer_set_anchor(layer, EDGE_LEFT, 1);
                 gtk_layer_set_margin(layer, EDGE_LEFT, x);
                 gtk_layer_set_margin(layer, EDGE_TOP, y);
             }
             glib::ControlFlow::Continue
         });
+    }
+
+    /// No X11 quem move a janela é o gerenciador, que não avisa quando acaba. No Wayland sem
+    /// layer-shell ele também move, mas nenhum app sabe onde a própria janela está.
+    pub fn watch_drop(panel: &WebviewWindow, pill: Area) {
+        const STEP: Duration = Duration::from_millis(50);
+        let Ok(window) = panel.gtk_window() else {
+            return;
+        };
+        let display = WidgetExt::display(&window);
+        let Some(pointer) = display.default_seat().and_then(|seat| seat.pointer()) else {
+            return;
+        };
+        let Some(surface) = window.window().filter(|_| display.backend().is_x11()) else {
+            return;
+        };
+        let app = panel.app_handle().clone();
+        let place = move || {
+            let (_, x, y) = surface.origin();
+            [x + pill[0], y + pill[1], pill[2], pill[3]]
+        };
+        let start = place();
+        let released = Cell::new(false);
+        glib::timeout_add_local(STEP, move || {
+            let held = window.window().is_some_and(|surface| {
+                let (_, _, _, mask) = surface.device_position(&pointer);
+                mask.contains(gdk::ModifierType::BUTTON1_MASK)
+            });
+            // Um passo a mais: o último movimento pode chegar depois de o botão subir.
+            if held || !released.replace(true) {
+                return glib::ControlFlow::Continue;
+            }
+            let pill = place();
+            let middle = (pill[0] + pill[2] / 2, pill[1] + pill[3] / 2);
+            let monitor = display.monitor_at_point(middle.0, middle.1);
+            if let Some(monitor) = monitor.filter(|_| pill != start) {
+                save_spot(&app, anchor(rect(&monitor.workarea()), pill));
+            }
+            glib::ControlFlow::Break
+        });
+    }
+
+    fn rect(area: &gdk::Rectangle) -> Area {
+        [area.x(), area.y(), area.width(), area.height()]
     }
 
     pub fn layered() -> bool {
@@ -702,12 +864,41 @@ mod native {
             Edge::Bottom => EDGE_BOTTOM,
         };
         unsafe {
+            gtk_layer_set_monitor(window, ptr::null_mut());
+            gtk_layer_set_anchor(window, EDGE_LEFT, 0);
+            gtk_layer_set_margin(window, EDGE_LEFT, 0);
             for side in [EDGE_TOP, EDGE_BOTTOM] {
                 gtk_layer_set_anchor(window, side, (side == at).into());
                 gtk_layer_set_margin(window, side, if side == at { margin } else { 0 });
             }
             gtk_layer_set_exclusive_zone(window, zone);
         }
+    }
+
+    /// Põe a cápsula onde ela foi solta e devolve em que ponto da janela a página a desenha.
+    fn put(window: &gtk::ApplicationWindow, spot: [i32; 2]) -> Option<[f64; 2]> {
+        // O mais próximo, se o monitor em que ela estava foi desligado.
+        let monitor = WidgetExt::display(window).monitor_at_point(spot[0], spot[1])?;
+        let area = rect(&if layered() {
+            monitor.geometry()
+        } else {
+            monitor.workarea()
+        });
+        let (width, height) = window.size_request();
+        let shares = shares(area, spot);
+        let [x, y] = corner(area, [width, height], shares);
+        if !layered() {
+            window.move_(x, y);
+            return Some(shares);
+        }
+        attach(window, Edge::Top, y - area[1], OVER_BARS);
+        let layer = raw(window);
+        unsafe {
+            gtk_layer_set_monitor(layer, monitor.to_glib_none().0);
+            gtk_layer_set_anchor(layer, EDGE_LEFT, 1);
+            gtk_layer_set_margin(layer, EDGE_LEFT, x - area[0]);
+        }
+        Some(shares)
     }
 
     /// Prende uma janela nova às bordas da tela, por cima até das barras. `sides` segue a ordem
@@ -746,7 +937,7 @@ mod native {
         });
     }
 
-    pub fn show_strip(webview: &WebviewWindow, kind: Strip, edge: Edge) {
+    pub fn show_strip(webview: &WebviewWindow, kind: Strip, place: Place) {
         let margin = if see_through(webview.app_handle()) {
             PILL_MARGIN
         } else {
@@ -761,12 +952,21 @@ mod native {
         SHOWN.set(Some(kind));
         // O nome só vale para uma superfície nova.
         window.hide();
+        let shares = match place {
+            Place::Free(spot) => put(&window, spot),
+            Place::Edge(edge) => {
+                if layered() {
+                    attach(&window, edge, margin, BESIDE_BARS);
+                } else {
+                    center(&window, edge, margin);
+                }
+                None
+            }
+        };
         if layered() {
-            attach(&window, edge, margin, BESIDE_BARS);
             set_namespace(&window, kind);
-        } else {
-            center(&window, edge, margin);
         }
+        tell_spot(webview, shares);
         window.show_all();
     }
 
@@ -819,9 +1019,12 @@ mod native {
 #[cfg(not(target_os = "linux"))]
 mod native {
     use super::*;
-    use tauri::{LogicalPosition, LogicalSize};
+    use std::{sync::atomic::AtomicU32, time::Duration};
+    use tauri::{LogicalPosition, LogicalSize, PhysicalPosition, PhysicalRect, PhysicalSize};
 
     const CARD_MARGIN: f64 = 64.0;
+    /// Conta as vezes em que a faixa apareceu ou foi arrastada: cada uma encerra a espera anterior.
+    static MOVES: AtomicU32 = AtomicU32::new(0);
 
     /// Centrada junto a uma borda da área livre da tela em que o mouse está.
     fn place(window: &WebviewWindow, size: (i32, i32), edge: Edge, margin: f64) {
@@ -846,7 +1049,112 @@ mod native {
         ));
     }
 
-    pub fn show_strip(window: &WebviewWindow, kind: Strip, edge: Edge) {
+    // A unidade de pill_spot é a de monitor_from_point: pontos no macOS e pixels físicos no
+    // Windows. A escala da janela ao soltar pode ser diferente da do monitor ao restaurar.
+    fn dropped_pill(at: PhysicalPosition<i32>, scale: f64, pill: [f64; 4]) -> Area {
+        let (left, top, scale) = if cfg!(target_os = "macos") {
+            let at = at.to_logical::<i32>(scale);
+            (at.x, at.y, 1.0)
+        } else {
+            (at.x, at.y, scale)
+        };
+        let [x, y, width, height] = pill.map(|v| (v * scale).round() as i32);
+        [left + x, top + y, width, height]
+    }
+
+    /// Área livre e fator para converter o tamanho da página à unidade do desktop.
+    fn desktop_area(area: &PhysicalRect<i32, u32>, scale: f64) -> (Area, f64) {
+        if cfg!(target_os = "macos") {
+            let at = area.position.to_logical::<i32>(scale);
+            let size = area.size.to_logical::<i32>(scale);
+            ([at.x, at.y, size.width, size.height], 1.0)
+        } else {
+            let (at, size) = (area.position, area.size);
+            ([at.x, at.y, size.width as i32, size.height as i32], scale)
+        }
+    }
+
+    fn work_area(window: &WebviewWindow, [x, y]: [i32; 2]) -> Option<(Area, f64)> {
+        let monitor = window.monitor_from_point(x.into(), y.into()).ok()??;
+        Some(desktop_area(monitor.work_area(), monitor.scale_factor()))
+    }
+
+    /// Põe a cápsula onde ela foi solta. `None` se o monitor em que ela estava foi desligado.
+    fn put(window: &WebviewWindow, size: (i32, i32), spot: [i32; 2]) -> Option<[f64; 2]> {
+        let (area, scale) = work_area(window, spot)?;
+        let size = [size.0, size.1].map(|v| (f64::from(v) * scale).round() as i32);
+        let size = [size[0].min(area[2]), size[1]];
+        let shares = shares(area, spot);
+        let [x, y] = corner(area, size, shares);
+        // Primeiro a posição: numa tela de outra escala, o sistema refaz o tamanho ao chegar.
+        if cfg!(target_os = "macos") {
+            let _ = window.set_position(LogicalPosition::new(x, y));
+            let _ = window.set_size(LogicalSize::new(size[0], size[1]));
+        } else {
+            let _ = window.set_position(PhysicalPosition::new(x, y));
+            let _ = window.set_size(PhysicalSize::new(size[0] as u32, size[1] as u32));
+        }
+        Some(shares)
+    }
+
+    /// O sistema move a janela e não avisa quando ela foi solta: guarda cada lugar em que ela parar,
+    /// até sumir ou aparecer de novo.
+    pub fn watch_drop(window: WebviewWindow, pill: [f64; 4], start: Option<PhysicalPosition<i32>>) {
+        const STEP: Duration = Duration::from_millis(150);
+        let round = MOVES.fetch_add(1, Ordering::Relaxed) + 1;
+        thread::spawn(move || {
+            let mut saved = start;
+            let mut last = saved;
+            loop {
+                thread::sleep(STEP);
+                let here = window.outer_position().ok();
+                let shown = window.is_visible().unwrap_or(false);
+                if !shown || MOVES.load(Ordering::Relaxed) != round {
+                    return;
+                }
+                let still = here == last;
+                last = here;
+                let Some(at) = here.filter(|_| still && here != saved) else {
+                    continue;
+                };
+                let Ok(scale) = window.scale_factor() else {
+                    continue;
+                };
+                let pill = dropped_pill(at, scale, pill);
+                let middle = [pill[0] + pill[2] / 2, pill[1] + pill[3] / 2];
+                if let Some((area, _)) = work_area(&window, middle) {
+                    saved = here;
+                    save_spot(window.app_handle(), anchor(area, pill));
+                }
+            }
+        });
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn retina_drop_and_restore_use_screen_points() {
+        // O centro em pixels (2400, 1400) estaria fora da tela de 1824 × 1026 pontos.
+        let pill = dropped_pill(PhysicalPosition::new(2040, 1352), 2.0, [80., 6., 200., 36.]);
+        assert_eq!(pill, [1100, 682, 200, 36]);
+        let screen = PhysicalRect {
+            position: PhysicalPosition::new(0, 48),
+            size: PhysicalSize::new(3648, 2004),
+        };
+        let (area, scale) = desktop_area(&screen, 2.0);
+        assert_eq!(area, [0, 24, 1824, 1002]);
+        assert_eq!(scale, 1.0);
+        let spot = anchor(area, pill);
+        assert!(spot[0] < 1824 && spot[1] < 1026);
+        let part = shares(area, spot);
+        let at = corner(area, [360, 48], part);
+        for i in 0..2 {
+            let drawn = f64::from(at[i]) + part[i] * [160., 12.][i];
+            assert!((drawn - f64::from(pill[i])).abs() <= 1.0);
+        }
+    }
+
+    pub fn show_strip(window: &WebviewWindow, kind: Strip, at: Place) {
+        MOVES.fetch_add(1, Ordering::Relaxed);
         // Aqui a parte transparente da janela ainda recebe cliques: ela fica só do tamanho da
         // cápsula.
         let pill = see_through(window.app_handle());
@@ -855,7 +1163,18 @@ mod native {
             _ => STRIP_SIZE,
         };
         let margin = if pill { PILL_MARGIN.into() } else { 0.0 };
-        place(window, size, edge, margin);
+        let shares = match at {
+            Place::Free(spot) => put(window, size, spot),
+            Place::Edge(_) => None,
+        };
+        if shares.is_none() {
+            let edge = match at {
+                Place::Edge(edge) => edge,
+                Place::Free(_) => Edge::Bottom,
+            };
+            place(window, size, edge, margin);
+        }
+        tell_spot(window, shares);
         present(window);
     }
 
@@ -928,10 +1247,67 @@ mod tests {
 
     #[test]
     fn dragging_follows_the_pointer_and_keeps_controls_visible() {
-        assert_eq!(drag_margin(300, 90., 1280, 680), 390);
-        assert_eq!(drag_margin(390, -500., 1280, 680), 0);
-        assert_eq!(drag_margin(64, 900., 800, 146), 654);
-        assert_eq!(drag_margin(64, 25., 600, 680), 0);
+        assert_eq!(drag_margin(300, 90., 1280, 0, 680), 390);
+        assert_eq!(drag_margin(390, -500., 1280, 0, 680), 0);
+        assert_eq!(drag_margin(64, 900., 800, 0, 146), 654);
+        assert_eq!(drag_margin(64, 25., 600, 0, 680), 0);
+        // A cápsula vai até a borda, com a parte transparente da janela fora da tela.
+        assert_eq!(drag_margin(160, -900., 1280, 400, 160), -400);
+        assert_eq!(drag_margin(160, 900., 1280, 400, 160), 720);
+    }
+
+    #[test]
+    fn a_dropped_pill_comes_back_to_the_same_place() {
+        // O segundo monitor, à esquerda do principal e com uma barra no alto.
+        let area = [-1920, 30, 1920, 1050];
+        for window in [[960, 48], [360, 48]] {
+            for pill in [
+                [-1920, 30, 200, 36],
+                [-200, 1044, 200, 36],
+                [-1000, 500, 200, 36],
+                [-1700, 900, 90, 36],
+            ] {
+                let spot = anchor(area, pill);
+                assert!((-1920..0).contains(&spot[0]) && (30..1080).contains(&spot[1]));
+                let shares = shares(area, spot);
+                let at = corner(area, window, shares);
+                for i in [0, 1] {
+                    assert!(at[i] >= area[i] && at[i] + window[i] <= area[i] + area[i + 2]);
+                    // Onde a página desenha a cápsula, somado a onde a janela está.
+                    let inside = shares[i] * f64::from(window[i] - pill[i + 2]);
+                    let drawn = f64::from(at[i]) + inside;
+                    assert!(
+                        (drawn - f64::from(pill[i])).abs() <= 1.5,
+                        "{pill:?}: {drawn}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_pill_dropped_off_screen_or_on_a_smaller_screen_is_whole() {
+        let area = [0, 0, 1920, 1080];
+        assert_eq!(anchor(area, [-90, 1070, 200, 36]), [0, 1079]);
+        assert_eq!(shares([0, 0, 1280, 720], [1919, 1079]), [1.0, 1.0]);
+        assert_eq!(corner([0, 0, 800, 600], [960, 48], [1.0, 1.0]), [0, 552]);
+    }
+
+    #[test]
+    fn only_a_free_pill_leaves_the_edge() {
+        let mut config = Config {
+            indicator: Indicator::Pill,
+            pill_spot: Some([5, 9]),
+            ..Config::default()
+        };
+        assert_eq!(Place::of(&config), Place::Edge(Edge::Bottom));
+        config.pill_free = true;
+        assert_eq!(Place::of(&config), Place::Free([5, 9]));
+        config.indicator = Indicator::Bar;
+        assert_eq!(Place::of(&config), Place::Edge(Edge::Top));
+        // Antes do primeiro arraste ela nasce na borda.
+        (config.indicator, config.pill_spot) = (Indicator::Glow, None);
+        assert_eq!(Place::of(&config), Place::Edge(Edge::Bottom));
     }
 
     #[test]
@@ -943,7 +1319,7 @@ mod tests {
         }
     }
 
-    const RECORDING: (Strip, Edge) = (Strip::Recording, Edge::Top);
+    const RECORDING: (Strip, Place) = (Strip::Recording, Place::Edge(Edge::Top));
 
     #[test]
     fn strip_waits_for_the_page_and_appears_as_soon_as_it_is_ready() {
@@ -980,10 +1356,13 @@ mod tests {
     #[test]
     fn message_waits_with_its_text() {
         let mut gate = Gate::default();
-        gate.show(Strip::Message, Edge::Bottom);
+        gate.show(Strip::Message, Place::Edge(Edge::Bottom));
         gate.message = Some(("error", json!({ "kind": "microphone" })));
         let waited = gate.open().unwrap();
-        assert_eq!(waited.wanted, Some((Strip::Message, Edge::Bottom)));
+        assert_eq!(
+            waited.wanted,
+            Some((Strip::Message, Place::Edge(Edge::Bottom)))
+        );
         assert_eq!(waited.message.unwrap().0, "error");
         // Uma gravação que começa enquanto o aviso espera toma o lugar dele.
         let mut gate = Gate {

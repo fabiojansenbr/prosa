@@ -146,6 +146,12 @@ pub fn strip_controls(handle: AppHandle, controls: Vec<[f64; 4]>) {
     panels::set_strip_controls(&handle, controls);
 }
 
+/// `pill` é a área da cápsula dentro da janela: x, y, largura e altura.
+#[tauri::command]
+pub fn strip_drag(window: tauri::WebviewWindow, origin: [f64; 2], pill: [f64; 4]) -> Result<()> {
+    panels::drag_strip(window, origin, pill).map_err(|_| Error::Internal)
+}
+
 #[tauri::command]
 pub fn strip_ready(window: tauri::WebviewWindow) -> bool {
     panels::strip_ready(&window)

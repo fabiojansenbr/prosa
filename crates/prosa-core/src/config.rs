@@ -230,6 +230,10 @@ pub struct Config {
     pub indicator: Indicator,
     /// Onde ficam a cápsula e os avisos; `strip_edge` é só da faixa larga.
     pub pill_edge: Edge,
+    /// A cápsula pode ser arrastada e reaparece onde foi solta; até lá, vale `pill_edge`.
+    pub pill_free: bool,
+    /// Onde ela foi solta, como `panels::anchor` o calcula. Quem escreve é o arraste, não os Ajustes.
+    pub pill_spot: Option<[i32; 2]>,
     /// Mostra na faixa o texto enquanto a pessoa fala. Só na transcrição local.
     pub live_text: bool,
     pub autostart: bool,
@@ -331,6 +335,8 @@ impl Default for Config {
             strip_edge: Edge::Top,
             indicator: Indicator::default(),
             pill_edge: Edge::Bottom,
+            pill_free: false,
+            pill_spot: None,
             live_text: false,
             autostart: false,
             updates: UpdateMode::default(),
@@ -496,6 +502,7 @@ mod tests {
             (c.max_minutes, c.strip_edge, c.pill_edge),
             (15, Edge::Top, Edge::Bottom)
         );
+        assert_eq!((c.pill_free, c.pill_spot), (false, None));
         let back: Config = serde_json::from_str(&serde_json::to_string(&c).unwrap()).unwrap();
         assert_eq!(back, c);
     }

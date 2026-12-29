@@ -71,6 +71,7 @@ const COMMANDS: &[&str] = &[
     "open_url",
     "save_file",
     "strip_controls",
+    "strip_drag",
     "strip_ready",
     "strip_reload",
     "strip_painted",
