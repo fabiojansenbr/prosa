@@ -8,9 +8,9 @@ import AssistantSpeech, { remember, remembered, transcriptionLabel } from './Ass
 const api = vi.hoisted(() => ({ call: vi.fn() }))
 vi.mock('../lib/api', async (original) => ({ ...(await original<typeof import('../lib/api')>()), call: api.call }))
 
-const SIZE = 34_138_702
+const SIZE = 38_016_698
 const LABEL = 'Legendas instantâneas (experimental)'
-const HELP = 'O texto aparece enquanto a pessoa fala, com um modelo de 34 MB no processador. A releitura continua com o Whisper.'
+const HELP = 'O texto aparece enquanto a pessoa fala, com um modelo de 38 MB no processador. Em Automático, o idioma é reconhecido nos primeiros segundos de fala. A releitura continua com o Whisper.'
 const model = (id: string, name: string) => ({ id, name, installed: true, chosen: id === 'small-q8_0' }) as LocalModel
 const status = (instant: LocalStatus['instant'], free: number | null = null): LocalStatus => ({
   models: [model('small-q8_0', 'Equilibrado')], on_card: false, devices: [{ id: 'cpu', name: 'Processador' }], device: null,
@@ -45,7 +45,7 @@ describe('legendas instantâneas nas opções avançadas', () => {
     motor.status = status(missing)
     const body = page(true)
     expect(box(body)).toContain('checked')
-    expect(body).toMatch(/<button[^>]*>\s*Baixar · 34 MB\s*<\/button>/)
+    expect(body).toMatch(/<button[^>]*>\s*Baixar · 38 MB\s*<\/button>/)
     expect(body).toContain('tinyasr · Processador')
     expect(body).not.toContain('Equilibrado · Automático')
   })
@@ -67,7 +67,7 @@ describe('legendas instantâneas nas opções avançadas', () => {
     expect(body).not.toContain('Baixar ·')
     expect(body).toContain('Espaço insuficiente para baixar o modelo.')
     motor.status = status({ ...missing, partial: 1 }, SIZE - 1)
-    expect(page(true)).toContain('Baixar · 34 MB')
+    expect(page(true)).toContain('Baixar · 38 MB')
   })
 
   it('não aparece na releitura, que continua com o Whisper', () => {

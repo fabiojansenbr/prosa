@@ -72,7 +72,7 @@ class Motor {
     })
   }
 
-  /** O modelo das legendas instantâneas do Assistente: dois arquivos, um progresso só. */
+  /** O modelo das legendas instantâneas do Assistente: três arquivos, um progresso só. */
   downloadInstant() {
     return this.run(async () => {
       await this.refresh()

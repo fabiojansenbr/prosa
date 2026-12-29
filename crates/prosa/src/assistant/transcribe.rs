@@ -65,7 +65,7 @@ pub(super) fn work(
         (status.fast_captions(), partial)
     };
     if let Some(lang) = instant {
-        let models = instant::open(local::dir())?;
+        let models = instant::open(local::dir(), lang)?;
         // Só a pista do sistema guarda áudio: o microfone não entra no agrupamento de vozes.
         let tracks = [
             instant::Track::new(&models, lang, voices)?,
@@ -254,17 +254,16 @@ pub struct Speech {
     instant: bool,
 }
 impl Speech {
-    /// O idioma das legendas instantâneas, se a opção está marcada. `dictation` são os idiomas do
-    /// ditado; `apply` não olha para a opção, e a releitura continua com o Whisper.
+    /// O idioma das legendas instantâneas, se a opção está marcada: o de "Idioma falado" ou
+    /// [`instant::AUTO`]. `apply` não olha para a opção, e a releitura continua com o Whisper.
     pub(super) fn instant_language(
         &self,
         dir: &std::path::Path,
-        dictation: &[String],
     ) -> Result<Option<&'static str>, String> {
         if !self.instant {
             return Ok(None);
         }
-        instant::ready(dir, &self.language, dictation).map(Some)
+        instant::ready(dir, &self.language).map(Some)
     }
 
     pub(super) fn apply(&self, cfg: &mut SttConfig) -> Result<(), String> {
@@ -812,13 +811,29 @@ mod tests {
         let old = read(r#"{"model":"","device":"auto","language":"fr","terms":"Prosa"}"#);
         assert!(!old.instant);
         assert_eq!(old.hints(), ["Prosa"]);
-        assert_eq!(old.instant_language(tmp.path(), &[]), Ok(None));
+        assert_eq!(old.instant_language(tmp.path()), Ok(None));
         let off = read(r#"{"language":"fr","instant":false}"#);
-        assert_eq!(off.instant_language(tmp.path(), &[]), Ok(None));
+        assert_eq!(off.instant_language(tmp.path()), Ok(None));
         let on = read(r#"{"language":"","instant":true}"#);
         assert_eq!(
-            on.instant_language(tmp.path(), &["pt-BR".into()]),
+            on.instant_language(tmp.path()),
             Err("Baixe o modelo das legendas instantâneas nas opções avançadas.".into())
+        );
+        // Com os três arquivos: vazio é Automático, a região cai e idioma fora do pacote é recusado.
+        for file in &instant::FILES {
+            let created = std::fs::File::create(tmp.path().join(file.file)).unwrap();
+            created.set_len(file.size).unwrap();
+        }
+        let started = |language: &str| {
+            let speech = read(&format!(r#"{{"language":"{language}","instant":true}}"#));
+            let lang = speech.instant_language(tmp.path())?;
+            Ok::<_, String>(lang.map(instant::description))
+        };
+        assert_eq!(started(""), Ok(Some("tinyasr · auto".into())));
+        assert_eq!(started("pt-BR"), Ok(Some("tinyasr · pt".into())));
+        assert_eq!(
+            started("fr"),
+            Err("As legendas instantâneas funcionam em português, inglês, espanhol e italiano. Escolha um deles em Idioma falado.".into())
         );
     }
 

@@ -281,7 +281,7 @@ export function create() {
   let fallback = local === 'placa'
   let opening = local === 'abrindo'
   let cancelled = false
-  let instant = { installed: false, size: 34_138_702, partial: 0 }
+  let instant = { installed: false, size: 38_016_698, partial: 0 }
   let cancelledCalibration = false
   const changed = () => emit('local', undefined)
   const prepare = async () => {

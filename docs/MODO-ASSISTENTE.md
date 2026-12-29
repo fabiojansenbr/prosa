@@ -15,8 +15,9 @@ Avise os participantes e obtenha autorização. O indicador é local. Fechar a j
 
 Em **Assistente → Transcrição → Opções avançadas**, marque **Legendas instantâneas (experimental)**. O texto ao vivo passa a vir do [tinyasr](https://github.com/dkaraush/tinyasr) e aparece enquanto a pessoa fala. A opção vem desmarcada e fica lembrada neste computador.
 
-- **Idiomas**. Português, inglês, espanhol e italiano. Escolha um deles em **Idioma falado**. Em **Automático**, vale o primeiro dos idiomas do ditado que o modelo cobre.
-- **Modelo**. Use **Baixar** nas opções avançadas. O modelo de 34 MB vem de `huggingface.co/TelegramMessenger/TinyASR` (Apache-2.0; Silero VAD, MIT) e é conferido pela soma antes do uso.
+- **Idiomas**. Português, inglês, espanhol e italiano. Escolha um deles em **Idioma falado** ou deixe em **Automático**.
+- **Automático**. Cada pista, a do sistema e a do microfone, reconhece o idioma nos primeiros segundos de fala, entre os quatro. O texto começa a aparecer depois disso, já com o que foi dito. O reconhecimento acontece uma vez por escuta. Pausar e retomar reconhece de novo.
+- **Modelo**. Use **Baixar** nas opções avançadas. O modelo de 38 MB vem de `huggingface.co/TelegramMessenger/TinyASR` (Apache-2.0; Silero VAD, MIT) e é conferido pela soma antes do uso.
 - **Onde roda**. Nesta máquina, no processador. O áudio não sai do computador.
 - **Whisper**. Um modelo local do Whisper continua necessário para iniciar a escuta, e a releitura continua com o Whisper. **Nomes e termos esperados** valem só para ele.
 

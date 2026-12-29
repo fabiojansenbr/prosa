@@ -106,7 +106,7 @@
   <small>{t('Escolha o idioma do áudio original. As dicas orientam o Whisper local sem alterar o ditado.')}</small>
   {#if live}
     <label class="linha caixa"><input type="checkbox" bind:checked={speech.instant} />{t('Legendas instantâneas (experimental)')}</label>
-    <small>{t('O texto aparece enquanto a pessoa fala, com um modelo de 34 MB no processador. A releitura continua com o Whisper.')}</small>
+    <small>{t('O texto aparece enquanto a pessoa fala, com um modelo de 38 MB no processador. Em Automático, o idioma é reconhecido nos primeiros segundos de fala. A releitura continua com o Whisper.')}</small>
     {#if speech.instant && instant && !instant.installed && !progress}
       {#if fits(motor.status?.free ?? null,instant.size,instant.partial)}
         <button class="botao" disabled={motor.busy} onclick={()=>void motor.downloadInstant()}>{t('Baixar')} · {bytes(instant.size)}</button>

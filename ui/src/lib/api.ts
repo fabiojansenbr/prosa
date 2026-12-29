@@ -211,7 +211,7 @@ export interface LocalStatus {
   lighter: string | null
   fell_back: boolean
   error: string | null
-  /** O modelo das legendas instantâneas do Assistente: dois arquivos somados. */
+  /** O modelo das legendas instantâneas do Assistente: três arquivos somados. */
   instant: { installed: boolean; size: number; partial: number }
 }
 

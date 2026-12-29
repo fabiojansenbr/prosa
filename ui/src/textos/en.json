@@ -1026,5 +1026,5 @@
   "O trecho a alterar precisa aparecer uma única vez. Para criar uma lista, separe os itens com ponto e vírgula ou quebras de linha. Para desfazer, selecione todo o resultado na mesma janela em até dois minutos.": "The phrase must appear exactly once. For a list, separate items with semicolons or line breaks. To undo, select the entire result in the same window within two minutes.",
   "Não funciona em terminais ou quando o sistema não informa a seleção. O ditado comum continua escrevendo o que você diz.": "Editing is unavailable in terminals or when the system cannot read the selection. Regular dictation still types what you say.",
   "Legendas instantâneas (experimental)": "Instant captions (experimental)",
-  "O texto aparece enquanto a pessoa fala, com um modelo de 34 MB no processador. A releitura continua com o Whisper.": "Text appears while the person is speaking, using a 34 MB model on the CPU. New transcripts still use Whisper."
+  "O texto aparece enquanto a pessoa fala, com um modelo de 38 MB no processador. Em Automático, o idioma é reconhecido nos primeiros segundos de fala. A releitura continua com o Whisper.": "Text appears while the person is speaking, using a 38 MB model on the CPU. In Automatic, the language is recognized in the first seconds of speech. New transcripts still use Whisper."
 }

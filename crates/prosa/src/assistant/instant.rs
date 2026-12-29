@@ -7,7 +7,7 @@ use serde::Serialize;
 use std::{
     collections::VecDeque, fs::File, io::Read, path::Path, sync::atomic::AtomicBool, time::Instant,
 };
-use tinyasr::{Event, Word};
+use tinyasr::{lid, Event, Word};
 
 /// Revisão fixa do repositório: o arquivo de amanhã é o mesmo que foi conferido.
 macro_rules! url {
@@ -20,9 +20,9 @@ macro_rules! url {
     };
 }
 
-/// O reconhecedor e o detector de voz. Ficam comprimidos no disco, como vêm do repositório, e fora
-/// da lista de modelos do Whisper.
-pub const FILES: [Model; 2] = [
+/// O reconhecedor, o detector de voz e o detector de idioma. Ficam comprimidos no disco, como vêm do
+/// repositório, e fora da lista de modelos do Whisper.
+pub const FILES: [Model; 3] = [
     Model {
         id: "tinyasr-en-es-it-pt",
         name: "tinyasr",
@@ -47,17 +47,37 @@ pub const FILES: [Model; 2] = [
         url: url!("silero_vad.onnx.gz"),
         sha256: "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13",
     },
+    Model {
+        id: "tinyasr-tinylid",
+        name: "tinylid",
+        note: "",
+        file: "tinyasr-tinylid.bin.gz",
+        size: 3_877_996,
+        memory: 0,
+        card: 0,
+        licence: "Apache-2.0",
+        url: url!("tinylid.bin.gz"),
+        sha256: "40237963d6012b31ac8a62a3efe887f0a1a1a07ed6dd99bf0b3e48b739029876",
+    },
 ];
-pub const SIZE: u64 = FILES[0].size + FILES[1].size;
+pub const SIZE: u64 = FILES[0].size + FILES[1].size + FILES[2].size;
 /// O `id` no evento `download` e o nome do motor na sessão.
 pub const ID: &str = "tinyasr";
 /// Só processador.
 pub const DEVICE: &str = "cpu";
-/// Os idiomas do pacote `en-es-it-pt`.
+/// Os idiomas do pacote `en-es-it-pt`, e os candidatos do detector de idioma.
 const LANGS: [&str; 4] = ["pt", "en", "es", "it"];
+/// "Idioma falado" em Automático: cada pista reconhece o idioma nos primeiros segundos de fala.
+pub const AUTO: &str = "auto";
 const RATE: usize = tinyasr::SAMPLE_RATE as usize;
 /// Áudio guardado para o agrupamento de vozes.
 const KEEP: usize = 60 * RATE;
+/// Áudio guardado enquanto a pista espera o idioma.
+const HOLD: usize = 30 * RATE;
+/// Fala que decide o idioma com a probabilidade [`SURE`], e a que decide com qualquer uma.
+const SOME: usize = 2 * RATE;
+const ENOUGH: usize = 5 * RATE;
+const SURE: f32 = 0.90;
 
 pub fn installed(dir: &Path) -> bool {
     FILES.iter().all(|f| f.installed(dir))
@@ -94,7 +114,7 @@ pub fn status(dir: &Path) -> Status {
     }
 }
 
-/// Baixa e confere os dois arquivos. `progress` recebe os bytes prontos e o total dos dois.
+/// Baixa e confere os arquivos que faltam. `progress` recebe os bytes prontos e o total dos três.
 pub fn download(
     dir: &Path,
     cancel: &AtomicBool,
@@ -110,26 +130,22 @@ pub fn download(
     Ok(())
 }
 
-/// O idioma da sessão: o de "Idioma falado" ou, em Automático, o primeiro do ditado que o modelo cobre.
-pub fn language(spoken: &str, dictation: &[String]) -> Result<&'static str, String> {
-    let covered = |tag: &str| {
-        let base = tag.split(['-', '_']).next()?.to_ascii_lowercase();
-        LANGS.into_iter().find(|l| *l == base)
-    };
-    let found = if spoken.is_empty() {
-        dictation.iter().find_map(|tag| covered(tag))
-    } else {
-        covered(spoken)
-    };
+/// O idioma da escuta: o de "Idioma falado" ou, com ele vazio, [`AUTO`].
+pub fn language(spoken: &str) -> Result<&'static str, String> {
+    if spoken.is_empty() {
+        return Ok(AUTO);
+    }
+    let base = spoken.split(['-', '_']).next().unwrap_or_default();
+    let found = LANGS.into_iter().find(|l| l.eq_ignore_ascii_case(base));
     found.ok_or_else(|| t!("As legendas instantâneas funcionam em português, inglês, espanhol e italiano. Escolha um deles em Idioma falado.").into())
 }
 
 /// Confere, antes de iniciar ou retomar, se o modelo está em `dir` e se cobre o idioma.
-pub fn ready(dir: &Path, spoken: &str, dictation: &[String]) -> Result<&'static str, String> {
+pub fn ready(dir: &Path, spoken: &str) -> Result<&'static str, String> {
     if !installed(dir) {
         return Err(t!("Baixe o modelo das legendas instantâneas nas opções avançadas.").into());
     }
-    language(spoken, dictation)
+    language(spoken)
 }
 
 pub fn description(lang: &str) -> String {
@@ -140,9 +156,17 @@ fn unopened() -> String {
     t!("Não foi possível abrir o modelo das legendas instantâneas. Baixe-o de novo nas opções avançadas.").into()
 }
 
-/// Abre o modelo de `dir`, descomprimido só na memória. Se não abrir, confere os arquivos: o que
-/// estiver danificado é apagado e a opção volta a pedir o download.
-pub fn open(dir: &Path) -> Result<tinyasr::Models, String> {
+/// O reconhecedor e, em Automático, o detector de idioma.
+pub struct Models {
+    asr: tinyasr::Models,
+    lid: Option<lid::Model>,
+}
+
+/// Abre o modelo de `dir`, descomprimido só na memória; o `tinylid`, só se `lang` é [`AUTO`]. Se
+/// não abrir, confere os arquivos usados: o que estiver danificado é apagado e a opção volta a
+/// pedir o download.
+pub fn open(dir: &Path, lang: &str) -> Result<Models, String> {
+    let auto = lang == AUTO;
     let read = |file: &Model| {
         let mut bytes = Vec::new();
         flate2::read::GzDecoder::new(File::open(dir.join(file.file)).ok()?)
@@ -150,15 +174,24 @@ pub fn open(dir: &Path) -> Result<tinyasr::Models, String> {
             .ok()?;
         Some(bytes)
     };
-    let models = read(&FILES[0]).zip(read(&FILES[1])).and_then(|(asr, vad)| {
+    let load = || {
+        let (asr, vad) = (read(&FILES[0])?, read(&FILES[1])?);
+        let lid = if auto {
+            let mut lid = lid::Model::from_bytes(&read(&FILES[2])?).ok()?;
+            lid.set_vad(&vad).ok()?;
+            Some(lid)
+        } else {
+            None
+        };
         let files = tinyasr::Files {
             asr: &asr,
             vad: &vad,
         };
-        tinyasr::Models::load(files).ok()
-    });
-    models.ok_or_else(|| {
-        for file in &FILES {
+        let asr = tinyasr::Models::load(files).ok()?;
+        Some(Models { asr, lid })
+    };
+    load().ok_or_else(|| {
+        for file in &FILES[..if auto { 3 } else { 2 }] {
             let _ = prosa_local::verify(file, dir);
         }
         unopened()
@@ -242,47 +275,188 @@ impl Tape {
     }
 }
 
-/// Uma pista do Assistente lida pelo tinyasr: feixe 4, uma thread e o relógio real.
-pub struct Track<'m> {
-    session: tinyasr::Session<'m>,
+/// Quem reconhece o idioma de um trecho: o `tinylid` ou, nos testes, um roteiro.
+pub trait Detector {
+    /// Amostras de fala em `pcm`.
+    fn speech(&self, pcm: &[f32]) -> usize;
+    /// O idioma mais provável entre [`LANGS`] e a probabilidade. `None` sem fala.
+    fn language(&self, pcm: &[f32]) -> Option<(String, f32)>;
+}
+
+impl Detector for lid::Model {
+    fn speech(&self, pcm: &[f32]) -> usize {
+        let ranges = self.speech_ranges(pcm).unwrap_or_default();
+        ranges.iter().map(|(start, end)| end - start).sum()
+    }
+
+    fn language(&self, pcm: &[f32]) -> Option<(String, f32)> {
+        self.detect(pcm, &LANGS)
+    }
+}
+
+/// A espera de uma pista em Automático: guarda o áudio até o detector decidir o idioma.
+struct Wait<'m, D> {
+    detector: &'m D,
+    /// As últimas amostras, no máximo [`HOLD`].
+    pcm: VecDeque<f32>,
+    /// Amostras que chegaram desde a última consulta ao detector.
+    fresh: usize,
+}
+
+impl<D: Detector> Wait<'_, D> {
+    /// Guarda o bloco e, a cada segundo de áudio novo, tenta decidir o idioma.
+    fn hear(&mut self, block: &[f32]) -> Option<String> {
+        self.pcm.extend(block);
+        let extra = self.pcm.len().saturating_sub(HOLD);
+        self.pcm.drain(..extra);
+        self.fresh += block.len();
+        if self.fresh < RATE {
+            return None;
+        }
+        self.fresh = 0;
+        let pcm = self.pcm.make_contiguous();
+        let speech = self.detector.speech(pcm);
+        if speech < SOME {
+            return None;
+        }
+        let (lang, sure) = self.detector.language(pcm)?;
+        (sure >= SURE || speech >= ENOUGH).then_some(lang)
+    }
+
+    /// O idioma do que foi guardado, quando a pista fecha antes da decisão.
+    fn settle(&mut self) -> Option<String> {
+        let (lang, _) = self.detector.language(self.pcm.make_contiguous())?;
+        Some(lang)
+    }
+}
+
+/// O que a pista usa de uma sessão do tinyasr.
+pub trait Stream {
+    fn push(&mut self, pcm: &[f32]) -> Vec<Event>;
+    fn finish(&mut self) -> Vec<Event>;
+}
+
+impl Stream for tinyasr::Session<'_> {
+    fn push(&mut self, pcm: &[f32]) -> Vec<Event> {
+        tinyasr::Session::push(self, pcm)
+    }
+
+    fn finish(&mut self) -> Vec<Event> {
+        tinyasr::Session::finish(self)
+    }
+}
+
+/// Abre uma sessão no idioma dado.
+type Open<'m, S> = Box<dyn Fn(&str) -> Option<S> + 'm>;
+
+/// Uma pista do Assistente lida pelo tinyasr: feixe 4, uma thread e o relógio real. Em Automático,
+/// a sessão só abre quando o detector decide o idioma, uma vez por pista.
+pub struct Track<'m, S = tinyasr::Session<'m>, D = lid::Model> {
+    open: Open<'m, S>,
+    /// Em Automático, até a decisão.
+    wait: Option<Wait<'m, D>>,
+    session: Option<S>,
     tape: Tape,
 }
 
 impl<'m> Track<'m> {
-    /// `voices` guarda o áudio de cada fala para o agrupamento de vozes.
-    pub fn new(models: &'m tinyasr::Models, lang: &str, voices: bool) -> Result<Self, String> {
+    /// `lang` é um idioma do modelo ou [`AUTO`]. `voices` guarda o áudio de cada fala para o
+    /// agrupamento de vozes.
+    pub fn new(models: &'m Models, lang: &str, voices: bool) -> Result<Self, String> {
         let start = Instant::now();
-        let options = tinyasr::Options {
-            clock: Some(Box::new(move || start.elapsed().as_secs_f64())),
-            beam: 4,
-            low_cpu: false,
-            ..Default::default()
+        let open = move |lang: &str| {
+            let options = tinyasr::Options {
+                clock: Some(Box::new(move || start.elapsed().as_secs_f64())),
+                beam: 4,
+                low_cpu: false,
+                ..Default::default()
+            };
+            tinyasr::Session::new(&models.asr, lang, options).ok()
         };
-        Ok(Self {
-            session: tinyasr::Session::new(models, lang, options).map_err(|_| unopened())?,
-            tape: Tape::new(voices),
-        })
+        // Depois da decisão não há a quem devolver o erro: o pacote precisa cobrir os candidatos.
+        let covered = models.asr.langs();
+        if lang == AUTO && !LANGS.iter().all(|l| covered.contains(l)) {
+            return Err(unopened());
+        }
+        Self::with(Box::new(open), models.lid.as_ref(), lang, voices)
     }
 }
 
-impl Reader for Track<'_> {
+impl<'m, S: Stream, D: Detector> Track<'m, S, D> {
+    fn with(
+        open: Open<'m, S>,
+        detector: Option<&'m D>,
+        lang: &str,
+        voices: bool,
+    ) -> Result<Self, String> {
+        let (wait, session) = if lang == AUTO {
+            let wait = Wait {
+                detector: detector.ok_or_else(unopened)?,
+                pcm: VecDeque::new(),
+                fresh: 0,
+            };
+            (Some(wait), None)
+        } else {
+            (None, Some(open(lang).ok_or_else(unopened)?))
+        };
+        Ok(Self {
+            open,
+            wait,
+            session,
+            tape: Tape::new(voices),
+        })
+    }
+
+    /// Abre a sessão no idioma decidido e entrega a ela, de uma vez, o áudio guardado.
+    fn start(&mut self, lang: &str) -> Vec<Caption> {
+        let held = self.wait.take().map(|wait| Vec::from(wait.pcm));
+        self.session = (self.open)(lang);
+        self.push(&held.unwrap_or_default())
+    }
+
+    fn push(&mut self, pcm: &[f32]) -> Vec<Caption> {
+        let Some(session) = &mut self.session else {
+            return vec![];
+        };
+        self.tape.hear(pcm);
+        self.tape.read(session.push(pcm))
+    }
+}
+
+impl<S: Stream, D: Detector> Reader for Track<'_, S, D> {
     type Piece = Caption;
 
     // As prévias saem da mesma passagem que o texto definitivo: não há o que economizar.
     fn read(&mut self, pcm: &[f32], _fast: bool, _preview: bool) -> Vec<Caption> {
-        self.tape.hear(pcm);
-        self.tape.read(self.session.push(pcm))
+        let Some(wait) = &mut self.wait else {
+            return self.push(pcm);
+        };
+        match wait.hear(pcm) {
+            Some(lang) => self.start(&lang),
+            None => vec![],
+        }
     }
 
     fn close(&mut self) -> Vec<Caption> {
-        self.tape.read(self.session.finish())
+        // Fechada antes da decisão: decide com o que houver, ou não publica nada.
+        let lang = self.wait.as_mut().and_then(Wait::settle);
+        let mut out = lang.map_or(vec![], |lang| self.start(&lang));
+        self.wait = None;
+        if let Some(session) = &mut self.session {
+            out.extend(self.tape.read(session.finish()));
+        }
+        out
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fs::{self, File};
+    use std::{
+        cell::{Cell, RefCell},
+        fs::{self, File},
+        rc::Rc,
+    };
 
     const MISSING: &str = "Baixe o modelo das legendas instantâneas nas opções avançadas.";
     const UNCOVERED: &str = "As legendas instantâneas funcionam em português, inglês, espanhol e italiano. Escolha um deles em Idioma falado.";
@@ -302,8 +476,101 @@ mod tests {
         (0..samples).map(|i| i as f32).collect()
     }
 
-    fn list(tags: &[&str]) -> Vec<String> {
-        tags.iter().map(|t| t.to_string()).collect()
+    /// Áudio sem fala para o detector falso. Cada amostra vale o próprio índice em milionésimos: o
+    /// trecho entregue diz de onde saiu.
+    fn quiet(from: usize, samples: usize) -> Vec<f32> {
+        (from..from + samples).map(|i| i as f32 / 1e6).collect()
+    }
+
+    /// Fala para o detector falso: cada amostra vale a posição do idioma em `LANGS`, mais um.
+    fn voice(lang: &str, samples: usize) -> Vec<f32> {
+        let at = LANGS.iter().position(|l| *l == lang).unwrap();
+        vec![(at + 1) as f32; samples]
+    }
+
+    /// Detector falso: fala é toda amostra de valor 1 ou mais, e o idioma é o da primeira delas.
+    struct Ear {
+        sure: f32,
+        /// O tamanho do áudio em cada consulta.
+        asked: RefCell<Vec<usize>>,
+        guessed: Cell<usize>,
+    }
+
+    impl Ear {
+        fn new(sure: f32) -> Self {
+            Self {
+                sure,
+                asked: RefCell::default(),
+                guessed: Cell::default(),
+            }
+        }
+    }
+
+    impl Detector for Ear {
+        fn speech(&self, pcm: &[f32]) -> usize {
+            self.asked.borrow_mut().push(pcm.len());
+            pcm.iter().filter(|s| **s >= 1.).count()
+        }
+
+        fn language(&self, pcm: &[f32]) -> Option<(String, f32)> {
+            self.guessed.set(self.guessed.get() + 1);
+            let first = pcm.iter().find(|s| **s >= 1.)?;
+            Some((LANGS[*first as usize - 1].into(), self.sure))
+        }
+    }
+
+    /// O que as sessões falsas de uma pista receberam.
+    #[derive(Default)]
+    struct Log {
+        opened: Vec<String>,
+        /// O tamanho e a primeira amostra de cada entrega.
+        pushed: Vec<(usize, f32)>,
+        finished: usize,
+    }
+
+    /// Sessão falsa: uma prévia a cada entrega e uma linha ao fechar.
+    struct Fake(Rc<RefCell<Log>>);
+
+    impl Stream for Fake {
+        fn push(&mut self, pcm: &[f32]) -> Vec<Event> {
+            self.0.borrow_mut().pushed.push((pcm.len(), pcm[0]));
+            vec![Event::Partial {
+                open: vec![word("ouvindo", 0.0, 0.1, false)],
+                tail: vec![],
+            }]
+        }
+
+        fn finish(&mut self) -> Vec<Event> {
+            self.0.borrow_mut().finished += 1;
+            vec![Event::Commit(vec![word("fim", 0.0, 0.1, false)])]
+        }
+    }
+
+    type Lane<'e> = Track<'e, Fake, Ear>;
+
+    fn opener(log: &Rc<RefCell<Log>>) -> Open<'static, Fake> {
+        let log = log.clone();
+        Box::new(move |lang: &str| {
+            log.borrow_mut().opened.push(lang.into());
+            Some(Fake(log.clone()))
+        })
+    }
+
+    /// Uma pista com sessões falsas em `lang`, e o que elas receberam.
+    fn lane<'e>(ear: &'e Ear, lang: &str) -> (Lane<'e>, Rc<RefCell<Log>>) {
+        let log = Rc::<RefCell<Log>>::default();
+        let track = Track::with(opener(&log), Some(ear), lang, false);
+        (track.unwrap(), log)
+    }
+
+    /// Entrega o áudio em blocos de 800 amostras e devolve quantas legendas saíram em cada um.
+    fn feed(track: &mut Lane, pcm: &[f32]) -> Vec<usize> {
+        let blocks = pcm.chunks(800);
+        blocks.map(|b| track.read(b, false, true).len()).collect()
+    }
+
+    fn texts(captions: &[Caption]) -> Vec<&str> {
+        captions.iter().map(|c| c.text.as_str()).collect()
     }
 
     /// Um arquivo do tamanho certo, sem conteúdo: é o que `installed` confere.
@@ -313,9 +580,9 @@ mod tests {
     }
 
     #[test]
-    fn o_catalogo_aponta_para_a_revisao_fixa_e_soma_34_mb() {
+    fn o_catalogo_aponta_para_a_revisao_fixa_e_soma_38_mb() {
         // Pegaria: arquivo trocado, soma truncada, URL do ramo principal, entrada na lista do Whisper.
-        let [asr, vad] = FILES;
+        let [asr, vad, lid] = FILES;
         assert_eq!(
             (asr.id, asr.file, asr.size, asr.licence),
             (
@@ -334,16 +601,31 @@ mod tests {
                 "MIT"
             )
         );
-        assert_eq!(SIZE, 34_138_702);
+        assert_eq!(
+            (lid.id, lid.file, lid.size, lid.licence),
+            (
+                "tinyasr-tinylid",
+                "tinyasr-tinylid.bin.gz",
+                3_877_996,
+                "Apache-2.0"
+            )
+        );
+        assert_eq!(SIZE, 38_016_698);
         assert_eq!(
             (ID, DEVICE, description("pt").as_str()),
             ("tinyasr", "cpu", "tinyasr · pt")
         );
+        assert_eq!(description(AUTO), "tinyasr · auto");
         let base = "https://huggingface.co/TelegramMessenger/TinyASR/resolve/0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239/models/";
         assert_eq!(asr.url, format!("{base}en-es-it-pt.tzf.gz"));
         assert_eq!(vad.url, format!("{base}silero_vad.onnx.gz"));
+        assert_eq!(lid.url, format!("{base}tinylid.bin.gz"));
         assert!(asr.sha256.starts_with("7f2dcfcf") && asr.sha256.ends_with("8b2e20"));
         assert!(vad.sha256.starts_with("4f4fd094") && vad.sha256.ends_with("7fbc13"));
+        assert_eq!(
+            lid.sha256,
+            "40237963d6012b31ac8a62a3efe887f0a1a1a07ed6dd99bf0b3e48b739029876"
+        );
         for file in FILES {
             assert_eq!(file.sha256.len(), 64);
             assert!(file.sha256.bytes().all(|b| b.is_ascii_hexdigit()));
@@ -425,42 +707,47 @@ mod tests {
     }
 
     #[test]
-    fn o_idioma_vem_do_falado_ou_do_primeiro_do_ditado_que_o_modelo_cobre() {
-        // Pegaria: usar o primeiro idioma do ditado sem conferir, ignorar a região, preferir o ditado.
-        assert_eq!(language("", &list(&["fr", "pt-BR"])), Ok("pt"));
-        assert_eq!(language("es-419", &[]), Ok("es"));
-        assert_eq!(language("en-US", &list(&["pt-BR"])), Ok("en"));
-        assert_eq!(language("it", &[]), Ok("it"));
-        for (spoken, dictation) in [
-            ("fr", list(&["pt-BR"])),
-            ("", list(&["fr", "de"])),
-            ("", vec![]),
-        ] {
-            assert_eq!(language(spoken, &dictation), Err(UNCOVERED.into()));
+    fn o_idioma_vem_do_falado_e_vazio_e_automatico() {
+        // Pegaria: escolher um idioma em Automático sem ouvir, ignorar a região, aceitar outro idioma.
+        assert_eq!(language(""), Ok("auto"));
+        assert_eq!(language("pt-BR"), Ok("pt"));
+        assert_eq!(language("es-419"), Ok("es"));
+        assert_eq!(language("en-US"), Ok("en"));
+        assert_eq!(language("it"), Ok("it"));
+        for spoken in ["fr", "de-DE"] {
+            assert_eq!(language(spoken), Err(UNCOVERED.into()));
         }
     }
 
     #[test]
-    fn iniciar_exige_os_dois_arquivos_e_um_idioma_coberto() {
+    fn iniciar_exige_os_tres_arquivos_e_um_idioma_coberto() {
         let tmp = tempfile::tempdir().unwrap();
-        let dir = tmp.path();
-        assert_eq!(ready(dir, "pt", &[]), Err(MISSING.into()));
-        fake(dir, &FILES[0]);
-        // Só o reconhecedor não basta.
-        assert_eq!(ready(dir, "pt", &[]), Err(MISSING.into()));
-        fake(dir, &FILES[1]);
-        assert_eq!(ready(dir, "pt", &[]), Ok("pt"));
-        assert_eq!(ready(dir, "", &list(&["fr", "pt-BR"])), Ok("pt"));
-        assert_eq!(ready(dir, "fr", &[]), Err(UNCOVERED.into()));
-        assert_eq!(ready(dir, "", &list(&["fr"])), Err(UNCOVERED.into()));
+        assert_eq!(ready(tmp.path(), "pt"), Err(MISSING.into()));
+        // Faltando qualquer um dos três, com idioma escolhido ou em Automático.
+        for missing in FILES {
+            let tmp = tempfile::tempdir().unwrap();
+            for file in FILES.iter().filter(|f| f.id != missing.id) {
+                fake(tmp.path(), file);
+            }
+            for spoken in ["pt", ""] {
+                let result = ready(tmp.path(), spoken);
+                assert_eq!(result, Err(MISSING.into()), "sem {}", missing.file);
+            }
+        }
+        for file in &FILES {
+            fake(tmp.path(), file);
+        }
+        assert_eq!(ready(tmp.path(), ""), Ok("auto"));
+        assert_eq!(ready(tmp.path(), "pt-BR"), Ok("pt"));
+        assert_eq!(ready(tmp.path(), "fr"), Err(UNCOVERED.into()));
     }
 
     #[test]
-    fn o_estado_soma_os_dois_arquivos_e_o_que_ja_chegou() {
+    fn o_estado_soma_os_tres_arquivos_e_o_que_ja_chegou() {
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path();
         let state = |dir: &Path| serde_json::to_value(status(dir)).unwrap();
-        let expect = |installed: bool, partial: u64| serde_json::json!({ "installed": installed, "size": 34_138_702u64, "partial": partial });
+        let expect = |installed: bool, partial: u64| serde_json::json!({ "installed": installed, "size": 38_016_698u64, "partial": partial });
         assert_eq!(state(dir), expect(false, 0));
         // Download cancelado no primeiro arquivo: o `.part` fica e a opção continua pedindo o download.
         let part = dir.join(format!("{}.part", FILES[0].file));
@@ -471,7 +758,141 @@ mod tests {
         fs::write(dir.join(format!("{}.part", FILES[1].file)), [0; 5]).unwrap();
         assert_eq!(state(dir), expect(false, 32_201_846));
         fake(dir, &FILES[1]);
+        // Quem baixou o modelo antes do `tinylid` tem só os dois primeiros: falta o terceiro.
+        assert_eq!(state(dir), expect(false, 34_138_702));
+        fs::write(dir.join(format!("{}.part", FILES[2].file)), [0; 3]).unwrap();
+        assert_eq!(state(dir), expect(false, 34_138_705));
+        fake(dir, &FILES[2]);
         assert_eq!(state(dir), expect(true, 0));
+    }
+
+    #[test]
+    fn em_automatico_a_pista_espera_o_detector_decidir() {
+        // Pegaria: abrir a sessão antes de ouvir, decidir com menos de 2 s de fala, consultar o
+        // detector a cada bloco, entregar o áudio guardado aos pedaços e detectar de novo depois.
+        let ear = Ear::new(0.90);
+        let (mut track, log) = lane(&ear, AUTO);
+        let audio = [quiet(0, 16_000), voice("en", 32_000)].concat();
+        let (before, last) = audio.split_at(47_200);
+        assert_eq!(feed(&mut track, before), [0; 59]);
+        assert!(log.borrow().opened.is_empty() && log.borrow().pushed.is_empty());
+        // Na segunda consulta havia 1 s de fala: o detector nem foi perguntado sobre o idioma.
+        assert_eq!(*ear.asked.borrow(), [16_000, 32_000]);
+        assert_eq!(ear.guessed.get(), 0);
+        // Com 2 s de fala e 0,90 decide: a sessão abre no idioma ouvido e recebe tudo de uma vez.
+        let out = track.read(last, false, true);
+        assert_eq!(texts(&out), ["ouvindo"]);
+        assert_eq!((out[0].provisional, out[0].ago_ms), (true, 3000));
+        assert_eq!(*ear.asked.borrow(), [16_000, 32_000, 48_000]);
+        assert_eq!(ear.guessed.get(), 1);
+        assert_eq!(log.borrow().opened, ["en"]);
+        assert_eq!(log.borrow().pushed, [(48_000, 0.)]);
+        // Depois disso o áudio segue direto e a pista não detecta de novo, nem com outro idioma.
+        assert_eq!(feed(&mut track, &voice("pt", 32_000)), [1; 40]);
+        assert_eq!((ear.asked.borrow().len(), ear.guessed.get()), (3, 1));
+        assert_eq!(log.borrow().opened, ["en"]);
+        assert_eq!(log.borrow().pushed.len(), 41);
+        assert_eq!(log.borrow().pushed[1], (800, 1.));
+        assert_eq!(texts(&track.close()), ["fim"]);
+        assert_eq!(log.borrow().finished, 1);
+    }
+
+    #[test]
+    fn sem_certeza_a_pista_espera_cinco_segundos_de_fala() {
+        // Pegaria: aceitar 0,89 com 2 s de fala, ou exigir certeza de quem já falou 5 s.
+        for sure in [0.89, 0.10] {
+            let ear = Ear::new(sure);
+            let (mut track, log) = lane(&ear, AUTO);
+            let audio = voice("it", 80_000);
+            let (before, last) = audio.split_at(79_200);
+            assert_eq!(feed(&mut track, before), [0; 99], "{sure}");
+            assert!(log.borrow().opened.is_empty(), "{sure}");
+            // Com 2, 3 e 4 s de fala o detector respondeu e a pista continuou esperando.
+            assert_eq!((ear.asked.borrow().len(), ear.guessed.get()), (4, 3));
+            assert_eq!(feed(&mut track, last), [1], "{sure}");
+            assert_eq!((ear.asked.borrow().len(), ear.guessed.get()), (5, 4));
+            assert_eq!(log.borrow().opened, ["it"]);
+            assert_eq!(log.borrow().pushed, [(80_000, 4.)]);
+        }
+    }
+
+    #[test]
+    fn a_espera_guarda_so_os_ultimos_trinta_segundos() {
+        // Pegaria: guardar tudo desde o começo, decidir ou publicar no silêncio, entregar o começo
+        // em vez do fim do áudio.
+        let ear = Ear::new(1.0);
+        let (mut track, log) = lane(&ear, AUTO);
+        for block in quiet(0, 640_000).chunks(800) {
+            assert!(track.read(block, false, true).is_empty());
+            assert!(track.wait.as_ref().unwrap().pcm.len() <= 480_000);
+        }
+        assert_eq!((ear.asked.borrow().len(), ear.guessed.get()), (40, 0));
+        assert_eq!(ear.asked.borrow().last(), Some(&480_000));
+        assert!(log.borrow().opened.is_empty());
+        let out: usize = feed(&mut track, &voice("es", 32_000)).iter().sum();
+        // A sessão recebe só os 30 s guardados: os 28 últimos de silêncio e os 2 de fala.
+        assert_eq!(out, 1);
+        assert_eq!(log.borrow().opened, ["es"]);
+        assert_eq!(log.borrow().pushed, [(480_000, quiet(192_000, 1)[0])]);
+        assert_eq!(track.tape.heard, 480_000);
+    }
+
+    #[test]
+    fn fechar_antes_da_decisao_decide_com_o_que_houver() {
+        // Pegaria: perder a fala curta de quem fechou cedo, ou abrir uma sessão para o silêncio.
+        let ear = Ear::new(0.10);
+        let (mut track, log) = lane(&ear, AUTO);
+        let audio = [quiet(0, 8_000), voice("es", 8_000)].concat();
+        assert_eq!(feed(&mut track, &audio), [0; 20]);
+        assert_eq!((ear.asked.borrow().len(), ear.guessed.get()), (1, 0));
+        assert_eq!(texts(&track.close()), ["ouvindo", "fim"]);
+        assert_eq!(log.borrow().opened, ["es"]);
+        assert_eq!(log.borrow().pushed, [(16_000, 0.)]);
+        assert_eq!(log.borrow().finished, 1);
+
+        let (mut track, log) = lane(&ear, AUTO);
+        assert_eq!(feed(&mut track, &quiet(0, 24_000)), [0; 30]);
+        assert!(track.close().is_empty());
+        let log = log.borrow();
+        assert!(log.opened.is_empty() && log.pushed.is_empty());
+        assert_eq!(log.finished, 0);
+    }
+
+    #[test]
+    fn com_idioma_explicito_a_pista_nao_espera_nem_consulta_o_detector() {
+        // Pegaria: guardar o primeiro segundo de quem escolheu o idioma, ou exigir o `tinylid`.
+        let ear = Ear::new(1.0);
+        let (mut track, log) = lane(&ear, "es");
+        assert_eq!(log.borrow().opened, ["es"]);
+        assert_eq!(feed(&mut track, &voice("en", 48_000)), [1; 60]);
+        assert_eq!(log.borrow().pushed.len(), 60);
+        assert_eq!(log.borrow().pushed[0], (800, 2.));
+        assert_eq!(log.borrow().opened, ["es"]);
+        assert!(ear.asked.borrow().is_empty());
+        assert_eq!(ear.guessed.get(), 0);
+        // Sem detector a pista de idioma explícito abre; a de Automático, não.
+        let log = Rc::default();
+        assert!(Lane::with(opener(&log), None, "pt", false).is_ok());
+        let auto = Lane::with(opener(&log), None, AUTO, false);
+        assert_eq!(auto.err(), Some(UNOPENED.into()));
+        // Sessão que não abre é erro na hora, não uma pista muda.
+        let closed = Lane::with(Box::new(|_: &str| None), Some(&ear), "pt", false);
+        assert_eq!(closed.err(), Some(UNOPENED.into()));
+    }
+
+    #[test]
+    fn cada_pista_decide_o_proprio_idioma() {
+        // Pegaria: uma decisão só para as duas pistas.
+        let ear = Ear::new(0.95);
+        let (mut system, heard) = lane(&ear, AUTO);
+        let (mut mic, said) = lane(&ear, AUTO);
+        let (english, portuguese) = (voice("en", 32_000), voice("pt", 32_000));
+        for (theirs, mine) in english.chunks(800).zip(portuguese.chunks(800)) {
+            let _ = system.read(theirs, false, true);
+            let _ = mic.read(mine, false, true);
+        }
+        assert_eq!(heard.borrow().opened, ["en"]);
+        assert_eq!(said.borrow().opened, ["pt"]);
     }
 
     #[test]
@@ -489,21 +910,79 @@ mod tests {
         // Pegaria: devolver o erro do tinyasr em inglês ou deixar o arquivo danificado no lugar.
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path();
-        for file in FILES {
-            fs::write(dir.join(file.file), b"danificado").unwrap();
-        }
-        assert_eq!(open(dir).err(), Some(UNOPENED.into()));
-        for file in FILES {
-            assert!(!dir.join(file.file).exists(), "{} ficou", file.file);
-        }
+        let damage = || {
+            for file in FILES {
+                fs::write(dir.join(file.file), b"danificado").unwrap();
+            }
+        };
+        let left = || FILES.map(|file| dir.join(file.file).exists());
+        damage();
+        // Com idioma explícito o `tinylid` não é aberto nem conferido: fica como estava.
+        assert_eq!(open(dir, "pt").err(), Some(UNOPENED.into()));
+        assert_eq!(left(), [false, false, true]);
+        // Em Automático os três são abertos, e o que estiver danificado some.
+        damage();
+        assert_eq!(open(dir, AUTO).err(), Some(UNOPENED.into()));
+        assert_eq!(left(), [false, false, false]);
         // Sem arquivo nenhum a mensagem é a mesma.
-        assert_eq!(open(dir).err(), Some(UNOPENED.into()));
+        assert_eq!(open(dir, AUTO).err(), Some(UNOPENED.into()));
+        assert_eq!(open(dir, "pt").err(), Some(UNOPENED.into()));
     }
 
     fn folder() -> std::path::PathBuf {
         std::env::var_os("PROSA_TINYASR_DIR")
             .expect("defina PROSA_TINYASR_DIR")
             .into()
+    }
+
+    /// Uma cópia do modelo de `PROSA_TINYASR_DIR` com o `tinylid` danificado.
+    fn damaged_lid() -> tempfile::TempDir {
+        let tmp = tempfile::tempdir().unwrap();
+        for file in &FILES[..2] {
+            fs::copy(folder().join(file.file), tmp.path().join(file.file)).unwrap();
+        }
+        fs::write(tmp.path().join(FILES[2].file), b"danificado").unwrap();
+        tmp
+    }
+
+    /// As amostras de um WAV de 16 kHz, mono, 16 bits, com o cabeçalho de 44 bytes.
+    fn samples(wav: &[u8]) -> Vec<f32> {
+        let pairs = wav[44..].as_chunks::<2>().0.iter();
+        pairs
+            .map(|b| i16::from_le_bytes(*b) as f32 / 32768.)
+            .collect()
+    }
+
+    /// Passa o áudio em blocos de 800 amostras por uma pista em Automático e a fecha. Devolve o
+    /// idioma de cada sessão aberta e as legendas.
+    fn detect(models: &Models, name: &str, pcm: &[f32]) -> (Vec<String>, Vec<Caption>) {
+        let mut track = Track::new(models, AUTO, false).unwrap();
+        let langs = Rc::new(RefCell::new(vec![]));
+        let open = std::mem::replace(&mut track.open, Box::new(|_: &str| None));
+        track.open = {
+            let langs = langs.clone();
+            Box::new(move |lang: &str| {
+                langs.borrow_mut().push(lang.to_string());
+                open(lang)
+            })
+        };
+        let (mut heard, mut decided) = (vec![], None);
+        for (i, block) in pcm.chunks(800).enumerate() {
+            heard.extend(track.read(block, false, true));
+            if decided.is_none() && !langs.borrow().is_empty() {
+                decided = Some((i + 1) * 800);
+            }
+        }
+        heard.extend(track.close());
+        let langs = langs.take();
+        match decided {
+            Some(at) => println!("{name}: {langs:?} aos {:.1} s", at as f32 / RATE as f32),
+            None => println!("{name}: {langs:?} ao fechar"),
+        }
+        for caption in heard.iter().filter(|c| !c.provisional) {
+            println!("  linha há {} ms: {}", caption.ago_ms, caption.text);
+        }
+        (langs, heard)
     }
 
     /// Rede: baixa do Hugging Face para `PROSA_TINYASR_DIR`.
@@ -521,18 +1000,72 @@ mod tests {
         for file in FILES {
             prosa_local::verify(&file, &dir).unwrap();
         }
-        // O progresso é um só para os dois arquivos: nunca volta e termina no total.
+        // O progresso é um só para os três arquivos: nunca volta e termina no total.
         assert!(steps.iter().all(|(_, total)| *total == SIZE));
         assert!(steps.is_sorted());
         assert!(steps.contains(&(FILES[0].size, SIZE)));
+        assert!(steps.contains(&(FILES[0].size + FILES[1].size, SIZE)));
         assert_eq!(steps.last(), Some(&(SIZE, SIZE)));
+        // Quem já tinha os dois primeiros baixa só o `tinylid`, e o progresso parte do que havia.
+        fs::remove_file(dir.join(FILES[2].file)).unwrap();
+        assert_eq!((installed(&dir), partial(&dir)), (false, 34_138_702));
+        let mut rest = vec![];
+        download(&dir, &AtomicBool::new(false), &mut |done, total| {
+            rest.push((done, total))
+        })
+        .unwrap();
+        assert!(installed(&dir));
+        prosa_local::verify(&FILES[2], &dir).unwrap();
+        assert!(rest.is_sorted());
+        assert!(
+            rest.first() >= Some(&(34_138_702, SIZE)),
+            "{:?}",
+            rest.first()
+        );
+        assert_eq!(rest.last(), Some(&(SIZE, SIZE)));
+    }
+
+    /// Precisa do modelo em `PROSA_TINYASR_DIR`; ver `baixa_o_modelo`. `PROSA_TINYASR_EN_WAV`, se
+    /// definido, aponta um WAV de 16 kHz mono em inglês.
+    #[test]
+    #[ignore]
+    fn detecta_o_idioma() {
+        let models = open(&folder(), AUTO).unwrap();
+        let wav = include_bytes!("../../../prosa-local/tests/audio/fala4.wav");
+        let (langs, heard) = detect(&models, "fala4.wav", &samples(wav));
+        assert_eq!(langs, ["pt"]);
+        let text: String = heard
+            .iter()
+            .filter(|c| !c.provisional)
+            .map(|c| c.text.to_lowercase() + " ")
+            .collect();
+        let plain: String = text
+            .chars()
+            .filter(|c| c.is_alphanumeric() || *c == ' ')
+            .collect();
+        assert!(
+            plain.contains("tráfego é pesado no centro da cidade"),
+            "{text}"
+        );
+        if let Some(path) = std::env::var_os("PROSA_TINYASR_EN_WAV") {
+            let (langs, _) = detect(&models, "inglês", &samples(&fs::read(path).unwrap()));
+            assert_eq!(langs, ["en"]);
+        }
+        // `tinylid` que não abre: a mensagem é a de não abrir, ele some e os outros dois ficam.
+        let tmp = damaged_lid();
+        assert_eq!(open(tmp.path(), AUTO).err(), Some(UNOPENED.into()));
+        let left = FILES.map(|file| tmp.path().join(file.file).exists());
+        assert_eq!(left, [true, true, false]);
     }
 
     /// Precisa do modelo em `PROSA_TINYASR_DIR`; ver `baixa_o_modelo`.
     #[test]
     #[ignore]
     fn ouve_uma_fala() {
-        let models = open(&folder()).unwrap();
+        // Com idioma explícito o `tinylid` não é aberto: danificado, não atrapalha e fica onde está.
+        let tmp = damaged_lid();
+        let models = open(tmp.path(), "pt").unwrap();
+        assert!(tmp.path().join(FILES[2].file).exists());
         let mut track = Track::new(&models, "pt", false).unwrap();
         let wav = include_bytes!("../../../prosa-local/tests/audio/fala4.wav");
         let pcm: Vec<f32> = wav[44..]

@@ -651,7 +651,7 @@ pub fn local_download(app: Shared, id: String) -> Result<()> {
     Ok(())
 }
 
-/// Baixa o modelo das legendas instantâneas. O evento `download` soma os dois arquivos, e
+/// Baixa o modelo das legendas instantâneas. O evento `download` soma os três arquivos, e
 /// `local_download_cancel` interrompe.
 #[tauri::command(async)]
 pub fn instant_download(app: Shared) -> Result<()> {
