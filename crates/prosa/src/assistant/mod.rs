@@ -71,8 +71,10 @@ pub struct Status {
     automatic: bool,
     discreet: bool,
     caption: String,
+    earlier: String,
     target: String,
     translation: Option<translate::Translation>,
+    earlier_translation: Option<translate::Translation>,
     translating: bool,
     translation_error: String,
     has_card: bool,
@@ -271,10 +273,15 @@ impl Session {
         if overlay && (status.discreet || status.phase != Phase::Listening) {
             status.partial.clear();
         } else if status.phase == Phase::Listening {
-            if let Some(line) = self.content.lines.last().filter(|l| l.kind != "pause") {
+            let spoken = self.content.lines.split_last();
+            if let Some((line, before)) = spoken.filter(|(l, _)| l.kind != "pause") {
                 status.caption = line.text.clone();
+                if let Some(line) = before.iter().rev().find(|l| l.kind != "pause") {
+                    status.earlier = line.text.clone();
+                }
             }
             status.translation = self.last_translation();
+            status.earlier_translation = self.earlier_translation();
         }
         status
     }
@@ -858,6 +865,45 @@ mod tests {
         assert!(s.status(true).caption.is_empty());
         assert!(s.status(true).partial.is_empty());
         assert_eq!(s.status(false).partial, "prévia");
+    }
+
+    #[test]
+    fn status_carries_the_line_spoken_before_the_caption() {
+        let line = |at, kind: &str, text: &str| notes::Line {
+            at,
+            kind: kind.into(),
+            text: text.into(),
+        };
+        let mut s = Session::default();
+        s.view.phase = Phase::Listening;
+        s.content.lines.push(line(1, "system", "a"));
+        for overlay in [false, true] {
+            assert_eq!(s.status(overlay).caption, "a");
+            assert_eq!(s.status(overlay).earlier, "");
+        }
+        s.content.lines.push(line(2, "pause", "Pausa"));
+        s.content.lines.push(line(3, "mic", "b"));
+        s.content.lines.push(line(4, "system", "c"));
+        for overlay in [false, true] {
+            assert_eq!(s.status(overlay).caption, "c");
+            assert_eq!(s.status(overlay).earlier, "b");
+        }
+        // A pausa entre duas falas não apaga a anterior.
+        s.content.lines.remove(2);
+        assert_eq!(s.status(true).earlier, "a");
+        s.content.lines.push(line(5, "pause", "Pausa"));
+        for overlay in [false, true] {
+            assert_eq!(s.status(overlay).caption, "");
+            assert_eq!(s.status(overlay).earlier, "");
+        }
+        s.content.lines.pop();
+        s.view.discreet = true;
+        assert_eq!(s.status(true).earlier, "");
+        assert_eq!(s.status(false).earlier, "a");
+        s.view.discreet = false;
+        s.view.phase = Phase::Paused;
+        assert_eq!(s.status(true).earlier, "");
+        assert_eq!(s.status(false).earlier, "");
     }
 
     #[test]

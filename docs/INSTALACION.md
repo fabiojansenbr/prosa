@@ -245,7 +245,7 @@ En Omarchy, elige **Automático**. Con el panel abierto, Prosa revisa las salida
 
 La barra muestra la última frase y el avance de la siguiente. Pulsa **CC** para ocultar o mostrar el texto y **Sugerencia** para revisar una respuesta. Activa **Modo discreto** antes de compartir la pantalla. La ventana principal sigue mostrando el contenido.
 
-Elige una IA de texto y selecciona **Traducir subtítulos a** antes o durante la sesión. Whisper detecta el idioma y la IA traduce cada frase confirmada. La segunda línea muestra la traducción con la hora de la frase original. La latencia y el coste dependen del modelo. Al exportar la transcripción se incluyen las traducciones terminadas.
+Elige una IA de texto y selecciona **Traducir subtítulos a** antes o durante la sesión. Whisper detecta el idioma y la IA traduce cada frase confirmada. En el indicador, la línea grande muestra la traducción más reciente, la de arriba muestra la anterior y la de abajo muestra el original. La latencia y el coste dependen del modelo. Al exportar la transcripción se incluyen las traducciones terminadas.
 
 ### IA por tarea
 

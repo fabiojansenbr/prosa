@@ -7,8 +7,9 @@
   import AssistantReview from '../components/AssistantReview.svelte'
   import AssistantAnswer from '../components/AssistantAnswer.svelte'
   import AssistantLibrary from '../components/AssistantLibrary.svelte'
+  import AssistantTranscript from '../components/AssistantTranscript.svelte'
   import { Assistant, type Saved } from '../lib/assistente.svelte'
-  import { origin, localOllama, sessionAI, external, roles, choice, type Choices, type Mode, type Role, selectedOutput, withTranslations, type Device, type Preview } from '../lib/assistant'
+  import { origin, localOllama, sessionAI, external, roles, choice, type Choices, type Mode, type Role, selectedOutput, withTranslations, latestSystem, type Device, type Preview } from '../lib/assistant'
   import { isExposed, parseServer } from '../lib/address'
   import { LLM, needsKey, providerName } from '../lib/providers'
   import { app } from '../lib/app.svelte'
@@ -203,8 +204,12 @@
   }
   const data = $derived(session.content)
   const card = $derived(data.card)
-  const lines = $derived(withTranslations(data).sort((a,b) => b.at - a.at))
-  const latest = $derived(lines.find(l => l.kind === 'system')?.text ?? '')
+  const lines = $derived(withTranslations(data))
+  const latest = $derived(latestSystem(data.lines))
+  function consult(text: string) {
+    question = text
+    void session.act({ suggest: { question } })
+  }
   let loaded = $state(false)
   let refreshing = false
   function changeMode(enabled: boolean) {
@@ -571,24 +576,7 @@
         </div>
       </article>
     {/if}
-    <article>
-      <h2>{t('Transcrição')}</h2>
-      {#if s.partial}<p class="fraco escrita">{s.partial}</p>{/if}
-      <div class="lista">
-        {#each lines as line}
-          <p><small>{clock(line.at)} · {origin(line)}</small> {line.text}
-            {#if (s.can_suggest || s.project) && line.kind !== 'pause' && s.phase === 'listening'}
-              <button class="texto miudo" onclick={() => { question = line.text; void session.act({ suggest: { question } }) }}>{t('Consultar')}</button>
-            {/if}
-          </p>
-          {#if line.translation}
-            <p class="traducao" lang={line.translation.lang}><small>{line.translation.lang}</small> {line.translation.text}</p>
-          {/if}
-        {:else}
-          <p class="fraco">{t('Ainda não há falas confirmadas.')}</p>
-        {/each}
-      </div>
-    </article>
+    <AssistantTranscript {lines} partial={s.partial} target={s.target} consult={(s.can_suggest || s.project) && s.phase === 'listening' ? consult : undefined} />
     {/if}
   {/if}
 </div>
@@ -622,7 +610,6 @@
   article { background: var(--folha); border: 1px solid var(--pauta); border-radius: 8px; padding: 1rem; }
   article p { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: .6rem; }
   small { color: var(--tinta-3); font-variant-numeric: tabular-nums; margin-right: .4rem; }
-  .traducao { border-left: 2px solid var(--acafrao); padding-left: .65rem; }
   .tarefa label { min-width: 9rem; }
   .tarefa select { min-width: 0; width: 10rem; }
   .atalhos { flex-wrap: wrap; }

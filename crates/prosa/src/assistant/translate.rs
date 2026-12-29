@@ -106,6 +106,15 @@ impl Session {
             .get(&self.translator.last?)
             .cloned()
     }
+    /// A tradução confirmada que o indicador mostra acima da atual.
+    pub(super) fn earlier_translation(&self) -> Option<Translation> {
+        let last = self.translator.last?;
+        let saved = &self.content.translations;
+        if self.translator.draft.is_some() {
+            return saved.get(&last).cloned();
+        }
+        saved.range(..last).next_back().map(|(_, t)| t.clone())
+    }
 
     fn accept(
         &mut self,
@@ -241,6 +250,66 @@ mod tests {
         });
         assert!(!s.fast_captions());
     }
+    #[test]
+    fn status_carries_the_translation_before_the_current_one() {
+        let saved = |text: &str| Translation {
+            lang: "pt-BR".into(),
+            at: 0,
+            text: text.into(),
+        };
+        let earlier = |s: &Session, overlay| s.status(overlay).earlier_translation.map(|t| t.text);
+        let current = |s: &Session| s.status(true).translation.map(|t| t.text);
+        let mut s = Session::default();
+        s.view.phase = Phase::Listening;
+        for (at, text) in ["Hello", "How are you", "Bye"].into_iter().enumerate() {
+            s.content.lines.push(notes::Line {
+                at: at as u64,
+                kind: "system".into(),
+                text: text.into(),
+            });
+        }
+        s.content.translations.insert(2, saved("Tchau"));
+        s.translator.last = Some(2);
+        assert_eq!(current(&s).as_deref(), Some("Tchau"));
+        assert_eq!(earlier(&s, true), None);
+        assert_eq!(earlier(&s, false), None);
+        s.content.translations.insert(0, saved("Olá"));
+        for overlay in [false, true] {
+            assert_eq!(earlier(&s, overlay).as_deref(), Some("Olá"));
+        }
+        s.translator.draft = Some(saved("Até"));
+        assert_eq!(current(&s).as_deref(), Some("Até"));
+        for overlay in [false, true] {
+            assert_eq!(earlier(&s, overlay).as_deref(), Some("Tchau"));
+        }
+        s.view.discreet = true;
+        assert_eq!(earlier(&s, true), None);
+        assert_eq!(earlier(&s, false).as_deref(), Some("Tchau"));
+        s.view.discreet = false;
+        s.view.phase = Phase::Paused;
+        assert_eq!(earlier(&s, true), None);
+        assert_eq!(earlier(&s, false), None);
+        // Um rascunho antes da primeira tradução confirmada não tem anterior.
+        s.view.phase = Phase::Listening;
+        s.translator.last = None;
+        assert_eq!(earlier(&s, true), None);
+        // Com as linhas 0, 2 e 4 traduzidas, a anterior é a mais próxima, não a primeira.
+        s.translator.draft = None;
+        for (at, text) in [(3, "Wait"), (4, "One more thing")] {
+            s.content.lines.push(notes::Line {
+                at,
+                kind: "system".into(),
+                text: text.into(),
+            });
+        }
+        s.content.translations.insert(4, saved("Mais uma coisa"));
+        s.translator.last = Some(4);
+        assert_eq!(current(&s).as_deref(), Some("Mais uma coisa"));
+        for overlay in [false, true] {
+            assert_eq!(earlier(&s, overlay).as_deref(), Some("Tchau"));
+        }
+    }
+
     #[test]
     fn provider_error_is_private_and_keeps_other_tasks_running() {
         let mut s = Session::default();

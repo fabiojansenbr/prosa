@@ -2,11 +2,12 @@
   import { onMount } from 'svelte'
   import { Assistant } from './lib/assistente.svelte'
   import { clock } from './lib/format'
+  import { rolo } from './lib/legenda'
   import { t } from './lib/texto'
 
   const session = new Assistant()
   const s = $derived(session.status)
-  const captions = $derived(s?.phase === 'listening' && !s.discreet)
+  const view = $derived(s?.phase === 'listening' && !s.discreet ? rolo(s) : undefined)
   const toggleLabel = $derived(s?.discreet ? t('Mostrar legendas') : t('Ocultar legendas'))
   function drag(event: PointerEvent) {
     if (!event.isPrimary || event.button !== 0) return
@@ -49,20 +50,15 @@
 </div>
 <button class="legenda" title={t('Abrir assistente')} onclick={() => session.act('open')}>
   {#if session.failure}{session.failure}
-  {:else if !captions || !s}
+  {:else if !view || !s}
     <span class="espera">{s?.discreet ? t('Modo discreto') : t('Abrir assistente')}</span>
   {:else}
-    <span class="fala" aria-live="polite">
-      <span>{s.caption}{#if s.partial} <span class="parcial">{s.partial}</span>{:else if !s.caption}{t('Aguardando fala…')}{/if}</span>
+    {const lang = $derived(view.translated ? s.target : undefined)}
+    <span class={['antes', { traduzido: view.translated }]} {lang}>{view.before}</span>
+    <span class={['agora', { traduzido: view.translated, vazio: !view.main, duas: view.translated || !!view.under }]} {lang} aria-live="polite">
+      <span>{view.main || t('Aguardando fala…')}</span>
     </span>
-    {#if s.translation_error}
-      <small class="fim">{t('Tradução indisponível')}</small>
-    {:else if s.target}
-      <span class="traducao" lang={s.target}>
-        <small>{s.target}{s.translation ? ' · ' + clock(s.translation.at) : ''}</small>
-        <span class="fala"><span>{s.translation?.text || (s.translating ? t('Traduzindo…') : t('Aguardando fala…'))}</span></span>
-      </span>
-    {/if}
+    {#if view.under}<span class={['original', { falha: view.failed }]}><span>{view.under}</span></span>{/if}
   {/if}
 </button>
 
@@ -77,18 +73,25 @@
   .mover:active { cursor: grabbing; }
   .cc { display: grid; place-items: center; }
   .cc[aria-pressed=true] { color: #ffd777; background: #41331a; }
-  small, .parcial, .espera { color: #c7c7d1; }
+  small, .espera { color: #c7c7d1; }
   .capsula small { margin-right: 4px; white-space: nowrap; }
   i { width: 8px; height: 8px; background: #9797aa; border-radius: 50%; transition: transform .2s; }
   .live { background: #f4ad27; }
   .mic, .sugestao { color: #ffd777; }
   .fim { color: #ffb2a7; }
-  .legenda { display: flex; flex-direction: column; gap: 4px; width: 100%; height: 100px; justify-content: center; border-radius: 0; background: #181821; font-size: 17px; line-height: 21px; padding: 6px 15px; text-align: left; white-space: normal; }
-  .fala { min-height: 0; display: flex; flex-direction: column; justify-content: flex-end; overflow: hidden; overflow-wrap: anywhere; }
-  .fala > span { flex: none; }
-  .traducao { display: flex; align-items: center; gap: 10px; flex: none; height: 42px; color: #ffdf94; font-weight: 600; }
-  .traducao small { white-space: nowrap; font-size: 12px; }
-  .traducao .fala { max-height: 42px; }
+  .legenda { display: flex; flex-direction: column; gap: 4px; width: 100%; height: 118px; justify-content: center; border-radius: 0; background: #181821; font-size: 17px; line-height: 21px; padding: 6px 15px; text-align: left; white-space: normal; }
+  .antes, .agora { color: #f8f9f6; font-weight: 400; }
+  .antes { flex: none; height: 20px; font-size: 15px; line-height: 20px; opacity: .45; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* Texto maior que a faixa: a coluna alinhada ao fim deixa à vista as últimas linhas. */
+  .agora { min-height: 0; max-height: 78px; display: flex; flex-direction: column; justify-content: flex-end; overflow: hidden; overflow-wrap: anywhere; font-size: 20px; line-height: 26px; }
+  /* Com a faixa de baixo, a terceira linha não cabe inteira nos 118px. */
+  .agora.duas { max-height: 52px; }
+  .agora > span, .original > span { flex: none; }
+  .traduzido { color: #ffdf94; font-weight: 600; }
+  .agora.vazio { color: #c7c7d1; }
+  /* Uma linha só. Curta, fica à esquerda; longa, mostra o fim. */
+  .original { flex: none; display: flex; justify-content: flex-end; align-self: flex-start; max-width: 100%; height: 17px; overflow: hidden; white-space: nowrap; font-size: 13px; line-height: 17px; color: #a9a9b8; }
+  .original.falha { color: #ffb2a7; }
   @media (max-width: 640px) {
     .capsula { gap: 3px; padding: 0 4px; }
     .capsula small, .numeros { display: none; }

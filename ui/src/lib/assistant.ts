@@ -30,6 +30,10 @@ export function withTranslations(data: Content) {
   })
 }
 
+/** A pergunta padrão das sugestões: a fala do sistema mais recente, em qualquer ordem de `lines`. */
+export const latestSystem = (lines: Line[]) =>
+  lines.reduce<Line | undefined>((last, line) => line.kind === 'system' && (!last || line.at > last.at) ? line : last, undefined)?.text ?? ''
+
 export function markdown(data: Content, transcript: boolean) {
   const section = (heading: string, lines: Line[]) => lines.length
     ? ['## ' + heading, [...lines].sort((a,b) => a.at-b.at).map(l => '- **' + clock(l.at) + ' · ' + origin(l) + '** ' + l.text).join('\n')]

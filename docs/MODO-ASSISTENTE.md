@@ -21,6 +21,16 @@ Em **Assistente → Transcrição → Opções avançadas**, marque **Legendas i
 - **Onde roda**. Nesta máquina, no processador. O áudio não sai do computador.
 - **Whisper**. Um modelo local do Whisper continua necessário para iniciar a escuta, e a releitura continua com o Whisper. **Nomes e termos esperados** valem só para ele.
 
+## Leitura ao vivo
+
+Durante a escuta, o texto aparece em dois lugares, com a tradução em primeiro plano quando há um idioma em **Traduzir legendas para**.
+
+- **Indicador**. Três faixas: em cima, a frase anterior, esmaecida, em uma linha; no meio, a frase atual, em letra maior; embaixo, o original em uma linha. Com tradução, as duas primeiras faixas mostram as traduções e a de baixo mostra o que está sendo dito. Sem tradução, a frase em andamento ocupa o meio e a última fala confirmada sobe. Se a tradução falhar, o indicador volta ao original e avisa na faixa de baixo. Quando o texto não cabe, a faixa do meio e a de baixo mostram o fim. O **Modo discreto** continua ocultando todo o texto.
+- **Janela**. A **Transcrição** segue a ordem cronológica: a fala mais nova fica embaixo e a frase em andamento aparece no fim, sem horário. A lista acompanha a fala. Ao rolar para cima, o acompanhamento para e aparece o botão **Ao vivo ↓**, que volta ao fim e retoma.
+- **Tradução / Original**. A chave escolhe o texto em destaque nas falas traduzidas. O outro fica logo abaixo, menor. A escolha fica lembrada neste computador. A chave aparece quando há idioma de destino ou alguma fala traduzida. Falas ainda sem tradução mostram só o original.
+
+A tradução chega depois de cada fala confirmada. A frase em andamento ainda não é traduzida na janela.
+
 ## Perguntas e fontes
 
 1. Em **Base de conhecimento → Escolher pasta**, confira os arquivos antes de clicar em **Usar estes arquivos**. Evite pastas sigilosas. O índice local em memória reflete a seleção confirmada. Para atualizar a cópia, selecione a pasta novamente.

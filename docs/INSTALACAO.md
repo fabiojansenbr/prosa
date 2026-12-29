@@ -266,7 +266,7 @@ No Omarchy, escolha **Automático**. Enquanto o painel está aberto, o Prosa ver
 
 A barra mostra a última fala e a prévia da próxima. Clique em **CC** para ocultar ou mostrar o texto e em **Sugestão** para conferir uma resposta. Ative **Modo discreto** antes de compartilhar a tela. A janela principal continua exibindo o conteúdo.
 
-Para traduzir, escolha uma IA de texto e selecione **Traduzir legendas para** antes ou durante a sessão. O Whisper detecta o idioma falado e a IA traduz cada fala confirmada. A segunda linha mostra o texto traduzido e o horário da fala de origem. A latência e o custo dependem do modelo. Ao exportar, **Incluir transcrição** inclui também as traduções concluídas.
+Para traduzir, escolha uma IA de texto e selecione **Traduzir legendas para** antes ou durante a sessão. O Whisper detecta o idioma falado e a IA traduz cada fala confirmada. No indicador, a linha grande mostra a tradução mais recente, a de cima mostra a anterior e a de baixo mostra o original. A latência e o custo dependem do modelo. Ao exportar, **Incluir transcrição** inclui também as traduções concluídas.
 
 ### IA por tarefa
 
