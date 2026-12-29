@@ -479,7 +479,7 @@ mod tests {
         let output =
             &speech(include_bytes!("../../../prosa-local/tests/audio/fala3.wav"))[20000..28000];
         let mut blocks = Vec::new();
-        for (i, pcm) in reply.chunks_exact(800).enumerate() {
+        for (i, pcm) in reply.as_chunks::<800>().0.iter().enumerate() {
             let at = (i as u64 + 1) * 50;
             blocks.push(Block::Audio {
                 mic: true,
@@ -499,7 +499,7 @@ mod tests {
             at: 300,
             pcm: output[3920..4720].iter().map(|x| 0.5 * x).collect(),
         });
-        for (i, pcm) in output[4000..].chunks_exact(800).enumerate() {
+        for (i, pcm) in output[4000..].as_chunks::<800>().0.iter().enumerate() {
             blocks.push(Block::Audio {
                 mic: false,
                 at: 350 + i as u64 * 50,

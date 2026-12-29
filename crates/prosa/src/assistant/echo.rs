@@ -732,7 +732,9 @@ mod tests {
         assert_eq!(clean.len(), mic.len());
         // O primeiro quadro inclui os 5 ms sem referência no começo da captura.
         let residual = clean
-            .chunks_exact(FRAME)
+            .as_chunks::<FRAME>()
+            .0
+            .iter()
             .skip(1)
             .filter(|frame| frame.iter().any(|v| v.abs() > 0.001))
             .count();
@@ -740,7 +742,7 @@ mod tests {
 
         let mut missing = Echo::default();
         let mut forwarded = vec![];
-        for (i, frame) in mic.chunks_exact(FRAME).enumerate() {
+        for (i, frame) in mic.as_chunks::<FRAME>().0.iter().enumerate() {
             missing
                 .push(true, i as u64 * 20, frame, &mut |_, _, pcm| {
                     forwarded.extend_from_slice(pcm);
@@ -784,7 +786,9 @@ mod tests {
             echo.finish(&mut feed).unwrap();
             assert_eq!(clean.len(), mic.len());
             let residual = clean
-                .chunks_exact(FRAME)
+                .as_chunks::<FRAME>()
+                .0
+                .iter()
                 .skip(1)
                 .filter(|f| f.iter().any(|v| v.abs() > 0.001))
                 .count();

@@ -93,8 +93,10 @@ fn public_clips() {
         .unwrap();
         assert_eq!(&bytes[36..40], b"data");
         let mut pcm: Vec<_> = bytes[44..]
-            .chunks_exact(2)
-            .map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.)
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|b| i16::from_le_bytes(*b) as f32 / 32768.)
             .collect();
         let rms = (pcm.iter().map(|x| x * x).sum::<f32>() / pcm.len() as f32).sqrt();
         for x in &mut pcm {
