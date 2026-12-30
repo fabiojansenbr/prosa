@@ -235,14 +235,15 @@ pub fn take_assistant() -> bool {
 
 #[tauri::command(async)]
 pub fn assistant_outputs(app: Shared, applications: Option<bool>) -> Vec<input::Output> {
-    if applications == Some(true) {
-        return input::applications();
-    }
     // O ditado pode estar fixado na CPU. Descubra as opções próprias da escuta.
+    // Vale também por aplicativo: a tela pode abrir direto nesse modo.
     let mut cfg = app.config().stt;
     if cfg.kind == SttKind::Local {
         cfg.local_device.clear();
         local::request_devices(&cfg);
+    }
+    if applications == Some(true) {
+        return input::applications();
     }
     input::outputs()
 }

@@ -53,8 +53,11 @@
   }
   let library = $state(false)
   let reopening = $state<Saved>()
+  // Abrir com IA usa os mesmos campos. Ao sair, a nova escuta volta a ter a IA que já estava escolhida.
+  let draft: { modes: Choices; target: string } | undefined
   function navigate(saved:boolean) {
-    if (reopening) restore()
+    if (draft) ({ modes, target } = draft)
+    draft=undefined
     reopening=undefined
     library=saved
     resetConsent()
@@ -62,6 +65,7 @@
   async function open(item:Saved, configure:boolean){
     resetConsent()
     if(configure){
+      draft={modes:{...modes},target}
       reopening=item
     } else {
       await review(item.id,sessionAI({translation:'off',summary:'off',suggestions:'off'},config.llm,false,false))
@@ -123,6 +127,8 @@
   let shareProject = $state(false)
   const intelligence = $derived(sessionAI(modes, config.llm, consent === destination, !!s?.project && shareProject))
   const searchOnly = $derived(modes.suggestions === 'off' || (external(modes.suggestions) && !!s?.project && !shareProject))
+  const canAutomate = $derived(meeting && (!searchOnly || !!s?.project))
+  const automaticLabel = $derived(searchOnly ? t('Buscar na base ao detectar perguntas') : t('Sugerir respostas ao detectar perguntas'))
   const preferred = $derived(installed.find(m => m === 'gemma3:4b') ?? installed[0])
   function resetConsent() {
     consent = ''
@@ -211,13 +217,15 @@
     if (!session.failure) rememberOptions(options)
   }
   async function leave(remove: boolean) {
+    const saved = library
     await session.act(remove ? 'discard' : 'close')
     if (session.failure) return
     navigate(!!s?.record.id || library)
     confirmDiscard = false
     speech.terms = ''
     note = question = title = ''
-    restore()
+    // Fechar uma sessão da Biblioteca não desfaz o que já foi escolhido para a nova escuta.
+    if (!saved) restore()
     resetConsent()
   }
   const data = $derived(session.content)
@@ -324,7 +332,7 @@
       {#if mic}<p class="erro miudo">{t('Silenciar a chamada não silencia o Prosa. Use fones e desligue o microfone aqui quando necessário.')}</p>{/if}
     {/if}
     <details class="rotas" bind:open={extrasOpen}>
-      <summary>{t('Vozes e privacidade')}{discreet ? ' · '+t('Modo discreto') : ''}</summary>
+      <summary>{t('Vozes e privacidade')}{discreet ? ' · '+t('Modo discreto') : ''}{voices ? ' · '+t('Agrupar vozes do sistema (experimental)') : ''}</summary>
       <div class="pilha">
     <label class="linha"><input type="checkbox" bind:checked={voices} />{t('Agrupar vozes do sistema (experimental)')}</label>
     {#if voices}<small>{t('Pode confundir pessoas e falas simultâneas. Confira e corrija os rótulos na transcrição.')}</small>{/if}
@@ -354,7 +362,7 @@
         </select>
       </div>
       <details class="rotas" bind:open={aiOpen}>
-      <summary>{t('Tradução e sugestões')}{target && modes.translation!=='off' ? ' · '+target : ''} · {t('IA por tarefa')}</summary>
+      <summary>{t('Tradução e sugestões')}{target && modes.translation!=='off' ? ' · '+target : ''} · {t('IA por tarefa')}{canAutomate && automatic && !reopening ? ' · '+automaticLabel : ''}</summary>
       <div class="pilha">
       <div class="linha atalhos">
         <button class="texto" onclick={() => app.page = 'modelos'}>{t('Modelos')}</button>
@@ -404,8 +412,8 @@
       </div>
       <small>{modes.translation === 'off' ? t('Escolha uma IA de texto para ativar a tradução.') : t('Cada fala confirmada será traduzida pela IA da sessão. O original continua visível.')}</small>
       {#if searchOnly && s.project}<small>{t('Sem IA de texto para a base, o Prosa procura a resposta na documentação e nos comentários do código.')}</small>{/if}
-      {#if meeting && (!searchOnly || s.project)}
-        <label class="linha"><input type="checkbox" bind:checked={automatic} />{searchOnly ? t('Buscar na base ao detectar perguntas') : t('Sugerir respostas ao detectar perguntas')}</label>
+      {#if canAutomate}
+        <label class="linha"><input type="checkbox" bind:checked={automatic} />{automaticLabel}</label>
       {/if}
       {/if}
       </div>
