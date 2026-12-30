@@ -42,24 +42,24 @@ Open-source voice dictation for Linux, Windows and macOS. Dictate offline with W
 
 ## Install
 
-Download only from [Prosa releases](https://github.com/fabiojansenbr/prosa/releases/latest). The filenames below are for 0.4.0. [See what’s been tested](#test-status). [What’s new in 0.4.0](docs/novidades/0.4.0.md).
+Download only from [Prosa releases](https://github.com/fabiojansenbr/prosa/releases/latest). The filenames below are for 0.4.1. [See what’s been tested](#test-status). [What’s new in 0.4.1](docs/novidades/0.4.1.md).
 
 ### Linux (Omarchy and Arch)
 
-1. Download `prosa-0.4.0-1-x86_64.pkg.tar.zst`. On Omarchy, check for version 4.5 or later with `omarchy version`.
-2. In the download folder, run `sudo pacman -U ./prosa-0.4.0-1-x86_64.pkg.tar.zst`.
+1. Download `prosa-0.4.1-1-x86_64.pkg.tar.zst`. On Omarchy, check for version 4.5 or later with `omarchy version`.
+2. In the download folder, run `sudo pacman -U ./prosa-0.4.1-1-x86_64.pkg.tar.zst`.
 3. On Omarchy, run `omarchy-install-dictation-prosa` to set up shortcuts. On Arch without Omarchy, follow the [desktop setup guide](docs/INSTALL.md#other-linux-desktops).
 4. Run `prosa`.
 
 ### Windows (x64)
 
-1. Download and open `Prosa_0.4.0_x64-setup.exe`.
+1. Download and open `Prosa_0.4.1_x64-setup.exe`.
 2. The installer is unsigned. If SmartScreen says “Windows protected your PC”, check the download source, then choose **More info > Run anyway**.
 3. Finish setup and allow desktop apps to use the microphone.
 
 ### macOS 13 or later
 
-1. Download `Prosa_0.4.0_aarch64.dmg` for Apple Silicon or `Prosa_0.4.0_x64.dmg` for Intel.
+1. Download `Prosa_0.4.1_aarch64.dmg` for Apple Silicon or `Prosa_0.4.1_x64.dmg` for Intel.
 2. Open the disk image, drag Prosa to **Applications** and try to open it once.
 3. Prosa has no paid developer certificate. If macOS can’t verify the developer, check the download source, then go to **System Settings > Privacy & Security > Open Anyway** and confirm.
 4. Allow **Microphone** for recording and **Accessibility** for shortcuts and pasting.
@@ -102,7 +102,7 @@ Prosa verifies the project signature before installing an update. Use the pacman
 - **Windows**: click **Update** or choose **Install automatically**.
 - **macOS**: click **Update**. Afterwards, macOS may ask again for the Microphone and Accessibility permissions.
 
-To update manually, quit Prosa and install the [latest release](https://github.com/fabiojansenbr/prosa/releases/latest). On Arch, run `sudo pacman -U ./prosa-0.4.0-1-x86_64.pkg.tar.zst` with the new filename, then restart Prosa.
+To update manually, quit Prosa and install the [latest release](https://github.com/fabiojansenbr/prosa/releases/latest). On Arch, run `sudo pacman -U ./prosa-0.4.1-1-x86_64.pkg.tar.zst` with the new filename, then restart Prosa.
 
 ## Privacy
 

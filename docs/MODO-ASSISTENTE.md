@@ -1,6 +1,6 @@
 # Modo Assistente do Prosa
 
-Este guia descreve o Assistente na versão 0.4.0. Veja [como iniciar e encerrar uma escuta](INSTALACAO.md#modo-assistente) e as [novidades da versão](novidades/0.4.0.md).
+Este guia descreve o Assistente na versão 0.4.1. Veja [como iniciar e encerrar uma escuta](INSTALACAO.md#modo-assistente) e as [novidades da versão](novidades/0.4.1.md).
 
 ## Antes da escuta
 
