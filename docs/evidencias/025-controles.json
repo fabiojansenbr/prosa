@@ -1,0 +1,56 @@
+{
+  "sha256": {
+    "silencio01": "8981292287621d3ed8ebd66284f8f1a234839a2f5af55b2d481cd4fae9a3e88a",
+    "estalos01": "f5e3018a7f049aeb6fb7c85b2533780058160d9e9afcba0f0ee88bf79763c08d",
+    "baixo01": "0fdef9e9ac3386e42a2814051be364218ae5afc69176cb7c2ac358f959af6722",
+    "variavel01": "d2bbdd12f2e7b3a77b9c36ae134cf164e8d37d64f7fa1a194b4e10a4316ff019",
+    "silencio02": "f87fbf5e8ddd7103eb83a29318de1f203b0bf58d8c51e4c4b57ce069ce1b27d0",
+    "estalos02": "a5e167bd0370c6274f703dd5f7420bae577e8f49c3beed9c7655215f93cebaa2",
+    "baixo02": "f0c56fed9ddf4f6e66f12c357e4d3d3d6bc9a7367b8700aefd8c9dc7b92839e8",
+    "variavel02": "a7ef542613056309d59d40f579f3b4272e087a720d87cdbd8ceee1407bd38029",
+    "silencio03": "7ecf682084778b830a82e84e04e87013363718960dfd22be6a2cd233e65509aa",
+    "estalos03": "5eab459d8d9de15c2b8da34da27876b05bd23761ab8bf17e4a08de71d4f321bb",
+    "baixo03": "a5e9ceaebe51c151eb568e65a9830c07800436a09d57588662f39d7fa1086718",
+    "variavel03": "1c532db2aba3ba3b924dc618e7371929fde36f35404f3841029ee08306d5efc1",
+    "silencio04": "5d10c2777843a2a88fb74f179d87c3019f18c838a4c93f10821e1f7b6ee2139e",
+    "estalos04": "218456faeb3c4a25bdc7cc0bbd18cb33d901ece9ad10a81639f44d9ba344e24a",
+    "baixo04": "5b6185ad32dfa903dde6fa4dd4ae02c26c88d244916d2e950d5771e5ebc2794a",
+    "variavel04": "e6d1fdbf263204d3754c875d5034e271ba20416aa08e012698d33ff9af6eb308",
+    "fala01": "716de2aae4d21e3ef18013a68c7b307ab7180bb354582f313454d578f7ad414e",
+    "fala02": "2470f123701878ff7ced884b50d253406bba7f65ccce5b0098fad3d4dd33d9a2",
+    "fala03": "d34361337857748dab877268d0b011c43984d528d2ed92f8fdf7b286f68bbd96",
+    "fala04": "d94431cf5f6574c8f6c3a94063aef016aedaec22268ae667e9e27c62e33474a2",
+    "fala05": "8e2263751ea9e4cba074df2f033149c7954b9f8dd344f468a378b7a3ea394869",
+    "fala06": "19cf5e64d7f213873e267d72226d99e6b5d6b45e4f3068d13104eee8f4e3718b",
+    "fala07": "8c730ce892fb6c02e4a6de16906f57156981d72f66a178dad471e44cbfd3ad56",
+    "fala08": "180adb10a1b9bbd0ed4d1289f890e15bdbf809928e99424d49208b7122793fb6",
+    "fala09": "cef2e9df9edcfe38c74e5519aaeb4da519416d6f600359548e473cd6b5e3fd1a",
+    "fala10": "dcb6c491939c37841ed00164bdbcc64c44654c3051ebda5975cf998dbe14da8d",
+    "fala11": "a63e805f84571604aa3dc91d891901907de6ef26f88ff0b51c5d73cde01c2650",
+    "fala12": "9ac94b4916e3e20888d15d8a684cb68d964da0c22f071779015ccc3bf237075b",
+    "fala13": "8374c617baa297b830ce0b1144cfb6fd4ed904cc78180e0dc9e2f1e87e64f22c",
+    "fala14": "9f93126fc02a33f3f3ba92cd13508e9692c694b3e2baaa665cc4347ea9c338a1",
+    "fala15": "d5d0f702ed4979460c8a9efd3a2f7dc2b7256ec96fff72cb0b8f8486a1c484f8",
+    "fala16": "8f90e029868215db4ba07f1006e42f1255c2c9000a95eae01e82df72ef716c60"
+  },
+  "resultados": [
+    {
+      "modelo": "ggml-base-q8_0.bin",
+      "falsos_positivos": [],
+      "falas_vazias": [
+        "fala13"
+      ],
+      "frases_corretas": 1,
+      "erros": 28,
+      "palavras": 53
+    },
+    {
+      "modelo": "ggml-small-q8_0.bin",
+      "falsos_positivos": [],
+      "falas_vazias": [],
+      "frases_corretas": 4,
+      "erros": 18,
+      "palavras": 53
+    }
+  ]
+}

@@ -42,24 +42,24 @@ Ditado por voz de código aberto para Linux, Windows e macOS. Dite sem internet 
 
 ## Instalação
 
-Baixe os arquivos somente da [página de versões do Prosa](https://github.com/fabiojansenbr/prosa/releases/latest). Os nomes abaixo são da versão 0.3.1. [Veja o que já foi testado](#testes).
+Baixe os arquivos somente da [página de versões do Prosa](https://github.com/fabiojansenbr/prosa/releases/latest). Os nomes abaixo são da versão 0.4.1. [Veja o que já foi testado](#testes). [Novidades da versão 0.4.1](docs/novidades/0.4.1.md).
 
 ### Linux (Omarchy e Arch)
 
-1. Baixe `prosa-0.3.1-1-x86_64.pkg.tar.zst`. No Omarchy, confira com `omarchy version` se a versão é 4.5 ou mais recente.
-2. Na pasta do download, rode `sudo pacman -U ./prosa-0.3.1-1-x86_64.pkg.tar.zst`.
+1. Baixe `prosa-0.4.1-1-x86_64.pkg.tar.zst`. No Omarchy, confira com `omarchy version` se a versão é 4.5 ou mais recente.
+2. Na pasta do download, rode `sudo pacman -U ./prosa-0.4.1-1-x86_64.pkg.tar.zst`.
 3. No Omarchy, rode `omarchy-install-dictation-prosa` para configurar os atalhos. No Arch sem Omarchy, siga o [guia para outros ambientes](docs/INSTALACAO.md#outros-ambientes-linux).
 4. Rode `prosa`.
 
 ### Windows (x64)
 
-1. Baixe e abra `Prosa_0.3.1_x64-setup.exe`.
+1. Baixe e abra `Prosa_0.4.1_x64-setup.exe`.
 2. O instalador não tem assinatura digital. Se o SmartScreen mostrar “O Windows protegeu o computador”, confira a origem do arquivo e clique em **Mais informações > Executar assim mesmo**.
 3. Conclua a instalação e permita que os aplicativos da área de trabalho usem o microfone.
 
 ### macOS 13 ou posterior
 
-1. Baixe `Prosa_0.3.1_aarch64.dmg` para Apple Silicon ou `Prosa_0.3.1_x64.dmg` para Intel.
+1. Baixe `Prosa_0.4.1_aarch64.dmg` para Apple Silicon ou `Prosa_0.4.1_x64.dmg` para Intel.
 2. Abra o DMG, arraste o Prosa para **Aplicativos** e tente abri-lo uma vez.
 3. O Prosa não tem certificado pago de desenvolvedor. Se o macOS não conseguir verificar o desenvolvedor, confira a origem do arquivo. Em **Ajustes do Sistema > Privacidade e Segurança**, clique em **Abrir Mesmo Assim** e confirme.
 4. Autorize **Microfone** para gravar e **Acessibilidade** para usar os atalhos e colar o texto.
@@ -92,13 +92,17 @@ A assinatura só vale para texto, pelo programa de terminal do provedor. A Anthr
 
 ## Atualizações
 
+Antes de atualizar, [faça uma cópia do perfil](docs/INSTALACAO.md#cópia-de-segurança-antes-de-atualizar). A versão 0.4.0 migra os bancos locais. Para instalar pelo aplicativo, abra **Ajustes → Atualizações → Procurar agora** e clique em **Atualizar**.
+
 Por padrão, o Prosa **avisa** quando sai uma versão nova. Enquanto está aberto, ele consulta o GitHub uma vez por dia, sem enviar nada sobre você. Mude em **Ajustes > Atualizações**, inclusive para **Não procurar**.
+
+O Prosa verifica a assinatura do projeto antes de instalar a atualização. Use o pacote do pacman no Arch ou Omarchy, o instalador NSIS no Windows ou o Prosa em Aplicativos no Mac. Se aparecer **Baixar**, siga as instruções de instalação manual abaixo.
 
 - **Arch e Omarchy**: clique em **Atualizar**. O Prosa baixa o pacote, confere a assinatura do projeto, pede a senha do sistema e reabre na versão nova.
 - **Windows**: clique em **Atualizar** ou escolha **Instalar sozinho**.
 - **macOS**: clique em **Atualizar**. Depois, o macOS pode pedir de novo as permissões de Microfone e Acessibilidade.
 
-Para atualizar à mão, feche o Prosa e instale a [versão mais recente](https://github.com/fabiojansenbr/prosa/releases/latest). No Arch, rode `sudo pacman -U ./prosa-0.3.1-1-x86_64.pkg.tar.zst` com o novo nome do arquivo e reabra o Prosa.
+Para atualizar à mão, feche o Prosa e instale a [versão mais recente](https://github.com/fabiojansenbr/prosa/releases/latest). No Arch, rode `sudo pacman -U ./prosa-0.4.1-1-x86_64.pkg.tar.zst` com o novo nome do arquivo e reabra o Prosa.
 
 ## Privacidade
 

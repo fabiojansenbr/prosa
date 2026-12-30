@@ -13,8 +13,11 @@ Trechos marcados com `PROSA`. Em `src/whisper.cpp`:
    `audio_ctx` reduzido, o decodificador não vê o silêncio que vem depois da fala, não sabe que
    acabou e repete a frase. O silêncio de uma janela inteira é codificado uma vez e guardado; depois
    disso, o decodificador pode olhar para ele em qualquer trecho. Exige flash attention.
-2. **Codificador que dá para interromper** (`whisper_prosa_encode`). O original só para depois de
-   terminar, o que na placa pode levar mais de um segundo.
+2. **Codificador que dá para interromper**. `whisper_prosa_mel` prepara o espectrograma e
+   define a janela sem iniciar uma transcrição completa. `whisper_prosa_encode` consulta
+   o pedido de parada durante o cálculo. Reinicie `encode_aborted` antes de alocar o
+   primeiro grafo para distinguir uma falha de um cancelamento anterior. Ao atualizar,
+   repita o [controle de falha e retomada](../../../../scripts/testes-motor/README.md).
 3. **Vazamento ao abrir um arquivo quebrado**: `delete ctx` virou `whisper_free(ctx)`. Com o Metal,
    a memória esquecida derrubava o programa na saída.
 4. **Placa sem memória para o modelo**: o original ignora a falha e derruba o processo ao carregar os
@@ -28,6 +31,14 @@ Em `ggml/src/ggml-backend-reg.cpp`:
 
 7. **O Vulkan não entra sozinho na lista de aparelhos**. O original carrega o driver de vídeo mesmo
    para quem escolheu o processador. Agora `native/shim.cpp` o registra só quando uma placa é pedida.
+
+Em `ggml/src/ggml-vulkan/ggml-vulkan.cpp`:
+
+8. **Encerramento do Vulkan no Linux**. O tipo de memória e o buffer de transferência podem
+   reter o próprio dispositivo. Ao sair do processo, a ponte chama `ggml_vk_prosa_shutdown`
+   depois de encerrar o uso dos modelos. A função verifica as referências, espera a conclusão
+   da fila e desfaz essas retenções antes da desmontagem do driver. Ao atualizar o ggml,
+   confira a propriedade desses objetos e repita o [ensaio de encerramento](../../../../docs/evidencias/025-releitura.md#omarchy-com-rtx-5070-laptop).
 
 ## Para atualizar
 

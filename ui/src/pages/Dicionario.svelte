@@ -2,6 +2,8 @@
   import { n, t } from '../lib/texto'
   import Chave from '../components/Chave.svelte'
   import Escolha from '../components/Escolha.svelte'
+  import Pacotes from '../components/Pacotes.svelte'
+  import Vocabulario from '../components/Vocabulario.svelte'
   import Estado from '../components/Estado.svelte'
   import { call, saveFile, type Config, type Word, type WordFilter } from '../lib/api'
   import { app, wordBin } from '../lib/app.svelte'
@@ -15,19 +17,28 @@
   let fresh = $state('')
   let addError = $state('')
   let picked = $state<number[]>([])
+  let removing = $state(false)
   let editing = $state<number>()
   let draft = $state('')
   let editError = $state('')
   let file: HTMLInputElement
   let turn = 0
-  const shown = $derived(words?.filter((w) => !wordBin.has(w.id)) ?? [])
+  const deleted = $derived(new Set(wordBin.ids))
+  const selected = $derived(new Set(picked))
+  const shown = $derived(words?.filter((w) => !deleted.has(w.id)) ?? [])
 
   async function load() {
     const mine = ++turn
     error = ''
     try {
       const list = await call('words_list', { filter, query: query.trim() })
-      if (mine === turn) words = list
+      if (mine === turn) {
+        words = list
+        if (picked.length) {
+          const ids = new Set(list.map((w) => w.id))
+          picked = picked.filter((id) => ids.has(id))
+        }
+      }
     } catch (e) {
       if (mine === turn) error = errorText(e)
     }
@@ -63,7 +74,7 @@
     try {
       await call('word_update', { id: w.id, word })
       editing = undefined
-      await load()
+      app.wordsRev++
     } catch (e) {
       editError = errorText(e)
     }
@@ -92,7 +103,7 @@
     }
   }
   function drop() {
-    const ids = shown.filter((w) => picked.includes(w.id)).map((w) => w.id)
+    const ids = shown.filter((w) => selected.has(w.id)).map((w) => w.id)
     wordBin.drop(ids, n(ids.length, '{n} palavra apagada.', '{n} palavras apagadas.'))
     picked = []
   }
@@ -114,32 +125,35 @@
   <input type="file" accept=".csv,.tsv,.txt,text/csv" hidden bind:this={file} onchange={importCsv} />
 </form>
 <p id="erro-palavra" class="erro miudo" role="alert">{addError}</p>
-<Chave bind:checked={config.learn_words} label={t('Aprender com as minhas correções')} hint={t('Depois de colar, o Prosa tenta ler o campo por até dois minutos para aprender nomes corrigidos. Você pode desfazer pelo aviso. No Linux, terminais e muitos apps Electron ou Chromium sem acessibilidade ficam de fora. Também dá para adicionar pelo Histórico.')} />
+<Chave bind:checked={config.learn_words} label={t('Aprender com as minhas correções')} hint={t('Depois de colar, o Prosa tenta ler o campo por até dois minutos. Você pode desfazer a inclusão pelo aviso. Com histórico, a revisão pode aplicar uma grafia após duas correções no mesmo app. Edite ou apague a palavra para esquecer as associações.')} />
+
+<Vocabulario bind:removing />
+<Pacotes />
 
 <div class="barra">
   <input type="search" class="cresce" aria-label={t('Buscar no dicionário')} placeholder={t('Buscar')} bind:value={query} oninput={search} />
-  <Escolha bind:value={filter} label={t('Filtrar')} options={[['all', t('Todas')], ['manual', t('Escritas por mim')], ['auto', t('Aprendidas')]]} />
+  <Escolha bind:value={filter} label={t('Filtrar')} options={[['all', t('Todas')], ['manual', t('Escritas por mim')], ['auto', t('Aprendidas')], ['project', t('De projetos')]]} />
 </div>
 
 {#if !words || error}
   <Estado loading={!error} {error} retry={load} />
 {:else if !shown.length}
   <p class="vazio medio">
-    {query.trim() ? t('Nenhuma palavra com “{busca}”.', { busca: query.trim() }) : filter === 'auto' ? t('Nenhuma palavra aprendida ainda.') : t('Comece pelos nomes de pessoas e projetos que você mais fala.')}
+    {query.trim() ? t('Nenhuma palavra com “{busca}”.', { busca: query.trim() }) : filter === 'auto' ? t('Nenhuma palavra aprendida ainda.') : filter === 'project' ? t('Nenhum termo de projeto ainda.') : t('Comece pelos nomes de pessoas e projetos que você mais fala.')}
   </p>
 {:else}
   <div class="linha selecao">
     <label class="linha">
-      <input type="checkbox" checked={picked.length > 0 && shown.every((w) => picked.includes(w.id))}
-        indeterminate={picked.length > 0 && !shown.every((w) => picked.includes(w.id))}
+      <input type="checkbox" checked={picked.length > 0 && shown.every((w) => selected.has(w.id))}
+        indeterminate={picked.length > 0 && !shown.every((w) => selected.has(w.id))}
         onchange={(e) => (picked = e.currentTarget.checked ? shown.map((w) => w.id) : [])} />
       <span class="numeros">{picked.length ? n(picked.length, '{n} escolhida', '{n} escolhidas') : n(shown.length, '{n} palavra', '{n} palavras')}</span>
     </label>
-    {#if picked.length}<button class="texto perigo" onclick={drop}>{t('Apagar')}</button>{/if}
+    {#if picked.length}<button class="texto perigo" disabled={removing} onclick={drop}>{t('Apagar')}</button>{/if}
   </div>
   <ul>
     {#each shown as w (w.id)}
-      <li class={{ picked: picked.includes(w.id) }}>
+      <li class={{ picked: selected.has(w.id) }}>
         <input type="checkbox" aria-label={t('Escolher {nome}', { nome: w.word })} value={w.id} bind:group={picked} />
         {#if editing === w.id}
           <form onsubmit={(e) => { e.preventDefault(); void save(w) }}>
@@ -149,7 +163,7 @@
           </form>
         {:else}
           <button class="escrita palavra" title={t('Corrigir')} onclick={() => { editing = w.id; draft = w.word; editError = '' }}>{w.word}</button>
-          {#if w.source === 'auto'}<small class="fraco">{t('aprendida')}</small>{/if}
+          {#if w.source === 'auto'}<small class="fraco">{t('aprendida')}</small>{:else if w.source === 'project'}<small class="fraco">{t('projeto')}</small>{/if}
         {/if}
       </li>
     {/each}

@@ -1,0 +1,149 @@
+{
+  "suplementares_arm": {
+    "sha256_executavel": "3d343623546f743e1f064f435b9d77cf382061255816d5c5fcc842c8af3b58c7",
+    "sha256_log_sessao": "c5caed3153cae6ce83948cfd158153ee6d3d79fcc70b316b01579496433be248",
+    "sha256_log_zenity": "a61e6878f7e224bccbf6c5d70bbd0674d5d8bf5b8c2eca297142aec3b16d9d92",
+    "sessao_aprovados": 11,
+    "zenity_aprovados": 2,
+    "controles_aprovados": [
+      "controle",
+      "troca",
+      "reserva",
+      "erro",
+      "travado"
+    ]
+  },
+  "sha256_fontes_compilacao": "ce7de7c8f967512c5fbe5d277d335ceef301d122be9d44cfff3440168dd8ff2f",
+  "testes_novos": [
+    "only_whole_runs_of_the_same_spoken_code_qualify",
+    "repeated_codes_need_time_and_an_independent_reading_of_the_same_digits"
+  ],
+  "ambiente": "Docker no Apple M2, Arch ARM e x86_64 emulado, Sway com áudio virtual",
+  "suites": {
+    "aarch64": {
+      "simbolo_vulkan": "ggml_vk_prosa_shutdown",
+      "sha256_pacote": "afd282cc341ceaa71fca8d5b34e150a1468ed9d360d7a38383658359cb10e9a9",
+      "sha256_log": "d7a37f367a7c7328d1ef850896b623c4f1eb02df7bc3e4d96a7ce5ecb6e30282",
+      "aprovados": 526,
+      "falhas": 0,
+      "ignorados": 56,
+      "excluidos": []
+    },
+    "x86_64": {
+      "simbolo_vulkan": "ggml_vk_prosa_shutdown",
+      "sha256_pacote": "d02b1659762c4bede35421571ae8e34ea7e1e5657f886f1542edd352a0ade30f",
+      "sha256_log": "9cdbf990c41684094661d09e579f4790e919ee31d47e23e6b9e4f17be42a04d9",
+      "aprovados": 525,
+      "falhas": 0,
+      "ignorados": 56,
+      "excluidos": [
+        "linux::tests::missing_programs_are_named"
+      ]
+    }
+  },
+  "sha256_ciclo_x86_64": "a95386b400b958fc2170f77b0bc940a2551c5b2ad7748c20e931df31665225a3",
+  "rodadas": [
+    {
+      "pacote": "aarch64",
+      "servidor": "PipeWire",
+      "etapa": "essencial",
+      "sha256_jsonl": "5d21b29f9b7a67c32f6e58ee7ee020385b6f716fc9f48751c60fc5ef91cf2782",
+      "aprovados": [
+        "gtk",
+        "foot",
+        "tecla",
+        "troca-janela",
+        "atalho",
+        "cancelar",
+        "silencio",
+        "ruido",
+        "cauda",
+        "restaurar",
+        "sem-placa"
+      ]
+    },
+    {
+      "pacote": "aarch64",
+      "servidor": "PipeWire",
+      "etapa": "regressao-eintr",
+      "sha256_jsonl": "342150a7317f86ae9beedcf304b55fd14808fcc54a37b1a41b8f9c22ff5b79f7",
+      "aprovados": [
+        "regressao-eintr"
+      ],
+      "interrupcao_retomada": true
+    },
+    {
+      "pacote": "x86_64",
+      "servidor": "PipeWire",
+      "etapa": "essencial",
+      "sha256_jsonl": "96b56c827d9a718bd0126720af684bf57c007c9e9ad314ff34c02f3f89b5f0aa",
+      "aprovados": [
+        "gtk",
+        "foot",
+        "tecla",
+        "troca-janela",
+        "atalho",
+        "cancelar",
+        "silencio",
+        "ruido",
+        "cauda",
+        "restaurar",
+        "sem-placa"
+      ]
+    },
+    {
+      "pacote": "x86_64",
+      "servidor": "PipeWire",
+      "etapa": "comandos",
+      "sha256_jsonl": "02dfd4b57652591e0eac99b015b310996c335265ca30c8814b7acda5e03e14e0",
+      "aprovados": [
+        "editar",
+        "desfazer",
+        "troca-selecao",
+        "troca-janela",
+        "troca-campo",
+        "atalho-terminal",
+        "atalho-texto"
+      ]
+    },
+    {
+      "pacote": "x86_64",
+      "servidor": "PipeWire",
+      "etapa": "regressao-eintr",
+      "sha256_jsonl": "930d694a4dc28f4dfc7d24ff8e395b486e8a1874d96bdd3cd2427b82c20d06a8",
+      "aprovados": [
+        "regressao-eintr"
+      ],
+      "interrupcao_retomada": true
+    },
+    {
+      "pacote": "x86_64",
+      "servidor": "PulseAudio",
+      "etapa": "essencial",
+      "sha256_jsonl": "6a61d1cc846a549f7eb233e4c8b97327059ea85e9308f10b5f54c82407905f6b",
+      "aprovados": [
+        "gtk",
+        "foot",
+        "tecla",
+        "troca-janela",
+        "atalho",
+        "cancelar",
+        "silencio",
+        "ruido",
+        "cauda",
+        "restaurar",
+        "sem-placa"
+      ]
+    },
+    {
+      "pacote": "x86_64",
+      "servidor": "PulseAudio",
+      "etapa": "regressao-eintr",
+      "sha256_jsonl": "fdf664872114b07bffe887e29e4e33293327543c32098070239f7431186cf2ad",
+      "aprovados": [
+        "regressao-eintr"
+      ],
+      "interrupcao_retomada": true
+    }
+  ]
+}

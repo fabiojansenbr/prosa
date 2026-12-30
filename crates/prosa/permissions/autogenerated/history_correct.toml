@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-history-correct"
+description = "Enables the history_correct command without any pre-configured scope."
+commands.allow = ["history_correct"]
+
+[[permission]]
+identifier = "deny-history-correct"
+description = "Denies the history_correct command without any pre-configured scope."
+commands.deny = ["history_correct"]

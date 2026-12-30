@@ -7,7 +7,7 @@ const labels = {
   idle: t('Desligado'), starting: t('Preparando'), listening: t('Ouvindo'),
   pausing: t('Pausando'), paused: t('Pausado'), stopping: t('Finalizando'), review: t('Revisão'), refining:t('Refazendo transcrição…'),
 }
-export type Speech = { model:string; device:string; language:string; terms:string }
+export type Speech = { model:string; device:string; language:string; terms:string; instant:boolean }
 export type Archive = { title: string; group: string; days: number; voices:boolean; audio: boolean }
 export type Saved = Archive & { id: number; created: number; elapsed: number; meeting: boolean; interrupted: boolean; gap: boolean }
 type Status = {
@@ -29,6 +29,7 @@ type Status = {
   mic: boolean
   discreet: boolean
   caption: string
+  waiting: string
   translation: Translation | null
   target: string
   translating: boolean
@@ -45,24 +46,61 @@ export class Assistant {
   paused = $derived(this.status?.phase === 'paused')
   active = $derived(this.paused || this.status?.phase === 'listening')
   failure = $state('')
+  #startingSummary = false
+  voicePending = $state(false)
+  #voiceStale = $state(false)
+  voiceBusy = $derived(this.voicePending || this.#voiceStale)
+  #contentRequest = 0
+  async #reloadContent() {
+    if (this.#startingSummary) return false
+    const request = ++this.#contentRequest
+    const revision = this.status?.revision
+    const content = await invoke<Content>('assistant_content')
+    // Uma leitura periódica iniciada antes da correção pode chegar por último.
+    if (request !== this.#contentRequest) return false
+    this.content = { ...content, revision }
+    this.#voiceStale = false
+    return true
+  }
+
   async act(action: Action) {
+    if (action === 'summarize') {
+      if (this.content.writing) return
+      // Invalida a prévia e as consultas anteriores antes de esperar pelo IPC.
+      this.#startingSummary = true
+      this.#contentRequest++
+      this.content.writing = true
+      this.content.revision = undefined
+    }
+    const correction = typeof action === 'object' && ('correct' in action || 'speaker' in action || 'name' in action)
+    if (correction) {
+      if (this.voiceBusy) return
+      this.voicePending = true
+    }
     try {
       this.failure = ''
       await invoke('assistant_control', { action })
+      if (correction) {
+        // Se a leitura falhar, a próxima consulta tenta de novo antes de liberar a exportação.
+        this.#voiceStale = true
+        await this.#reloadContent()
+      }
     } catch (e) { this.failure = String(e) }
+    finally {
+      if (correction) this.voicePending = false
+      if (action === 'summarize') this.#startingSummary = false
+    }
   }
   content = $state<Content>({ lines: [], notes: [], summary: '', writing: false, warning: '' })
   watch(panel = false) {
-    let revision = -1
     let stopped = false
     let timer = 0
     const read = async () => {
       try {
         if (inTauri) {
           this.status = await invoke<Status>('assistant_status')
-          if (panel && revision !== this.status.revision) {
-            this.content = await invoke<Content>('assistant_content')
-            revision = this.status.revision
+          if (panel && !this.voicePending && (this.#voiceStale || this.content.revision !== this.status.revision)) {
+            await this.#reloadContent()
           }
         }
         else this.failure = t('Disponível no aplicativo instalado.')

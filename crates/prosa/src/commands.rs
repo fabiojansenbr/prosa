@@ -3,6 +3,7 @@
 //! roda fora da thread principal.
 use crate::{
     app::{lock, App, Status},
+    assistant::instant,
     capture::{self, Microphone},
     engine::Msg,
     panels, pipeline, updates,
@@ -176,19 +177,24 @@ pub fn history_list(
 ) -> Result<Vec<Entry>> {
     let mut page = app.store.list(filter, &query, PAGE, offset)?;
     // No disco ele já consta como interrompido, para o caso de o Prosa cair.
-    for entry in page.iter_mut().filter(|e| app.is_busy(e.id)) {
-        entry.error = Some(pipeline::UNDER_WAY.into());
+    for entry in &mut page {
+        entry.local_command = pipeline::local_command(entry);
+        if app.is_busy(entry.id) {
+            entry.error = Some(pipeline::UNDER_WAY.into());
+        }
     }
     Ok(page)
 }
 
 #[tauri::command(async)]
 pub fn history_delete(app: Shared, ids: Vec<i64>) -> Result<()> {
+    app.edits.clear();
     app.store.delete(&ids).map(drop)
 }
 
 #[tauri::command(async)]
 pub fn history_clear(app: Shared) -> Result<()> {
+    app.edits.clear();
     app.store.clear().map(drop)
 }
 
@@ -197,6 +203,41 @@ pub fn history_retry(app: Shared, id: i64) -> Result<Entry> {
     let entry = pipeline::retry(&app, id);
     app.emit("history", ());
     entry
+}
+
+fn learning_enabled(app: &App) -> bool {
+    let cfg = app.config();
+    cfg.learn_words && cfg.retention != prosa_core::config::Retention::Never
+}
+
+#[tauri::command(async)]
+pub fn history_uncertain(
+    app: Shared,
+    id: i64,
+    expected: String,
+) -> Result<Vec<prosa_core::store::Uncertain>> {
+    app.store
+        .history_uncertain(id, &expected, learning_enabled(&app))
+}
+
+#[tauri::command(async)]
+pub fn history_correct(
+    app: Shared,
+    id: i64,
+    index: usize,
+    expected: String,
+    word: String,
+    learn: bool,
+) -> Result<prosa_core::store::Correction> {
+    let _busy = app.claim(id)?;
+    app.store
+        .history_correct(id, index, &expected, &word, learn && learning_enabled(&app))
+}
+
+#[tauri::command(async)]
+pub fn history_uncorrect(app: Shared, id: i64, token: String) -> Result<Entry> {
+    let _busy = app.claim(id)?;
+    app.store.history_uncorrect(id, &token)
 }
 
 fn ask_where(handle: &AppHandle, name: &str) -> Option<PathBuf> {
@@ -222,13 +263,36 @@ pub fn history_export_audio(handle: AppHandle, app: Shared, id: i64) -> Result<O
 }
 
 #[tauri::command(async)]
-pub fn save_file(handle: AppHandle, name: String, base64: String) -> Result<Option<String>> {
+pub fn save_file(
+    handle: AppHandle,
+    app: Shared,
+    name: String,
+    base64: String,
+    task_revision: Option<u64>,
+) -> Result<Option<String>> {
     let bytes = BASE64_STANDARD.decode(base64).map_err(storage)?;
+    if name.to_ascii_lowercase().ends_with(".ics") || task_revision.is_some() {
+        return crate::assistant::task_export::save(&app.assistant, task_revision, &bytes, || {
+            ask_where(&handle, &name)
+        })
+        .map(|path| path.map(|p| p.to_string_lossy().into_owned()))
+        .map_err(storage);
+    }
     let Some(path) = ask_where(&handle, &name) else {
         return Ok(None);
     };
     fs::write(&path, bytes).map_err(storage)?;
     Ok(Some(path.to_string_lossy().into_owned()))
+}
+
+#[tauri::command(async)]
+pub fn word_packs_list(app: Shared) -> Result<Vec<prosa_core::store::WordPack>> {
+    app.store.word_packs()
+}
+
+#[tauri::command(async)]
+pub fn word_pack_set(app: Shared, topic: String, lang: String, enabled: bool) -> Result<()> {
+    app.store.word_pack_set(&topic, &lang, enabled)
 }
 
 #[tauri::command(async)]
@@ -263,6 +327,36 @@ pub fn words_import(app: Shared, csv: String) -> Result<Import> {
 pub fn stats(app: Shared) -> Result<Stats> {
     let today = crate::app::local_day(crate::app::now_ms());
     app.store.stats(today, app.config().typing_wpm)
+}
+
+#[tauri::command(async)]
+pub fn diagnostics(app: Shared) -> crate::diagnostics::Snapshot {
+    local::refresh();
+    app.diagnostics.snapshot()
+}
+
+#[tauri::command]
+pub fn diagnostics_clear(app: Shared) {
+    app.diagnostics.clear();
+    app.emit("diagnostics-changed", ());
+}
+
+#[tauri::command(async)]
+pub fn local_calibrate(app: Shared) -> Result<Vec<local::calibration::Measurement>> {
+    let result = local::calibration::run(&app.config().stt);
+    // O teste libera o motor ocioso antes de abrir o próximo.
+    app.open_local();
+    result
+}
+
+#[tauri::command]
+pub fn local_calibrate_cancel() {
+    local::calibration::cancel();
+}
+
+#[tauri::command]
+pub fn voice_profile_reset(app: Shared) {
+    app.voices.clear();
 }
 
 #[tauri::command(async)]
@@ -347,6 +441,8 @@ pub struct LocalStatus {
     lighter: Option<&'static str>,
     fell_back: bool,
     error: Option<String>,
+    /// O modelo das legendas instantâneas do Assistente.
+    instant: instant::Status,
 }
 
 #[derive(Serialize)]
@@ -420,6 +516,7 @@ pub fn local_status(app: Shared) -> LocalStatus {
         lighter: state.lighter,
         fell_back,
         error: state.error,
+        instant: instant::status(local::dir()),
         device: state.device,
         devices: if found.is_empty() {
             vec![LocalDevice {
@@ -470,7 +567,7 @@ fn free_space(dir: &std::path::Path) -> Option<u64> {
     }
 }
 
-fn partial(model: &model::Model, dir: &std::path::Path) -> u64 {
+pub(crate) fn partial(model: &model::Model, dir: &std::path::Path) -> u64 {
     if model.installed(dir) {
         return 0;
     }
@@ -521,15 +618,16 @@ impl Drop for Download {
     }
 }
 
+#[derive(Clone, Serialize)]
+struct Progress {
+    id: &'static str,
+    done: u64,
+    total: u64,
+}
+
 /// Volta quando o modelo está pronto para uso. O progresso vai no evento `download`.
 #[tauri::command(async)]
 pub fn local_download(app: Shared, id: String) -> Result<()> {
-    #[derive(Clone, Serialize)]
-    struct Progress {
-        id: &'static str,
-        done: u64,
-        total: u64,
-    }
     let model = model::by_id(&id).ok_or(Error::Internal)?;
     let download = Download::start()?;
     check_space(model, local::dir(), free_space(local::dir()))?;
@@ -551,6 +649,32 @@ pub fn local_download(app: Shared, id: String) -> Result<()> {
     }
     app.open_local();
     Ok(())
+}
+
+/// Baixa o modelo das legendas instantâneas. O evento `download` soma os três arquivos, e
+/// `local_download_cancel` interrompe.
+#[tauri::command(async)]
+pub fn instant_download(app: Shared) -> Result<()> {
+    let download = Download::start()?;
+    let dir = local::dir();
+    let free = free_space(dir);
+    for file in &instant::FILES {
+        check_space(file, dir, free)?;
+    }
+    let mut tell = |done, total| {
+        app.emit(
+            "download",
+            Progress {
+                id: instant::ID,
+                done,
+                total,
+            },
+        )
+    };
+    let result = instant::download(dir, &download.0, &mut tell);
+    drop(download);
+    app.emit("local", ());
+    Ok(result?)
 }
 
 /// O que já chegou fica guardado para continuar depois.

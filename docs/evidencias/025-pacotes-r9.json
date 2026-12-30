@@ -1,0 +1,289 @@
+{
+  "revisao": "R9",
+  "base": "0.3.1",
+  "sha256_fontes_compilacao": "a99a41c3626ec07123b1fe82961997e3ad22cde40c4036a03f2c4f193e30b429",
+  "arch_aarch64": {
+    "revisao": "R9",
+    "estado": "final",
+    "corte_utc": "2026-12-29T03:53:17Z",
+    "ambiente": "Arch Linux aarch64 em contêiner Docker sem rede. Sway e áudio virtual no PipeWire 1.6.12.",
+    "sha256_fontes_compilacao": "a99a41c3626ec07123b1fe82961997e3ad22cde40c4036a03f2c4f193e30b429",
+    "arquivos_fontes": 1367,
+    "hashes_verificados": 2730,
+    "compilacao": {
+      "perfil": "release",
+      "nivel_otimizacao": 1,
+      "lto": false,
+      "makepkg": "--force --nodeps --noextract --noconfirm --nosign",
+      "source_date_epoch": 1798513109,
+      "sha256_log": "a225c50ac3dd83bc24c6b140de430e3dee31de58dfda3570086e2d4e407a8563"
+    },
+    "pacote": {
+      "arquivo": "prosa-0.3.1-1-aarch64.pkg.tar.xz",
+      "bytes": 11711640,
+      "sha256": "29acee9c5150aeef6a4127e07883d63e2a2eba4d65e02803cd243f0715e1851d",
+      "versao": "0.3.1-1",
+      "arquitetura": "aarch64"
+    },
+    "instalacao": {
+      "ambiente": "contêiner de compilação",
+      "arquivos": 34,
+      "ausentes": 0,
+      "versao_cli": "0.3.1",
+      "versao_app": "0.3.1"
+    },
+    "suite": {
+      "aprovados": 530,
+      "falhas": 0,
+      "ignorados": 57,
+      "excluidos": 0,
+      "novos_aprovados": [
+        "startup_yields_only_between_completed_cpu_passes",
+        "pending_speech_does_not_mask_a_device_failure"
+      ],
+      "novo_ignorado": "reserva_durante_abertura_preserva_primeiro_ditado"
+    },
+    "essencial": {
+      "servidor": "PipeWire",
+      "modelo": "base-q8_0",
+      "threads": 2,
+      "aprovados": [
+        "gtk",
+        "foot",
+        "tecla",
+        "troca-janela",
+        "atalho",
+        "cancelar",
+        "silencio",
+        "ruido",
+        "cauda",
+        "restaurar",
+        "sem-placa"
+      ],
+      "falhas": 0,
+      "sha256_jsonl": "c56b4db884b225c606a29e4553c7b15706e9170bcdabbaed405dfe7fe173d077",
+      "conferido_com_stdout": true
+    },
+    "ressalvas": [
+      "O Docker voltou a responder e a regressão EINTR original terminou. As duas etapas de áudio retornaram zero. O script auxiliar post.sh registrou erro de sintaxe ao final após edição durante a execução. Os resultados foram validados separadamente com o stdout e os hashes dos arquivos no contêiner.",
+      "O registro de EINTR contém avisos libayatana-appindicator e GTK sobre gtk_widget_get_scale_factor. A interrupção e a retomada foram verificadas no registro do processo.",
+      "O teste de primeiro ditado, ignorado na suíte padrão, foi executado separadamente com cada modelo em um binário de teste. Cada tempo é uma observação única. O texto do Base contém erro de reconhecimento. Esta rodada verifica consistência, sem aferir precisão geral.",
+      "Áudio e sessão virtuais, sem microfone físico ou GPU. A bateria de comandos com Small não foi executada em ARM."
+    ],
+    "sha256_scripts": {
+      "scripts/e2e-linux/teste.py": "65eac39a0cb0479ab22925b3df6a0da256ba5d6f2e36c7d99d8364e411a0d7b3",
+      "scripts/e2e-linux/pacote": "e520df2c5b614c7623198e7317a19b06d668cda5657c604b6db4f3b2c731033e",
+      "scripts/e2e-linux/sessao.sh": "76b605bc0c66bcab0d68faf2d3174ad09e04ee70a43e4a0657e5bc863eb567f0",
+      "scripts/e2e-linux/regressao_eintr.py": "411eb304965d6f82143867b76cb94fca410207cef50fa99ced1aed869ecf76cd",
+      "scripts/e2e-linux/campo.py": "8136c8bc829cb62d1bd2a01249b541a9a99ed6e8b018726acd8b1435cecaf529",
+      "scripts/e2e-linux/comandos_locais.py": "cbde80c27c42db1faef83cbd2c079d63149aa9e3194544ce5f6cc92ae648d9aa"
+    },
+    "corte_parcial_utc": "2026-12-29T03:47:26Z",
+    "sha256_relatorio_parcial": "959e5c095fb62b117d1a509e3aa469cb9c167df5c4acf68603a545ad430eedea",
+    "escopo": "Somente Arch Linux aarch64",
+    "sha256_registros_parciais": {
+      "arm-compile.log": "a225c50ac3dd83bc24c6b140de430e3dee31de58dfda3570086e2d4e407a8563",
+      "arm-e2e.sha256": "4ebac92501f9c3924301f044305a38ed30fccbb5c404474373e6d8a784f36dad",
+      "arm-eintr.log": "5c713a3df37389067a02f4158e9f9222870951212a5402728f63ba557cf2c9bd",
+      "arm-essencial.jsonl": "c56b4db884b225c606a29e4553c7b15706e9170bcdabbaed405dfe7fe173d077",
+      "arm-essencial.log": "b2f547577e50f29a60aaaab330b97e187f72df45ef807dd4d02de95f4b2714cc",
+      "arm-post.log": "dd861db70bcd310d23da25d6d348016d12e7b8953095509a4d9c61717840de66",
+      "arm-r9.SHA256": "81b0f8f709cfbfe14c14c7308537f3c03641ff51be6951f95036a85ef015ff23",
+      "arm-sync.log": "7ceadb6710fd97f76ecf6e9020d6e5ceb1912baafc0bbb5c42628210a2f9d831",
+      "arm-verify.log": "982569d92e4e5ccca5eaef982629405ac85eb0be70482c348dc4bd70663373a8",
+      "sessao.log": "1ab4f58e3cf019f0e51b766baa2d0cb9e22102d5ef219b390635821e50d514a5"
+    },
+    "regressao_eintr": {
+      "modelo": "base-q8_0",
+      "threads": 2,
+      "passou": true,
+      "interrupcoes": 1,
+      "retomadas": 1,
+      "mesmo_pid_tid_fd": true,
+      "colagem_igual_ao_historico": true,
+      "sha256_jsonl": "dd446b82261b247ae0f8ba308bb64558e8a45ac9188e10bdb916d6bc6fc21c9f",
+      "conferido_com_stdout": true
+    },
+    "suplementares_arm": {
+      "sha256_executavel": "0839261473bb292a2b1dd07e7c513f5b18786e9c3f8650b16d2be4a530fc73f1",
+      "sha256_log_sessao": "2ba5ad40b40f498d7778fdd2a20fa87a97e271033d6aad3e0ba8ea913a0a2b4c",
+      "sha256_log_zenity": "7a0360e09673c7908151b8576b6996d5611b4c87c591ddc3dae17dca1c803507",
+      "sessao_aprovados": 11,
+      "zenity_aprovados": 2,
+      "controles_aprovados": [
+        "controle",
+        "troca",
+        "reserva",
+        "erro",
+        "travado"
+      ],
+      "sessao_casos": [
+        "live_cancel_stops_the_paste",
+        "live_gives_back_every_format_of_a_rich_copy",
+        "live_keeps_a_clipboard_it_cannot_read",
+        "live_keeps_what_the_user_copied_meanwhile",
+        "live_mutes_and_restores_each_stream",
+        "live_pastes_and_gives_the_clipboard_back",
+        "live_pastes_repeated_and_distinct_text_in_order",
+        "live_refuses_a_replaced_clipboard_before_paste",
+        "live_refuses_when_focus_changed_or_window_closed",
+        "live_restores_images_and_empty_clipboard",
+        "live_selection_belongs_to_the_window_where_it_was_made"
+      ],
+      "zenity_casos": [
+        "live_never_pastes_into_a_password_field",
+        "live_reads_gtk_text_but_never_passwords"
+      ]
+    },
+    "primeiro_ditado": [
+      {
+        "pacote": "aarch64",
+        "modelo": "base-q8_0",
+        "cpus": "2-5",
+        "threads": 2,
+        "dispositivo": "cpu",
+        "sha256_modelo": "c577b9a86e7e048a0b7eada054f4dd79a56bbfa911fbdacf900ac5b567cbb7d9",
+        "sha256_log": "0747281409fbaf8f144b3055bca636971f0f7d28cc38b8ed25132609d1d896b4",
+        "sha256_executavel": "8c080429de9df83092a73ab2b64d1f37ca336776a6c9b4791dba527962e2904d",
+        "passou": true,
+        "texto_nao_vazio_e_igual_ao_segundo": true,
+        "abertura": "712.788292ms",
+        "ate_primeiro_texto": "823.853375ms"
+      },
+      {
+        "pacote": "aarch64",
+        "modelo": "small-q8_0",
+        "cpus": "2-5",
+        "threads": 2,
+        "dispositivo": "cpu",
+        "sha256_modelo": "49c8fb02b65e6049d5fa6c04f81f53b867b5ec9540406812c643f177317f779f",
+        "sha256_log": "fdd1bfdd2044ef6dbf58941a1c3e60d97b76984f13315bedd18090f4f0586663",
+        "sha256_executavel": "8c080429de9df83092a73ab2b64d1f37ca336776a6c9b4791dba527962e2904d",
+        "passou": true,
+        "texto_nao_vazio_e_igual_ao_segundo": true,
+        "abertura": "2.307789168s",
+        "ate_primeiro_texto": "2.620218543s"
+      }
+    ],
+    "sha256_registros": {
+      "arm-compile.log": "a225c50ac3dd83bc24c6b140de430e3dee31de58dfda3570086e2d4e407a8563",
+      "arm-e2e.sha256": "4ebac92501f9c3924301f044305a38ed30fccbb5c404474373e6d8a784f36dad",
+      "arm-eintr.log": "4893da0d4a2f84b64f59db73edd2680242ccc1fa08f1556f19670b8242f808ec",
+      "arm-eintr/resultados.jsonl": "dd446b82261b247ae0f8ba308bb64558e8a45ac9188e10bdb916d6bc6fc21c9f",
+      "arm-eintr/prosa.log": "3aa5bcc5e20bb9c258ce573bd9d874a5e6953cb1689385c2ee22042e5a60d9c4",
+      "arm-essencial/resultados.jsonl": "c56b4db884b225c606a29e4553c7b15706e9170bcdabbaed405dfe7fe173d077",
+      "arm-essencial.log": "b2f547577e50f29a60aaaab330b97e187f72df45ef807dd4d02de95f4b2714cc",
+      "arm-post.log": "5f1a2045eca930b82f4ec7e532504e50932d0aad2e45af938ea47c748ba610b7",
+      "arm-retomada.log": "380853e5ef798e06c40bd351178e5ddda52b3dd458ab352d54a68a269ec38a7c",
+      "arm-r9.SHA256": "81b0f8f709cfbfe14c14c7308537f3c03641ff51be6951f95036a85ef015ff23",
+      "arm-sync.log": "7ceadb6710fd97f76ecf6e9020d6e5ceb1912baafc0bbb5c42628210a2f9d831",
+      "arm-verify.log": "982569d92e4e5ccca5eaef982629405ac85eb0be70482c348dc4bd70663373a8",
+      "parcial/sessao.log": "1ab4f58e3cf019f0e51b766baa2d0cb9e22102d5ef219b390635821e50d514a5",
+      "live-final.log": "2ba5ad40b40f498d7778fdd2a20fa87a97e271033d6aad3e0ba8ea913a0a2b4c",
+      "zenity.log": "7a0360e09673c7908151b8576b6996d5611b4c87c591ddc3dae17dca1c803507",
+      "primeiro-arm-base.log": "0747281409fbaf8f144b3055bca636971f0f7d28cc38b8ed25132609d1d896b4",
+      "primeiro-arm-small.log": "fdd1bfdd2044ef6dbf58941a1c3e60d97b76984f13315bedd18090f4f0586663",
+      "modelos.sha256": "829613387302230343221f62252a3386d014d6ca435e669a89d4f76bff61bcae",
+      "live-retomada.sh": "bb5707a15f9b6316eb44a8299f1f49126774c259bb49203ca0d3fa239dbabb1c",
+      "zenity.sh": "67e1c120de0a213386613c94c9061342ed32ca977c6aa778b04dd800b658632a",
+      "first.sh": "7aeec345d9e5d6f92fb996984917098c0098958d1e4a2437c41a202768c4c6ce",
+      "arm-final.py": "cd790f9172611080c5a37fcf7c27ea82640d0d671d66b6116ff0601f4dded215"
+    }
+  },
+  "macos": {
+    "sha256_binarios": {
+      "arm64": "b0c278ef0d2d692c57f127fff69e05dd01a7aff4692a5d02bc431d10cf411732",
+      "x86_64": "9b89cb943e98b432d1d9667b129b854ea184a0f931ba13f7fbea3b6c1c75e21c"
+    },
+    "sha256_pacotes": {
+      "Prosa_0.3.1-desenvolvimento_aarch64.app.tar.gz": "fe9a757b3d59064dfa266c4e28590628b18de48a7151b48b816465a785b24918",
+      "Prosa_0.3.1-desenvolvimento_aarch64.dmg": "894bbfc5d89146cad3828a691b7e925447e77d315bbef4725688db84d0e4227f",
+      "Prosa_0.3.1-desenvolvimento_x64.app.tar.gz": "35a4bded902c61f36b06857e4a185d63dc262d6612e3f0ffa4e001822fb4bc6c",
+      "Prosa_0.3.1-desenvolvimento_x64.dmg": "1926a25a0edf5d7bfae76bc4c56818a69467d57d8c38c92f01be13ae84d4b7a3"
+    },
+    "sha256_log": "7c72b82690acdb6203a03b099ca5873669a1b74fd05f47041d6ac03da3dcdb6b",
+    "assinatura": "ad hoc",
+    "notarizacao": false,
+    "arquiteturas": [
+      "Apple Silicon",
+      "Intel via Rosetta"
+    ],
+    "ciclos_distribuicoes": [
+      "0.3.0",
+      "0.3.1"
+    ],
+    "perfil_preservado_truncado_R8_R9_R8": true,
+    "sha256_log_revisoes": "e66f3593655367495daafa12a2d107be75d162ec00bd8525666b983631a10d31"
+  },
+  "arch_x86_64": {
+    "arquivo": "prosa-0.3.1-1-x86_64.pkg.tar.zst",
+    "bytes": 17853157,
+    "sha256": "2e0ed4112c524234c2a211219322f4b9604e1b54e6ab28a09a87f4df2b19d481",
+    "sha256_executavel": "24ae1678d348706bcce27867c37146ae2fc6f0e79f43a84e371b49ec82d697f7",
+    "ambiente": "Omarchy nativo x86_64, Core Ultra 9 275HX, rustc 1.101.0, makepkg 7.1.0, npm e SPIRV-Headers temporários",
+    "suite": {
+      "aprovados": 530,
+      "falhas": 0,
+      "ignorados": 57,
+      "excluidos": 0
+    },
+    "cli": "prosa 0.3.1",
+    "app": "prosa 0.3.1",
+    "metadados": {
+      "somas_mtree_conferidas": true,
+      "entradas_installed_em_buildinfo": 1170
+    },
+    "observacoes": [
+      "A primeira tentativa falhou no teste de proxy. A configuração de localhost foi corrigida no ambiente de compilação isolado e a suíte foi executada novamente sem exclusões.",
+      "O makepkg avisou da ausência de mirrorlist no ambiente isolado. A conferência de .BUILDINFO, .PKGINFO e .MTREE ocorreu na cópia transferida ao Mac.",
+      "O compilador do ambiente emulado no Mac foi encerrado por falta de memória. Os testes x86_64 emulados usam o pacote produzido no Omarchy."
+    ],
+    "ciclo_emulado": {
+      "sha256_log": "154d86db9038e9b7b054668336859d7ce4c7ae7da2dff26add75a1c92d2579cc",
+      "instalacao": true,
+      "atualizacao": true,
+      "recusas": true,
+      "reversao": true,
+      "regressao_pipewire": {
+        "passou": true,
+        "sha256_jsonl": "395a5a810ec0a94f5558154d8e9f3696503c2d69a5bb9347d2f674df33af4256"
+      },
+      "regressao_pulseaudio": {
+        "passou": true,
+        "sha256_jsonl": "5fc2cd887048985f143a3b21987705f4442d245c3405bf2a9ec1cba9c75ed77e"
+      }
+    },
+    "omarchy_sway": {
+      "pipewire": "1.6.12 virtual",
+      "threads": 2,
+      "aprovados": 19,
+      "comandos": {
+        "cpus": "2-3",
+        "aprovados": 7,
+        "apos_stop_ms": {
+          "Editar": 564.9,
+          "Desfazer": 213.77,
+          "Troca de seleção": 129.19,
+          "Troca de janela": 173.98,
+          "Troca de campo": 129.25,
+          "Atalho no terminal": 218.7,
+          "Atalho de texto": 258.26
+        },
+        "sha256_jsonl": "782c77cf225fc48667165719fd55d36cbb28f3839f7003767292275fb844bac5"
+      },
+      "essencial": {
+        "cpus": "6-7",
+        "aprovados": 11,
+        "sha256_jsonl": "d7b38e6375db1528c26bd2a4bd9b2c9fe28f13b485c0323d07007ad3649d3279",
+        "wer_percentual_min": 11.1,
+        "wer_percentual_max": 44.4
+      },
+      "regressao_eintr": {
+        "cpus": "2-3",
+        "aprovados": 1,
+        "sha256_jsonl": "e10b2a4261e93e999d71d242beeed4e1323068e5a5c47c323d32c56df77adfc9"
+      },
+      "retomada_no_mesmo_descritor": true
+    }
+  }
+}

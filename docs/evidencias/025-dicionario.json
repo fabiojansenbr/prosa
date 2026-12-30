@@ -1,0 +1,305 @@
+{
+  "ambiente": "Apple M2, Metal, Q8_0, idioma pt",
+  "sha256_lote": "45a94718b14b6d15aba9159ee7461be9d06170bc12f47792955c885a2ab240b0",
+  "dicas": {
+    "sem": [],
+    "todos": [
+      "Sara",
+      "Lara",
+      "Marina",
+      "Mariana",
+      "Bruno",
+      "Breno",
+      "GitHub",
+      "Kubernetes",
+      "PostgreSQL",
+      "Docker"
+    ],
+    "nomes": [
+      "Sara",
+      "Lara",
+      "Marina",
+      "Mariana",
+      "Bruno",
+      "Breno"
+    ],
+    "técnicos": [
+      "GitHub",
+      "Kubernetes",
+      "PostgreSQL",
+      "Docker"
+    ]
+  },
+  "modelos": {
+    "base": {
+      "sem": {
+        "sha256_textos": "c5eea797bcd31c3f7c7f9bf8f4b53bd08b054f82bf6296f906f21c8ac5f794bf",
+        "controles_com_texto": 0,
+        "original": {
+          "audios": 52,
+          "palavras": 257,
+          "erros": 126,
+          "vazios": 9,
+          "indevidos": 0,
+          "nomes": 6,
+          "técnicos": 1
+        },
+        "ruído": {
+          "audios": 52,
+          "palavras": 257,
+          "erros": 174,
+          "vazios": 10,
+          "indevidos": 0,
+          "nomes": 4,
+          "técnicos": 0
+        }
+      },
+      "todos": {
+        "sha256_textos": "8a21f0c0253037c89cd250cd708e842ef185f4c4e80632ede98eea9150e2b03d",
+        "controles_com_texto": 0,
+        "original": {
+          "audios": 52,
+          "palavras": 257,
+          "erros": 126,
+          "vazios": 8,
+          "indevidos": 2,
+          "nomes": 8,
+          "técnicos": 3
+        },
+        "ruído": {
+          "audios": 52,
+          "palavras": 257,
+          "erros": 156,
+          "vazios": 11,
+          "indevidos": 2,
+          "nomes": 7,
+          "técnicos": 4
+        }
+      },
+      "nomes": {
+        "sha256_textos": "6b197ca8826dee819616df446a90862e6a7378881da31d4e7a457a6736a43d6e",
+        "controles_com_texto": 0,
+        "original": {
+          "audios": 52,
+          "palavras": 257,
+          "erros": 137,
+          "vazios": 8,
+          "indevidos": 0,
+          "nomes": 8,
+          "técnicos": 1
+        },
+        "ruído": {
+          "audios": 52,
+          "palavras": 257,
+          "erros": 171,
+          "vazios": 8,
+          "indevidos": 0,
+          "nomes": 7,
+          "técnicos": 0
+        }
+      },
+      "técnicos": {
+        "sha256_textos": "005944f352a1e8c7944b1583f5d8e1e3a7ef8e8d35df18819881eb4ace6da6fa",
+        "controles_com_texto": 0,
+        "original": {
+          "audios": 52,
+          "palavras": 257,
+          "erros": 130,
+          "vazios": 10,
+          "indevidos": 1,
+          "nomes": 6,
+          "técnicos": 4
+        },
+        "ruído": {
+          "audios": 52,
+          "palavras": 257,
+          "erros": 171,
+          "vazios": 11,
+          "indevidos": 1,
+          "nomes": 4,
+          "técnicos": 3
+        }
+      }
+    },
+    "small": {
+      "sem": {
+        "sha256_textos": "e0d4368f72d1c34e7e090ef2c8e5f351c74e7c7d4549d01c6cab7bfa9f9ea23f",
+        "controles_com_texto": 0,
+        "original": {
+          "audios": 52,
+          "palavras": 257,
+          "erros": 69,
+          "vazios": 2,
+          "indevidos": 0,
+          "nomes": 10,
+          "técnicos": 2
+        },
+        "ruído": {
+          "audios": 52,
+          "palavras": 257,
+          "erros": 113,
+          "vazios": 6,
+          "indevidos": 0,
+          "nomes": 6,
+          "técnicos": 1
+        }
+      },
+      "todos": {
+        "sha256_textos": "5add29dc1e445754cd9d7d47bcb1d5e188e9fe571bd49791d3d40e8520ec38d7",
+        "controles_com_texto": 0,
+        "original": {
+          "audios": 52,
+          "palavras": 257,
+          "erros": 61,
+          "vazios": 1,
+          "indevidos": 0,
+          "nomes": 11,
+          "técnicos": 5
+        },
+        "ruído": {
+          "audios": 52,
+          "palavras": 257,
+          "erros": 104,
+          "vazios": 5,
+          "indevidos": 0,
+          "nomes": 10,
+          "técnicos": 5
+        }
+      },
+      "nomes": {
+        "sha256_textos": "0a11c1211143471738bdcb9da0e13ec43b69850c9ba66047309b88847606773d",
+        "controles_com_texto": 0,
+        "original": {
+          "audios": 52,
+          "palavras": 257,
+          "erros": 61,
+          "vazios": 1,
+          "indevidos": 0,
+          "nomes": 11,
+          "técnicos": 2
+        },
+        "ruído": {
+          "audios": 52,
+          "palavras": 257,
+          "erros": 109,
+          "vazios": 5,
+          "indevidos": 0,
+          "nomes": 10,
+          "técnicos": 1
+        }
+      },
+      "técnicos": {
+        "sha256_textos": "55a1a511a115780f28d03a4c45c175a7cc0f8bbf227a41cd155686f699a62f88",
+        "controles_com_texto": 0,
+        "original": {
+          "audios": 52,
+          "palavras": 257,
+          "erros": 61,
+          "vazios": 2,
+          "indevidos": 0,
+          "nomes": 9,
+          "técnicos": 5
+        },
+        "ruído": {
+          "audios": 52,
+          "palavras": 257,
+          "erros": 108,
+          "vazios": 6,
+          "indevidos": 0,
+          "nomes": 6,
+          "técnicos": 6
+        }
+      }
+    },
+    "preciso": {
+      "sem": {
+        "sha256_textos": "24b1c8d40354730f3c3c9ff8677473d68eb2e47a6f2478e3fbeefa3bded67d3e",
+        "controles_com_texto": 0,
+        "original": {
+          "audios": 52,
+          "palavras": 257,
+          "erros": 54,
+          "vazios": 2,
+          "indevidos": 0,
+          "nomes": 8,
+          "técnicos": 3
+        },
+        "ruído": {
+          "audios": 52,
+          "palavras": 257,
+          "erros": 92,
+          "vazios": 2,
+          "indevidos": 0,
+          "nomes": 5,
+          "técnicos": 3
+        }
+      },
+      "todos": {
+        "sha256_textos": "4eced75a50bfe995cd71a17f696c37bff1bc9ef2e5ffe54a2b2574fa312b3798",
+        "controles_com_texto": 0,
+        "original": {
+          "audios": 52,
+          "palavras": 257,
+          "erros": 47,
+          "vazios": 1,
+          "indevidos": 0,
+          "nomes": 11,
+          "técnicos": 5
+        },
+        "ruído": {
+          "audios": 52,
+          "palavras": 257,
+          "erros": 81,
+          "vazios": 2,
+          "indevidos": 0,
+          "nomes": 8,
+          "técnicos": 4
+        }
+      },
+      "nomes": {
+        "sha256_textos": "62c32ef12d8a1ace9c1f70c5796b1e8c33d61d935df59b2ab8178d1deb843c45",
+        "controles_com_texto": 0,
+        "original": {
+          "audios": 52,
+          "palavras": 257,
+          "erros": 51,
+          "vazios": 0,
+          "indevidos": 0,
+          "nomes": 11,
+          "técnicos": 3
+        },
+        "ruído": {
+          "audios": 52,
+          "palavras": 257,
+          "erros": 90,
+          "vazios": 2,
+          "indevidos": 0,
+          "nomes": 8,
+          "técnicos": 3
+        }
+      },
+      "técnicos": {
+        "sha256_textos": "ca0cb78e077ca95565b85368e578c6eaa959e73720662f8ba55a8a093fdee8d0",
+        "controles_com_texto": 0,
+        "original": {
+          "audios": 52,
+          "palavras": 257,
+          "erros": 48,
+          "vazios": 1,
+          "indevidos": 0,
+          "nomes": 9,
+          "técnicos": 5
+        },
+        "ruído": {
+          "audios": 52,
+          "palavras": 257,
+          "erros": 85,
+          "vazios": 2,
+          "indevidos": 0,
+          "nomes": 7,
+          "técnicos": 5
+        }
+      }
+    }
+  }
+}

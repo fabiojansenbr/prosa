@@ -43,6 +43,16 @@ impl LlmKind {
     }
 }
 
+/// O perfil equilibrado mantém os orçamentos de versões anteriores.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LocalProfile {
+    Fast,
+    #[default]
+    Balanced,
+    Accurate,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SttConfig {
@@ -58,6 +68,10 @@ pub struct SttConfig {
     pub local_device: String,
     /// Minutos sem uso até o modelo local sair da memória; zero o mantém aberto.
     pub local_idle_minutes: u32,
+    /// Zero deixa o motor escolher o paralelismo.
+    pub local_threads: usize,
+    pub local_profile: LocalProfile,
+    pub local_adaptive_idle: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -185,6 +199,12 @@ pub struct Config {
     /// Até esse limite de palavras, o ditado sai sem revisão em todos os aplicativos.
     /// Zero manda todos.
     pub short_words: u32,
+    /// Dispensar revisão leve de frases simples já pontuadas.
+    pub skip_ready: bool,
+    /// Formatar instruções explícitas de código no próprio aparelho.
+    pub developer_mode: bool,
+    /// Adaptar as próximas capturas ao microfone nesta sessão.
+    pub voice_profile: bool,
     pub app_rules: Vec<AppRule>,
     pub shortcuts: Shortcuts,
     pub translate_targets: Vec<String>,
@@ -233,6 +253,9 @@ impl Default for SttConfig {
             local_model_path: String::new(),
             local_device: String::new(),
             local_idle_minutes: 30,
+            local_threads: 0,
+            local_profile: LocalProfile::Balanced,
+            local_adaptive_idle: false,
         }
     }
 }
@@ -287,6 +310,9 @@ impl Default for Config {
             llm: LlmConfig::default(),
             cleanup: Cleanup::default(),
             short_words: 5,
+            skip_ready: false,
+            developer_mode: false,
+            voice_profile: false,
             app_rules: vec![],
             shortcuts: Shortcuts::default(),
             translate_targets: targets(prosa_i18n::current()),
@@ -447,6 +473,25 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn old_configs_preserve_inference_and_new_options_round_trip() {
+        let mut cfg: Config = serde_json::from_str(r#"{"stt":{"local_idle_minutes":0}}"#).unwrap();
+        assert_eq!(cfg.stt.local_profile, LocalProfile::Balanced);
+        assert_eq!(cfg.stt.local_threads, 0);
+        assert!(!cfg.stt.local_adaptive_idle);
+        assert_eq!(cfg.stt.local_idle_minutes, 0);
+        assert!(!cfg.skip_ready && !cfg.voice_profile && !cfg.developer_mode);
+        cfg.stt.local_profile = LocalProfile::Accurate;
+        cfg.stt.local_threads = 4;
+        cfg.stt.local_adaptive_idle = true;
+        cfg.skip_ready = true;
+        cfg.developer_mode = true;
+        cfg.voice_profile = true;
+        let encoded = serde_json::to_value(&cfg).unwrap();
+        assert_eq!(encoded["stt"]["local_profile"], "accurate");
+        assert_eq!(serde_json::from_value::<Config>(encoded).unwrap(), cfg);
+    }
 
     #[test]
     fn old_or_partial_config_still_loads() {

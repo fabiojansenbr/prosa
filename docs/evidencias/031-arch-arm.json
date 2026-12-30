@@ -1,0 +1,85 @@
+{
+  "imagem": "sha256:5c14c82e3225294d6eef53ff1ab10118c56668c3801b4ef6ee1a60462bdbcbe8",
+  "arquitetura": "aarch64",
+  "pacotes": [
+    "a903670e07ff7bedeb457b6050d744a3a23d1c9154ec8b939bb471ad0e6e91eb",
+    "3b781e561f626b7e67cc33ba806856882aa2cf50d7a92cc6717a29297c724582"
+  ],
+  "versao": "0.3.1-1",
+  "etapas": [
+    {
+      "etapa": "instalação limpa da atual",
+      "pacote": 1,
+      "caminhos": 34,
+      "arquivos": 16,
+      "perfil": 0,
+      "recusa": null,
+      "executavel": "cb3b7bb430e3a57c6223841330ac1462f34d6ff3d9f21e176452c8d1957a216d"
+    },
+    {
+      "etapa": "instalação limpa da anterior",
+      "pacote": 0,
+      "caminhos": 34,
+      "arquivos": 16,
+      "perfil": 0,
+      "recusa": null,
+      "executavel": "7d6d50ed2f38f4d87fcf51bde45ea96c4f6799e1e493897f9dee0950e57ba9ec"
+    },
+    {
+      "etapa": "soma incorreta",
+      "pacote": 0,
+      "caminhos": 34,
+      "arquivos": 16,
+      "perfil": 6,
+      "recusa": "the package changed after it was checked",
+      "executavel": "7d6d50ed2f38f4d87fcf51bde45ea96c4f6799e1e493897f9dee0950e57ba9ec"
+    },
+    {
+      "etapa": "outra compilação de mesma versão",
+      "pacote": 0,
+      "caminhos": 34,
+      "arquivos": 16,
+      "perfil": 6,
+      "recusa": "Prosa 0.3.1-1 is already installed",
+      "executavel": "7d6d50ed2f38f4d87fcf51bde45ea96c4f6799e1e493897f9dee0950e57ba9ec"
+    },
+    {
+      "etapa": "troca explícita pela atual",
+      "pacote": 1,
+      "caminhos": 34,
+      "arquivos": 16,
+      "perfil": 6,
+      "recusa": null,
+      "executavel": "cb3b7bb430e3a57c6223841330ac1462f34d6ff3d9f21e176452c8d1957a216d"
+    },
+    {
+      "etapa": "repetição",
+      "pacote": 1,
+      "caminhos": 34,
+      "arquivos": 16,
+      "perfil": 6,
+      "recusa": "Prosa 0.3.1-1 is already installed",
+      "executavel": "cb3b7bb430e3a57c6223841330ac1462f34d6ff3d9f21e176452c8d1957a216d"
+    },
+    {
+      "etapa": "retorno automático à anterior",
+      "pacote": 1,
+      "caminhos": 34,
+      "arquivos": 16,
+      "perfil": 6,
+      "recusa": "Prosa 0.3.1-1 is already installed",
+      "executavel": "cb3b7bb430e3a57c6223841330ac1462f34d6ff3d9f21e176452c8d1957a216d"
+    },
+    {
+      "etapa": "reversão explícita",
+      "pacote": 0,
+      "caminhos": 34,
+      "arquivos": 16,
+      "perfil": 6,
+      "recusa": null,
+      "executavel": "7d6d50ed2f38f4d87fcf51bde45ea96c4f6799e1e493897f9dee0950e57ba9ec"
+    }
+  ],
+  "perfil_sintetico": true,
+  "atualizacao_entre_versoes": false
+}

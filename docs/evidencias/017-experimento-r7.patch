@@ -1,0 +1,199 @@
+--- echo.rs
++++ candidato.rs
+@@ -30,0 +31,2 @@
++    // A projeção coerente mais recente sugere uma segunda voz.
++    overlap: bool,
+@@ -35,2 +37,2 @@
+-    // puro. Exigir o mesmo atraso por pelo menos quatro quadros e uma
+-    // segunda vitória na busca entre todos os atrasos possíveis.
++    // puro. Exigir que o mesmo atraso vença a busca outra vez.
++    // Uma projeção fraca ainda precisa de quatro quadros compatíveis.
+@@ -44,0 +47,3 @@
++        // Se o mesmo atraso vence novamente e explica a maioria da
++        // energia com ganho estável, já há dois quadros de confirmação.
++        let strong = score >= 0.55 && (0.90..=1.10).contains(&(gain / self.gain));
+@@ -47 +52 @@
+-        if self.tentative >= 4 && peak == self.start {
++        if (strong || self.tentative >= 4) && peak == self.start {
+@@ -215,0 +221,61 @@
++// Uma consoante aguda pode encobrir a voz do alto-falante. Só então
++// procurar outra vez o atraso usando médias de meio milissegundo.
++// A média ajuda a localizar a cópia, mas a subtração exige confirmação
++// do mesmo ganho no quadro original. Não filtrar a fala que sai.
++fn masked_echo(mic: &[f32], system: &[f32], first: usize, last: usize) -> Option<(usize, f32)> {
++    let energy = mic.iter().map(|v| v * v).sum::<f32>();
++    let low = mic
++        .chunks_exact(8)
++        .map(|x| x.iter().sum::<f32>().powi(2) / 8.)
++        .sum::<f32>();
++    // Energia muito baixa após a média também ocorre em ruído.
++    if low < energy / 6. || low > 0.5 * energy {
++        return None;
++    }
++
++    let mut best = (0., first, 0.);
++    let mut check = |a, b, step| {
++        for i in (a..=b).step_by(step) {
++            let mut xx = 0.;
++            let mut yy = 0.;
++            let mut xy = 0.;
++            let mut sum = 0.;
++            for (m, r) in mic.chunks_exact(8).zip(system[i..].chunks_exact(8)) {
++                let x = r.iter().sum::<f32>() / 8.;
++                let y = m.iter().sum::<f32>() / 8.;
++                xx += x * x;
++                yy += y * y;
++                xy += x * y;
++                sum += x;
++            }
++            let (score, gain) = fit_sums(xx, yy, xy, sum, (mic.len() / 8) as f32);
++            if score > best.0 {
++                best = (score, i, gain);
++            }
++        }
++        best
++    };
++    let (score, offset, _) = check(first, last, 8);
++    if score < 0.5 {
++        return None;
++    }
++    let (low, peak, filtered) = check(first.max(offset.saturating_sub(4)), last.min(offset + 4), 1);
++    if low < 0.9 {
++        return None;
++    }
++    // Uma referência periódica também parece alinhar com tons vizinhos
++    // sem eco. Não confirmar o atraso pela média nesse caso.
++    let src = &system[peak..peak + mic.len()];
++    if (48..=160)
++        .step_by(2)
++        .any(|lag| fit(&src[lag..], src, 1).0 >= 0.98)
++    {
++        return None;
++    }
++    let (score, gain) = fit(mic, src, 1);
++    (score >= 0.15
++        && (0.85..=1.15).contains(&(gain / filtered))
++        && (0.01..=1.5).contains(&gain.abs()))
++    .then_some((peak, gain))
++}
++
+@@ -228 +294,4 @@
+-        apply = score >= 0.04 && ratio > 0.55;
++        // Depois de eco puro, pode ter havido troca de fonte.
++        // Exigir ganho coerente ou correlação forte antes de subtrair.
++        let consistent = (0.65..=1.35).contains(&ratio);
++        apply = score >= 0.04 && ratio > 0.55 && (p.overlap || consistent || score >= 0.25);
+@@ -231 +300,2 @@
+-        if apply && (0.65..=1.35).contains(&ratio) {
++        if apply && consistent {
++            p.overlap = score < 0.9;
+@@ -233,0 +304,8 @@
++        // Dar até 200 ms a uma projeção fraca mas compatível com o
++        // ganho aprendido, sem renovar o prazo nem mudar o ganho.
++        apply |= p.overlap && p.age <= 3200 && score >= 0.005 && (0.55..=1.45).contains(&ratio);
++        // Uma projeção de sinal oposto com ao menos 1% da energia
++        // invalida a tolerância usada para a fala simultânea.
++        if ratio < 0. && score >= 0.01 {
++            p.overlap = false;
++        }
+@@ -234,0 +313 @@
++            p.overlap = false;
+@@ -247 +326,10 @@
+-        if score >= 0.9 && (0.01..=1.5).contains(&gain.abs()) {
++        // Dois trechos de voz sem eco podem coincidir em um único quadro.
++        // Exigir mais evidência para iniciar um caminho do que para mantê-lo.
++        let confirmed = if score >= 0.93 && (0.01..=1.5).contains(&gain.abs()) {
++            Some((best, gain))
++        } else if known.is_none_or(|p| p.tentative > 0) {
++            masked_echo(mic, system, first, last)
++        } else {
++            None
++        };
++        if let Some((start, gain)) = confirmed {
+@@ -249 +337 @@
+-                start: best,
++                start,
+@@ -252,0 +341 @@
++                overlap: false,
+@@ -263,0 +353 @@
++                overlap: false,
+@@ -368,0 +459,28 @@
++    fn a_single_similar_frame_is_not_proof_of_echo() {
++        // Uma semelhança breve (cerca de 92% da energia) precisa se repetir
++        // no mesmo atraso antes de tocar no microfone.
++        let (system, _) = simultaneous_signals(1, 0);
++        let mut mic = system[..2 * FRAME].to_vec();
++        for (sample, noise) in mic.iter_mut().zip(&system[2 * FRAME..]) {
++            *sample = 0.4 * (*sample + 0.29 * noise);
++        }
++        let mut path = None;
++        for i in [0, FRAME] {
++            let mut frame = mic[i..i + FRAME].to_vec();
++            cancel(&mut frame, &system, i, i, &mut path);
++            if i == 0 {
++                assert_eq!(frame, mic[..FRAME]);
++                // Mesmo pico, mas uma projeção 14% mais fraca. Dois
++                // quadros ainda não bastam para confirmar esta hipótese.
++                let mut weaker: Vec<_> = mic[FRAME..].iter().map(|v| 0.86 * v).collect();
++                let original = weaker.clone();
++                let mut other = path;
++                cancel(&mut weaker, &system, FRAME, FRAME, &mut other);
++                assert_eq!(weaker, original);
++            } else {
++                assert!(error(&frame, &[0.; FRAME]) < 0.2 * error(&mic[i..], &[0.; FRAME]));
++            }
++        }
++    }
++
++    #[test]
+@@ -376,0 +495,50 @@
++        }
++    }
++
++    #[test]
++    fn a_local_voice_can_mask_the_loudspeaker() {
++        let speaker = local();
++        let voice = remote();
++        let speaker = &speaker[6400..70400];
++        let voice = &voice[6400..70400];
++        assert_eq!(process(speaker, voice, FRAME, false), voice);
++        for gain in [0.4, 0.7, -0.5] {
++            let mic = mix(speaker, voice, 960, gain);
++            let clean = process(speaker, &mic, FRAME, false);
++            let db = 10. * (error(&mic, voice) / error(&clean, voice)).log10();
++            assert!(db > 3., "ganho {gain}, redução {db} dB");
++        }
++    }
++
++    #[test]
++    fn an_abrupt_end_of_echo_does_not_authorize_weak_subtractions() {
++        // Com ou sem fala nos 200 ms anteriores ao corte, conferir os
++        // primeiros 400 ms, quando o caminho anterior ainda está na memória.
++        let speech = [
++            local(),
++            speech(include_bytes!("../../../prosa-local/tests/audio/fala2.wav")),
++            remote(),
++            speech(include_bytes!("../../../prosa-local/tests/audio/fala4.wav")),
++        ];
++        for (overlap, max_changes) in [(0, 16), (3200, 22)] {
++            let (mut changed, mut residual, mut energy) = (0, 0., 0.);
++            for cut in [12800, 22400, 32000, 44800] {
++                for (i, speaker) in speech.iter().enumerate() {
++                    for (j, voice) in speech.iter().enumerate() {
++                        if i == j {
++                            continue;
++                        }
++                        let mut before = vec![0.; cut];
++                        before[cut - overlap..].copy_from_slice(&voice[cut - overlap..cut]);
++                        let voice = &voice[cut..cut + 6400];
++                        let mut mic = mix(speaker, &before, 960, 0.4);
++                        mic.extend_from_slice(voice);
++                        let out = process(speaker, &mic, FRAME, false);
++                        changed += usize::from(&out[cut..] != voice);
++                        residual += error(&out[cut..], voice);
++                        energy += error(voice, &[0.; 6400]);
++                    }
++                }
++            }
++            assert!(changed <= max_changes, "{changed} de 48");
++            assert!((residual / energy).sqrt() < 0.085);

@@ -1,0 +1,1108 @@
+{
+  "ambiente": "Apple M2, Metal, Whisper Large V3 Turbo Q8_0, pt, arquivo inteiro, sem dicas",
+  "sha256_modelo": "317eb69c11673c9de1e1f0d459b253999804ec71ac4c23c17ecf5fbe24e259a1",
+  "sha256_audios": "d9ed3fc4f055633a39c7a34d1c1251e3edbc174a899f273c76462e2b7b188b13",
+  "sha256_avaliador_r5": "002b34c4710b7873f13ee4c6757fe8631b45964e4ae76d470a23b6ffafffb63d",
+  "sha256_r5": "ced1de0a2507bad1edbe5ae52882b805fa3158dbda64f2da33ca54177761079f",
+  "sha256_avaliador_r6_inicial": "ac03fe3f41d86a26679dc31cdd6cd64d418374e01f8fd5bb7144f89172a6cce0",
+  "sha256_r6_inicial": "09ed2c90698248ae478da266eab402e138b7918f99d597b1d787b6c3dc6dc6a6",
+  "sha256_avaliador_r6": "1ca6d8d474bbe64352cf8dfb23439fb68e3f651b2879dad96e4663f0a50bc38f",
+  "sha256_r6": "09ed2c90698248ae478da266eab402e138b7918f99d597b1d787b6c3dc6dc6a6",
+  "diferencas_entre_as_r6": [],
+  "metricas": {
+    "sequencias_exatas": "Lista de grupos contíguos de algarismos na ordem da referência, incluindo zeros, agrupamento e quantidade. Ignora o texto não numérico.",
+    "palavras_exatas": "Lista de palavras da transcrição após casefold e extração com a expressão regular Unicode \\w+, comparada à referência pelo mesmo critério.",
+    "identicas": "Igualdade exata de texto incluindo caixa, espaços e sinais.",
+    "sha256": "Hashes de áudios e textos sobre listas JSON compactas UTF-8 sem quebra final. Áudios representam a lista de hashes individuais na ordem das leituras. Textos representam cada saída completa, na mesma ordem."
+  },
+  "resultados": {
+    "unico": {
+      "r5": {
+        "casos": 16,
+        "sequencias_exatas": 16,
+        "palavras_exatas": 16
+      },
+      "r6": {
+        "casos": 16,
+        "sequencias_exatas": 16,
+        "palavras_exatas": 16
+      },
+      "identicas": 16
+    },
+    "repetido": {
+      "r5": {
+        "casos": 16,
+        "sequencias_exatas": 6,
+        "palavras_exatas": 6
+      },
+      "r6": {
+        "casos": 16,
+        "sequencias_exatas": 14,
+        "palavras_exatas": 14
+      },
+      "identicas": 4
+    },
+    "distinto": {
+      "r5": {
+        "casos": 16,
+        "sequencias_exatas": 13,
+        "palavras_exatas": 13
+      },
+      "r6": {
+        "casos": 16,
+        "sequencias_exatas": 13,
+        "palavras_exatas": 13
+      },
+      "identicas": 16
+    },
+    "contexto": {
+      "r5": {
+        "casos": 16,
+        "sequencias_exatas": 16,
+        "palavras_exatas": 12
+      },
+      "r6": {
+        "casos": 16,
+        "sequencias_exatas": 16,
+        "palavras_exatas": 12
+      },
+      "identicas": 16
+    },
+    "total": {
+      "r5": {
+        "casos": 64,
+        "sequencias_exatas": 51,
+        "palavras_exatas": 47
+      },
+      "r6": {
+        "casos": 64,
+        "sequencias_exatas": 59,
+        "palavras_exatas": 55
+      },
+      "identicas": 52
+    },
+    "repetido_rapido": {
+      "r5": {
+        "casos": 8,
+        "sequencias_exatas": 0,
+        "palavras_exatas": 0
+      },
+      "r6": {
+        "casos": 8,
+        "sequencias_exatas": 6,
+        "palavras_exatas": 6
+      },
+      "identicas": 2
+    }
+  },
+  "leituras": [
+    {
+      "id": "00-0",
+      "grupo": "unico",
+      "voz": "Luciana",
+      "ritmo": 150,
+      "esperado": [
+        "0280"
+      ],
+      "referencia": "Código 0280.",
+      "fala": "Código zero dois oito zero.",
+      "sha256": "157f39bfc0d464b34e36fde6b75026a1ebf9ecfee8bdacff2a32242300f899f3",
+      "amostras": 34105,
+      "r5": "Código 0280.",
+      "r6": "Código 0280."
+    },
+    {
+      "id": "00-1",
+      "grupo": "repetido",
+      "voz": "Luciana",
+      "ritmo": 150,
+      "esperado": [
+        "0280",
+        "0280"
+      ],
+      "referencia": "Código 0280, código 0280.",
+      "fala": "Código zero dois oito zero, código zero dois oito zero.",
+      "sha256": "faf4ace547aa8e0caed4d70b87a158e6b95c45871b8775a1208dfc81bde4f42b",
+      "amostras": 70692,
+      "r5": "Código 0280, código 0280.",
+      "r6": "código 0280 código 0280"
+    },
+    {
+      "id": "00-2",
+      "grupo": "distinto",
+      "voz": "Luciana",
+      "ritmo": 150,
+      "esperado": [
+        "0280",
+        "6410"
+      ],
+      "referencia": "Código 0280, código 6410.",
+      "fala": "Código zero dois oito zero, código seis quatro um zero.",
+      "sha256": "4aa89b95f5666e8994fd499596142a25e4369c4cc0c5a6ad81252f6f88bd3421",
+      "amostras": 69949,
+      "r5": "código 0280, código 6410. Código 6410.",
+      "r6": "código 0280, código 6410. Código 6410."
+    },
+    {
+      "id": "00-3",
+      "grupo": "contexto",
+      "voz": "Luciana",
+      "ritmo": 150,
+      "esperado": [
+        "0280",
+        "0280"
+      ],
+      "referencia": "Guarde o código 0280 e depois confirme o código 0280.",
+      "fala": "Guarde o código zero dois oito zero e depois confirme o código zero dois oito zero.",
+      "sha256": "6448c751aea38a0a1bad12551d37822afce1cf31317409f88da66af6f74d67ea",
+      "amostras": 100480,
+      "r5": "Guarde o código 0280 e depois confirme o código 0280.",
+      "r6": "Guarde o código 0280 e depois confirme o código 0280."
+    },
+    {
+      "id": "01-0",
+      "grupo": "unico",
+      "voz": "Joana",
+      "ritmo": 170,
+      "esperado": [
+        "0056"
+      ],
+      "referencia": "Código 0056.",
+      "fala": "Código zero zero cinco seis.",
+      "sha256": "bc6260f9a6e813866d02784b6e01081b43f3c3d65a1aac66e04c977411d94563",
+      "amostras": 34180,
+      "r5": "Código 0056.",
+      "r6": "Código 0056."
+    },
+    {
+      "id": "01-1",
+      "grupo": "repetido",
+      "voz": "Joana",
+      "ritmo": 170,
+      "esperado": [
+        "0056",
+        "0056"
+      ],
+      "referencia": "Código 0056, código 0056.",
+      "fala": "Código zero zero cinco seis, código zero zero cinco seis.",
+      "sha256": "1a258385134349951cbbb4b81962498b38716475407cd61f58768b8f32e072f5",
+      "amostras": 68917,
+      "r5": "Código 0056, código 0056.",
+      "r6": "código 0056 código 0056"
+    },
+    {
+      "id": "01-2",
+      "grupo": "distinto",
+      "voz": "Joana",
+      "ritmo": 170,
+      "esperado": [
+        "0056",
+        "5257"
+      ],
+      "referencia": "Código 0056, código 5257.",
+      "fala": "Código zero zero cinco seis, código cinco dois cinco sete.",
+      "sha256": "2f0158de535dab4609dae127a6f30d375bd9e4930212bdb602dc7ed564214722",
+      "amostras": 67988,
+      "r5": "código 0056 código 5257",
+      "r6": "código 0056 código 5257"
+    },
+    {
+      "id": "01-3",
+      "grupo": "contexto",
+      "voz": "Joana",
+      "ritmo": 170,
+      "esperado": [
+        "0056",
+        "0056"
+      ],
+      "referencia": "Guarde o código 0056 e depois confirme o código 0056.",
+      "fala": "Guarde o código zero zero cinco seis e depois confirme o código zero zero cinco seis.",
+      "sha256": "6945b23604011e86d69d4f8739b5003348e2e78a0067473738cd0bb933dc985b",
+      "amostras": 91540,
+      "r5": "Guardo o código 0056 e depois confirmo o código 0056.",
+      "r6": "Guardo o código 0056 e depois confirmo o código 0056."
+    },
+    {
+      "id": "02-0",
+      "grupo": "unico",
+      "voz": "Luciana",
+      "ritmo": 195,
+      "esperado": [
+        "7187"
+      ],
+      "referencia": "Código 7187.",
+      "fala": "Código sete um oito sete.",
+      "sha256": "910abdaa8c0df37ede519745b70cfe3a618089970389d9a77dab0712b756770c",
+      "amostras": 29006,
+      "r5": "Código 7187.",
+      "r6": "Código 7187."
+    },
+    {
+      "id": "02-1",
+      "grupo": "repetido",
+      "voz": "Luciana",
+      "ritmo": 235,
+      "esperado": [
+        "7187",
+        "7187"
+      ],
+      "referencia": "Código 7187 código 7187.",
+      "fala": "Código sete um oito sete código sete um oito sete.",
+      "sha256": "ce94346e738c861cb9bd1093c35ad52b7d8f9c54c9ede02ac241bd6fb434e8ef",
+      "amostras": 47301,
+      "r5": "Código 7187, código 7187, código 7187, código 7187.",
+      "r6": "Código 7187 Código 7187"
+    },
+    {
+      "id": "02-2",
+      "grupo": "distinto",
+      "voz": "Luciana",
+      "ritmo": 195,
+      "esperado": [
+        "7187",
+        "0600"
+      ],
+      "referencia": "Código 7187, código 0600.",
+      "fala": "Código sete um oito sete, código zero seis zero zero.",
+      "sha256": "f0d9eeb1b80f5d340d87c0a0310958753499534fedf6cca8e25817763a461399",
+      "amostras": 59649,
+      "r5": "Código 7187, código 0600.",
+      "r6": "Código 7187, código 0600."
+    },
+    {
+      "id": "02-3",
+      "grupo": "contexto",
+      "voz": "Luciana",
+      "ritmo": 195,
+      "esperado": [
+        "7187",
+        "7187"
+      ],
+      "referencia": "Recebi o código 7187, código 7187, com a última mensagem.",
+      "fala": "Recebi o código sete um oito sete, código sete um oito sete, com a última mensagem.",
+      "sha256": "03067d6f6d1f6a4286b1674be7da74fa610c91880730a39599a8af0fd36bdb80",
+      "amostras": 95334,
+      "r5": "Recebi o código 7187, código 7187, com a última mensagem.",
+      "r6": "Recebi o código 7187, código 7187, com a última mensagem."
+    },
+    {
+      "id": "03-0",
+      "grupo": "unico",
+      "voz": "Joana",
+      "ritmo": 220,
+      "esperado": [
+        "3855"
+      ],
+      "referencia": "Código 3855.",
+      "fala": "Código três oito cinco cinco.",
+      "sha256": "e9ad7d21104a5ce9d32f237d51510c0d9737ab465c0c48af251a03b4052c8fd5",
+      "amostras": 27125,
+      "r5": "Código 3855.",
+      "r6": "Código 3855."
+    },
+    {
+      "id": "03-1",
+      "grupo": "repetido",
+      "voz": "Joana",
+      "ritmo": 225,
+      "esperado": [
+        "3855",
+        "3855"
+      ],
+      "referencia": "Código 3855 código 3855.",
+      "fala": "Código três oito cinco cinco código três oito cinco cinco.",
+      "sha256": "1e4d235781f09aa247e3b2823ceb94bbfd0276afcb106ded8ea6dc66648791af",
+      "amostras": 51646,
+      "r5": "Código 3855 Código 3855 Código 3855",
+      "r6": "Código 3855 Código 3855"
+    },
+    {
+      "id": "03-2",
+      "grupo": "distinto",
+      "voz": "Joana",
+      "ritmo": 220,
+      "esperado": [
+        "3855",
+        "0126"
+      ],
+      "referencia": "Código 3855, código 0126.",
+      "fala": "Código três oito cinco cinco, código zero um dois seis.",
+      "sha256": "a67dad38cc7f050b84753c4bac75a70684d744734baed7a7a0193fda25e09b51",
+      "amostras": 54804,
+      "r5": "Código 3855, código 0126.",
+      "r6": "Código 3855, código 0126."
+    },
+    {
+      "id": "03-3",
+      "grupo": "contexto",
+      "voz": "Joana",
+      "ritmo": 220,
+      "esperado": [
+        "3855",
+        "3855"
+      ],
+      "referencia": "Recebi o código 3855, código 3855, com a última mensagem.",
+      "fala": "Recebi o código três oito cinco cinco, código três oito cinco cinco, com a última mensagem.",
+      "sha256": "7dee690996cd8cfbc0982803703c790ea2ed94e7da71f3cb8b87cafe67454539",
+      "amostras": 88803,
+      "r5": "Recebi o código 3855, código 3855, com a última mensagem.",
+      "r6": "Recebi o código 3855, código 3855, com a última mensagem."
+    },
+    {
+      "id": "04-0",
+      "grupo": "unico",
+      "voz": "Luciana",
+      "ritmo": 185,
+      "esperado": [
+        "0885"
+      ],
+      "referencia": "Código 0885.",
+      "fala": "Código zero oito oito cinco.",
+      "sha256": "79812169e58eae7d5939392779d727071be68f7c37cf44de19dc1e1d5561eb41",
+      "amostras": 32148,
+      "r5": "Código 0885.",
+      "r6": "Código 0885."
+    },
+    {
+      "id": "04-1",
+      "grupo": "repetido",
+      "voz": "Luciana",
+      "ritmo": 185,
+      "esperado": [
+        "0885",
+        "0885"
+      ],
+      "referencia": "Código 0885, código 0885.",
+      "fala": "Código zero oito oito cinco, código zero oito oito cinco.",
+      "sha256": "33fe59d0c76987be508eb8895c12c793a6d90de338faaf001bd2469d644c6d18",
+      "amostras": 65947,
+      "r5": "Código 0885, Código 0885.",
+      "r6": "código 0885 código 0885"
+    },
+    {
+      "id": "04-2",
+      "grupo": "distinto",
+      "voz": "Luciana",
+      "ritmo": 185,
+      "esperado": [
+        "0885",
+        "2436"
+      ],
+      "referencia": "Código 0885, código 2436.",
+      "fala": "Código zero oito oito cinco, código dois quatro três seis.",
+      "sha256": "b2a56b6ed975d06de7eb3f8f0d0b3ef9c87f8566e586f9cca688962b85602ec8",
+      "amostras": 68362,
+      "r5": "código 0885, código 2436. Código 2436.",
+      "r6": "código 0885, código 2436. Código 2436."
+    },
+    {
+      "id": "04-3",
+      "grupo": "contexto",
+      "voz": "Luciana",
+      "ritmo": 185,
+      "esperado": [
+        "0885",
+        "0885"
+      ],
+      "referencia": "Guarde o código 0885 e depois confirme o código 0885.",
+      "fala": "Guarde o código zero oito oito cinco e depois confirme o código zero oito oito cinco.",
+      "sha256": "403b3c0521bba0cac66cb137fb6805df2706c48fd37cab56b61c27d1f80ca990",
+      "amostras": 91036,
+      "r5": "Guarde o código 0885 e depois confirme o código 0885.",
+      "r6": "Guarde o código 0885 e depois confirme o código 0885."
+    },
+    {
+      "id": "05-0",
+      "grupo": "unico",
+      "voz": "Joana",
+      "ritmo": 210,
+      "esperado": [
+        "0944"
+      ],
+      "referencia": "Código 0944.",
+      "fala": "Código zero nove quatro quatro.",
+      "sha256": "dbac5d6fa4e6b0d9f5338bb0d8914799e218e365eb1173dbaa8146507c3e01d1",
+      "amostras": 30093,
+      "r5": "Código 0944.",
+      "r6": "Código 0944."
+    },
+    {
+      "id": "05-1",
+      "grupo": "repetido",
+      "voz": "Joana",
+      "ritmo": 210,
+      "esperado": [
+        "0944",
+        "0944"
+      ],
+      "referencia": "Código 0944, código 0944.",
+      "fala": "Código zero nove quatro quatro, código zero nove quatro quatro.",
+      "sha256": "39124056632962abb2871ed3f56045079e7ac20b53e70ba7d8e3e54d81f16605",
+      "amostras": 63159,
+      "r5": "código 0944 código 0944",
+      "r6": "código 0944 código 0944"
+    },
+    {
+      "id": "05-2",
+      "grupo": "distinto",
+      "voz": "Joana",
+      "ritmo": 210,
+      "esperado": [
+        "0944",
+        "6855"
+      ],
+      "referencia": "Código 0944, código 6855.",
+      "fala": "Código zero nove quatro quatro, código seis oito cinco cinco.",
+      "sha256": "371f9a5d9f3336dbf56ba4549feb2df8037e96a5ec8fe9152b0f975c44bb3d5c",
+      "amostras": 64087,
+      "r5": "Código 0944, Código 6855.",
+      "r6": "Código 0944, Código 6855."
+    },
+    {
+      "id": "05-3",
+      "grupo": "contexto",
+      "voz": "Joana",
+      "ritmo": 210,
+      "esperado": [
+        "0944",
+        "0944"
+      ],
+      "referencia": "Guarde o código 0944 e depois confirme o código 0944.",
+      "fala": "Guarde o código zero nove quatro quatro e depois confirme o código zero nove quatro quatro.",
+      "sha256": "685b4392ed055a643254502f504f82a5be21ca13bb0e02445496289269c2cad4",
+      "amostras": 83021,
+      "r5": "Guardo o código 0944 e depois confirmo o código 0944.",
+      "r6": "Guardo o código 0944 e depois confirmo o código 0944."
+    },
+    {
+      "id": "06-0",
+      "grupo": "unico",
+      "voz": "Luciana",
+      "ritmo": 165,
+      "esperado": [
+        "6680"
+      ],
+      "referencia": "Código 6680.",
+      "fala": "Código seis seis oito zero.",
+      "sha256": "83f52c9f9a50d144ea67453b3b6cd0b5012736022f9189f64b5c97ad7beb374e",
+      "amostras": 31203,
+      "r5": "Código 6680.",
+      "r6": "Código 6680."
+    },
+    {
+      "id": "06-1",
+      "grupo": "repetido",
+      "voz": "Luciana",
+      "ritmo": 225,
+      "esperado": [
+        "6680",
+        "6680"
+      ],
+      "referencia": "Código 6680 código 6680.",
+      "fala": "Código seis seis oito zero código seis seis oito zero.",
+      "sha256": "64f94f6a2a8cecba4535506398d993c534dcdb99fef6b622a7674e4ca4fa7a49",
+      "amostras": 49693,
+      "r5": "Código 6680, código 6680, código 6680.",
+      "r6": "Código 6680 Código 6680"
+    },
+    {
+      "id": "06-2",
+      "grupo": "distinto",
+      "voz": "Luciana",
+      "ritmo": 165,
+      "esperado": [
+        "6680",
+        "0697"
+      ],
+      "referencia": "Código 6680, código 0697.",
+      "fala": "Código seis seis oito zero, código zero seis nove sete.",
+      "sha256": "51bb14204fd16180d3486593cda2e0698d7d068363d28ec2120d0d426c61cd32",
+      "amostras": 67791,
+      "r5": "Código 6680, Código 0697.",
+      "r6": "Código 6680, Código 0697."
+    },
+    {
+      "id": "06-3",
+      "grupo": "contexto",
+      "voz": "Luciana",
+      "ritmo": 165,
+      "esperado": [
+        "6680",
+        "6680"
+      ],
+      "referencia": "Recebi o código 6680, código 6680, com a última mensagem.",
+      "fala": "Recebi o código seis seis oito zero, código seis seis oito zero, com a última mensagem.",
+      "sha256": "4881d45bdf90abc1d32f9b04ff191dce740d9a24a99d630d0a5b80b4e61aaf4f",
+      "amostras": 103119,
+      "r5": "Recebi o código 6680, código 6680, com a última mensagem.",
+      "r6": "Recebi o código 6680, código 6680, com a última mensagem."
+    },
+    {
+      "id": "07-0",
+      "grupo": "unico",
+      "voz": "Joana",
+      "ritmo": 230,
+      "esperado": [
+        "9135"
+      ],
+      "referencia": "Código 9135.",
+      "fala": "Código nove um três cinco.",
+      "sha256": "e8bf28e3a028b085197f95d259800eec5ef474d96193e3bfe05ed6a1a1ae69c3",
+      "amostras": 23410,
+      "r5": "Código 9135.",
+      "r6": "Código 9135."
+    },
+    {
+      "id": "07-1",
+      "grupo": "repetido",
+      "voz": "Joana",
+      "ritmo": 230,
+      "esperado": [
+        "9135",
+        "9135"
+      ],
+      "referencia": "Código 9135 código 9135.",
+      "fala": "Código nove um três cinco código nove um três cinco.",
+      "sha256": "e3300a8f58a8b45560f72eeda334628fbff9d8c5f69ac2c774cf5681fbc68f46",
+      "amostras": 44030,
+      "r5": "Cádigo nave 135, Cádigo nave 135, Cádigo nave 135.",
+      "r6": "Cádigo nave 135, Cádigo nave 135, Cádigo nave 135."
+    },
+    {
+      "id": "07-2",
+      "grupo": "distinto",
+      "voz": "Joana",
+      "ritmo": 230,
+      "esperado": [
+        "9135",
+        "0447"
+      ],
+      "referencia": "Código 9135, código 0447.",
+      "fala": "Código nove um três cinco, código zero quatro quatro sete.",
+      "sha256": "21a8e833e3353592dccc51c9edc1d378bfaf20b868117ca864f881538e4af0f6",
+      "amostras": 54246,
+      "r5": "Código 9135, código 0447.",
+      "r6": "Código 9135, código 0447."
+    },
+    {
+      "id": "07-3",
+      "grupo": "contexto",
+      "voz": "Joana",
+      "ritmo": 230,
+      "esperado": [
+        "9135",
+        "9135"
+      ],
+      "referencia": "Recebi o código 9135, código 9135, com a última mensagem.",
+      "fala": "Recebi o código nove um três cinco, código nove um três cinco, com a última mensagem.",
+      "sha256": "edb98fc34a7e53a0cae509e124ddb8ee4c17c443c024b4a808b88ef48b9914fd",
+      "amostras": 81187,
+      "r5": "Recebi o código 9135, código 9135, com a última mensagem.",
+      "r6": "Recebi o código 9135, código 9135, com a última mensagem."
+    },
+    {
+      "id": "08-0",
+      "grupo": "unico",
+      "voz": "Luciana",
+      "ritmo": 150,
+      "esperado": [
+        "0022"
+      ],
+      "referencia": "Código 0022.",
+      "fala": "Código zero zero dois dois.",
+      "sha256": "9196035fb5e9a7007c247918cd4b0d7bdddfbe993cc42ff1b94a059135b55713",
+      "amostras": 35785,
+      "r5": "Código 0022.",
+      "r6": "Código 0022."
+    },
+    {
+      "id": "08-1",
+      "grupo": "repetido",
+      "voz": "Luciana",
+      "ritmo": 150,
+      "esperado": [
+        "0022",
+        "0022"
+      ],
+      "referencia": "Código 0022, código 0022.",
+      "fala": "Código zero zero dois dois, código zero zero dois dois.",
+      "sha256": "e125e1aff0833fe2b252d9026b2ba9966d01c6cf6654031071cebc75d8d2d919",
+      "amostras": 73300,
+      "r5": "Código 0022, código 0022, código 0022.",
+      "r6": "Código 0022, Código 0022."
+    },
+    {
+      "id": "08-2",
+      "grupo": "distinto",
+      "voz": "Luciana",
+      "ritmo": 150,
+      "esperado": [
+        "0022",
+        "2353"
+      ],
+      "referencia": "Código 0022, código 2353.",
+      "fala": "Código zero zero dois dois, código dois três cinco três.",
+      "sha256": "b038afba643300a7dba1952ed917aeb9ba0c7f727afc706b958ec40a5f0d9282",
+      "amostras": 74229,
+      "r5": "código 0022, código 2353.",
+      "r6": "código 0022, código 2353."
+    },
+    {
+      "id": "08-3",
+      "grupo": "contexto",
+      "voz": "Luciana",
+      "ritmo": 150,
+      "esperado": [
+        "0022",
+        "0022"
+      ],
+      "referencia": "Guarde o código 0022 e depois confirme o código 0022.",
+      "fala": "Guarde o código zero zero dois dois e depois confirme o código zero zero dois dois.",
+      "sha256": "1ff3252788b539ebf857b5b63551c73ad79c7e167c946b87c5462b167a4522be",
+      "amostras": 102151,
+      "r5": "Guarde o código 0022 e depois confirme o código 0022.",
+      "r6": "Guarde o código 0022 e depois confirme o código 0022."
+    },
+    {
+      "id": "09-0",
+      "grupo": "unico",
+      "voz": "Joana",
+      "ritmo": 170,
+      "esperado": [
+        "0376"
+      ],
+      "referencia": "Código 0376.",
+      "fala": "Código zero três sete seis.",
+      "sha256": "911b6799d815a77a899d9a676f40c9bc8e6d1ea5a5af694edd4d5dcbc4e0c5d9",
+      "amostras": 33065,
+      "r5": "Código 0376.",
+      "r6": "Código 0376."
+    },
+    {
+      "id": "09-1",
+      "grupo": "repetido",
+      "voz": "Joana",
+      "ritmo": 170,
+      "esperado": [
+        "0376",
+        "0376"
+      ],
+      "referencia": "Código 0376, código 0376.",
+      "fala": "Código zero três sete seis, código zero três sete seis.",
+      "sha256": "75e94bf7bafbd2f1110326b151488b040022f31ff9d3bfda78381add6b2fd064",
+      "amostras": 66874,
+      "r5": "código 0376 código 0376 código 0376",
+      "r6": "Código 0376, Código 0376."
+    },
+    {
+      "id": "09-2",
+      "grupo": "distinto",
+      "voz": "Joana",
+      "ritmo": 170,
+      "esperado": [
+        "0376",
+        "8267"
+      ],
+      "referencia": "Código 0376, código 8267.",
+      "fala": "Código zero três sete seis, código oito dois seis sete.",
+      "sha256": "7a880bdf32f34616c59ca293554abff6c4c640a4b5a6e4841c0792311618add3",
+      "amostras": 65573,
+      "r5": "Código 0376, código 8267.",
+      "r6": "Código 0376, código 8267."
+    },
+    {
+      "id": "09-3",
+      "grupo": "contexto",
+      "voz": "Joana",
+      "ritmo": 170,
+      "esperado": [
+        "0376",
+        "0376"
+      ],
+      "referencia": "Guarde o código 0376 e depois confirme o código 0376.",
+      "fala": "Guarde o código zero três sete seis e depois confirme o código zero três sete seis.",
+      "sha256": "3aafc0019e7972de5eb7e6084233e12d453550d4a1cb7cefc8a10cb06433bf9c",
+      "amostras": 89311,
+      "r5": "Guardo o código 0376 e depois confirmo o código 0376.",
+      "r6": "Guardo o código 0376 e depois confirmo o código 0376."
+    },
+    {
+      "id": "10-0",
+      "grupo": "unico",
+      "voz": "Luciana",
+      "ritmo": 195,
+      "esperado": [
+        "58495"
+      ],
+      "referencia": "Código 58495.",
+      "fala": "Código cinco oito quatro nove cinco.",
+      "sha256": "506413905d5ce0acc2077fae94a09cfd5641212798f8e8714cb8d7226d475585",
+      "amostras": 39780,
+      "r5": "Código 58495.",
+      "r6": "Código 58495."
+    },
+    {
+      "id": "10-1",
+      "grupo": "repetido",
+      "voz": "Luciana",
+      "ritmo": 230,
+      "esperado": [
+        "58495",
+        "58495"
+      ],
+      "referencia": "Código 58495 código 58495.",
+      "fala": "Código cinco oito quatro nove cinco código cinco oito quatro nove cinco.",
+      "sha256": "468fa1b1c551e4e42f002645eeda6422c8b0f55ea47dc2fbde49865d5c181a5f",
+      "amostras": 67898,
+      "r5": "Código 58495 Código 58495 Código 58495",
+      "r6": "Código 58495 Código 58495"
+    },
+    {
+      "id": "10-2",
+      "grupo": "distinto",
+      "voz": "Luciana",
+      "ritmo": 195,
+      "esperado": [
+        "58495",
+        "08891"
+      ],
+      "referencia": "Código 58495, código 08891.",
+      "fala": "Código cinco oito quatro nove cinco, código zero oito oito nove um.",
+      "sha256": "7136bd13ab6519ecc0559ea29f8e68e11e56fd95a9f7bb27cd70f7f45d72ef96",
+      "amostras": 71909,
+      "r5": "Código 58495, código 08891.",
+      "r6": "Código 58495, código 08891."
+    },
+    {
+      "id": "10-3",
+      "grupo": "contexto",
+      "voz": "Luciana",
+      "ritmo": 195,
+      "esperado": [
+        "58495",
+        "58495"
+      ],
+      "referencia": "Recebi o código 58495, código 58495, com a última mensagem.",
+      "fala": "Recebi o código cinco oito quatro nove cinco, código cinco oito quatro nove cinco, com a última mensagem.",
+      "sha256": "164e57cc7c9023a1acd4c19311d06fdee2544619269c7b7b8f8bdff77b4ab8b4",
+      "amostras": 116325,
+      "r5": "Recebi o código 58495, código 58495, com a última mensagem.",
+      "r6": "Recebi o código 58495, código 58495, com a última mensagem."
+    },
+    {
+      "id": "11-0",
+      "grupo": "unico",
+      "voz": "Joana",
+      "ritmo": 220,
+      "esperado": [
+        "31204"
+      ],
+      "referencia": "Código 31204.",
+      "fala": "Código três um dois zero quatro.",
+      "sha256": "877ba6ace92753b5410ec3b5d55906c028a4ba6e880475d958e1a673c405f689",
+      "amostras": 27497,
+      "r5": "Código 31204.",
+      "r6": "Código 31204."
+    },
+    {
+      "id": "11-1",
+      "grupo": "repetido",
+      "voz": "Joana",
+      "ritmo": 235,
+      "esperado": [
+        "31204",
+        "31204"
+      ],
+      "referencia": "Código 31204 código 31204.",
+      "fala": "Código três um dois zero quatro código três um dois zero quatro.",
+      "sha256": "7e5b265c26490721d839b96aeed615736ed589e6fd4f98b726f30d644e599049",
+      "amostras": 50227,
+      "r5": "Código 312-04, código 312-04, código 312-04.",
+      "r6": "Código 312-04, código 312-04, código 312-04."
+    },
+    {
+      "id": "11-2",
+      "grupo": "distinto",
+      "voz": "Joana",
+      "ritmo": 220,
+      "esperado": [
+        "31204",
+        "03280"
+      ],
+      "referencia": "Código 31204, código 03280.",
+      "fala": "Código três um dois zero quatro, código zero três dois oito zero.",
+      "sha256": "20b48c113e142c9ec773291a560546c6c4a053f71d2d07d5414d1c9b7c9a9861",
+      "amostras": 58519,
+      "r5": "Código 31204, código 03280.",
+      "r6": "Código 31204, código 03280."
+    },
+    {
+      "id": "11-3",
+      "grupo": "contexto",
+      "voz": "Joana",
+      "ritmo": 220,
+      "esperado": [
+        "31204",
+        "31204"
+      ],
+      "referencia": "Recebi o código 31204, código 31204, com a última mensagem.",
+      "fala": "Recebi o código três um dois zero quatro, código três um dois zero quatro, com a última mensagem.",
+      "sha256": "b6610140d5b00abe168d3f054ef8ab5475c401ede82484b71907db41054c449e",
+      "amostras": 89174,
+      "r5": "Recebi o código 31204, código 31204, com a última mensagem.",
+      "r6": "Recebi o código 31204, código 31204, com a última mensagem."
+    },
+    {
+      "id": "12-0",
+      "grupo": "unico",
+      "voz": "Luciana",
+      "ritmo": 185,
+      "esperado": [
+        "07567"
+      ],
+      "referencia": "Código 07567.",
+      "fala": "Código zero sete cinco seis sete.",
+      "sha256": "4d3b294f5c30dfdb693bfbe91b092af42a889da9fce413bfdf26d88644721462",
+      "amostras": 39393,
+      "r5": "Código 07567.",
+      "r6": "Código 07567."
+    },
+    {
+      "id": "12-1",
+      "grupo": "repetido",
+      "voz": "Luciana",
+      "ritmo": 185,
+      "esperado": [
+        "07567",
+        "07567"
+      ],
+      "referencia": "Código 07567, código 07567.",
+      "fala": "Código zero sete cinco seis sete, código zero sete cinco seis sete.",
+      "sha256": "2b29b14265efcbd2b69fa1aa5d353a1aeb5a8a7f90d833517d1c79a0208f7c82",
+      "amostras": 80808,
+      "r5": "código 07567, código 07567.",
+      "r6": "Código 07567, código 07567."
+    },
+    {
+      "id": "12-2",
+      "grupo": "distinto",
+      "voz": "Luciana",
+      "ritmo": 185,
+      "esperado": [
+        "07567",
+        "46743"
+      ],
+      "referencia": "Código 07567, código 46743.",
+      "fala": "Código zero sete cinco seis sete, código quatro seis sete quatro três.",
+      "sha256": "de3f237ca7982a4af7c116a5a62f885f19267ffde593fc9201a343d9e71acd22",
+      "amostras": 84152,
+      "r5": "código 07567, código 46743.",
+      "r6": "código 07567, código 46743."
+    },
+    {
+      "id": "12-3",
+      "grupo": "contexto",
+      "voz": "Luciana",
+      "ritmo": 185,
+      "esperado": [
+        "07567",
+        "07567"
+      ],
+      "referencia": "Guarde o código 07567 e depois confirme o código 07567.",
+      "fala": "Guarde o código zero sete cinco seis sete e depois confirme o código zero sete cinco seis sete.",
+      "sha256": "70c7662fbad8c859df274e3297f10f5532f019c46ad8947d95bde0ea67322fa4",
+      "amostras": 106082,
+      "r5": "Guarde o código 07567 e depois confirme o código 07567.",
+      "r6": "Guarde o código 07567 e depois confirme o código 07567."
+    },
+    {
+      "id": "13-0",
+      "grupo": "unico",
+      "voz": "Joana",
+      "ritmo": 210,
+      "esperado": [
+        "052775"
+      ],
+      "referencia": "Código 052775.",
+      "fala": "Código zero cinco dois sete sete cinco.",
+      "sha256": "ff3b9f1968d0a9d136de896ee40c90350146272d6c21331d02b071aea6036446",
+      "amostras": 38267,
+      "r5": "Código 052775.",
+      "r6": "Código 052775."
+    },
+    {
+      "id": "13-1",
+      "grupo": "repetido",
+      "voz": "Joana",
+      "ritmo": 210,
+      "esperado": [
+        "052775",
+        "052775"
+      ],
+      "referencia": "Código 052775, código 052775.",
+      "fala": "Código zero cinco dois sete sete cinco, código zero cinco dois sete sete cinco.",
+      "sha256": "22ce3a691c44062e006783637cb54f37d3c651f56b221680e04dd6d2ae5b4555",
+      "amostras": 79691,
+      "r5": "Código 052775, código 052775.",
+      "r6": "Código 052775, código 052775."
+    },
+    {
+      "id": "13-2",
+      "grupo": "distinto",
+      "voz": "Joana",
+      "ritmo": 210,
+      "esperado": [
+        "052775",
+        "733373"
+      ],
+      "referencia": "Código 052775, código 733373.",
+      "fala": "Código zero cinco dois sete sete cinco, código sete três três três sete três.",
+      "sha256": "14837d61f3e83189eefa682d12b952c8e3570151c79cc30873f004f8de241690",
+      "amostras": 78577,
+      "r5": "código 052775, código 733373. Código 733373.",
+      "r6": "código 052775, código 733373. Código 733373."
+    },
+    {
+      "id": "13-3",
+      "grupo": "contexto",
+      "voz": "Joana",
+      "ritmo": 210,
+      "esperado": [
+        "052775",
+        "052775"
+      ],
+      "referencia": "Guarde o código 052775 e depois confirme o código 052775.",
+      "fala": "Guarde o código zero cinco dois sete sete cinco e depois confirme o código zero cinco dois sete sete cinco.",
+      "sha256": "89375adc4fdae80fcfce5559010fa944d4e99b76903b3c26949266038d26e43d",
+      "amostras": 99182,
+      "r5": "Guardo o código 052775 e depois confirmo o código 052775.",
+      "r6": "Guardo o código 052775 e depois confirmo o código 052775."
+    },
+    {
+      "id": "14-0",
+      "grupo": "unico",
+      "voz": "Luciana",
+      "ritmo": 165,
+      "esperado": [
+        "938856"
+      ],
+      "referencia": "Código 938856.",
+      "fala": "Código nove três oito oito cinco seis.",
+      "sha256": "c5f273e09689f9a67808d2eaac50e5c45f77483612d824343e26789d2be27a4c",
+      "amostras": 47357,
+      "r5": "Código 938856.",
+      "r6": "Código 938856."
+    },
+    {
+      "id": "14-1",
+      "grupo": "repetido",
+      "voz": "Luciana",
+      "ritmo": 235,
+      "esperado": [
+        "938856",
+        "938856"
+      ],
+      "referencia": "Código 938856 código 938856.",
+      "fala": "Código nove três oito oito cinco seis código nove três oito oito cinco seis.",
+      "sha256": "d99b6efd31fa895c7fb9235929541ba30f5c6d6d088eee323e24dd28616e887a",
+      "amostras": 70707,
+      "r5": "Código 938856 Código 938856 Código 938856",
+      "r6": "Código 938856 Código 938856"
+    },
+    {
+      "id": "14-2",
+      "grupo": "distinto",
+      "voz": "Luciana",
+      "ritmo": 165,
+      "esperado": [
+        "938856",
+        "073275"
+      ],
+      "referencia": "Código 938856, código 073275.",
+      "fala": "Código nove três oito oito cinco seis, código zero sete três dois sete cinco.",
+      "sha256": "5d2507682873452394433588b17760dc80dd9623ecc359eb1b88935ec2150610",
+      "amostras": 94161,
+      "r5": "Código 938856, código 073275.",
+      "r6": "Código 938856, código 073275."
+    },
+    {
+      "id": "14-3",
+      "grupo": "contexto",
+      "voz": "Luciana",
+      "ritmo": 165,
+      "esperado": [
+        "938856",
+        "938856"
+      ],
+      "referencia": "Recebi o código 938856, código 938856, com a última mensagem.",
+      "fala": "Recebi o código nove três oito oito cinco seis, código nove três oito oito cinco seis, com a última mensagem.",
+      "sha256": "5b477ba0a09c5ed3cdfe25ef105097bf41ae7f9a8740c02fd8c2d5ed60fe00bd",
+      "amostras": 132469,
+      "r5": "Recebi o código 938856, código 938856, com a última mensagem.",
+      "r6": "Recebi o código 938856, código 938856, com a última mensagem."
+    },
+    {
+      "id": "15-0",
+      "grupo": "unico",
+      "voz": "Joana",
+      "ritmo": 230,
+      "esperado": [
+        "440702"
+      ],
+      "referencia": "Código 440702.",
+      "fala": "Código quatro quatro zero sete zero dois.",
+      "sha256": "6b61003f0825ebf63b5fcd8296c5eae807658c26a2f549182c82d9ccfd9c5afe",
+      "amostras": 36971,
+      "r5": "Código 440702.",
+      "r6": "Código 440702."
+    },
+    {
+      "id": "15-1",
+      "grupo": "repetido",
+      "voz": "Joana",
+      "ritmo": 225,
+      "esperado": [
+        "440702",
+        "440702"
+      ],
+      "referencia": "Código 440702 código 440702.",
+      "fala": "Código quatro quatro zero sete zero dois código quatro quatro zero sete zero dois.",
+      "sha256": "9a5b2b2ee66dd9390ad34b400483048e3070223c210dcafa501f860726693504",
+      "amostras": 70222,
+      "r5": "Código 440702 Código 440702 Código 440702 Código 440702",
+      "r6": "Código 440702 Código 440702"
+    },
+    {
+      "id": "15-2",
+      "grupo": "distinto",
+      "voz": "Joana",
+      "ritmo": 230,
+      "esperado": [
+        "440702",
+        "058013"
+      ],
+      "referencia": "Código 440702, código 058013.",
+      "fala": "Código quatro quatro zero sete zero dois, código zero cinco oito zero um três.",
+      "sha256": "e6887cce7d737c8dcf1a080c4f34ada2d35353ae64fc9fc308aec14dd1fa517c",
+      "amostras": 71894,
+      "r5": "Código 440702, código 058013.",
+      "r6": "Código 440702, código 058013."
+    },
+    {
+      "id": "15-3",
+      "grupo": "contexto",
+      "voz": "Joana",
+      "ritmo": 230,
+      "esperado": [
+        "440702",
+        "440702"
+      ],
+      "referencia": "Recebi o código 440702, código 440702, com a última mensagem.",
+      "fala": "Recebi o código quatro quatro zero sete zero dois, código quatro quatro zero sete zero dois, com a última mensagem.",
+      "sha256": "2a120ab11a000b0f5b0ae5512f0e02d8221ed4fbafdb118db1cb7d917612bc6e",
+      "amostras": 107193,
+      "r5": "Recebi o código 440702, código 440702, com a última mensagem.",
+      "r6": "Recebi o código 440702, código 440702, com a última mensagem."
+    }
+  ]
+}

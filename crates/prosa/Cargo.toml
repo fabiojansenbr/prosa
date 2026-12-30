@@ -19,6 +19,8 @@ required-features = ["cli"]
 default = ["custom-protocol"]
 # Comando leve à parte, para os pacotes Linux; ver src/bin/prosa-cli.rs.
 cli = []
+# Ensaio de bancada, fora dos pacotes normais.
+ensaio-microfones = []
 # Sem isto o Tauri procura a interface no servidor de desenvolvimento.
 custom-protocol = ["tauri/custom-protocol"]
 
@@ -33,6 +35,7 @@ base64 = "0.23.1"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 cpal = { version = "0.18", features = ["pulseaudio"] }
 dirs = "6"
+flate2 = "1"
 interprocess = "2.4"
 prosa-core.workspace = true
 prosa-i18n.workspace = true
@@ -45,6 +48,8 @@ tauri = { version = "2.13", features = ["image-png", "macos-private-api", "tray-
 tauri-plugin-dialog = "2.9"
 tauri-plugin-updater = "2"
 tempfile = "3"
+# O 0.1.0 do crates.io é GPL-3.0-or-later. Este commit é o primeiro com a licença Apache-2.0.
+tinyasr = { git = "https://github.com/dkaraush/tinyasr", rev = "c2e03f26442ab2e4b9e14c3919a85eede2f86d84" }
 
 [target.'cfg(unix)'.dependencies]
 signal-hook = "0.3"
@@ -57,9 +62,14 @@ sha2 = "0.10"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 keyring = { version = "3", features = ["apple-native"] }
+libc = "0.2"
 objc2 = "0.6"
 objc2-app-kit = "0.3"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem"] }
+windows-sys = { version = "0.61", features = [
+    "Win32_Storage_FileSystem",
+    "Win32_System_ProcessStatus",
+    "Win32_System_Threading",
+] }
 keyring = { version = "3", features = ["windows-native"] }

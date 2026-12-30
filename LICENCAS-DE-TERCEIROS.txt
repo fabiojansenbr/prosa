@@ -443,6 +443,7 @@ thiserror-impl 2.0.24 · MIT OR Apache-2.0 · https://github.com/dtolnay/thiserr
 time 0.3.55 · MIT OR Apache-2.0 · https://github.com/time-rs/time
 time-core 0.1.9 · MIT OR Apache-2.0 · https://github.com/time-rs/time
 time-macros 0.2.32 · MIT OR Apache-2.0 · https://github.com/time-rs/time
+tinyasr 0.1.0 · Apache-2.0 · https://github.com/dkaraush/tinyasr
 tinystr 0.8.5 · Unicode-3.0 · https://github.com/unicode-org/icu4x
 tinyvec 1.13.3 · Zlib OR Apache-2.0 OR MIT · https://github.com/Lokathor/tinyvec
 tokio 1.55.0 · MIT · https://github.com/tokio-rs/tokio
@@ -4790,7 +4791,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-cpal 0.18.2, embed_plist 1.2.2, rustls-platform-verifier 0.7.1, serialize-to-javascript 0.1.2, serialize-to-javascript-impl 0.1.2, siphasher 1.0.6, static_assertions 1.1.0, sys-locale 0.3.2, tinyvec 1.13.3, ureq 3.6.0, ureq-proto 0.7.2, utf8_iter 1.1.0, utf_types 1.0.0, zeroize 1.9.2, zeroize_derive 1.5.0
+cpal 0.18.2, embed_plist 1.2.2, rustls-platform-verifier 0.7.1, serialize-to-javascript 0.1.2, serialize-to-javascript-impl 0.1.2, siphasher 1.0.6, static_assertions 1.1.0, sys-locale 0.3.2, tinyasr 0.1.0, tinyvec 1.13.3, ureq 3.6.0, ureq-proto 0.7.2, utf8_iter 1.1.0, utf_types 1.0.0, zeroize 1.9.2, zeroize_derive 1.5.0
 ================================================================================
 
 Apache License

@@ -53,6 +53,8 @@ pub fn default_model(kind: SttKind) -> &'static str {
     }
 }
 
+pub use prosa_local::Recognition;
+
 /// Bloqueia até a transcrição terminar. `cancel` é observado durante a espera.
 pub fn transcribe(
     cfg: &SttConfig,
@@ -60,7 +62,7 @@ pub fn transcribe(
     req: &Request,
     cancel: &AtomicBool,
 ) -> Result<String> {
-    transcribe_at(cfg, key, req, cancel, None, false)
+    transcribe_at(cfg, key, req, cancel, None, false).map(|r| r.text)
 }
 
 /// Repetir pelo Histórico permite uma leitura local mais demorada.
@@ -70,7 +72,17 @@ pub fn retranscribe(
     req: &Request,
     cancel: &AtomicBool,
 ) -> Result<String> {
-    transcribe_at(cfg, key, req, cancel, None, true)
+    transcribe_at(cfg, key, req, cancel, None, true).map(|r| r.text)
+}
+
+pub fn recognize(
+    cfg: &SttConfig,
+    key: Option<&str>,
+    req: &Request,
+    cancel: &AtomicBool,
+    replay: bool,
+) -> Result<Recognition> {
+    transcribe_at(cfg, key, req, cancel, None, replay)
 }
 
 fn transcribe_at(
@@ -80,7 +92,7 @@ fn transcribe_at(
     cancel: &AtomicBool,
     base: Option<&str>,
     replay: bool,
-) -> Result<String> {
+) -> Result<Recognition> {
     if req.wav.len() <= WAV_HEADER {
         return Err(Error::NoSpeech);
     }
@@ -93,8 +105,9 @@ fn transcribe_at(
     if cfg.kind == SttKind::Local {
         check(cancel)?;
         let pcm = audio::decode_wav(req.wav).ok_or(Error::Internal)?;
-        let text = local::transcribe(cfg, &pcm, &hints, &languages, cancel, replay)?;
-        return finish(&text, &hints);
+        let mut result = local::transcribe(cfg, &pcm, &hints, &languages, cancel, replay)?;
+        result.text = finish(&result.text, &hints)?;
+        return Ok(result);
     }
 
     let name = provider_name(cfg.kind);
@@ -161,7 +174,10 @@ fn transcribe_at(
     if parts.is_empty() {
         return Err(Error::NoSpeech);
     }
-    Ok(parts.join(" "))
+    Ok(Recognition {
+        text: parts.join(" "),
+        weak_terms: vec![],
+    })
 }
 
 fn provider_name(kind: SttKind) -> &'static str {
@@ -208,7 +224,7 @@ fn custom_base(raw: &str) -> Result<String> {
 
 /// Uma linha por termo, sem os caracteres que fazem a OpenAI e a ElevenLabs
 /// recusarem o pedido inteiro.
-fn clean_hints(hints: &[String]) -> Vec<String> {
+pub fn clean_hints(hints: &[String]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for hint in hints {
         let plain = hint.replace(['<', '>', '{', '}', '[', ']', '\\'], " ");
@@ -819,7 +835,17 @@ fn is_silence_artifact(text: &str) -> bool {
 
 /// O texto que já veio pronto da gravação, com as mesmas conferências de `transcribe`.
 pub fn finish_live(live: local::Live, words: &[String], cancel: &AtomicBool) -> Result<String> {
-    finish(&live.finish(cancel)?, &clean_hints(words))
+    finish_live_with_terms(live, words, cancel).map(|r| r.text)
+}
+
+pub fn finish_live_with_terms(
+    live: local::Live,
+    words: &[String],
+    cancel: &AtomicBool,
+) -> Result<Recognition> {
+    let mut result = live.finish_with_terms(cancel)?;
+    result.text = finish(&result.text, &clean_hints(words))?;
+    Ok(result)
 }
 
 #[cfg(test)]
@@ -913,7 +939,7 @@ mod tests {
             languages: &languages,
         };
         let cancel = AtomicBool::new(false);
-        transcribe_at(cfg, Some("chave-secreta"), &req, &cancel, Some(base), false)
+        transcribe_at(cfg, Some("chave-secreta"), &req, &cancel, Some(base), false).map(|r| r.text)
     }
 
     fn one(
@@ -1211,7 +1237,7 @@ mod tests {
         let cancel = AtomicBool::new(false);
         let cfg = config(SttKind::Groq);
         let out = transcribe_at(&cfg, Some("k"), &req, &cancel, Some(&base), false);
-        assert_eq!(out.unwrap(), "primeira parte fim");
+        assert_eq!(out.unwrap().text, "primeira parte fim");
         assert!(server
             .join()
             .unwrap()

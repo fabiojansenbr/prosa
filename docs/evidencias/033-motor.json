@@ -1,0 +1,175 @@
+{
+  "modelo_sha256": "49c8fb02b65e6049d5fa6c04f81f53b867b5ec9540406812c643f177317f779f",
+  "avaliador_sha256": {
+    "R14": "4edddff09dfb267d5e90bf55326ebe37e88242e379425a2d5a8d83f9c48d1579",
+    "R15": "e6c6b48217aa3a475f02070f0653fcb684e3b535e952eec80f15ed83f444ed6d"
+  },
+  "cpu": {
+    "modelo": "ggml-small-q8_0.bin",
+    "pcm_sha256": "0df8e803ffbedcf127d9863afa506348e883a7591dc268df6f938acd7c5627ca",
+    "duracao_s": 101.4,
+    "execucoes": [
+      {
+        "versao": "R14",
+        "cpu_s_por_min": 30.683173964497037,
+        "texto_sha256": "53d7576a722c63604b85c420ac0ecf647ee0e068d635246dcdece2fd9f6da8a2"
+      },
+      {
+        "versao": "R15",
+        "cpu_s_por_min": 29.69052840236686,
+        "texto_sha256": "53d7576a722c63604b85c420ac0ecf647ee0e068d635246dcdece2fd9f6da8a2"
+      },
+      {
+        "versao": "R15",
+        "cpu_s_por_min": 28.272335502958597,
+        "texto_sha256": "53d7576a722c63604b85c420ac0ecf647ee0e068d635246dcdece2fd9f6da8a2"
+      },
+      {
+        "versao": "R14",
+        "cpu_s_por_min": 28.02329526627218,
+        "texto_sha256": "53d7576a722c63604b85c420ac0ecf647ee0e068d635246dcdece2fd9f6da8a2"
+      },
+      {
+        "versao": "R15",
+        "cpu_s_por_min": 27.648755029585793,
+        "texto_sha256": "53d7576a722c63604b85c420ac0ecf647ee0e068d635246dcdece2fd9f6da8a2"
+      },
+      {
+        "versao": "R14",
+        "cpu_s_por_min": 27.424306508875734,
+        "texto_sha256": "53d7576a722c63604b85c420ac0ecf647ee0e068d635246dcdece2fd9f6da8a2"
+      },
+      {
+        "versao": "R14",
+        "cpu_s_por_min": 28.08802544378699,
+        "texto_sha256": "53d7576a722c63604b85c420ac0ecf647ee0e068d635246dcdece2fd9f6da8a2"
+      },
+      {
+        "versao": "R15",
+        "cpu_s_por_min": 27.964224852071013,
+        "texto_sha256": "53d7576a722c63604b85c420ac0ecf647ee0e068d635246dcdece2fd9f6da8a2"
+      }
+    ],
+    "media_cpu_s_por_min": {
+      "R14": 28.554700295857984,
+      "R15": 28.393960946745565
+    },
+    "reducao_percentual": 0.5629173041460156
+  },
+  "metal": {
+    "sha256_lote": "45a94718b14b6d15aba9159ee7461be9d06170bc12f47792955c885a2ab240b0",
+    "pares": 105,
+    "diferencas": 0,
+    "sha256_textos": {
+      "R14": "e0d4368f72d1c34e7e090ef2c8e5f351c74e7c7d4549d01c6cab7bfa9f9ea23f",
+      "R15": "e0d4368f72d1c34e7e090ef2c8e5f351c74e7c7d4549d01c6cab7bfa9f9ea23f"
+    },
+    "controles_com_texto": 0,
+    "original": {
+      "audios": 52,
+      "palavras": 257,
+      "erros": 69,
+      "vazios": 2,
+      "indevidos": 0,
+      "nomes": 10,
+      "técnicos": 2
+    },
+    "ruído": {
+      "audios": 52,
+      "palavras": 257,
+      "erros": 113,
+      "vazios": 6,
+      "indevidos": 0,
+      "nomes": 6,
+      "técnicos": 1
+    }
+  },
+  "metal_com_dicas": {
+    "sha256_lote": "45a94718b14b6d15aba9159ee7461be9d06170bc12f47792955c885a2ab240b0",
+    "pares": 105,
+    "diferencas": 0,
+    "sha256_textos": {
+      "R14": "5add29dc1e445754cd9d7d47bcb1d5e188e9fe571bd49791d3d40e8520ec38d7",
+      "R15": "5add29dc1e445754cd9d7d47bcb1d5e188e9fe571bd49791d3d40e8520ec38d7"
+    },
+    "grafia": {
+      "original": {
+        "termos": 20,
+        "acertos": 16,
+        "literais": 15,
+        "nomes": 11,
+        "técnicos": 4
+      },
+      "ruído": {
+        "termos": 20,
+        "acertos": 15,
+        "literais": 13,
+        "nomes": 9,
+        "técnicos": 4
+      }
+    },
+    "controles_com_texto": 0,
+    "original": {
+      "audios": 52,
+      "palavras": 257,
+      "erros": 61,
+      "vazios": 1,
+      "indevidos": 0,
+      "nomes": 11,
+      "técnicos": 5
+    },
+    "ruído": {
+      "audios": 52,
+      "palavras": 257,
+      "erros": 104,
+      "vazios": 5,
+      "indevidos": 0,
+      "nomes": 10,
+      "técnicos": 5
+    }
+  },
+  "metal_repetir_com_dicas": {
+    "sha256_lote": "45a94718b14b6d15aba9159ee7461be9d06170bc12f47792955c885a2ab240b0",
+    "pares": 105,
+    "diferencas": 0,
+    "sha256_textos": {
+      "R14": "de9866be839ee1388c9608303d6a68ab792057c18cbd5183caa7bc021d9c52cc",
+      "R15": "de9866be839ee1388c9608303d6a68ab792057c18cbd5183caa7bc021d9c52cc"
+    },
+    "grafia": {
+      "original": {
+        "termos": 20,
+        "acertos": 16,
+        "literais": 16,
+        "nomes": 9,
+        "técnicos": 7
+      },
+      "ruído": {
+        "termos": 20,
+        "acertos": 14,
+        "literais": 14,
+        "nomes": 9,
+        "técnicos": 5
+      }
+    },
+    "controles_com_texto": 0,
+    "original": {
+      "audios": 52,
+      "palavras": 257,
+      "erros": 57,
+      "vazios": 1,
+      "indevidos": 1,
+      "nomes": 9,
+      "técnicos": 7
+    },
+    "ruído": {
+      "audios": 52,
+      "palavras": 257,
+      "erros": 98,
+      "vazios": 5,
+      "indevidos": 2,
+      "nomes": 9,
+      "técnicos": 5
+    }
+  }
+}

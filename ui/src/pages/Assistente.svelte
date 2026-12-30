@@ -1,12 +1,15 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { invoke } from '@tauri-apps/api/core'
-  import AssistantSpeech from '../components/AssistantSpeech.svelte'
+  import AssistantSource from '../components/AssistantSource.svelte'
+  import AssistantSpeech, { remember, remembered, transcriptionLabel } from '../components/AssistantSpeech.svelte'
   import { motor } from '../lib/motor.svelte'
   import AssistantReview from '../components/AssistantReview.svelte'
+  import AssistantAnswer from '../components/AssistantAnswer.svelte'
   import AssistantLibrary from '../components/AssistantLibrary.svelte'
+  import AssistantTranscript from '../components/AssistantTranscript.svelte'
   import { Assistant, type Saved } from '../lib/assistente.svelte'
-  import { remember, recall, isClaude, origin, localOllama, sessionAI, external, roles, choice, type Choices, type Mode, type Role, autoOutput, outputLabel, withTranslations, type Device, type Preview } from '../lib/assistant'
+  import { rememberOptions, recallOptions, isClaude, origin, localOllama, sessionAI, external, roles, choice, type Choices, type Mode, type Role, selectedOutput, withTranslations, latestSystem, type Device, type Preview } from '../lib/assistant'
   import { isExposed, parseServer } from '../lib/address'
   import { LLM, needsKey, providerName } from '../lib/providers'
   import { app } from '../lib/app.svelte'
@@ -20,13 +23,15 @@
   const s = $derived(session.status)
   let devices = $state<Device[]>([])
   let selection = $state('')
-  const detected = $derived(autoOutput(devices))
-  const output = $derived(selection ? devices.find(d => d.id === selection)?.id : detected?.id)
+  let byApp = $state(false)
+  let supportsApps = $state(false)
+  const output = $derived(selectedOutput(devices, byApp, selection))
   let target = $state('')
-  let speech = $state({model:localStorage.getItem('assistant.whisper.model') || '',device:localStorage.getItem('assistant.whisper.device') || 'auto',language:'',terms:''})
+  let speech = $state({model:localStorage.getItem('assistant.whisper.model') || '',device:localStorage.getItem('assistant.whisper.device') || 'auto',language:'',terms:'',instant:remembered()})
   $effect(()=>{
     localStorage.setItem('assistant.whisper.model',speech.model)
     localStorage.setItem('assistant.whisper.device',speech.device)
+    remember(speech.instant)
   })
   let saveOpen = $state(false)
   let extrasOpen = $state(false)
@@ -83,13 +88,16 @@
   let note = $state('')
   let confirmDiscard = $state(false)
   let recalled = false
-  // A saída da última escuta pode ter sido desconectada. Nesse caso, volta ao automático.
+  // A saída da última escuta pode ter sido desconectada. Nesse caso, volta ao automático ou, por aplicativo, pede outra escolha.
   let checkOutput = false
   function restore() {
-    const last = recall(config.llm)
+    const last = recallOptions(config.llm)
     if (!last) { voices = audio = mic = automatic = false; return }
     recalled = checkOutput = true
-    ;({ meeting, mic, automatic, discreet, voices, audio, days, target, modes } = last)
+    if (byApp !== last.byApp) { devices = []; loaded = false }
+    ;({ meeting, mic, automatic, discreet, voices, audio, days, target, modes, byApp } = last)
+    // A lista de aplicativos não diz se há suporte. Sem isto, a caixa para voltar ao sistema inteiro some.
+    if (byApp) supportsApps = true
     selection = last.output
     speech.language = last.language
   }
@@ -196,11 +204,11 @@
   }
   async function start() {
     if (!intelligence || !output || unavailableModel || missingKey) return
-    const options = { meeting, mic, automatic, discreet, voices, audio, days, output: selection, language: speech.language, target, modes: { ...modes } }
+    const options = { meeting, mic, automatic, discreet, voices, audio, days, byApp, output: selection, language: speech.language, target, modes: { ...modes } }
     const started = session.act({ start: { speech, archive: {title, group, days, audio, voices}, intelligence, target: modes.translation === 'off' ? '' : target, output, meeting, mic, automatic, discreet } })
     resetConsent()
     await started
-    if (!session.failure) remember(options)
+    if (!session.failure) rememberOptions(options)
   }
   async function leave(remove: boolean) {
     await session.act(remove ? 'discard' : 'close')
@@ -214,22 +222,43 @@
   }
   const data = $derived(session.content)
   const card = $derived(data.card)
-  const lines = $derived(withTranslations(data).sort((a,b) => b.at - a.at))
-  const latest = $derived(lines.find(l => l.kind === 'system')?.text ?? '')
+  const lines = $derived(withTranslations(data))
+  const latest = $derived(latestSystem(data.lines))
+  function consult(text: string) {
+    question = text
+    void session.act({ suggest: { question } })
+  }
   let loaded = $state(false)
   let refreshing = false
+  function changeMode(enabled: boolean) {
+    byApp = enabled
+    selection = ''
+    devices = []
+    loaded = false
+    void refresh()
+  }
   async function refresh() {
-    if (refreshing || (s && s.phase !== 'idle')) return
+    if (refreshing || (s && s.phase !== 'idle') || library || reopening) return
     refreshing = true
+    const applications = byApp
     try {
-      devices = await invoke<Device[]>('assistant_outputs')
-      loaded = true
-      if (checkOutput && devices.length) {
-        checkOutput = false
-        if (!devices.some(d => d.id === selection)) selection = ''
+      const list = await invoke<Device[]>('assistant_outputs', { applications })
+      if (applications === byApp) {
+        if (!applications) supportsApps = list.some(d => d.id === 'sck')
+        devices = list
+        loaded = true
+        if (checkOutput && devices.length) {
+          checkOutput = false
+          if (!devices.some(d => d.id === selection)) selection = ''
+        }
       }
-    } catch (e) { session.failure = String(e) }
-    finally { refreshing = false }
+    } catch (e) {
+      devices = []
+      session.failure = String(e)
+    } finally {
+      refreshing = false
+      if (applications !== byApp) void refresh()
+    }
   }
   onMount(() => {
     restore()
@@ -289,20 +318,7 @@
       </button>
     </div>
     <article class="pilha">
-    <div class="linha">
-      <label for="output">{t('Saída de áudio')}</label>
-      <select id="output" bind:value={selection} disabled={!devices.length} class="cresce">
-        <option value="">{t('Automático')} · {detected ? outputLabel(detected) : t('Escolha uma saída')}</option>
-        {#if selection && !output}<option value={selection}>{t('Saída desconectada')}</option>{/if}
-        {#each devices as d (d.id)}
-          <option value={d.id} title={d.name}>{outputLabel(d)}{d.active ? ' · ' + t('Em uso') : d.preferred ? ' · ' + t('Padrão do sistema') : ''}</option>
-        {/each}
-      </select>
-      <button class="texto" onclick={refresh}>{t('Atualizar')}</button>
-    </div>
-    {#if devices.length && !output}<small>{t('Selecione a saída que você está ouvindo.')}</small>{/if}
-    {#if loaded && !devices.length}<p role="alert">{t('Nenhuma saída compatível encontrada.')}</p>{/if}
-    <p class="fraco">{t('Outros aplicativos e notificações também podem ser ouvidos. Avise os participantes e obtenha autorização antes de iniciar.')}</p>
+    <AssistantSource {devices} {supportsApps} {byApp} bind:selection {loaded} {changeMode} {refresh} />
     {#if meeting}
       <label class="linha"><input type="checkbox" bind:checked={mic} />{t('Incluir meu microfone')}</label>
       {#if mic}<p class="erro miudo">{t('Silenciar a chamada não silencia o Prosa. Use fones e desligue o microfone aqui quando necessário.')}</p>{/if}
@@ -321,7 +337,7 @@
     {#if !reopening && config.stt.kind==='local'}
       <article class="pilha">
         <h2>{t('Transcrição')}</h2>
-        <AssistantSpeech bind:speech />
+        <AssistantSpeech bind:speech live />
       </article>
     {/if}
     {#if !reopening && config.stt.kind !== 'local'}
@@ -484,7 +500,7 @@
     </article>
   {:else if s}
     {#if data.recognition}
-      <small>{t('Transcrição')} · {motor.status?.models.find(m=>m.id===data.recognition?.split(' · ')[0])?.name || 'Whisper'}{data.device ? ' · ' + (data.device==='cpu' ? t('Processador') : data.device.replace(/^[a-z]+:/,'')) : ''}</small>
+      <small>{transcriptionLabel(data, motor.status?.models ?? [])}</small>
     {/if}
     <details class="rotas"><summary>{t('IA por tarefa')}</summary>
     {#each roles as role}
@@ -523,7 +539,7 @@
         <select id="live-language" value={s.target} onchange={e => session.act({ translate: { target: e.currentTarget.value } })}>{@render languages()}</select>
       </div>
     {/if}
-    {#if s.translating}<small>{t('Traduzindo…')}</small>{/if}
+    {#if s.translating && s.phase === 'review'}<small>{t('Traduzindo…')}</small>{/if}
     {#if s.translation_error}<p class="erro">{s.translation_error} · {t('A tradução foi interrompida. Confira a IA e selecione o idioma novamente.')}</p>{/if}
     {#if confirmDiscard}
       <div class="linha">
@@ -555,18 +571,11 @@
     {#if card?.question}
       <article class="resposta">
         <h2>{card.question}</h2>
-        <p aria-live="polite">{card.pending ? t('Consultando fontes…') : card.answer}</p>
-        {#if card.hits.length}
+        <div aria-live="polite">
           {#key card.question}
-            <details>
-              <summary>{t('Ver fontes')} ({card.hits.length})</summary>
-              {#each card.hits as hit}
-                <small>{hit.path} · {s.project ? hit.first + '–' + hit.last : clock(hit.first * 1000)}</small>
-                <pre>{hit.body}</pre>
-              {/each}
-            </details>
+            <AssistantAnswer reply={card} project={s.project} />
           {/key}
-        {/if}
+        </div>
         {#if card.answer}
           <div class="linha">
             <button class="texto" onclick={() => app.copy(card.answer)}>{t('Copiar')}</button>
@@ -590,24 +599,7 @@
         </div>
       </article>
     {/if}
-    <article>
-      <h2>{t('Transcrição')}</h2>
-      {#if s.partial}<p class="fraco escrita">{s.partial}</p>{/if}
-      <div class="lista">
-        {#each lines as line}
-          <p><small>{clock(line.at)} · {origin(line)}</small> {line.text}
-            {#if (s.can_suggest || s.project) && line.kind !== 'pause' && s.phase === 'listening'}
-              <button class="texto miudo" onclick={() => { question = line.text; void session.act({ suggest: { question } }) }}>{t('Consultar')}</button>
-            {/if}
-          </p>
-          {#if line.translation}
-            <p class="traducao" lang={line.translation.lang}><small>{line.translation.lang}</small> {line.translation.text}</p>
-          {/if}
-        {:else}
-          <p class="fraco">{t('Ainda não há falas confirmadas.')}</p>
-        {/each}
-      </div>
-    </article>
+    <AssistantTranscript {lines} partial={s.partial} target={s.target} listening={s.phase === 'listening'} consult={(s.can_suggest || s.project) && s.phase === 'listening' ? consult : undefined} />
     {/if}
   {/if}
 </div>
@@ -641,11 +633,9 @@
   article { background: var(--folha); border: 1px solid var(--pauta); border-radius: 8px; padding: 1rem; }
   article p { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: .6rem; }
   small { color: var(--tinta-3); font-variant-numeric: tabular-nums; margin-right: .4rem; }
-  .traducao { border-left: 2px solid var(--acafrao); padding-left: .65rem; }
   .tarefa label { min-width: 9rem; }
   .tarefa select { min-width: 0; width: 10rem; }
   .atalhos { flex-wrap: wrap; }
-  #output { min-width: 0; }
   .resposta { border-left: 4px solid var(--acafrao); }
   summary { cursor: pointer; overflow-wrap: anywhere; margin-top: .5rem; }
   pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 12rem; overflow: auto; font-size: .86rem; }

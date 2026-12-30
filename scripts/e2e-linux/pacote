@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# Testa o pacote já compilado em contêiner descartável. Ver README.md.
+set -euo pipefail
+imagem=${IMAGEM:-prosa-sway-x86:local}
+etapa=${ETAPA:-essencial}
+case "$etapa" in
+    essencial|diagnostico-eintr|regressao-eintr|bandeja) modelo=base ;;
+    comandos|protecao) modelo=small ;;
+    latencia)
+        modelo=${MODELO_LATENCIA:-base}
+        [[ $modelo == base || $modelo == small || $modelo == large-v3-turbo ]] || exit 2 ;;
+    *) echo "Etapa desconhecida" >&2; exit 2 ;;
+esac
+pacote=${1:?Informe o arquivo do pacote local de confiança}
+modelos=$(cd "${2:?Informe a pasta dos modelos}" && pwd)
+clips=$(cd "${3:?Informe a pasta dos clipes}" && pwd)
+saida=${4:?Informe uma nova pasta de resultados}
+[[ -f $pacote && $imagem != -* ]]
+teste=/src/scripts/e2e-linux
+opcoes=(--pull=never -d --init --platform linux/amd64 --network=none)
+if [[ $etapa != bandeja ]]; then
+    [[ -s $modelos/ggml-$modelo-q8_0.bin ]]
+    opcoes+=(-v "$clips:/clips:ro" -v "$modelos/ggml-$modelo-q8_0.bin:/models/ggml-$modelo-q8_0.bin:ro")
+fi
+if [[ -n ${CPUS_TESTE:-} ]]; then opcoes+=(--cpuset-cpus "$CPUS_TESTE"); fi
+# A imagem já contém as dependências. Apenas arquivos de teste entram no contêiner.
+mkdir "$saida"
+nome=$(docker run "${opcoes[@]}" \
+    -v "$(cd "$(dirname "$0")" && pwd):$teste:ro" "$imagem" sleep infinity)
+# shellcheck disable=SC2329
+limpar() {
+    local status=$?
+    docker cp "$nome:/work/saida/." "$saida" || status=1
+    docker rm -fv "$nome" || status=1
+    if [[ ! -s $saida/resultados.jsonl ]]; then
+        echo "Faltam os resultados do ensaio" >&2
+        exit 1
+    fi
+    exit "$status"
+}
+trap limpar EXIT
+docker cp "$pacote" "$nome:/tmp/prosa.pkg.tar.zst"
+docker exec "$nome" bash -ec '
+    test "$(uname -m)" = x86_64
+    test ! -e /dev/snd && test ! -e /dev/dri || exit 1
+    cat /sys/fs/cgroup/cpuset.cpus.effective
+    sha256sum /tmp/prosa.pkg.tar.zst
+    pacman -U --noconfirm /tmp/prosa.pkg.tar.zst
+    pacman -Qk prosa
+    ln -s /usr/bin/prosa /target/release/prosa-cli
+    ln -s /usr/lib/prosa/prosa /target/release/prosa
+    /target/release/prosa-cli --version
+    /target/release/prosa --version
+' | tee "$saida/instalacao.log"
+docker exec -d -u dev -e ETAPA="$etapa" "$nome" dbus-run-session -- bash "$teste/sessao.sh"
+docker exec -u dev -e ETAPA="$etapa" -e MODELO_LATENCIA="$modelo" \
+    -e THREADS_TESTE="${THREADS_TESTE:-0}" "$nome" bash -ec '
+    if [[ $ETAPA == diagnostico-eintr ]]; then
+        echo "Controle com espera alterada, fora da validação do pacote" >&2
+        cc -Wall -Wextra -Werror -shared -fPIC -o /work/eintr.so /src/scripts/e2e-linux/eintr.c -ldl
+    fi
+    for i in {1..300}; do test -s ambiente && break; sleep .2; done
+    test -s ambiente
+    set -a; source ambiente
+    if [[ $ETAPA == regressao-eintr ]]; then
+        exec python -B -u /src/scripts/e2e-linux/regressao_eintr.py
+    elif [[ $ETAPA == bandeja ]]; then
+        exec python -B -u /src/scripts/e2e-linux/bandeja.py
+    elif [[ $ETAPA == protecao ]]; then
+        exec python -B -u /src/scripts/e2e-linux/protecao.py
+    fi
+    python -B -u /src/scripts/e2e-linux/teste.py "$ETAPA"
+'

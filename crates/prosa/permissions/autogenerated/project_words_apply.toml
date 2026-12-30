@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-project-words-apply"
+description = "Enables the project_words_apply command without any pre-configured scope."
+commands.allow = ["project_words_apply"]
+
+[[permission]]
+identifier = "deny-project-words-apply"
+description = "Denies the project_words_apply command without any pre-configured scope."
+commands.deny = ["project_words_apply"]

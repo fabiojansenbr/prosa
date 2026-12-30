@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Prosa • Comparação local. Não instala ou substitui o aplicativo.
+set -euo pipefail
+umask 077
+hash=@SHA256@
+fail() { echo "Prosa • $*" >&2; exit 1; }
+[[ $EUID != 0 ]] || fail 'Execute na sua conta, sem sudo.'
+[[ $(uname -sm) == 'Linux x86_64' ]] || fail 'Este arquivo é para Omarchy x86_64.'
+[[ $# -le 1 ]] || fail 'O único argumento opcional é o arquivo Whisper.'
+[[ -t 0 && -t 1 ]] || fail 'Use um terminal interativo.'
+stage=$(mktemp -d)
+trap 'rm -rf -- "$stage"' EXIT
+line=$(awk '/^# PROSA_PAYLOAD$/ { print NR+1; exit }' "$0")
+[[ $line ]] || fail 'Pacote ausente.'
+tail -n +"$line" -- "$0" > "$stage/archive"
+(cd "$stage" && printf '%s  archive\n' "$hash" | sha256sum --check --status) ||
+    fail 'O arquivo está incompleto ou foi alterado.'
+tar -xzf "$stage/archive" --no-same-owner -C "$stage"
+unset PROSA_HOME
+"$stage/prosa" --ensaio-microfones "$@"
+exit 0
+# PROSA_PAYLOAD

@@ -1,6 +1,11 @@
 //! Fala um arquivo ao motor em tempo real e mede quanto o texto final demora.
 //!
+//!     cargo run --release --example medir -- --dispositivos
 //!     cargo run --release --example medir -- MODELO.bin AUDIO.wav [opções]
+//!
+//! A primeira forma lista os identificadores em JSON. Cada medida exige o mesmo
+//! aparelho do início ao fim. Erro ou troca de dispositivo interrompe o lote.
+//! Descarte as linhas parciais se o processo terminar com erro.
 //!
 //! `--aparelho auto|cpu|ID` · `--soltar MS`: silêncio entre a última palavra e soltar a tecla ·
 //! `--vezes N` · `--threads N` · `--idioma pt,en` (vazio detecta) · `--palavras "Kauê, Hyprland"` ·
@@ -121,8 +126,28 @@ fn memory() -> f64 {
     f64::NAN
 }
 
-fn main() {
+// A escolha explícita do aplicativo admite outras placas e CPU em caso de
+// falha. No ensaio isso invalidaria a medição do dispositivo solicitado.
+fn check_device(expected: &str, actual: &str, fallback: bool) -> Result<(), String> {
+    if fallback {
+        return Err(format!("O motor recorreu a outro dispositivo ({actual})"));
+    }
+    if expected != "auto" && expected != actual {
+        return Err(format!("Aparelho solicitado {expected}, em uso {actual}"));
+    }
+    Ok(())
+}
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    if env::args().skip(1).eq(["--dispositivos"]) {
+        let ids: Vec<_> = prosa_local::devices().into_iter().map(|d| d.id).collect();
+        println!("{}", serde_json::to_string(&ids)?);
+        return Ok(());
+    }
     let args = Args::read();
+    if args.get("dispositivos").is_some() {
+        return Err("Use --dispositivos sem outros argumentos".into());
+    }
     let [model, audios @ ..] = &args.files[..] else {
         println!("uso: medir MODELO.bin AUDIO.wav [opções]\n\nAparelhos deste computador:");
         for d in prosa_local::devices() {
@@ -130,20 +155,25 @@ fn main() {
             let (free, total) = (gb(d.memory_free), gb(d.memory_total));
             println!("  {} ({}), {free:.1} de {total:.1} GB livres", d.id, d.name);
         }
-        return;
+        return Ok(());
     };
+    let expected = args.get("aparelho").unwrap_or("auto").trim();
+    if expected.is_empty() {
+        return Err("Falta o identificador do aparelho".into());
+    }
     let options = Options {
-        device: DeviceChoice::parse(args.get("aparelho").unwrap_or_default()),
+        device: DeviceChoice::parse(expected),
         threads: args.number("threads", 0) as usize,
         ..Options::default()
     };
     let started = Instant::now();
-    let engine = Engine::load(model.as_ref(), options).unwrap_or_else(|e| panic!("{e}"));
+    let engine = Engine::load(model.as_ref(), options)?;
     let opened = started.elapsed();
     let started = Instant::now();
-    let speed = engine.warm_up().unwrap_or_else(|e| panic!("{e}"));
+    let speed = engine.warm_up()?;
     let warmed = started.elapsed();
     let device = engine.device();
+    check_device(expected, &device.id, engine.is_fallback())?;
     let name = model.rsplit(['/', '\\']).next().unwrap_or(model);
     println!(
         "{name} em {} ({:?}); abrir {} ms, aquecer {} ms, 5 s de fala {} ms, memória {:.0} MB",
@@ -170,7 +200,8 @@ fn main() {
             let partial = args
                 .get("parcial")
                 .map(|_| Box::new(|text: &str| println!("  ... {text}")) as OnPartial);
-            let stream = engine.start_stream(&dictation, partial).unwrap();
+            check_device(&device.id, &engine.device().id, engine.is_fallback())?;
+            let stream = engine.start_stream(&dictation, partial)?;
             let start = Instant::now();
             let mut slowest = Duration::ZERO;
             for (i, block) in pcm.chunks(BLOCK).enumerate() {
@@ -183,7 +214,9 @@ fn main() {
             let asked = Instant::now();
             let text = stream.finish(&AtomicBool::new(false));
             let ms = asked.elapsed().as_secs_f64() * 1e3;
-            let text = text.unwrap_or_else(|e| format!("[{e}]"));
+            let text = text.map_err(|err| format!("{path}: {err}"))?;
+            let actual = engine.device();
+            check_device(&device.id, &actual.id, engine.is_fallback())?;
             let seconds = spoken as f64 / RATE as f64;
             println!(
                 "{seconds:5.1} s de fala · fim até o texto {ms:4.0} ms · carga {:.1} · push {} µs · {text}",
@@ -192,11 +225,11 @@ fn main() {
             );
             if let Some(log) = args.get("json") {
                 let line = serde_json::json!({
-                    "modelo": name, "aparelho": device.id, "arquivo": path, "fala_s": seconds,
+                    "modelo": name, "aparelho": actual.id, "arquivo": path, "fala_s": seconds,
                     "ms": ms, "soltar_ms": release, "carga": load(), "texto": text,
                 });
                 let file = fs::OpenOptions::new().create(true).append(true).open(log);
-                writeln!(file.unwrap(), "{line}").unwrap();
+                writeln!(file?, "{line}")?;
             }
             times.push(ms);
         }
@@ -210,5 +243,30 @@ fn main() {
             memory(),
             engine.device().id,
         );
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn require_the_specific_device_even_among_identical_cards() {
+        let id = "vulkan:Placa de vídeo #2";
+        assert!(check_device(id, id, false).is_ok());
+        assert!(check_device(id, "vulkan:Placa de vídeo", false).is_err());
+        assert!(check_device(id, "cpu", false).is_err());
+        assert!(check_device("cpu", id, false).is_err());
+    }
+
+    #[test]
+    fn reject_fallback_and_changes_after_automatic_selection() {
+        let id = "metal:Apple M2";
+        assert!(check_device("auto", id, false).is_ok());
+        assert!(check_device("auto", "cpu", false).is_ok());
+        assert!(check_device("auto", "cpu", true).is_err());
+        assert!(check_device("cpu", "cpu", true).is_err());
+        assert!(check_device(id, "cpu", false).is_err());
     }
 }

@@ -1,0 +1,68 @@
+{
+  "com_compilacoes": {
+    "duracao_s": 101.4,
+    "pcm_sha256": "0df8e803ffbedcf127d9863afa506348e883a7591dc268df6f938acd7c5627ca",
+    "modelo": "ggml-small-q8_0.bin",
+    "execucoes": {
+      "antes": [
+        {
+          "cpu_s_por_min": 28.92702840236686,
+          "texto_sha256": "53d7576a722c63604b85c420ac0ecf647ee0e068d635246dcdece2fd9f6da8a2"
+        },
+        {
+          "cpu_s_por_min": 29.500242603550298,
+          "texto_sha256": "53d7576a722c63604b85c420ac0ecf647ee0e068d635246dcdece2fd9f6da8a2"
+        }
+      ],
+      "depois": [
+        {
+          "cpu_s_por_min": 31.98380355029586,
+          "texto_sha256": "53d7576a722c63604b85c420ac0ecf647ee0e068d635246dcdece2fd9f6da8a2"
+        },
+        {
+          "cpu_s_por_min": 31.830933727810653,
+          "texto_sha256": "53d7576a722c63604b85c420ac0ecf647ee0e068d635246dcdece2fd9f6da8a2"
+        }
+      ]
+    },
+    "media_cpu_s_por_min": {
+      "antes": 29.21363550295858,
+      "depois": 31.907368639053256
+    },
+    "textos_identicos": true,
+    "reducao_percentual": -9.220807645874363
+  },
+  "sem_compilacoes": {
+    "duracao_s": 101.4,
+    "pcm_sha256": "0df8e803ffbedcf127d9863afa506348e883a7591dc268df6f938acd7c5627ca",
+    "modelo": "ggml-small-q8_0.bin",
+    "execucoes": {
+      "antes": [
+        {
+          "cpu_s_por_min": 28.995126627218934,
+          "texto_sha256": "53d7576a722c63604b85c420ac0ecf647ee0e068d635246dcdece2fd9f6da8a2"
+        },
+        {
+          "cpu_s_por_min": 28.258897041420123,
+          "texto_sha256": "53d7576a722c63604b85c420ac0ecf647ee0e068d635246dcdece2fd9f6da8a2"
+        }
+      ],
+      "depois": [
+        {
+          "cpu_s_por_min": 28.432739053254437,
+          "texto_sha256": "53d7576a722c63604b85c420ac0ecf647ee0e068d635246dcdece2fd9f6da8a2"
+        },
+        {
+          "cpu_s_por_min": 28.432659763313602,
+          "texto_sha256": "53d7576a722c63604b85c420ac0ecf647ee0e068d635246dcdece2fd9f6da8a2"
+        }
+      ]
+    },
+    "media_cpu_s_por_min": {
+      "antes": 28.62701183431953,
+      "depois": 28.43269940828402
+    },
+    "textos_identicos": true,
+    "reducao_percentual": 0.678772996497512
+  }
+}

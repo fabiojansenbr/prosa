@@ -1,0 +1,346 @@
+{
+  "ambiente": "Arch Linux x86_64 emulado via Rosetta",
+  "pacote": "prosa-0.3.1-1-x86_64.pkg.tar.zst",
+  "sha256_pacote": "c6feede98488e2971faf063e27047c09c843fd288cec3ff63e058bf9d360a2ce",
+  "rodadas": [
+    {
+      "etapa": "comandos",
+      "servidor": "PipeWire",
+      "controle": null,
+      "modelo": "small-q8_0",
+      "cpus": "0-3",
+      "threads": 2,
+      "sha256_jsonl": "27f83fe5a9033620665dceb87a397c163000256ba832791c8f6b4bf326d266ab",
+      "casos": [
+        {
+          "caso": "editar",
+          "passou": true
+        },
+        {
+          "caso": "desfazer",
+          "passou": true
+        },
+        {
+          "caso": "troca-selecao",
+          "passou": true
+        },
+        {
+          "caso": "troca-janela",
+          "passou": true
+        },
+        {
+          "caso": "troca-campo",
+          "passou": true
+        },
+        {
+          "caso": "atalho-terminal",
+          "passou": true
+        },
+        {
+          "caso": "atalho-texto",
+          "passou": true
+        }
+      ]
+    },
+    {
+      "etapa": "essencial",
+      "servidor": "PipeWire",
+      "controle": null,
+      "modelo": "base-q8_0",
+      "cpus": "0-5",
+      "threads": 2,
+      "sha256_jsonl": "f056d1679926c666d1255a84e40f3493a538e2ff1dae85c9e07033d4e8372f27",
+      "casos": [
+        {
+          "caso": "gtk",
+          "passou": true
+        },
+        {
+          "caso": "foot",
+          "passou": false,
+          "motivo": "sem sucesso no histórico"
+        },
+        {
+          "caso": "tecla",
+          "passou": true
+        },
+        {
+          "caso": "troca-janela",
+          "passou": false,
+          "motivo": "parou antes de soltar F8"
+        },
+        {
+          "caso": "atalho",
+          "passou": true
+        },
+        {
+          "caso": "cancelar",
+          "passou": false,
+          "motivo": "captura interrompida antes do cancelamento"
+        },
+        {
+          "caso": "silencio",
+          "passou": true
+        },
+        {
+          "caso": "ruido",
+          "passou": true
+        },
+        {
+          "caso": "cauda",
+          "passou": false,
+          "motivo": "o áudio guardado perdeu mais de 250 ms"
+        },
+        {
+          "caso": "restaurar",
+          "passou": false,
+          "motivo": "sem sucesso no histórico"
+        },
+        {
+          "caso": "sem-placa",
+          "passou": true
+        }
+      ],
+      "wav_normal_s": 2.36,
+      "wav_pausa_s": 3.62
+    },
+    {
+      "etapa": "essencial",
+      "servidor": "PulseAudio",
+      "controle": null,
+      "modelo": "base-q8_0",
+      "cpus": "5-7",
+      "threads": 2,
+      "sha256_jsonl": "8c2370529f0c189bd8286ebcbdadab27fc2ae526900ebb200b546e24ae571689",
+      "casos": [
+        {
+          "caso": "gtk",
+          "passou": true
+        },
+        {
+          "caso": "foot",
+          "passou": false,
+          "motivo": "sem sucesso no histórico"
+        },
+        {
+          "caso": "tecla",
+          "passou": true
+        },
+        {
+          "caso": "troca-janela",
+          "passou": false,
+          "motivo": "parou antes de soltar F8"
+        },
+        {
+          "caso": "atalho",
+          "passou": true
+        },
+        {
+          "caso": "cancelar",
+          "passou": false,
+          "motivo": "captura interrompida antes do cancelamento"
+        },
+        {
+          "caso": "silencio",
+          "passou": true
+        },
+        {
+          "caso": "ruido",
+          "passou": true
+        },
+        {
+          "caso": "cauda",
+          "passou": false,
+          "motivo": "sem sucesso no histórico"
+        },
+        {
+          "caso": "restaurar",
+          "passou": false,
+          "motivo": "não silenciou"
+        },
+        {
+          "caso": "sem-placa",
+          "passou": true
+        }
+      ]
+    },
+    {
+      "etapa": "essencial",
+      "servidor": "PipeWire",
+      "controle": "silêncio contínuo",
+      "modelo": "base-q8_0",
+      "cpus": "4-7",
+      "threads": 2,
+      "sha256_jsonl": "83c044f5503e7fd18053947d14814943dbe6c7c90a60b341d3878dd617ccebf9",
+      "casos": [
+        {
+          "caso": "gtk",
+          "passou": true
+        },
+        {
+          "caso": "foot",
+          "passou": false,
+          "motivo": "sem sucesso no histórico"
+        },
+        {
+          "caso": "tecla",
+          "passou": true
+        },
+        {
+          "caso": "troca-janela",
+          "passou": false,
+          "motivo": "parou antes de soltar F8"
+        },
+        {
+          "caso": "atalho",
+          "passou": false,
+          "motivo": "sem sucesso no histórico"
+        },
+        {
+          "caso": "cancelar",
+          "passou": true
+        },
+        {
+          "caso": "silencio",
+          "passou": false,
+          "motivo": "sem mensagem"
+        },
+        {
+          "caso": "ruido",
+          "passou": true
+        },
+        {
+          "caso": "cauda",
+          "passou": false,
+          "motivo": "sem sucesso no histórico"
+        },
+        {
+          "caso": "restaurar",
+          "passou": false,
+          "motivo": "sem sucesso no histórico"
+        },
+        {
+          "caso": "sem-placa",
+          "passou": false,
+          "motivo": "sem sucesso no histórico"
+        }
+      ]
+    },
+    {
+      "etapa": "essencial",
+      "servidor": "PipeWire",
+      "controle": "EINTR experimental",
+      "modelo": "base-q8_0",
+      "cpus": "0-5",
+      "threads": 2,
+      "sha256_jsonl": "20d83582c2aad07194a2b14ce61ee4ba686c9878fd499734345ce579d97a6b73",
+      "casos": [
+        {
+          "caso": "gtk",
+          "passou": true
+        },
+        {
+          "caso": "foot",
+          "passou": true
+        },
+        {
+          "caso": "tecla",
+          "passou": true
+        },
+        {
+          "caso": "troca-janela",
+          "passou": true
+        },
+        {
+          "caso": "atalho",
+          "passou": true
+        },
+        {
+          "caso": "cancelar",
+          "passou": true
+        },
+        {
+          "caso": "silencio",
+          "passou": true
+        },
+        {
+          "caso": "ruido",
+          "passou": true
+        },
+        {
+          "caso": "cauda",
+          "passou": true
+        },
+        {
+          "caso": "restaurar",
+          "passou": true
+        },
+        {
+          "caso": "sem-placa",
+          "passou": true
+        }
+      ],
+      "wav_normal_s": 3.78,
+      "wav_pausa_s": 3.78,
+      "interrupcoes_registradas": 175
+    },
+    {
+      "etapa": "diagnostico-eintr",
+      "servidor": "PipeWire",
+      "controle": "EINTR do roteiro",
+      "modelo": "base-q8_0",
+      "cpus": "0-5",
+      "threads": 2,
+      "sha256_jsonl": "d3fb6374d49171321e30548acb0249136da405cdb847f376ffb7a064d5a768be",
+      "casos": [
+        {
+          "caso": "gtk",
+          "passou": true
+        },
+        {
+          "caso": "foot",
+          "passou": true
+        },
+        {
+          "caso": "tecla",
+          "passou": true
+        },
+        {
+          "caso": "troca-janela",
+          "passou": true
+        },
+        {
+          "caso": "atalho",
+          "passou": true
+        },
+        {
+          "caso": "cancelar",
+          "passou": true
+        },
+        {
+          "caso": "silencio",
+          "passou": true
+        },
+        {
+          "caso": "ruido",
+          "passou": true
+        },
+        {
+          "caso": "cauda",
+          "passou": true
+        },
+        {
+          "caso": "restaurar",
+          "passou": true
+        },
+        {
+          "caso": "sem-placa",
+          "passou": true
+        }
+      ],
+      "wav_normal_s": 3.62,
+      "wav_pausa_s": 3.78,
+      "interrupcoes_registradas": 178
+    }
+  ]
+}

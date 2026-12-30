@@ -3,7 +3,7 @@
 use crate::keys::{Feed, Key};
 use prosa_core::{
     config::Shortcuts,
-    platform::{Delivery, HotkeyEvent, Permissions, Platform, Target},
+    platform::{Delivery, EditField, HotkeyEvent, Permissions, Platform, Target},
     Error, Result,
 };
 use prosa_i18n::{nt, t};
@@ -38,8 +38,8 @@ use windows::{
             },
             DataExchange::{
                 CloseClipboard, EmptyClipboard, EnumClipboardFormats, GetClipboardData,
-                GetClipboardSequenceNumber, OpenClipboard, RegisterClipboardFormatW,
-                SetClipboardData,
+                GetClipboardOwner, GetClipboardSequenceNumber, OpenClipboard,
+                RegisterClipboardFormatW, SetClipboardData,
             },
             Memory::{GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock, GMEM_MOVEABLE},
             Registry::{
@@ -68,13 +68,13 @@ use windows::{
             },
             Shell::ShellExecuteW,
             WindowsAndMessaging::{
-                CallNextHookEx, DispatchMessageW, EnumChildWindows, GetClassNameW,
-                GetForegroundWindow, GetWindowTextW, GetWindowThreadProcessId,
+                CallNextHookEx, CreateWindowExW, DestroyWindow, DispatchMessageW, EnumChildWindows,
+                GetClassNameW, GetForegroundWindow, GetWindowTextW, GetWindowThreadProcessId,
                 MsgWaitForMultipleObjectsEx, PeekMessageW, PostThreadMessageW, SetWindowsHookExW,
-                UnhookWindowsHookEx, HC_ACTION, KBDLLHOOKSTRUCT, LLKHF_EXTENDED, LLKHF_INJECTED,
-                LLKHF_UP, LLMHF_INJECTED, MSG, MSLLHOOKSTRUCT, MWMO_INPUTAVAILABLE, PM_NOREMOVE,
-                PM_REMOVE, QS_ALLINPUT, SW_SHOWNORMAL, WH_KEYBOARD_LL, WH_MOUSE_LL, WM_MBUTTONDOWN,
-                WM_MBUTTONUP, WM_QUIT, WM_XBUTTONDOWN, WM_XBUTTONUP,
+                UnhookWindowsHookEx, HC_ACTION, HWND_MESSAGE, KBDLLHOOKSTRUCT, LLKHF_EXTENDED,
+                LLKHF_INJECTED, LLKHF_UP, LLMHF_INJECTED, MSG, MSLLHOOKSTRUCT, MWMO_INPUTAVAILABLE,
+                PM_NOREMOVE, PM_REMOVE, QS_ALLINPUT, SW_SHOWNORMAL, WH_KEYBOARD_LL, WH_MOUSE_LL,
+                WM_MBUTTONDOWN, WM_MBUTTONUP, WM_QUIT, WM_XBUTTONDOWN, WM_XBUTTONUP,
             },
         },
     },
@@ -164,6 +164,49 @@ impl Platform for Windows {
         }))
     }
 
+    fn editing_field(&self, target: &Target) -> Option<EditField> {
+        if target.terminal
+            || target.editable == Some(false)
+            || target.app.is_empty()
+            || target.id.is_empty()
+        {
+            return None;
+        }
+        let target = target.clone();
+        on_com_thread(move || unsafe {
+            let window = GetForegroundWindow();
+            if window.is_invalid() || window_id(window) != target.id {
+                return None;
+            }
+            let pid = content_process(window);
+            if pid == 0 || process_name(pid)? != target.app {
+                return None;
+            }
+            let (automation, element) = focused_element()?;
+            let id = editing_id(&automation, &element, window, pid)?;
+            let pattern = element
+                .GetCurrentPatternAs::<IUIAutomationTextPattern>(UIA_TextPatternId)
+                .ok()?;
+            let (start, selected) = editing_range(&pattern)?;
+            // O provedor pode demorar. Confirme o intervalo e o foco depois da leitura.
+            let (next_start, next_text) = editing_range(&pattern)?;
+            let focused = automation.GetFocusedElement().ok()?;
+            if next_start != start
+                || next_text != selected
+                || editing_id(&automation, &focused, window, pid)? != id
+                || content_process(window) != pid
+                || GetForegroundWindow() != window
+            {
+                return None;
+            }
+            Some(EditField {
+                id,
+                start,
+                selected,
+            })
+        })
+    }
+
     fn field_text(&self, target: &Target) -> Result<Option<String>> {
         if window_id(unsafe { GetForegroundWindow() }) != target.id {
             return Ok(None);
@@ -174,7 +217,13 @@ impl Platform for Windows {
         }))
     }
 
-    fn insert(&self, target: &Target, text: &str, cancel: &AtomicBool) -> Result<Delivery> {
+    fn insert_checked(
+        &self,
+        target: &Target,
+        text: &str,
+        cancel: &AtomicBool,
+        expected: Option<&prosa_core::platform::EditField>,
+    ) -> Result<Delivery> {
         let refuse = |why: &str| Ok(Delivery::NotDelivered(why.into()));
         let window =
             || Some(unsafe { GetForegroundWindow() }).filter(|w| window_id(*w) == target.id);
@@ -187,7 +236,10 @@ impl Platform for Windows {
             return refuse(t!("o app foi aberto como administrador"));
         }
         let obstacle = || {
-            let why = on_com_thread(|| focused_element().and_then(|(_, e)| refusal(&e)));
+            let why =
+                on_com_thread(|| focused_element().and_then(|(_, e)| refusal(&e))).or_else(|| {
+                    (!self.field_matches(target, expected)).then(|| prosa_i18n::text(LOST_FOCUS))
+                });
             // Por último: ler o campo pode demorar, e a janela pode mudar enquanto isso.
             window().map_or(Some(prosa_i18n::text(LOST_FOCUS)), |_| why)
         };
@@ -574,6 +626,159 @@ fn editable(element: &IUIAutomationElement) -> Option<bool> {
     }
 }
 
+/// Só o campo focado pode fornecer o intervalo. Os pais servem apenas para localizar o HWND.
+fn editing_id(
+    automation: &IUIAutomation2,
+    element: &IUIAutomationElement,
+    window: HWND,
+    pid: u32,
+) -> Option<String> {
+    use windows::Win32::UI::WindowsAndMessaging::{GetAncestor, GA_ROOT};
+    unsafe {
+        if u32::try_from(element.CurrentProcessId().ok()?).ok()? != pid
+            || !element.CurrentHasKeyboardFocus().ok()?.as_bool()
+            || !element.CurrentIsEnabled().ok()?.as_bool()
+            || element.CurrentIsPassword().ok()?.as_bool()
+            || editable(element) != Some(true)
+        {
+            return None;
+        }
+        let walker = automation.RawViewWalker().ok()?;
+        let mut current = element.clone();
+        for _ in 0..32 {
+            let hwnd = current.CurrentNativeWindowHandle().ok()?;
+            if !hwnd.is_invalid() {
+                if GetAncestor(hwnd, GA_ROOT) != window || GetForegroundWindow() != window {
+                    return None;
+                }
+                return runtime_id(element, pid);
+            }
+            current = walker.GetParentElement(&current).ok()?;
+        }
+        None
+    }
+}
+
+fn runtime_id(element: &IUIAutomationElement, pid: u32) -> Option<String> {
+    use windows::{
+        core::HRESULT,
+        Win32::System::{
+            Com::SAFEARRAY,
+            Variant::{VARENUM, VT_I4},
+        },
+    };
+    // O crate usa Com sem a feature Ole. O SAFEARRAY devolvido por GetRuntimeId é nosso.
+    #[link(name = "oleaut32")]
+    unsafe extern "system" {
+        fn SafeArrayDestroy(array: *mut SAFEARRAY) -> HRESULT;
+        fn SafeArrayGetVartype(array: *const SAFEARRAY, vt: *mut VARENUM) -> HRESULT;
+        fn SafeArrayGetElement(array: *mut SAFEARRAY, index: *const i32, out: *mut i32) -> HRESULT;
+    }
+    struct RuntimeId(*mut SAFEARRAY);
+    impl Drop for RuntimeId {
+        fn drop(&mut self) {
+            let _ = unsafe { SafeArrayDestroy(self.0) };
+        }
+    }
+    unsafe {
+        let raw = element.GetRuntimeId().ok()?;
+        let array = raw.as_ref()?;
+        let _owner = RuntimeId(raw);
+        // UIA entrega um vetor de inteiros de 32 bits. Não aceite identificadores parciais.
+        let mut vt = VARENUM::default();
+        if SafeArrayGetVartype(raw, &mut vt).is_err()
+            || vt != VT_I4
+            || array.cDims != 1
+            || array.cbElements != 4
+        {
+            return None;
+        }
+        let bounds = array.rgsabound[0];
+        runtime_key(pid, bounds.lLbound, bounds.cElements, |index| {
+            let mut part = 0;
+            SafeArrayGetElement(raw, &index, &mut part)
+                .is_ok()
+                .then_some(part)
+        })
+    }
+}
+
+fn runtime_key(
+    pid: u32,
+    first: i32,
+    count: u32,
+    mut read: impl FnMut(i32) -> Option<i32>,
+) -> Option<String> {
+    if !(1..=128).contains(&count) {
+        return None;
+    }
+    let parts = (0..count)
+        .map(|i| read(first.checked_add(i as i32)?))
+        .collect::<Option<Vec<_>>>()?;
+    Some(format!("{pid}:{parts:?}"))
+}
+
+const MAX_EDIT_UNITS: usize = 32_768;
+
+fn editing_text(order: i32, text: &[u16]) -> Option<String> {
+    // Um intervalo não vazio sem texto (ex.: objeto incorporado) não é um cursor.
+    if order > 0
+        || (order == 0) != text.is_empty()
+        || text.len() > MAX_EDIT_UNITS
+        || text.contains(&0)
+    {
+        return None;
+    }
+    String::from_utf16(text).ok()
+}
+
+fn editing_range(pattern: &IUIAutomationTextPattern) -> Option<(usize, String)> {
+    use windows::Win32::UI::Accessibility::{
+        SupportedTextSelection_Multiple, SupportedTextSelection_Single,
+        TextPatternRangeEndpoint_End as end, TextPatternRangeEndpoint_Start as start,
+        TextUnit_Character,
+    };
+    const MAX_OFFSET: i32 = 1_000_000;
+    unsafe {
+        let support = pattern.SupportedTextSelection().ok()?;
+        if support != SupportedTextSelection_Single && support != SupportedTextSelection_Multiple {
+            return None;
+        }
+        let ranges = pattern.GetSelection().ok()?;
+        if ranges.Length().ok()? != 1 {
+            return None;
+        }
+        let range = ranges.GetElement(0).ok()?;
+        let order = range.CompareEndpoints(start, &range, end).ok()?;
+        let text = range.GetText(MAX_EDIT_UNITS as i32 + 1).ok()?;
+        let selected = editing_text(order, &text)?;
+
+        // CompareEndpoints só garante o sinal. Conte unidades UIA em uma cópia, sem ler o
+        // prefixo do documento, e exija que a volta chegue exatamente à seleção original.
+        let doc = pattern.DocumentRange().ok()?;
+        let probe = range.Clone().ok()?;
+        let moved = probe
+            .MoveEndpointByUnit(start, TextUnit_Character, -MAX_OFFSET)
+            .ok()?;
+        let offset = moved.checked_neg()?;
+        if !(0..=MAX_OFFSET).contains(&offset)
+            || probe.CompareEndpoints(start, &doc, start).ok()? != 0
+        {
+            return None;
+        }
+        if (offset > 0
+            && probe
+                .MoveEndpointByUnit(start, TextUnit_Character, offset)
+                .ok()?
+                != offset)
+            || !probe.Compare(&range).ok()?.as_bool()
+        {
+            return None;
+        }
+        Some((offset as usize, selected))
+    }
+}
+
 fn field_text(element: &IUIAutomationElement) -> Option<String> {
     /// Folga sobre o que `learned_words` aceita comparar.
     const MAX_CHARS: i32 = 60_000;
@@ -625,23 +830,64 @@ fn clipboard_error(e: windows::core::Error) -> Error {
     Error::Insert(t!("área de transferência ({motivo})", motivo = e.message()))
 }
 
-struct Clipboard;
+// Com um HWND nulo, EmptyClipboard deixa a área sem dono e SetClipboardData
+// pode falhar. A janela só recebe mensagens, sem aparecer ou tomar o foco.
+struct ClipboardWindow(HWND);
 
-impl Clipboard {
+impl ClipboardWindow {
+    fn new() -> Result<Self> {
+        unsafe {
+            CreateWindowExW(
+                Default::default(),
+                w!("STATIC"),
+                w!(""),
+                Default::default(),
+                0,
+                0,
+                0,
+                0,
+                Some(HWND_MESSAGE),
+                None,
+                None,
+                None,
+            )
+        }
+        .map(Self)
+        .map_err(clipboard_error)
+    }
+
     /// Outro programa pode estar com ela aberta por um instante.
-    fn open() -> Result<Self> {
+    fn open(&self) -> Result<Clipboard<'_>> {
         let deadline = Instant::now() + Duration::from_millis(400);
         loop {
-            match unsafe { OpenClipboard(None) } {
-                Ok(()) => return Ok(Self),
+            match unsafe { OpenClipboard(Some(self.0)) } {
+                Ok(()) => return Ok(Clipboard { _window: self }),
                 Err(e) if Instant::now() >= deadline => return Err(clipboard_error(e)),
                 Err(_) => thread::sleep(Duration::from_millis(15)),
             }
         }
     }
+
+    fn still_ours(&self, sequence: u32) -> bool {
+        unsafe {
+            sequence != 0
+                && GetClipboardOwner().ok() == Some(self.0)
+                && GetClipboardSequenceNumber() == sequence
+        }
+    }
 }
 
-impl Drop for Clipboard {
+impl Drop for ClipboardWindow {
+    fn drop(&mut self) {
+        let _ = unsafe { DestroyWindow(self.0) };
+    }
+}
+
+struct Clipboard<'a> {
+    _window: &'a ClipboardWindow,
+}
+
+impl Drop for Clipboard<'_> {
     fn drop(&mut self) {
         let _ = unsafe { CloseClipboard() };
     }
@@ -715,16 +961,21 @@ fn put(format: u32, data: &[u8]) -> Result<()> {
 }
 
 fn replace_clipboard(text: &str) -> Result<()> {
-    let _open = Clipboard::open()?;
+    let window = ClipboardWindow::new()?;
+    let _open = window.open()?;
     unsafe { EmptyClipboard() }.map_err(clipboard_error)?;
     put(CF_UNICODETEXT, &utf16_bytes(text))
 }
 
 /// Põe `text` na área de transferência, executa `paste` e devolve o conteúdo anterior, a
 /// menos que alguém tenha copiado outra coisa nesse meio-tempo.
-fn borrow_clipboard<T>(text: &str, paste: impl FnOnce() -> Result<T>) -> Result<T> {
+fn borrow_clipboard<T>(
+    text: &str,
+    paste: impl FnOnce(&dyn Fn() -> bool) -> Result<T>,
+) -> Result<T> {
+    let window = ClipboardWindow::new()?;
     let (saved, filled) = {
-        let _open = Clipboard::open()?;
+        let _open = window.open()?;
         let saved = save();
         unsafe { EmptyClipboard() }.map_err(clipboard_error)?;
         // Fora do histórico (Win+V) e da sincronização entre aparelhos.
@@ -740,14 +991,19 @@ fn borrow_clipboard<T>(text: &str, paste: impl FnOnce() -> Result<T>) -> Result<
         }
         (saved, put(CF_UNICODETEXT, &utf16_bytes(text)))
     };
-    let ours = unsafe { GetClipboardSequenceNumber() };
-    let result = filled.and_then(|()| paste());
-    if unsafe { GetClipboardSequenceNumber() } == ours {
-        // O texto já foi entregue ou recusado; não conseguir devolver não muda isso.
-        if let Ok(_open) = Clipboard::open() {
-            let _ = unsafe { EmptyClipboard() };
-            for (format, data) in saved {
-                let _ = put(format, &data);
+    // Depois de fechar, o Windows pode ter sintetizado formatos adicionais.
+    // Uma cópia feita por outro aplicativo nesse intervalo já terá outro dono.
+    let sequence = unsafe { GetClipboardSequenceNumber() };
+    let ours = || window.still_ours(sequence);
+    let result = filled.and_then(|()| paste(&ours));
+    if ours() {
+        // Abrir pode levar até 400 ms. Conferir de novo sob exclusão mútua
+        // antes de apagar qualquer coisa que possa ter sido copiada na espera.
+        if let Ok(_open) = window.open() {
+            if ours() && unsafe { EmptyClipboard() }.is_ok() {
+                for (format, data) in saved {
+                    let _ = put(format, &data);
+                }
             }
         }
     }
@@ -768,9 +1024,10 @@ fn deliver(
         (why, false) => Ok(why),
     };
     let problem = match check()? {
-        None => borrow_clipboard(text, || {
+        None => borrow_clipboard(text, |ours| {
             ready()?;
             match check()? {
+                None if !ours() => Ok(Some(t!("a área de transferência não aceitou o texto"))),
                 None => paste(),
                 why => Ok(why),
             }
@@ -1112,6 +1369,33 @@ mod tests {
     use HotkeyEvent::*;
 
     #[test]
+    fn editing_identity_uses_the_process_and_entire_runtime_id() {
+        let id = runtime_key(42, -1, 3, Some).unwrap();
+        assert_eq!(id, runtime_key(42, 0, 3, |i| Some(i - 1)).unwrap());
+        assert_ne!(id, runtime_key(43, -1, 3, Some).unwrap());
+        assert_ne!(id, runtime_key(42, -1, 3, |i| Some(i.min(0))).unwrap());
+        assert!(runtime_key(42, 0, 0, Some).is_none());
+        assert!(runtime_key(42, 0, 129, Some).is_none());
+        assert!(runtime_key(42, i32::MAX, 2, Some).is_none());
+        assert!(runtime_key(42, 0, 3, |i| (i != 1).then_some(i)).is_none());
+    }
+
+    #[test]
+    fn editing_distinguishes_a_cursor_from_an_unreadable_selection() {
+        assert_eq!(editing_text(0, &[]).as_deref(), Some(""));
+        let text = "  ação 🙂\r\n";
+        let units: Vec<_> = text.encode_utf16().collect();
+        assert_eq!(editing_text(-1, &units).as_deref(), Some(text));
+        assert!(editing_text(-1, &[]).is_none());
+        assert!(editing_text(0, &units).is_none());
+        assert!(editing_text(1, &units).is_none());
+        assert!(editing_text(-1, &[0xd800]).is_none());
+        assert!(editing_text(-1, &[65, 0, 66]).is_none());
+        assert!(editing_text(-1, &vec![65; MAX_EDIT_UNITS]).is_some());
+        assert!(editing_text(-1, &vec![65; MAX_EDIT_UNITS + 1]).is_none());
+    }
+
+    #[test]
     fn paste_chord_by_window() {
         let ctrl_v = [VK_CONTROL, VK_V];
         assert_eq!(paste_chord(false, "notepad.exe", "Notepad"), ctrl_v);
@@ -1282,22 +1566,25 @@ mod tests {
     fn clipboard_comes_back() {
         let custom = unsafe { RegisterClipboardFormatW(w!("Prosa teste")) };
         let read = |format| {
-            let _open = Clipboard::open().unwrap();
+            let window = ClipboardWindow::new().unwrap();
+            let _open = window.open().unwrap();
             get(format)
         };
         Windows.set_clipboard("antes").unwrap();
         {
-            let _open = Clipboard::open().unwrap();
+            let window = ClipboardWindow::new().unwrap();
+            let _open = window.open().unwrap();
             put(custom, &[1, 0, 2]).unwrap();
         }
-        let seen = borrow_clipboard("açafrão 🙂", || {
+        let seen = borrow_clipboard("açafrão 🙂", |ours| {
+            assert!(ours());
             Ok((read(CF_UNICODETEXT), read(custom)))
         });
         assert_eq!(seen.unwrap(), (Some(utf16_bytes("açafrão 🙂")), None));
         assert_eq!(read(CF_UNICODETEXT), Some(utf16_bytes("antes")));
         assert_eq!(read(custom).unwrap()[..3], [1, 0, 2]);
 
-        borrow_clipboard("ditado", || replace_clipboard("copiado agora")).unwrap();
+        borrow_clipboard("ditado", |_| replace_clipboard("copiado agora")).unwrap();
         assert_eq!(read(CF_UNICODETEXT), Some(utf16_bytes("copiado agora")));
     }
 
@@ -1305,7 +1592,8 @@ mod tests {
     #[ignore = "mexe na área de transferência"]
     fn focus_and_cancel_are_checked_again_right_before_the_paste_key() {
         let text = || {
-            let _open = Clipboard::open().unwrap();
+            let window = ClipboardWindow::new().unwrap();
+            let _open = window.open().unwrap();
             get(CF_UNICODETEXT)
         };
         Windows.set_clipboard("antes").unwrap();
@@ -1318,6 +1606,14 @@ mod tests {
             deliver("ditado", &cancel, password, || Ok(()), never).unwrap(),
             Delivery::NotDelivered("senha".into())
         );
+        // Uma segunda cópia enquanto o atalho espera não pode ser colada nem apagada.
+        let copied = || replace_clipboard("outra cópia");
+        assert!(matches!(
+            deliver("ditado", &cancel, || None, copied, never),
+            Ok(Delivery::NotDelivered(_))
+        ));
+        assert_eq!(text(), Some(utf16_bytes("outra cópia")));
+        Windows.set_clipboard("antes").unwrap();
         // Cancelar enquanto se espera o usuário soltar as teclas.
         let release = || {
             cancel.store(true, Ordering::Relaxed);

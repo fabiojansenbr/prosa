@@ -3,7 +3,15 @@ use cpal::{
     traits::{DeviceTrait, HostTrait, StreamTrait},
     FromSample, SampleFormat, SizedSample,
 };
-use std::{f32::consts::TAU, thread, time::Duration};
+use std::{
+    f32::consts::TAU,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    },
+    thread,
+    time::Duration,
+};
 
 const LOW: f32 = 587.33; // ré
 const HIGH: f32 = 880.0; // lá
@@ -49,35 +57,70 @@ fn render(sound: Sound, rate: u32) -> Vec<f32> {
 
 /// Toca e espera acabar. Sem saída de áudio, não faz nada: o som é só um aviso.
 pub fn play(sound: Sound) {
+    play_samples(|rate| render(sound, rate));
+}
+
+#[cfg(feature = "ensaio-microfones")]
+pub fn listen(pcm: &[f32]) -> bool {
+    use prosa_core::audio;
+    if pcm.is_empty() {
+        return false;
+    }
+    play_samples(|rate| {
+        let mut rendered = audio::resample_to(pcm, audio::TARGET_RATE, rate);
+        // Deixar a última sílaba passar pelo buffer da saída antes de fechar.
+        rendered.resize(rendered.len() + rate as usize / 2, 0.0);
+        rendered
+    })
+}
+
+#[derive(Default)]
+struct Playback {
+    delivered: AtomicBool,
+    failed: AtomicBool,
+}
+
+impl Playback {
+    fn complete(&self) -> bool {
+        self.delivered.load(Ordering::Relaxed) && !self.failed.load(Ordering::Relaxed)
+    }
+}
+
+fn play_samples(render_samples: impl FnOnce(u32) -> Vec<f32>) -> bool {
     let host = OUTPUT.host();
     let Some(device) = host.default_output_device() else {
-        return;
+        return false;
     };
     let Ok(config) = device.default_output_config() else {
-        return;
+        return false;
     };
-    let samples = render(sound, config.sample_rate());
+    let samples = render_samples(config.sample_rate());
     let length = Duration::from_secs_f32(samples.len() as f32 / config.sample_rate() as f32);
     let (format, config) = (config.sample_format(), config.config());
+    let status = Arc::new(Playback::default());
     let stream = match format {
-        SampleFormat::F32 => open::<f32>(&device, config, samples),
-        SampleFormat::I32 => open::<i32>(&device, config, samples),
-        SampleFormat::I16 => open::<i16>(&device, config, samples),
-        SampleFormat::U16 => open::<u16>(&device, config, samples),
+        SampleFormat::F32 => open::<f32>(&device, config, samples, &status),
+        SampleFormat::I32 => open::<i32>(&device, config, samples, &status),
+        SampleFormat::I16 => open::<i16>(&device, config, samples, &status),
+        SampleFormat::U16 => open::<u16>(&device, config, samples, &status),
         _ => None,
     };
     if let Some(stream) = stream.filter(|s| s.play().is_ok()) {
         // O fim ainda atravessa os buffers do sistema depois da última amostra entregue.
         thread::sleep(length + Duration::from_millis(120));
         drop(stream);
+        return status.complete();
     }
+    false
 }
 
 fn open<T: SizedSample + FromSample<f32>>(
     device: &cpal::Device,
     config: cpal::StreamConfig,
     samples: Vec<f32>,
+    status: &Arc<Playback>,
 ) -> Option<cpal::Stream> {
+    let (output, errors) = (Arc::clone(status), Arc::clone(status));
     let channels = config.channels.max(1) as usize;
     let mut samples = samples.into_iter();
     device
@@ -87,8 +130,11 @@ fn open<T: SizedSample + FromSample<f32>>(
                 for frame in out.chunks_mut(channels) {
                     frame.fill(T::from_sample(samples.next().unwrap_or(0.0)));
                 }
+                if samples.len() == 0 {
+                    output.delivered.store(true, Ordering::Relaxed);
+                }
             },
-            |_| {},
+            move |_| errors.failed.store(true, Ordering::Relaxed),
             Some(Duration::from_secs(1)),
         )
         .ok()
@@ -97,6 +143,16 @@ fn open<T: SizedSample + FromSample<f32>>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_timeout_or_stream_error_cannot_confirm_playback() {
+        let state = Playback::default();
+        assert!(!state.complete());
+        state.delivered.store(true, Ordering::Relaxed);
+        assert!(state.complete());
+        state.failed.store(true, Ordering::Relaxed);
+        assert!(!state.complete());
+    }
 
     #[test]
     fn sounds_are_short_quiet_and_end_in_silence() {

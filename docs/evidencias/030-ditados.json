@@ -1,0 +1,83 @@
+{
+  "pipewire": {
+    "pid": 237,
+    "ids": [
+      1,
+      2,
+      3
+    ],
+    "editor_historico_iguais": true,
+    "cancelado_sem_colagem": true,
+    "avisos_gtk_escala": 2,
+    "ganhos_inferidos": [
+      3.1692235,
+      1
+    ],
+    "amostras_saturaveis_se_mantido_ganho_anterior": 2212,
+    "amostras_saturadas_nos_wavs": 0,
+    "metodo": "Espelho de entrada estéreo 48 kHz. Com o código de áudio da R12, somente uma das 960 fases de alinhamento reproduziu byte a byte cada WAV do histórico."
+  },
+  "wav_direto": {
+    "pid": 1272,
+    "ids": [
+      4,
+      5,
+      6
+    ],
+    "editor_historico_iguais": true,
+    "cancelado_sem_colagem": true,
+    "avisos_gtk_escala": 2,
+    "ganhos_recalculados": [
+      3.10000324,
+      1
+    ],
+    "amostras_saturaveis_se_mantido_ganho_anterior": 2131,
+    "amostras_saturadas_nos_wavs": 0,
+    "metodo": "PROSA_TEST_WAV, com entrada trocada antes de iniciar o segundo ditado, sem reiniciar o Prosa. Ambos os WAVs do histórico coincidem byte a byte com audio::speech_with_gain + encode_wav."
+  },
+  "revisao": "R12",
+  "pacote_sha256": "3b781e561f626b7e67cc33ba806856882aa2cf50d7a92cc6717a29297c724582",
+  "ambiente": "Sway e GTK no Arch Linux aarch64 isolado, sem rede nem dispositivos físicos, afinidade nas CPUs 0-1, Base Q8_0, duas threads.",
+  "fonte": "fala3.wav",
+  "fracao_amplitude": 0.102612339,
+  "whisper_boost": true,
+  "voice_profile": false,
+  "live_text": true,
+  "quatro_colagens": "A cília é a maior ilha do mar Mediterrâneo.",
+  "limites": [
+    "O Base transcreveu Sicília como cília nos quatro ditados.",
+    "O pacote não expõe a decisão interna sobre reaproveitar a leitura ou transcrever novamente. Os WAVs armazenados são processados.",
+    "Ensaio com áudio virtual."
+  ],
+  "sha256": {
+    "baixo.wav": "82e5b569b7c41125d5878066534316280fbef0300796364049cf6312db3f454b",
+    "dupla.log": "136287d85ff282b8de46997c78cd2e89f8b15313d70c7b80c146e18446e0cb02",
+    "dupla.py": "b42bf39bca1866b1dcdbb7003d7145cf4f8c953fe1b3b236bbd457862d7cb6e2",
+    "fixo-metrics.log": "f9e68495deb5400b9dfa2e11ae9cc4aeb2e998bbca595e25e2b433ebda641e90",
+    "fixo.log": "6be5249bf9b1fd23414655640f6b4ddb3da1cf97eacc43ea6cc801f86e2ab793",
+    "fixo.py": "5707f3fba19249fe94282a854358e275602822a7fc65c8f03fb52195838a2508",
+    "fixo.rs": "d8212a1278040b8c8a594f8ed0d1e18f1cd91434b3a1decbf4c5bee789a84af8",
+    "gtk.txt": "f590aa004d96b197a542ed5f57d48d5ea8a788344eb5b062a8016b7fd0846e7f",
+    "hashes.log": "de12cbb965f97973da313d4f08c1b4f01daeec50f00ca5d17c908e81d679007b",
+    "hashes.raw": "1679a2e418a0ff341f55443385cc404d3e691dfa2e28513d8d49ba771f7d2621",
+    "meter.log": "9a393f2aa8ed553c7b4b0a972ed5194aad25ba79d0d62b09c211414907b6568d",
+    "meter.rs": "ce6834125b9f02bcdb7fd466677e9ca06d37b735dce83dd2a751cdbf61e6a21e",
+    "perfil/config.json": "bb2117060724a69ac37d0bc567a1453e1e0c8e0623dff01595f15d20530d4de3",
+    "reconstruct.rs": "cf21333f38317927bdfdfdfa4f60eae29c3bd522bdc660982ae724d1777ffc29",
+    "reconstruido.log": "f2b2d60985f94d95b27626282b3bc67f25b71ddb66b41662b0ef61924165c166",
+    "rodar": "49cbc9e3755d2ae1b46e83fcfc3917957cf1039053f514ac8ed707e9ca71eaa1",
+    "saida/fixo-baixo.wav": "a9680244628bd842e9949839918923a49feb38410ce42a60b9a0e0312b035f98",
+    "saida/fixo-original.wav": "11fd8443006632542009bcba08f41a4d301b58bbd260376396827ba2fc02e7bd",
+    "saida/prosa.log": "efee46e7e0cd75e61e0d670790ccb25e5eaace5a4a697cda1b0c3d544a6eceba",
+    "saida/resultados.jsonl": "bdb0990589b4fc021546b19ab1ef8307f38015bd92e40ed8f769485a34c8a88d",
+    "verify.py": "91ca376a03737dbd7e3bad106236e0a2f9b5b68e8fb5f8aaab017232fedb6c6c",
+    "virtual/cancelar-original.f32": "5e35dcf3bb11b315ce0f4a4767e59c826ace87c9ce4ccbfe3009b5cc71bc192e",
+    "virtual/cauda-baixo.f32": "08b34ddbe20421e91039fd59c369a937d07279f540af540b3fe5215106573a56",
+    "virtual/cauda-baixo.wav": "5d154de18cf6534823a88b0be5817b97987b312f9e06a184203efff2cca0b768",
+    "virtual/cauda-original.f32": "7e9927433c3c079874d07b3b37c0b9a5167caa3d95915650e18ccbee4c3dbc45",
+    "virtual/cauda-original.wav": "c82e76193ff15bdfb49457f695a8c0fe3488004136dcc070ad2fd68932c7363a",
+    "virtual/prosa.log": "68788bad5e6b286597b35c2ea2071ead2393c8ffc6afe85de89fee9f75786fdb",
+    "virtual/resultados.jsonl": "e03bafd8e9c13451e594464728743e520cd066fcc3ab544f2a4eb6622db458fd",
+    "virtual/sessao.log": "a5dc334301b91654fc8e2dba5d5fac3138ae18a7969cdaa7a2335f471d259713"
+  }
+}

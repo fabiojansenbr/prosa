@@ -1,0 +1,112 @@
+#!/usr/bin/env bash
+# Chamado pelos ensaios após verificar as assinaturas das distribuições no host.
+set -euo pipefail
+[[ -f /.dockerenv && $(uname -sm) == 'Linux x86_64' ]]
+cd /
+old=/pacotes/0.3.0/prosa-0.3.0-1-x86_64.pkg.tar.zst
+new=/pacotes/0.3.1/prosa-0.3.1-1-x86_64.pkg.tar.zst
+installer=/usr/lib/prosa/instalar-pacote
+[[ -f $old && -f $new && ! -e $installer ]]
+if pacman -Q prosa 2>/dev/null; then exit 1; fi
+pacman -T alsa-lib dbus gtk-layer-shell gtk3 hicolor-icon-theme libayatana-appindicator webkit2gtk-4.1 wl-clipboard xdg-utils
+
+export HOME='/tmp/perfil prosa'
+export PROSA_HOME="$HOME/dados"
+mkdir -p "$PROSA_HOME"
+digest() { sha256sum "$1" | cut -d' ' -f1; }
+
+# Duas compilações podem dizer 0.3.1-1. Identificá-las pelo conteúdo instalado.
+reference() (
+    local archive=$1 label=$2 version=$3
+    [[ $(pacman -Qp -- "$archive") == "prosa $version-1" ]]
+    bsdtar -xOf "$archive" .PKGINFO | grep -Fx 'arch = x86_64'
+    mkdir "/tmp/$label"
+    cd "/tmp/$label"
+    bsdtar -xf "$archive" usr
+    find usr -type f -print0 | sort -z | xargs -0 sha256sum > "/tmp/$label.sha256"
+    for file in usr/bin/prosa usr/lib/prosa/prosa; do
+        readelf -h "$file" | grep -F 'X86-64'
+        readelf -d "$file" > /tmp/needed
+        if grep -F 'libvulkan.so' /tmp/needed; then exit 1; fi
+    done
+    desktop-file-validate usr/share/applications/prosa.desktop
+)
+check() {
+    local version=0.3.1
+    if [[ $1 == old ]]; then version=0.3.0; fi
+    [[ $(pacman -Q prosa) == "prosa $version-1" ]]
+    pacman -Qk prosa
+    sha256sum -c --quiet "/tmp/$1.sha256"
+    [[ $(prosa --version) == "prosa $version" ]]
+    [[ $(/usr/lib/prosa/prosa --version) == "prosa $version" ]]
+    [[ -x $installer && -s /usr/share/applications/prosa.desktop ]]
+    if [[ $version == 0.3.1 ]]; then
+        [[ -s /usr/share/prosa/omarchy/altgr.lua ]]
+    else
+        [[ ! -e /usr/share/prosa/omarchy/altgr.lua ]]
+    fi
+    [[ -s /usr/share/licenses/prosa/LICENSE && -s /usr/share/licenses/prosa/LICENSE-whisper.cpp ]]
+    if [[ -e /tmp/perfil.sha256 ]]; then sha256sum -c --quiet /tmp/perfil.sha256; fi
+    [[ -z $(find /var/cache -name 'prosa.*' -print -quit) ]]
+}
+refuse() {
+    if "$installer" "$1" "$2" > /tmp/recusa 2>&1; then
+        echo "Instalação indevida de $1" >&2
+        exit 1
+    fi
+    grep -F -- "$3" /tmp/recusa
+    check "$4"
+}
+
+reference "$old" old 0.3.0
+reference "$new" new 0.3.1
+candidate=$new
+label=new
+case ${1:-publicados} in
+    publicados) ;;
+    controle) echo 'Controle com a 0.3.1 publicada. Nenhum pacote de desenvolvimento.' ;;
+    local)
+        candidate=/pacotes/local/prosa-0.3.1-1-x86_64.pkg.tar.zst
+        label=dev
+        [[ $(digest "$candidate") == "$2" ]]
+        reference "$candidate" dev 0.3.1
+        if cmp -s /tmp/{new,dev}/usr/lib/prosa/prosa; then
+            echo 'O executável local é idêntico ao da distribuição publicada.' >&2
+            exit 1
+        fi
+        # Os arquivos esperados na entrega são os mesmos da 0.3.1.
+        diff -u <(cut -c67- /tmp/new.sha256) <(cut -c67- /tmp/dev.sha256)
+        ;;
+    *) exit 2 ;;
+esac
+
+if [[ $# -gt 0 ]]; then
+    pacman -U --noconfirm -- "$candidate"
+    check "$label"
+    pacman -R --noconfirm -- prosa
+    [[ ! -e $installer && ! -e /usr/bin/prosa && ! -e /usr/lib/prosa/prosa ]]
+fi
+
+pacman -U --noconfirm -- "$old"
+check old
+echo '{"interface":"es"}' > "$PROSA_HOME/config.json"
+echo 'perfil de teste' > "$PROSA_HOME/prosa.db"
+sha256sum "$PROSA_HOME/"* > /tmp/perfil.sha256
+refuse "$candidate" "$(digest "$old")" 'the package changed' old
+"$installer" "$candidate" "$(digest "$candidate")"
+check "$label"
+for pkg in "$candidate" "$old"; do
+    refuse "$pkg" "$(digest "$pkg")" '0.3.1-1 is already installed' "$label"
+done
+if [[ $# -gt 0 ]]; then
+    # Mesmo número de versão, nos dois sentidos. Só o pacman explícito troca.
+    refuse "$new" "$(digest "$new")" '0.3.1-1 is already installed' "$label"
+    pacman -U --noconfirm -- "$new"
+    check new
+    refuse "$candidate" "$(digest "$candidate")" '0.3.1-1 is already installed' new
+    pacman -U --noconfirm -- "$candidate"
+    check "$label"
+fi
+pacman -U --noconfirm -- "$old"
+check old
+echo "Arch x86_64 OK — instalação, atualização, recusas e reversão (${1:-publicados})."

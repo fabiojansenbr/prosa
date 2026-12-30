@@ -15,15 +15,30 @@ export type Retention = 'forever' | 'year' | 'month' | 'week' | 'day' | 'never'
 
 export interface AppRule { app: string; cleanup: Cleanup | null; tone: Tone; note: string }
 export interface Shortcuts { assistant: string[]; dictate: string[]; ask: string[]; translate: string[]; cancel: string[] }
+export interface TextSnippet { name: string; text: string }
+export interface SnippetList { revision: number; items: TextSnippet[] }
 export interface Site { name: string; url: string }
 
 export interface Config {
   onboarded: boolean
   /** Idioma da interface; vazio segue o do sistema. */
   interface: '' | Lang
-  stt: { kind: SttKind; model: string; base_url: string; languages: string[]; local_model_path: string; local_device: string; local_idle_minutes: number }
+  stt: {
+    kind: SttKind
+    model: string
+    base_url: string
+    languages: string[]
+    local_model_path: string
+    local_device: string
+    local_idle_minutes: number
+    local_adaptive_idle: boolean
+    local_threads: number
+    local_profile: 'fast' | 'balanced' | 'accurate'
+  }
   llm: { kind: LlmKind; model: string; base_url: string; web_search: boolean }
   cleanup: Cleanup
+  skip_ready: boolean
+  developer_mode: boolean
   /** Ditados de até tantas palavras não passam pela IA; zero manda todos. */
   short_words: number
   app_rules: AppRule[]
@@ -33,6 +48,7 @@ export interface Config {
   sounds: boolean
   mute_others: boolean
   whisper_boost: boolean
+  voice_profile: boolean
   max_minutes: number
   tap_ms: number
   retention: Retention
@@ -91,7 +107,10 @@ export const PAGE = 50
 /** O que `history_list` põe em `error` enquanto o item ainda está sendo escrito. */
 export const UNDER_WAY = 'Em andamento'
 
+export interface Uncertain { index: number; start: number; word: string; alternatives: string[] }
 export interface Entry {
+  local_command?: boolean
+  uncertain?: boolean
   id: number
   created_at: number
   day: number
@@ -111,8 +130,24 @@ export interface Entry {
   selection: string | null
 }
 
-export type WordFilter = 'all' | 'manual' | 'auto'
-export interface Word { id: number; word: string; source: 'manual' | 'auto' }
+export interface WordPack {
+  topic: 'technology' | 'medicine' | 'law' | 'engineering'
+  lang: Lang
+  words: string[]
+  enabled: boolean
+}
+export type WordFilter = 'all' | 'manual' | 'auto' | 'project'
+export interface Word { id: number; word: string; source: Exclude<WordFilter, 'all'> }
+export interface ProjectTerm { word: string; kind: 'identifier' | 'library'; count: number }
+export interface ProjectPreview {
+  token: string
+  name: string
+  files: number
+  limited: boolean
+  existing: number
+  terms: ProjectTerm[]
+}
+export interface ProjectBatch { id: number; count: number; examples: string[] }
 
 export interface Stats {
   sessions: number
@@ -125,6 +160,27 @@ export interface Stats {
   current_streak: number
   longest_streak: number
   heatmap: { date: string; sessions: number; words: number }[]
+}
+
+interface Metric {
+  count: number
+  median_ms: number | null
+  p95_ms: number | null
+}
+
+/** Até 100 ditados colados nesta sessão. Os recursos refletem o estado atual. */
+export interface Diagnostics {
+  opening: Metric
+  transcription: Metric
+  review: Metric
+  paste: Metric
+  total: Metric
+  signal_db: number | null
+  observed: number
+  corrected: number
+  ram_bytes: number | null
+  device: string | null
+  vram_bytes: number | null
 }
 
 export interface LocalModel {
@@ -155,6 +211,17 @@ export interface LocalStatus {
   lighter: string | null
   fell_back: boolean
   error: string | null
+  /** O modelo das legendas instantâneas do Assistente: três arquivos somados. */
+  instant: { installed: boolean; size: number; partial: number }
+}
+
+export interface Calibration {
+  /** Vazio para o arquivo próprio. */
+  model: string
+  device: string
+  name: string
+  threads: number
+  ms: number
 }
 
 export interface UpdateStatus {
@@ -181,8 +248,13 @@ export interface Commands {
   take_assistant(): boolean
   take_settings(): boolean
   local_status(): LocalStatus
+  local_calibrate(): Calibration[]
+  local_calibrate_cancel(): void
+  voice_profile_reset(): void
   local_download(a: { id: string }): void
   local_download_cancel(): void
+  /** Baixa o modelo das legendas instantâneas; o evento `download` leva `id: 'tinyasr'`. */
+  instant_download(): void
   local_delete(a: { id: string }): void
   /** Traz de volta à memória o modelo que saiu dela por falta de uso. */
   local_open(): void
@@ -209,15 +281,29 @@ export interface Commands {
   history_delete(a: { ids: number[] }): void
   history_clear(): void
   history_retry(a: { id: number }): Entry
+  history_uncertain(a: { id: number; expected: string }): Uncertain[]
+  history_correct(a: { id: number; index: number; expected: string; word: string; learn: boolean }): { entry: Entry; undo: string; learned: boolean }
+  history_uncorrect(a: { id: number; token: string }): Entry
   /** Caminho do arquivo salvo, ou `null` se a pessoa desistiu. */
   history_export_audio(a: { id: number }): string | null
+  word_packs_list(): WordPack[]
+  word_pack_set(a: Omit<WordPack, 'words'>): void
   words_list(a: { filter: WordFilter; query: string }): Word[]
   /** `null` se a palavra já existia. */
   word_add(a: { word: string }): number | null
   word_update(a: { id: number; word: string }): void
   words_delete(a: { ids: number[] }): void
+  project_words_pick(): ProjectPreview | null
+  project_words_apply(a: { token: string; words: string[] }): { added: number; skipped: number }
+  project_words_discard(a: { token: string }): void
+  project_words_list(): ProjectBatch[]
+  project_words_remove(a: { id: number }): number
   words_import(a: { csv: string }): { added: number; skipped: number }
   stats(): Stats
+  diagnostics(): Diagnostics
+  diagnostics_clear(): void
+  snippets_get(): SnippetList
+  snippets_set(a: SnippetList): SnippetList
   style_get(): { profiles: { category: string; text: string }[]; remaining: Record<string, number> }
   style_reset(): void
   microphones(): { id: string; name: string }[]
@@ -242,7 +328,7 @@ export interface Commands {
   omarchy_sync(): string | null
   open_url(a: { url: string }): void
   /** Pergunta onde salvar; devolve o caminho, ou `null` se a pessoa desistiu. */
-  save_file(a: { name: string; base64: string }): string | null
+  save_file(a: { name: string; base64: string; taskRevision?: number }): string | null
 }
 
 export interface Events {
@@ -255,6 +341,7 @@ export interface Events {
   local: void
   /** Um item que estava em andamento terminou, depois de a lista poder ter sido lida. */
   history: void
+  'diagnostics-changed': void
   download: { id: string; done: number; total: number }
   partial: { text: string }
   state: State
@@ -301,7 +388,7 @@ export async function hideWindow() {
   await getCurrentWindow().hide()
 }
 
-export async function saveFile(name: string, blob: Blob): Promise<string | null> {
+export async function saveFile(name: string, blob: Blob, taskRevision?: number): Promise<string | null> {
   if (!inTauri) {
     const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: name })
     a.click()
@@ -311,5 +398,5 @@ export async function saveFile(name: string, blob: Blob): Promise<string | null>
   const bytes = new Uint8Array(await blob.arrayBuffer())
   let binary = ''
   for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
-  return call('save_file', { name, base64: btoa(binary) })
+  return call('save_file', { name, base64: btoa(binary), taskRevision })
 }

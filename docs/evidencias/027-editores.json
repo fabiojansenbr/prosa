@@ -1,0 +1,134 @@
+{
+  "revisao": "R9",
+  "data": "2026-12-29",
+  "sha256_pacote": "2e0ed4112c524234c2a211219322f4b9604e1b54e6ab28a09a87f4df2b19d481",
+  "modelo": "small-q8_0",
+  "threads": 2,
+  "sha256_arquivo_writer": "bb147e0e54ea1a256c981b24fef1e439e0c1188a8c4b51f946291096aa318aa7",
+  "sha256_executaveis": {
+    "usr/bin/prosa": "3a7a3ddbd9dd1728fba3f2ea2a2497d81d476ef237ae0393b46f3cd146806f6d",
+    "usr/lib/prosa/prosa": "24ae1678d348706bcce27867c37146ae2fc6f0e79f43a84e371b49ec82d697f7"
+  },
+  "sha256_wav": {
+    "atalho.wav": "34ba851e7c172c028675246b478eb9cdfe7e50cc68cf69864cda27dbc94cfba5",
+    "desfazer.wav": "199b95732be7b908376b930531a9be5422e945f230d820bf831fa0022cc6da32",
+    "editar.wav": "6e83025047186788c341222026594ad378ef2ef6b3d944090dba9c15754df99e"
+  },
+  "writer": [
+    {
+      "texto_ao_vivo": true,
+      "sha256_jsonl": "7abbb3bce1ff0b34bfaa5f463eccd31476a68744619be60463c4ec33f01a6a7d",
+      "casos": [
+        {
+          "caso": "editar",
+          "documento": "Vou amanhã",
+          "sha256_fodt": "402a0273d29cfa2e1f4f1ec659414b3fd13adbfeb1381af4d0f370da4b2c1fb3",
+          "apos_stop_ms": 342.347799,
+          "recusa": false
+        },
+        {
+          "caso": "desfazer",
+          "documento": "Vou hoje",
+          "sha256_fodt": "82432c35cd027cf4c821ee82af62cef4dc6b7b7b3000bc2516cc1fb1b2522ad3",
+          "apos_stop_ms": 210.903804,
+          "recusa": false
+        },
+        {
+          "caso": "janela",
+          "documento": "Vou hoje",
+          "sha256_fodt": "82432c35cd027cf4c821ee82af62cef4dc6b7b7b3000bc2516cc1fb1b2522ad3",
+          "apos_stop_ms": 85.297037,
+          "recusa": true
+        },
+        {
+          "caso": "selecao",
+          "documento": "Vou hoje",
+          "sha256_fodt": "063e0acffd286b336158bdcd24a32ec965940711b01d795dc436ab325c613397",
+          "apos_stop_ms": 211.545096,
+          "recusa": true
+        },
+        {
+          "caso": "atalho",
+          "documento": "Assinatura confirmada",
+          "sha256_fodt": "5d4df238b765fc7463869242dd5121074e97e0ffd3f2320bb01627b8399c5c23",
+          "apos_stop_ms": 296.575151,
+          "recusa": false
+        },
+        {
+          "caso": "ctrl-z",
+          "documento": "Vou hoje",
+          "sha256_fodt": "87c8c4e4352272ba25aeb7a5d2e2c7b0038a31c51c1e259646e9630f608d3fda"
+        }
+      ]
+    },
+    {
+      "texto_ao_vivo": false,
+      "sha256_jsonl": "05279839a2e950286b583504c1094df7aded301ba18bfedad2c5fd0e0b385d22",
+      "casos": [
+        {
+          "caso": "editar",
+          "documento": "Vou amanhã",
+          "sha256_fodt": "5b1873938b19921361bfa3d7d66f584aa8032c480245a26103af9e4818368136",
+          "apos_stop_ms": 338.962226,
+          "recusa": false
+        },
+        {
+          "caso": "desfazer",
+          "documento": "Vou hoje",
+          "sha256_fodt": "75428ea79abfb21575df64bd6633b2ade96157bae67bdb78b2fd0d22ccdd91ff",
+          "apos_stop_ms": 256.211196,
+          "recusa": false
+        },
+        {
+          "caso": "janela",
+          "documento": "Vou hoje",
+          "sha256_fodt": "75428ea79abfb21575df64bd6633b2ade96157bae67bdb78b2fd0d22ccdd91ff",
+          "apos_stop_ms": 129.310864,
+          "recusa": true
+        },
+        {
+          "caso": "selecao",
+          "documento": "Vou hoje",
+          "sha256_fodt": "9dbd1bf5a434c3b2bc1c70d18530b869307cf2d51b9d48a3dd56670b8fcd9318",
+          "apos_stop_ms": 84.223408,
+          "recusa": true
+        },
+        {
+          "caso": "atalho",
+          "documento": "Assinatura confirmada",
+          "sha256_fodt": "19e681ce26155141f3201133883ac3e66aeea68c0b8175f1012a2d8d8e60eec3",
+          "apos_stop_ms": 340.220852,
+          "recusa": false
+        },
+        {
+          "caso": "ctrl-z",
+          "documento": "Vou hoje",
+          "sha256_fodt": "632d2a74d1782008e3646f0a2190048c49ca26750e7d217210c325915dcbfebe"
+        }
+      ]
+    }
+  ],
+  "gtk": {
+    "sha256_jsonl": "5aa74d313ed73c1471455cf847ef0286daf1a5f26a9288109eba58a60d92f719",
+    "sha256_ensaio": "64923a97c98fd33a1c20ab8626d628a029d07fdd662d6147f60b51a851a3589d",
+    "ctrl_z": 2,
+    "aprovados": [
+      "f8-atalho-desfazer",
+      "troca-para-senha",
+      "inicio-em-senha",
+      "detector-de-alteracao"
+    ]
+  },
+  "regressao_comandos": {
+    "sha256_jsonl": "ed271a94521e16f03ca0cdb56d0a659bcdb32ff0ce0e2cc0699fcb1c46bfc440",
+    "aprovados": [
+      "editar",
+      "desfazer",
+      "troca-selecao",
+      "troca-janela",
+      "troca-campo",
+      "atalho-terminal",
+      "atalho-texto"
+    ]
+  }
+}

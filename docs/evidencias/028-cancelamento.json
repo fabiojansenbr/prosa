@@ -1,0 +1,419 @@
+{
+  "revisao": "R10",
+  "data": "2026-12-29",
+  "fontes": {
+    "crates/prosa-local/native/shim.cpp": "9222e5900abc9254e0938414af3a6525ec39d5b71992d9e093cbde558bec7bd5",
+    "crates/prosa-local/vendor/whisper.cpp/src/whisper.cpp": "42d741c3c8c92ef1049a6152d503c6bf88deb152989dec94c939868ef8d581de",
+    "crates/prosa/src/assistant/echo.rs": "d3f1ebfd60ea1df630e2be797bc916250e1f8aef00d2346623626e392d94f3c8",
+    "crates/prosa/src/assistant/mod.rs": "9c58028dc2e585e8aa6325596df9127c6b826adebf3c15b78eb12a503299f92a",
+    "crates/prosa/src/assistant/transcribe.rs": "30fedab1de375f64244d562da0f9d8534bd5e7d18930d6f4a2a6f6dc5b4e64f4"
+  },
+  "mac_m2": {
+    "sha256_avaliar_sem_dicas_controle": "1ca6d8d474bbe64352cf8dfb23439fb68e3f651b2879dad96e4663f0a50bc38f",
+    "sha256_avaliar_r10": "c4576c07bfaecf832837df3f791815ed7b75d3f002e33adcbc3da660766bc73a",
+    "comparacao_cpu_q8_0": [
+      {
+        "modelo": "base",
+        "dicas": true,
+        "itens": 105,
+        "alteracoes": [],
+        "sha256_referencia": "f5fa4f991a169355294927ce61177eb738c0d5601baeb19fb3eb857a98a56284",
+        "sha256_comparado": "f5fa4f991a169355294927ce61177eb738c0d5601baeb19fb3eb857a98a56284"
+      },
+      {
+        "modelo": "base",
+        "dicas": false,
+        "itens": 105,
+        "alteracoes": [],
+        "sha256_referencia": "d3df879f55e9bf6e133455f3da9445dc923be8418770924c6c3caadb9fa75f25",
+        "sha256_comparado": "d3df879f55e9bf6e133455f3da9445dc923be8418770924c6c3caadb9fa75f25"
+      },
+      {
+        "modelo": "small",
+        "dicas": true,
+        "itens": 105,
+        "alteracoes": [],
+        "sha256_referencia": "ed90ef9b6508667f4758d53df3fa2ed16a28d552da64297426c87c81b1fdf80b",
+        "sha256_comparado": "ed90ef9b6508667f4758d53df3fa2ed16a28d552da64297426c87c81b1fdf80b"
+      },
+      {
+        "modelo": "small",
+        "dicas": false,
+        "itens": 105,
+        "alteracoes": [],
+        "sha256_referencia": "a1ceea2a5f590e6e856f928555b51b25c33d07c5fb2104e9a660e88616f52dc7",
+        "sha256_comparado": "a1ceea2a5f590e6e856f928555b51b25c33d07c5fb2104e9a660e88616f52dc7"
+      }
+    ],
+    "eco_r9_r10": [
+      {
+        "reserva": false,
+        "pares": 400,
+        "csv_sem_tempo_identico": true,
+        "sha256_csv_sem_tempo": "d4dbbaa0fb3e8e1fdd07c5e2b87af0de789c9d8eb3b99de42025e80f2bad01bb",
+        "sem_eco": {
+          "total": 80,
+          "intactos": 78
+        },
+        "direto": {
+          "total": 80,
+          "meta_db": 6,
+          "aprovados": 59,
+          "mediana_db": 8.299,
+          "minimo_db": 1.439
+        },
+        "invertido": {
+          "total": 80,
+          "meta_db": 6,
+          "aprovados": 61,
+          "mediana_db": 11.289,
+          "minimo_db": 2.741
+        },
+        "reflexao": {
+          "total": 80,
+          "meta_db": 6,
+          "aprovados": 54,
+          "mediana_db": 7.592,
+          "minimo_db": 1.842
+        },
+        "so_eco": {
+          "total": 80,
+          "meta_db": 15,
+          "aprovados": 78,
+          "mediana_db": 33.594,
+          "minimo_db": 13.353
+        },
+        "recorte": "central",
+        "sha256_pcm": "d7374a61e99bfe88c251d26bafe3ccd5ef8a44f5158a6102a7f9fec9228469f2",
+        "sha256_saidas_f32le": "97914001a3fab79a8f3719c281206c796067e9b7b8058a5e1e9c7080623d93e4"
+      },
+      {
+        "reserva": false,
+        "pares": 400,
+        "csv_sem_tempo_identico": true,
+        "sha256_csv_sem_tempo": "9854852d373e5c1d92ec327078b2e61d3060d1831795568c8d8ae2c4b277bd22",
+        "sem_eco": {
+          "total": 80,
+          "intactos": 79
+        },
+        "direto": {
+          "total": 80,
+          "meta_db": 6,
+          "aprovados": 57,
+          "mediana_db": 9.278,
+          "minimo_db": 0.741
+        },
+        "invertido": {
+          "total": 80,
+          "meta_db": 6,
+          "aprovados": 63,
+          "mediana_db": 10.903,
+          "minimo_db": 1.072
+        },
+        "reflexao": {
+          "total": 80,
+          "meta_db": 6,
+          "aprovados": 50,
+          "mediana_db": 7.804,
+          "minimo_db": 0.091
+        },
+        "so_eco": {
+          "total": 80,
+          "meta_db": 15,
+          "aprovados": 73,
+          "mediana_db": 42.7,
+          "minimo_db": 12.257
+        },
+        "recorte": "antecipado",
+        "sha256_pcm": "2b04f8241051b1ec5cc80002485020606dd56a5f8501fc4fd9976b6ffd45506c",
+        "sha256_saidas_f32le": "cf5e2efd4413eeb99b7cd6a056b11c32925d834ab0066e0d39df653ca5d0513b"
+      },
+      {
+        "reserva": true,
+        "pares": 300,
+        "csv_sem_tempo_identico": true,
+        "sha256_csv_sem_tempo": "f8287d26ab1207eeb232581dc63049f4499ca4154086c374fa5e9bbce8026522",
+        "sem_eco": {
+          "total": 300,
+          "intactos": 300
+        },
+        "recorte": "central",
+        "sha256_pcm": "d7374a61e99bfe88c251d26bafe3ccd5ef8a44f5158a6102a7f9fec9228469f2",
+        "sha256_saidas_f32le": "a2e83eb01a732858367ebd43cc523704ee7fbcfc0a11d326552724f23d7f17aa"
+      },
+      {
+        "reserva": true,
+        "pares": 300,
+        "csv_sem_tempo_identico": true,
+        "sha256_csv_sem_tempo": "e98008394c1c8cde2d7a79231941526d50fcc898785d849dd8ba35a0ffdfdcb2",
+        "sem_eco": {
+          "total": 300,
+          "intactos": 296
+        },
+        "recorte": "antecipado",
+        "sha256_pcm": "2b04f8241051b1ec5cc80002485020606dd56a5f8501fc4fd9976b6ffd45506c",
+        "sha256_saidas_f32le": "23cfc11d5472c2f70b3a95360c93763d5a5a0376a41c5e7b7cb70f8998d57480"
+      }
+    ],
+    "pacotes": {
+      "Prosa_0.3.1-desenvolvimento_aarch64.dmg": "10a231880a3ce33492c9b56173ea75523d040c73cbd768fdd7383d3191aff22a",
+      "Prosa_0.3.1-desenvolvimento_x64.app.tar.gz": "d075b726a04f314bdf194a38683acc56dd5202cd156c07c1166a64806789ffeb",
+      "Prosa_0.3.1-desenvolvimento_aarch64.app.tar.gz": "c79bc5868c4dce8587f1fd6abb87bade3e9e80f6851ff3bfc9a4a7099e98e107",
+      "Prosa_0.3.1-desenvolvimento_x64.dmg": "dccf89c477c54bc5735577fdc5f6527f1a105d5059b779786d3f67bb43a43c6c"
+    }
+  },
+  "omarchy": {
+    "sha256_pacote": "83b5a5c1867a0a1af22fc8eb45aebc9ea39f9b016896c844682afe34cbe9f415",
+    "makepkg": {
+      "aprovados": 535,
+      "ignorados": 57,
+      "falhas": 0
+    },
+    "sha256_registros": "0951fd35a8afc5be95149be9cfa1a5edc8846d3c67a177bb7fe15200961c2943",
+    "bandeja": {
+      "sha256_jsonl": "074719d774c28c001044cdd852d3d38f8a8beb99dde7b987cfd86fa77933e6d7",
+      "aprovados": [
+        "sem-observador",
+        "com-observador"
+      ],
+      "avisos_sem_observador": 2,
+      "avisos_com_observador": 0,
+      "registros": 1
+    },
+    "comandos": {
+      "sha256_jsonl": "9edf854ddca7f93ee111a78192d9168a39822fc947687917575ba31c34c03159",
+      "aprovados": [
+        "editar",
+        "desfazer",
+        "troca-selecao",
+        "troca-janela",
+        "troca-campo",
+        "atalho-terminal",
+        "atalho-texto"
+      ]
+    },
+    "essencial": {
+      "sha256_jsonl": "85c90a2f11e9de6c60d3ef85a46cb87e81a26841e235e450a041ef30a2207154",
+      "aprovados": [
+        "gtk",
+        "foot",
+        "tecla",
+        "troca-janela",
+        "atalho",
+        "cancelar",
+        "silencio",
+        "ruido",
+        "cauda",
+        "restaurar",
+        "sem-placa"
+      ]
+    },
+    "protecao": {
+      "sha256_jsonl": "2a624a4ed080185f8a267db54c5f4ba16eddf4c0c963ea4eece2099d58dbffd9",
+      "aprovados": [
+        "f8-atalho-desfazer",
+        "troca-para-senha",
+        "inicio-em-senha",
+        "detector-de-alteracao"
+      ]
+    },
+    "regressao-eintr": {
+      "sha256_jsonl": "680d8b02de98d5e15048d703c53e5bfa0d2c4cf53c0f48bb2a1121783f3ec602",
+      "aprovados": [
+        "regressao-eintr"
+      ]
+    },
+    "writer": {
+      "sha256_jsonl": "9cd4e592b053e83d51a03de438153bfd184052b1ad5dac785f8a5e6ce8db8538",
+      "casos": [
+        {
+          "caso": "editar",
+          "documento": "Vou amanhã",
+          "sha256_fodt": "248589a2875bb6fcaedfc58b043751b928c377b2f59d479ec7b8b0f333b0f19d",
+          "apos_stop_ms": 297.534188,
+          "recusa": false
+        },
+        {
+          "caso": "desfazer",
+          "documento": "Vou hoje",
+          "sha256_fodt": "c0a503f1639a096e9634cf1b9875f71e7a8df1fa76a1a53cc227905f8bf80374",
+          "apos_stop_ms": 192.883331,
+          "recusa": false
+        },
+        {
+          "caso": "janela",
+          "documento": "Vou hoje",
+          "sha256_fodt": "c0a503f1639a096e9634cf1b9875f71e7a8df1fa76a1a53cc227905f8bf80374",
+          "apos_stop_ms": 210.359589,
+          "recusa": true
+        },
+        {
+          "caso": "selecao",
+          "documento": "Vou hoje",
+          "sha256_fodt": "6d95ee289a6bffa853187b33d8395e8d1822895b1e957c4a7945848e823da8b9",
+          "apos_stop_ms": 208.81889,
+          "recusa": true
+        },
+        {
+          "caso": "atalho",
+          "documento": "Assinatura confirmada",
+          "sha256_fodt": "25c3e02706af29bad600e94c444aa333352f3233a3520b71d0fa4997394b3094",
+          "apos_stop_ms": 255.869298,
+          "recusa": false
+        },
+        {
+          "caso": "ctrl-z",
+          "documento": "Vou hoje",
+          "sha256_fodt": "b62e97e12f43694a92d9425886b570c3c663c9ba30f4a1d315ca1ece1bab1227"
+        }
+      ],
+      "avisos": {
+        "avaliacao": 0,
+        "interrupcao": 0,
+        "escala": 2
+      },
+      "sha256_log": "22e893ea78e33c07d8e69296e01e092ffaaa1ce490cf4a823d5a744cef1bcddc",
+      "sha256_roteiro": "3f4e53cd45357bf7d63d77fd1b9ad9c33415bc17db7875e76f343f1ab6b2761d"
+    },
+    "sha256_executaveis": {
+      "usr/bin/prosa": "3a7a3ddbd9dd1728fba3f2ea2a2497d81d476ef237ae0393b46f3cd146806f6d",
+      "usr/lib/prosa/prosa": "67646164e6f53b197482f133db11e80cace300fb7065325b456651b23ca1ea83"
+    },
+    "vulkan": {
+      "modelos": [
+        "small-q8_0",
+        "turbo-q8_0"
+      ],
+      "gpus": [
+        "Intel integrada",
+        "RTX 5070 Laptop"
+      ],
+      "aprovados": 8
+    }
+  },
+  "linux_arm": {
+    "sha256_pacote": "a903670e07ff7bedeb457b6050d744a3a23d1c9154ec8b939bb471ad0e6e91eb",
+    "makepkg": {
+      "aprovados": 535,
+      "ignorados": 57,
+      "falhas": 0
+    },
+    "essencial": {
+      "sha256_jsonl": "b43d68a2bacc1cd780b6c1820853e8bd5bc925480a867223494058292f1ddcac",
+      "aprovados": [
+        "gtk",
+        "foot",
+        "tecla",
+        "troca-janela",
+        "atalho",
+        "cancelar",
+        "silencio",
+        "ruido",
+        "cauda",
+        "restaurar",
+        "sem-placa"
+      ]
+    },
+    "regressao-eintr": {
+      "sha256_jsonl": "7853bc44e980166f8cb31d8b4499f7e997c3ab07ce0f37cb1ed42efcd9b5d532",
+      "aprovados": [
+        "regressao-eintr"
+      ]
+    },
+    "primeiro_ditado": [
+      {
+        "pacote": "aarch64",
+        "modelo": "base-q8_0",
+        "cpus": "2-5",
+        "threads": 2,
+        "dispositivo": "cpu",
+        "sha256_modelo": "c577b9a86e7e048a0b7eada054f4dd79a56bbfa911fbdacf900ac5b567cbb7d9",
+        "sha256_log": "fd630a7a4b7725976d320275e87beb78897f1dd4c2560adfdb889971d064363c",
+        "sha256_executavel": "21ff0191a41bf588599b8f63c6000ef108bab3f54720b9dc9e6d610f5f8dbf25",
+        "passou": true,
+        "texto_nao_vazio_e_igual_ao_segundo": true,
+        "abertura": "762.593292ms",
+        "ate_primeiro_texto": "891.869ms",
+        "frase": "A cicilha é a maior ilha do mar Mediterrâneo."
+      },
+      {
+        "pacote": "aarch64",
+        "modelo": "small-q8_0",
+        "cpus": "2-5",
+        "threads": 2,
+        "dispositivo": "cpu",
+        "sha256_modelo": "49c8fb02b65e6049d5fa6c04f81f53b867b5ec9540406812c643f177317f779f",
+        "sha256_log": "58d96904e23772df2cd03cdae4008b13c37cded194b267fccc8e27fe2f84922d",
+        "sha256_executavel": "21ff0191a41bf588599b8f63c6000ef108bab3f54720b9dc9e6d610f5f8dbf25",
+        "passou": true,
+        "texto_nao_vazio_e_igual_ao_segundo": true,
+        "abertura": "2.570150918s",
+        "ate_primeiro_texto": "2.906995377s",
+        "frase": "A Sicília é a maior ilha do mar Mediterrâneo."
+      }
+    ],
+    "motor": {
+      "modelo": "small-q8_0",
+      "dispositivo": "cpu",
+      "sha256_executavel": "3d7fcac58b65f4ecb25839deed4e2934c7d4f91a9c2076285e869443aaa5a75c",
+      "testes_aprovados": [
+        "cancel_is_immediate_and_the_next_dictation_works",
+        "the_same_words_at_once_and_while_speaking"
+      ],
+      "avisos_codificador": 0
+    },
+    "suplementares_arm": {
+      "sha256_executavel": "ab719208526fcfe3effdcf7e3b9270f9deb6e45198010d0b2fd22a1b70b13876",
+      "sha256_log_sessao": "a61167d7f4babee0e841f325df9f94b72a736b35941c38ecfa696ac301b8ea89",
+      "sha256_log_zenity": "283fe3a2033d87f0ccf2b4545d81c37d956e85d3b9339c56d3ba79c020b9e78c",
+      "sessao_aprovados": 11,
+      "zenity_aprovados": 2,
+      "controles_aprovados": [
+        "controle",
+        "troca",
+        "reserva",
+        "erro",
+        "travado"
+      ],
+      "sessao_casos": [
+        "live_cancel_stops_the_paste",
+        "live_gives_back_every_format_of_a_rich_copy",
+        "live_keeps_a_clipboard_it_cannot_read",
+        "live_keeps_what_the_user_copied_meanwhile",
+        "live_mutes_and_restores_each_stream",
+        "live_pastes_and_gives_the_clipboard_back",
+        "live_pastes_repeated_and_distinct_text_in_order",
+        "live_refuses_a_replaced_clipboard_before_paste",
+        "live_refuses_when_focus_changed_or_window_closed",
+        "live_restores_images_and_empty_clipboard",
+        "live_selection_belongs_to_the_window_where_it_was_made"
+      ],
+      "zenity_casos": [
+        "live_never_pastes_into_a_password_field",
+        "live_reads_gtk_text_but_never_passwords"
+      ]
+    },
+    "ressalvas": [
+      "Áudio, sessão e teclado virtuais sem microfone físico ou GPU. Sem comandos Small em ARM.",
+      "O primeiro ditado mede consistência entre duas leituras em um binário de teste. Cada tempo é uma observação e a exatidão das palavras pode variar.",
+      "Os diagnósticos do codificador foram habilitados nas etapas essencial, EINTR e nos dois testes adicionais do motor."
+    ],
+    "compilacao": {
+      "perfil": "release",
+      "nivel_otimizacao": 1,
+      "lto": false,
+      "jobs": 2,
+      "makepkg": "--force --nodeps --noextract --noconfirm --nosign",
+      "source_date_epoch": 1798517860,
+      "sha256_log": "5e62bb99d60380ccc729db7bc8b48d494bee3465f438d7dece21a7ee4bfd05af"
+    },
+    "sha256_scripts": {
+      "scripts/e2e-linux/teste.py": "ea796ce9ca92df9a50dcc656e1b5927bc04e5b41fba0c29543a3d74126054b61",
+      "scripts/e2e-linux/pacote": "c6c64b72f482afd26457f43e8bd5d6312dad20633d616a9bb66eef328954750e",
+      "scripts/e2e-linux/sessao.sh": "76b605bc0c66bcab0d68faf2d3174ad09e04ee70a43e4a0657e5bc863eb567f0",
+      "scripts/e2e-linux/regressao_eintr.py": "411eb304965d6f82143867b76cb94fca410207cef50fa99ced1aed869ecf76cd",
+      "scripts/e2e-linux/campo.py": "20a06ece7a40d14e55333cfda49c5968ddc1a4cf01966e38b57e4e0867a8439c",
+      "scripts/e2e-linux/comandos_locais.py": "9b46b48f000d17474f2d9098568e6e537b9f00fde5dc51330c6b69a77554079b"
+    }
+  }
+}

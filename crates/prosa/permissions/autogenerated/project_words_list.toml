@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-project-words-list"
+description = "Enables the project_words_list command without any pre-configured scope."
+commands.allow = ["project_words_list"]
+
+[[permission]]
+identifier = "deny-project-words-list"
+description = "Denies the project_words_list command without any pre-configured scope."
+commands.deny = ["project_words_list"]

@@ -11,10 +11,18 @@ function stamp(ms: number) {
 
 export function srt(data: Content, elapsed: number) {
   const lines = withTranslations(data).filter(l => l.kind === 'system' || l.kind === 'mic').sort((a,b) => a.at-b.at)
-  return lines.map((l,i) => {
-    const end = Math.max(l.at + 1, Math.min(lines[i+1]?.at ?? elapsed, l.at+8000))
-    const body = [l.speaker ? l.speaker + ' · ' + l.text : l.text, l.translation?.text].filter(Boolean).join('\n').replace(/\n{2,}/g, '\n')
-    return [i+1, stamp(l.at) + ' --> ' + stamp(end), body].join('\n')
+  // Falas simultâneas compartilham uma legenda até o próximo horário distinto.
+  const cues: { at: number; text: string[] }[] = []
+  for (const line of lines) {
+    if (cues.at(-1)?.at !== line.at) cues.push({ at: line.at, text: [] })
+    const body = cues[cues.length - 1].text
+    body.push(line.speaker ? line.speaker + ' · ' + line.text : line.text)
+    if (line.translation?.text) body.push(line.translation.text)
+  }
+  return cues.map(({ at, text }, i) => {
+    const next = cues[i+1]?.at ?? (elapsed > at ? elapsed : at + 2000)
+    const end = Math.min(next, at + 8000)
+    return [i+1, stamp(at) + ' --> ' + stamp(end), text.join('\n').replace(/\n{2,}/g, '\n')].join('\n')
   }).join('\n\n') + '\n'
 }
 

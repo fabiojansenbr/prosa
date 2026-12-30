@@ -381,7 +381,7 @@ pub fn show_card(app: &AppHandle) {
     }
 }
 
-const ASSISTANT_SIZE: (i32, i32) = (680, 146);
+const ASSISTANT_SIZE: (i32, i32) = (680, 164);
 pub fn show_assistant(app: &AppHandle) -> Result<()> {
     let window = match app.get_webview_window("escuta") {
         // Retomar a escuta não deve recentralizar a janela que a pessoa moveu.
@@ -524,6 +524,9 @@ pub fn show_main(app: &AppHandle) {
             .on_page_load(move |window, load| {
                 // A página anterior pode ter deixado o microfone em teste.
                 if let Some(app) = window.try_state::<Arc<App>>() {
+                    if load.event() == PageLoadEvent::Started {
+                        app.project_words.clear();
+                    }
                     app.send(Msg::MicTest(false, mpsc::channel().0));
                 }
                 // Recarregada, ela não pode tomar o foco de quem está ditando em outro app.
@@ -1241,6 +1244,12 @@ mod native {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_assistant_panel_fits_the_pill_and_the_three_caption_rows() {
+        // 46 px da cápsula e 118 px de `.legenda` em `ui/src/Escuta.svelte`.
+        assert_eq!(ASSISTANT_SIZE, (680, 46 + 118));
+    }
 
     #[test]
     fn dragging_follows_the_pointer_and_keeps_controls_visible() {

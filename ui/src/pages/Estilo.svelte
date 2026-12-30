@@ -2,11 +2,13 @@
   import { n, t } from '../lib/texto'
   import Frase from '../components/Frase.svelte'
   import { onMount } from 'svelte'
+  import AtalhosTexto from '../components/AtalhosTexto.svelte'
   import Chave from '../components/Chave.svelte'
   import Confirmar from '../components/Confirmar.svelte'
   import Excecoes from '../components/Excecoes.svelte'
   import Estado from '../components/Estado.svelte'
   import Marcas from '../components/Marcas.svelte'
+  import ModoDesenvolvedor from '../components/ModoDesenvolvedor.svelte'
   import Secao from '../components/Secao.svelte'
   import { call, on, type Commands, type Cleanup, type Config, type Tone } from '../lib/api'
   import { app } from '../lib/app.svelte'
@@ -78,6 +80,10 @@
     {/each}
   </div>
   <Excecoes bind:config />
+  {#if config.cleanup === 'light'}
+    <Chave bind:checked={config.skip_ready} label={t('Pular a IA em frases prontas')}
+      hint={t('Na revisão leve, entrega frases simples já pontuadas. Mantém a revisão se houver estilo aprendido, regra do aplicativo, correção de grafia ou mudança de ideia.')} />
+  {/if}
   {#if config.cleanup !== 'verbatim'}
     <label class="curtos">{t('Entregar sem a IA')}
       <select bind:value={config.short_words}>
@@ -89,9 +95,34 @@
     </label>
     <p class="miudo medio">
       {#snippet repetir()}<strong>{t('Repetir')}</strong>{/snippet}
-      <Frase texto={'Até esse limite, o ditado sai como foi transcrito, sem revisão em nenhum aplicativo. A regra também vale ao usar {repetir} no Histórico. Perguntar e Traduzir continuam usando a IA.'} partes={{ repetir }} />
+      <Frase texto={'Até esse limite, o ditado sai como foi transcrito, sem revisão em nenhum aplicativo. A regra também vale ao usar {repetir} no Histórico. Traduzir e as perguntas comuns continuam usando a IA. Os comandos de edição são locais.'} partes={{ repetir }} />
     </p>
   {/if}
+</Secao>
+
+<Secao title={t('Código')}>
+  <ModoDesenvolvedor bind:config />
+</Secao>
+
+<Secao title={t('Atalhos de texto')}>
+  <AtalhosTexto shortWords={config.short_words} literal={config.cleanup === 'verbatim'} />
+</Secao>
+
+<Secao title={t('Edição por voz')} hint={t('Selecione um trecho e use o atalho Perguntar. O Prosa aplica a edição localmente após a transcrição.')}>
+  <details>
+    <summary>{t('Ver comandos de edição')}</summary>
+    <div class="pilha">
+      <p class="escrita">
+        {t('Editar texto, apagar ontem')}<br />
+        {t('Editar texto, substituir hoje por amanhã')}<br />
+        {t('Editar texto, criar lista')}<br />
+        {t('Editar texto, nova linha antes de depois')}<br />
+        {t('Editar texto, desfazer')}
+      </p>
+      <p class="miudo medio">{t('O trecho a alterar precisa aparecer uma única vez. Para criar uma lista, separe os itens com ponto e vírgula ou quebras de linha. Para desfazer, selecione todo o resultado na mesma janela em até dois minutos.')}</p>
+      <p class="miudo medio">{t('Não funciona em terminais ou quando o sistema não informa a seleção. O ditado comum continua escrevendo o que você diz.')}</p>
+    </div>
+  </details>
 </Secao>
 
 <Secao title={t('Por aplicativo')} hint={t('Vale quando o nome aparece no app em foco. A regra mais específica ganha.')}>

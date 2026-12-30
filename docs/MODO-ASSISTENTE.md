@@ -1,24 +1,72 @@
 # Modo Assistente do Prosa
 
-O recurso está em teste na branch `feat/modo-assistente`. Veja [como usar](INSTALACAO.md#modo-assistente). O plano original, elaborado sobre `7ee7f8e`, continua abaixo como referência para os critérios de liberação.
+Este guia descreve o Assistente na versão 0.4.1. Veja [como iniciar e encerrar uma escuta](INSTALACAO.md#modo-assistente) e as [novidades da versão](novidades/0.4.1.md).
 
-## O que entrou nas cinco fases
+## Antes da escuta
+
+Avise os participantes e obtenha autorização. O indicador é local. Fechar a janela mantém a escuta. Para interromper a captura, use **Pausar** ou **Encerrar**.
+
+- **Saída de áudio**. Linux (PipeWire/PulseAudio) e Windows (WASAPI) capturam toda a saída escolhida, inclusive notificações. No macOS 13 ou posterior, a captura pelo ScreenCaptureKit pode exigir permissão. Para limitar a origem, marque **Ouvir apenas um aplicativo** e selecione o app aberto. A escuta inclui todas as abas e janelas dele. Se o app fechar ou reiniciar, o Prosa interrompe a captura sem mudar para a saída completa. Selecione o app novamente antes de iniciar outra escuta.
+- **Reunião → Incluir meu microfone**. Silenciar a chamada não silencia o Prosa. O filtro local usa a saída como referência para reduzir o eco na transcrição ao vivo e na releitura. Sem referência confiável, mantém o sinal do microfone. A gravação opcional conserva o áudio original. Use fones e confira falas sobrepostas ou muito curtas.
+- **Vozes e privacidade → Agrupar vozes do sistema (experimental)**. O agrupamento local pode atribuir até oito rótulos por sessão. Não identifica pessoas nem separa falas misturadas. As características acústicas ficam em memória. Em **Transcrição → Corrigir voz**, corrija uma fala ou escolha **Sem rótulo (sistema)**. Já **Nome para esta voz** muda o nome do grupo inteiro na sessão. Para removê-lo, salve o campo vazio.
+- **Salvar neste computador**. A biblioteca local guarda o texto sem criptografia até a exclusão ou pelo prazo escolhido. O áudio é opcional. Use **Sessão temporária** para dispensar o salvamento na biblioteca. Exportações e [cópias de segurança](INSTALACAO.md#cópia-de-segurança-antes-de-atualizar) têm retenção própria.
+
+## Legendas instantâneas (experimental)
+
+Em **Assistente → Transcrição → Opções avançadas**, marque **Legendas instantâneas (experimental)**. O texto ao vivo passa a vir do [tinyasr](https://github.com/dkaraush/tinyasr) e aparece enquanto a pessoa fala. A opção vem desmarcada e fica lembrada neste computador.
+
+- **Idiomas**. Português, inglês, espanhol e italiano. Escolha um deles em **Idioma falado** ou deixe em **Automático**.
+- **Automático**. Cada pista, a do sistema e a do microfone, reconhece o idioma nos primeiros segundos de fala, entre os quatro. O texto começa a aparecer depois disso, já com o que foi dito. O reconhecimento acontece uma vez por escuta. Pausar e retomar reconhece de novo.
+- **Modelo**. Use **Baixar** nas opções avançadas. O modelo de 38 MB vem de `huggingface.co/TelegramMessenger/TinyASR` (Apache-2.0; Silero VAD, MIT) e é conferido pela soma antes do uso.
+- **Onde roda**. Nesta máquina, no processador. O áudio não sai do computador.
+- **Whisper**. Um modelo local do Whisper continua necessário para iniciar a escuta, e a releitura continua com o Whisper. **Nomes e termos esperados** valem só para ele.
+
+## Leitura ao vivo
+
+Durante a escuta, o texto aparece em dois lugares: no indicador e na janela. Nos dois, a frase atual fica parada em um espaço fixo e troca no lugar, uma vez por fala. O que está sendo dito corre em uma linha separada. Nada muda de posição enquanto a pessoa fala. Com um idioma em **Traduzir legendas para**, a frase atual é a tradução.
+
+- **Indicador**. Duas faixas de altura fixa. Em cima, a frase atual, em letra maior: a tradução mais recente ou, sem idioma de destino, a última fala confirmada. Uma frase longa diminui a letra uma vez e, se ainda não couber, é cortada no fim. Embaixo, em uma linha, o que está sendo dito: as falas que ainda esperam tradução e a frase em andamento. Quando não cabe, essa linha mostra o fim. Se a tradução falhar, o indicador volta ao original e avisa na linha de baixo. O **Modo discreto** continua ocultando todo o texto.
+- **Janela**. A **Transcrição** tem três partes. O histórico lista as falas em ordem cronológica, a mais nova embaixo, e só anda quando uma fala termina. O palco **Agora** mostra a frase atual em um espaço fixo. **Ouvindo** mostra, em duas linhas, o que está sendo dito. Quem está no fim do histórico acompanha a fala. Ao rolar para cima, o acompanhamento para e aparece o botão **Ao vivo ↓**, que volta ao fim e retoma. **Consultar** fica no palco e, no histórico, aparece ao passar o ponteiro pela fala ou ao chegar a ela pelo teclado.
+- **Tradução atrasada**. A tradução chega depois de cada fala confirmada e troca a frase do palco uma vez por fala. A frase em andamento não é traduzida. Enquanto até três falas esperam, o palco mantém a última tradução e mostra **Traduzindo…** ao lado de **Agora**. Com mais de três, o palco mostra o original da fala mais antiga ainda sem tradução, esmaecido, em vez de parar na última traduzida.
+- **Tradução / Original**. A chave escolhe o texto em destaque no palco e nas falas traduzidas do histórico, onde o outro texto fica logo abaixo, menor. A escolha fica lembrada neste computador. A chave aparece quando há idioma de destino ou alguma fala traduzida. Falas ainda sem tradução mostram só o original.
+
+## Perguntas e fontes
+
+1. Em **Base de conhecimento → Escolher pasta**, confira os arquivos antes de clicar em **Usar estes arquivos**. Evite pastas sigilosas. O índice local em memória reflete a seleção confirmada. Para atualizar a cópia, selecione a pasta novamente.
+2. Durante a escuta, digite uma pergunta e use **Buscar na base** ou **Sugerir resposta**. A busca combina texto literal com uma lista limitada de equivalências em português, inglês e espanhol. “Prazo de pagamento” pode localizar “payment deadline”. Inclua o nome do projeto ou um identificador para restringir a busca.
+3. No cartão, abra **Ver fontes**. Na revisão, abra **Conversa** e confira cada afirmação pelo arquivo e linhas ou pela sessão e horário. A IA precisa citar um trecho literal da fonte indicada. Citações inválidas podem deixar a pergunta sem resposta. Se houver versões divergentes, compare os trechos. Uma citação correta ainda pode ter sido mal interpretada e a busca pode omitir evidências.
+
+## Memória do projeto
+
+Preencha **Projeto** com o mesmo nome nas sessões a comparar. Em **Conversa → Comparar com outras sessões**, marque até quatro sessões salvas além da atual. Use **Comparar decisões neste dispositivo** para ver as falas em que o Prosa encontrou possíveis divergências. A comparação local usa padrões limitados. A ausência de alertas não confirma que todos concordaram.
+
+**Guardar seleção** salva apenas referências por 7, 30 ou 90 dias. Se uma sessão vencer antes, for excluída ou mudar de projeto, sua referência sai da memória. Para reutilizar, confira os títulos e prazos e clique em **Marcar sessões da memória**. A seleção vale por pergunta. **Excluir memória do projeto** preserva as sessões e as conversas.
+
+Guardar ou marcar sessões não envia perguntas. Ao usar **Perguntar**, a IA escolhida pode receber trechos das sessões marcadas. Na sessão salva, a resposta e as citações permanecem na conversa mesmo após a exclusão da fonte. Sem IA, use **Buscar** para consultar os trechos localmente.
+
+## Tarefas da reunião
+
+Com **Notas e resumos** habilitado, abra **Resumo → Próximos passos → Revisar tarefa**. Se a transcrição mudou, use **Refazer análise** e aguarde o fim. Verifique pelos horários se a ação foi acordada. Ajuste o título e marque separadamente o responsável e o prazo que as falas confirmam. Sem data de calendário, o prazo marcado aparece só na descrição.
+
+Use **Ver prévia da tarefa** e escolha **Cancelar** ou **Confirmar e salvar .ics**. Cada arquivo contém um único `VTODO` para importação manual em um aplicativo compatível. A exportação não altera a sessão nem envia convites. Para retirar uma tarefa já importada, use o aplicativo de destino.
+
+## Escolha de IA por sessão
+
+O Whisper transcreve o áudio localmente. Para dispensar modelos de texto, escolha **Sem IA de texto** em **Tradução e sugestões**. Também é possível escolher um modelo para cada tarefa. Confira [como configurar a IA por tarefa](INSTALACAO.md#ia-por-tarefa) e se os modelos locais realmente rodam no computador.
+
+- Ao autorizar um provedor externo, ele pode receber a transcrição, o resumo anterior e as perguntas, conforme a tarefa. Sem base selecionada, as sugestões usam as falas recentes.
+- O envio de trechos e caminhos da base ao provedor externo exige autorização separada. Sem ela, a busca na base permanece local. Outras tarefas autorizadas, como resumos, podem continuar enviando texto.
+- Pode haver custos e retenção pelo provedor. Pausar não desfaz envios anteriores. O modelo de texto não recebe o áudio.
+
+## Histórico do piloto
+
+As cinco fases abaixo e os ensaios registrados se referem ao piloto original. A captura por aplicativo, a redução de eco e os demais recursos em desenvolvimento exigem validação própria.
 
 1. O app abre a origem selecionada depois que o indicador responde. A bandeja e a página **Assistente** dão acesso aos controles. A sessão começa sempre por uma ação explícita no painel. O nível de áudio é mostrado durante a escuta.
 2. O detector preserva o nível de ruído entre cortes. Em reuniões, espera até 1,6 segundo por uma continuação e divide a fala contínua ao atingir 12 segundos. Em aulas, o limite é de oito segundos. A janela descarta amostras processadas e a fila de inferência tem limite. Uma prévia a cada dois segundos é omitida se o motor ficar lento. Notas automáticas e resumo incremental usam a IA escolhida a cada cinco trechos e no encerramento.
 3. Uma pasta por sessão, com prévia e confirmação, SQLite FTS5 em memória e até cinco trechos para consulta. Limites de 1.800 arquivos, 256 KiB por arquivo e 16 MiB no total. O índice reflete o conteúdo na confirmação. Refaça a seleção para atualizá-lo. Durante a escuta, o cartão apresenta a resposta. **Ver fontes** revela os trechos e as posições na cópia indexada. A validação dos números das fontes não garante que a interpretação do modelo esteja correta.
 4. Reuniões permitem habilitar o microfone e a identificação de perguntas em português, inglês e espanhol. O modo automático procura uma construção interrogativa com assunto na fala final do sistema. Ignora confirmações como “né, gente?” e consulta apenas a última pergunta do trecho. A busca manual aceita palavras isoladas. O sistema e o microfone usam janelas separadas e um relógio comum. A supressão de frases idênticas próximas não substitui cancelamento de eco. Use fones. O atalho configurável abre a página ou pausa e retoma uma sessão existente.
 5. Linux usa monitor via PulseAudio, inclusive PipeWire com compatibilidade PulseAudio. Windows usa WASAPI loopback por CPAL. No macOS, ScreenCaptureKit captura o som do sistema e exclui o próprio processo. O bloqueio depende dos sinais disponíveis em cada sistema. No Linux, o Prosa consulta Hyprland e logind. Se o ambiente não sinalizar bloqueio, pause antes de se afastar.
-
-## Escolha de IA por sessão
-
-A transcrição continua com o Whisper local. O Assistente seleciona o Ollama automaticamente apenas quando já está configurado com endereço local e o nome do modelo não contém `cloud`. Confira se o modelo realmente roda no computador. Nos outros casos começa sem IA de texto. Selecionar **Ollama local** nessa situação usa o modelo padrão do Prosa no servidor local padrão.
-
-A outra opção usa a IA escolhida em **Modelos**. São compatíveis OpenAI, Anthropic, Gemini, Groq, OpenRouter, servidor próprio, Ollama, Claude Code e Codex. O Antigravity fica de fora porque não permite desativar a busca na web. As chaves continuam no cofre do Prosa. A escolha fica fixa até descartar a sessão, inclusive durante a revisão.
-
-- A primeira autorização permite enviar falas transcritas, resumo anterior e perguntas ao provedor. Sem base selecionada, as sugestões usam as falas recentes.
-- Com uma base selecionada, uma autorização separada permite incluir trechos relevantes e caminhos de arquivos nas consultas. Sem ela, os resumos continuam ativos e as perguntas fazem só uma busca local.
-- Pode haver custos e retenção pelo provedor. Ao pausar, os pedidos anteriores podem já ter sido recebidos. Nenhum áudio é enviado ao modelo de texto.
 
 **Validação realizada.** Testes Rust e Svelte, amostra de voz transcrita na CPU com o Whisper base-q8_0, duas horas de áudio sintético no teste de janelas e captura de um monitor virtual real no PipeWire em Linux ARM64. O fluxo no aplicativo macOS usou WAV de teste e uma API local simulando o Ollama. Os módulos de captura e de bloqueio do Windows passaram por verificação de tipos para x86_64. Restam a matriz de chamadas reais, o teste de permissões e hardware nativo em cada plataforma, a avaliação da qualidade com modelos de texto reais e as medições de latência do piloto.
 
@@ -31,6 +79,8 @@ cargo test --locked -p prosa monitor_captures -- --ignored
 ```
 
 ## Plano original
+
+O texto a seguir registra a proposta elaborada sobre `7ee7f8e`. Para conferir o comportamento atual de captura e salvamento, consulte [Antes da escuta](#antes-da-escuta).
 
 **Objetivo.** Acompanhar o áudio que a pessoa escolheu ouvir, registrar o que importa e sugerir uma resposta curta enquanto a pergunta ainda é relevante. A pessoa decide o que dizer, copiar ou salvar.
 

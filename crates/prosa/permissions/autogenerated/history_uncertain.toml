@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-history-uncertain"
+description = "Enables the history_uncertain command without any pre-configured scope."
+commands.allow = ["history_uncertain"]
+
+[[permission]]
+identifier = "deny-history-uncertain"
+description = "Denies the history_uncertain command without any pre-configured scope."
+commands.deny = ["history_uncertain"]

@@ -1,0 +1,109 @@
+{
+  "modelo": "ggml-large-v3-turbo-q8_0.bin",
+  "dispositivo": "metal:Apple M2",
+  "sha256_avaliador": "002b34c4710b7873f13ee4c6757fe8631b45964e4ae76d470a23b6ffafffb63d",
+  "sha256_modelo": "317eb69c11673c9de1e1f0d459b253999804ec71ac4c23c17ecf5fbe24e259a1",
+  "sha256_audios": "4c0a24c6e1e3902d8379665d3c69e3e4bb42662b90e0087a3eacf842551d9e77",
+  "sha256_textos": "8e3009b233968b14b9cab42f603556f4d283fdd2a8c1c9cd25de813680b58e86",
+  "resultados": {
+    "total": {
+      "casos": 1000,
+      "correto": 938,
+      "perdeu_zeros_iniciais": 0,
+      "perdeu_repeticao": 8,
+      "duplicado": 22,
+      "lista": 6,
+      "digitos_diferentes": 16,
+      "fora_do_formato": 10,
+      "vazio": 0
+    },
+    "Luciana": {
+      "casos": 500,
+      "correto": 454,
+      "perdeu_zeros_iniciais": 0,
+      "perdeu_repeticao": 7,
+      "duplicado": 22,
+      "lista": 4,
+      "digitos_diferentes": 9,
+      "fora_do_formato": 4,
+      "vazio": 0
+    },
+    "com_zero": {
+      "casos": 500,
+      "correto": 478,
+      "perdeu_zeros_iniciais": 0,
+      "perdeu_repeticao": 4,
+      "duplicado": 14,
+      "lista": 0,
+      "digitos_diferentes": 1,
+      "fora_do_formato": 3,
+      "vazio": 0
+    },
+    "150": {
+      "casos": 250,
+      "correto": 232,
+      "perdeu_zeros_iniciais": 0,
+      "perdeu_repeticao": 2,
+      "duplicado": 4,
+      "lista": 2,
+      "digitos_diferentes": 7,
+      "fora_do_formato": 3,
+      "vazio": 0
+    },
+    "Joana": {
+      "casos": 500,
+      "correto": 484,
+      "perdeu_zeros_iniciais": 0,
+      "perdeu_repeticao": 1,
+      "duplicado": 0,
+      "lista": 2,
+      "digitos_diferentes": 7,
+      "fora_do_formato": 6,
+      "vazio": 0
+    },
+    "165": {
+      "casos": 250,
+      "correto": 237,
+      "perdeu_zeros_iniciais": 0,
+      "perdeu_repeticao": 2,
+      "duplicado": 7,
+      "lista": 0,
+      "digitos_diferentes": 2,
+      "fora_do_formato": 2,
+      "vazio": 0
+    },
+    "180": {
+      "casos": 250,
+      "correto": 230,
+      "perdeu_zeros_iniciais": 0,
+      "perdeu_repeticao": 2,
+      "duplicado": 11,
+      "lista": 4,
+      "digitos_diferentes": 1,
+      "fora_do_formato": 2,
+      "vazio": 0
+    },
+    "195": {
+      "casos": 250,
+      "correto": 239,
+      "perdeu_zeros_iniciais": 0,
+      "perdeu_repeticao": 2,
+      "duplicado": 0,
+      "lista": 0,
+      "digitos_diferentes": 6,
+      "fora_do_formato": 3,
+      "vazio": 0
+    },
+    "sem_zero": {
+      "casos": 500,
+      "correto": 460,
+      "perdeu_zeros_iniciais": 0,
+      "perdeu_repeticao": 4,
+      "duplicado": 8,
+      "lista": 6,
+      "digitos_diferentes": 15,
+      "fora_do_formato": 7,
+      "vazio": 0
+    }
+  }
+}

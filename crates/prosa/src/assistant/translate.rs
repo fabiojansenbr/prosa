@@ -1,4 +1,4 @@
-//! Prévias só no Ollama local. A fila prioriza falas confirmadas. Um consumidor por sessão usa os índices da
+//! Só falas confirmadas são traduzidas. Um consumidor por sessão usa os índices da
 //! transcrição, sem duplicar o áudio nem bloquear o Whisper se a IA demorar.
 use super::*;
 use prosa_core::llm;
@@ -14,9 +14,6 @@ pub struct Translation {
 pub(super) struct Worker {
     token: Arc<AtomicBool>,
     next: usize,
-    last: Option<usize>,
-    pending: Option<(String, u64)>,
-    draft: Option<Translation>,
     warm: bool,
 }
 
@@ -71,40 +68,11 @@ impl Session {
                 .is_some_and(notes::local_ollama)
     }
     pub(super) fn clear_draft(&mut self) {
-        self.translator.pending = None;
-        self.translator.draft = None;
         self.view.partial.clear();
     }
-    pub(super) fn preview_caption(&mut self, app: &Arc<App>, text: String, at: u64) {
-        self.view.partial = text.clone();
-        if self.fast_captions() && self.view.phase == Phase::Listening {
-            self.translator.pending = Some((text, at));
-            enqueue(app, self)
-        }
-    }
-    fn accept_draft(&mut self, token: &Arc<AtomicBool>, original: &str, at: u64, text: String) {
-        if Arc::ptr_eq(token, &self.translator.token)
-            && self.view.phase == Phase::Listening
-            && !text.trim().is_empty()
-            && !original.is_empty()
-            && self.view.partial == original
-            && self.fast_captions()
-        {
-            self.translator.draft = Some(Translation {
-                lang: self.view.target.clone(),
-                at,
-                text: text.trim().chars().take(2000).collect(),
-            });
-        }
-    }
-    pub(super) fn last_translation(&self) -> Option<Translation> {
-        if let Some(draft) = &self.translator.draft {
-            return Some(draft.clone());
-        }
-        self.content
-            .translations
-            .get(&self.translator.last?)
-            .cloned()
+    /// A frase em andamento só é mostrada. A IA recebe a fala quando ela é confirmada.
+    pub(super) fn preview_caption(&mut self, text: String) {
+        self.view.partial = text;
     }
 
     fn accept(
@@ -125,8 +93,6 @@ impl Session {
                     .unwrap_or_else(|| t!("a resposta veio vazia").into());
                 self.view.translating = false;
                 self.view.target.clear();
-                self.translator.last = None;
-                self.translator.draft = None;
                 return false;
             }
         };
@@ -138,7 +104,6 @@ impl Session {
                 text: text.trim().chars().take(2000).collect(),
             },
         );
-        self.translator.last = Some(i);
         self.changed();
         true
     }
@@ -169,27 +134,14 @@ pub(super) fn enqueue(app: &Arc<App>, session: &mut Session) {
         }
         let i = s.translator.next;
         let Some(line) = s.content.lines.get(i) else {
-            if s.fast_captions() && s.view.phase == Phase::Listening {
-                let draft =
-                    s.translator.pending.take().or_else(|| {
-                        std::mem::take(&mut s.translator.warm).then(|| (String::new(), 0))
-                    });
-                if let Some((text, at)) = draft {
-                    s.translator.warm = false;
-                    drop(s);
-                    let prompt = caption_prompt(
-                        &lang,
-                        if text.is_empty() {
-                            "Hello".into()
-                        } else {
-                            text.clone()
-                        },
-                    );
-                    if let Ok(translated) = notes::complete(&app, &cfg, &prompt, &token) {
-                        lock(&app.assistant).accept_draft(&token, &text, at, translated);
-                    }
-                    continue;
-                }
+            // Aquecimento: carrega o modelo do Ollama antes da primeira fala.
+            if s.fast_captions()
+                && s.view.phase == Phase::Listening
+                && std::mem::take(&mut s.translator.warm)
+            {
+                drop(s);
+                let _ = notes::complete(&app, &cfg, &caption_prompt(&lang, "Hello".into()), &token);
+                continue;
             }
             s.view.translating = false;
             return;
@@ -217,7 +169,7 @@ pub(super) fn enqueue(app: &Arc<App>, session: &mut Session) {
 mod tests {
     use super::*;
     #[test]
-    fn stale_previews_are_never_saved() {
+    fn previews_are_shown_but_never_translated() {
         let mut s = Session::default();
         s.view.phase = Phase::Listening;
         s.models.translation = Some(LlmConfig {
@@ -226,21 +178,88 @@ mod tests {
             ..Default::default()
         });
         s.set_translation("pt-BR".into()).unwrap();
-        let token = s.translator.token.clone();
-        s.view.partial = "Hello".into();
-        s.accept_draft(&token, "Hi", 100, "Oi".into());
-        assert!(s.last_translation().is_none());
-        s.accept_draft(&token, "Hello", 100, "Olá".into());
-        assert_eq!(s.last_translation().unwrap().text, "Olá");
+        assert!(s.fast_captions());
+        s.preview_caption("Hello".into());
+        assert_eq!(s.view.partial, "Hello");
+        assert_eq!(s.status(false).partial, "Hello");
+        assert!(!s.view.translating);
+        assert!(s.status(true).translation.is_none());
         assert!(s.content.translations.is_empty());
         s.clear_draft();
-        assert!(s.last_translation().is_none());
+        assert!(s.view.partial.is_empty());
         s.models.translation = Some(LlmConfig {
             kind: LlmKind::Anthropic,
             ..Default::default()
         });
         assert!(!s.fast_captions());
     }
+    #[test]
+    fn status_carries_the_translation_of_the_current_line_in_the_target_language() {
+        let saved = |lang: &str, text: &str| Translation {
+            lang: lang.into(),
+            at: 0,
+            text: text.into(),
+        };
+        let read = |s: &Session, overlay| {
+            let view = s.status(overlay);
+            (view.caption, view.translation.map(|t| t.text), view.waiting)
+        };
+        let shown = |caption: &str, translation: Option<&str>, waiting: &str| {
+            (
+                caption.to_string(),
+                translation.map(String::from),
+                waiting.to_string(),
+            )
+        };
+        let mut s = Session::default();
+        s.view.phase = Phase::Listening;
+        s.view.target = "pt-BR".into();
+        for (at, text) in ["a", "b", "c"].into_iter().enumerate() {
+            s.content.lines.push(notes::Line {
+                at: at as u64,
+                kind: "system".into(),
+                text: text.into(),
+            });
+        }
+        s.content.translations.insert(0, saved("pt-BR", "A"));
+        s.content.translations.insert(1, saved("pt-BR", "B"));
+        for overlay in [false, true] {
+            assert_eq!(read(&s, overlay), shown("b", Some("B"), "c"));
+        }
+        // A tradução da última fala chega: ela assume e nada mais espera.
+        s.content.translations.insert(2, saved("pt-BR", "C"));
+        assert_eq!(read(&s, true), shown("c", Some("C"), ""));
+        s.content.translations.remove(&2);
+        // Tradução em outro idioma conta como fala sem tradução.
+        s.content.translations.insert(0, saved("es", "A"));
+        s.content.translations.insert(1, saved("es", "B"));
+        for overlay in [false, true] {
+            assert_eq!(read(&s, overlay), shown("", None, "a b c"));
+        }
+        // Com a fala traduzida antes de uma pausa, a pausa não vira a atual.
+        s.content.translations.insert(0, saved("pt-BR", "A"));
+        s.content.translations.remove(&1);
+        s.content.lines[1].kind = "pause".into();
+        assert_eq!(read(&s, true), shown("", None, "c"));
+        s.content.lines[1].kind = "system".into();
+        // Sem idioma de destino, a tradução salva não aparece.
+        s.content.translations.insert(2, saved("pt-BR", "C"));
+        s.view.target.clear();
+        for overlay in [false, true] {
+            assert_eq!(read(&s, overlay), shown("c", None, ""));
+        }
+        s.view.target = "pt-BR".into();
+        assert_eq!(read(&s, true), shown("c", Some("C"), ""));
+        s.view.discreet = true;
+        assert_eq!(read(&s, true), shown("", None, ""));
+        assert_eq!(read(&s, false), shown("c", Some("C"), ""));
+        s.view.discreet = false;
+        s.view.phase = Phase::Paused;
+        for overlay in [false, true] {
+            assert_eq!(read(&s, overlay), shown("", None, ""));
+        }
+    }
+
     #[test]
     fn provider_error_is_private_and_keeps_other_tasks_running() {
         let mut s = Session::default();
@@ -269,11 +288,12 @@ mod tests {
             text: "Hello".into(),
         });
         assert!(s.accept(&old, 0, Ok("Olá".into())));
-        assert_eq!(s.last_translation().unwrap().text, "Olá");
+        assert_eq!(s.content.translations[&0].text, "Olá");
         assert_eq!(s.content.lines[0].text, "Hello");
         s.set_translation("fr".into()).unwrap();
         assert!(!s.accept(&old, 0, Ok("late".into())));
-        assert!(s.last_translation().is_none());
+        assert_eq!(s.content.translations[&0].text, "Olá");
+        assert_eq!(s.content.translations[&0].lang, "pt-BR");
         assert_eq!(s.translator.next, 1);
         let next = s.translator.token.clone();
         s.pause();

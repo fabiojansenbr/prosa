@@ -1,0 +1,128 @@
+{
+  "ambiente": "Docker no Apple M2, Arch ARM e x86_64 emulado, Sway com áudio virtual",
+  "suites": {
+    "aarch64": {
+      "sha256_pacote": "a3212635686da2216018d2af50c4905e1f2c1da7ba57459fd42ba66505d92ca2",
+      "sha256_log": "bc657275de130f1296b83137ab1650e1ac8bfb0c8b76c91f8005bc8badbb0d53",
+      "aprovados": 523,
+      "falhas": 0,
+      "ignorados": 56,
+      "excluidos": []
+    },
+    "x86_64": {
+      "sha256_pacote": "67e7c211e50ab32b1b006bea5a1012242616b94814a9e9bef032202f0887ffcf",
+      "sha256_log": "0da06bff34d7232aad1398835a1dadc0d30033c57a7e6a233b99eb6ed714f252",
+      "aprovados": 522,
+      "falhas": 0,
+      "ignorados": 56,
+      "excluidos": [
+        "linux::tests::missing_programs_are_named"
+      ]
+    }
+  },
+  "sha256_ciclo_x86_64": "2f01a10350181f6137d125d966f52a914e1e5dba1c3fde0327370294deca28c7",
+  "rodadas": [
+    {
+      "pacote": "aarch64",
+      "servidor": "PipeWire",
+      "etapa": "essencial",
+      "sha256_jsonl": "a7b4f84757025b51c0646181dced54bfb551c8bf15033fdc09e8288fedb3b624",
+      "aprovados": [
+        "gtk",
+        "foot",
+        "tecla",
+        "troca-janela",
+        "atalho",
+        "cancelar",
+        "silencio",
+        "ruido",
+        "cauda",
+        "restaurar",
+        "sem-placa"
+      ]
+    },
+    {
+      "pacote": "aarch64",
+      "servidor": "PipeWire",
+      "etapa": "regressao-eintr",
+      "sha256_jsonl": "53f5b041dfb24538489d932956b8ad76e7cf554fda3785cb68d0ccd841718367",
+      "aprovados": [
+        "regressao-eintr"
+      ],
+      "interrupcao_retomada": true
+    },
+    {
+      "pacote": "x86_64",
+      "servidor": "PipeWire",
+      "etapa": "essencial",
+      "sha256_jsonl": "0796a2fe4d454e04f3e433faf2f6aaea5b86270e48a309f128e0484617078f26",
+      "aprovados": [
+        "gtk",
+        "foot",
+        "tecla",
+        "troca-janela",
+        "atalho",
+        "cancelar",
+        "silencio",
+        "ruido",
+        "cauda",
+        "restaurar",
+        "sem-placa"
+      ]
+    },
+    {
+      "pacote": "x86_64",
+      "servidor": "PipeWire",
+      "etapa": "comandos",
+      "sha256_jsonl": "02b8e3e72538ada75065a742649255ed7c2e5af23a656454204cd86376769ba0",
+      "aprovados": [
+        "editar",
+        "desfazer",
+        "troca-selecao",
+        "troca-janela",
+        "troca-campo",
+        "atalho-terminal",
+        "atalho-texto"
+      ]
+    },
+    {
+      "pacote": "x86_64",
+      "servidor": "PipeWire",
+      "etapa": "regressao-eintr",
+      "sha256_jsonl": "284f8772579a2bf6de5c349cb2f1a05c0c23b9f0d92cf6c771e25ca9511142c7",
+      "aprovados": [
+        "regressao-eintr"
+      ],
+      "interrupcao_retomada": true
+    },
+    {
+      "pacote": "x86_64",
+      "servidor": "PulseAudio",
+      "etapa": "essencial",
+      "sha256_jsonl": "c85a49c0e99d1d8a28aaee1552a874fbacad3f89af910051b3a8b0bf6b582a3e",
+      "aprovados": [
+        "gtk",
+        "foot",
+        "tecla",
+        "troca-janela",
+        "atalho",
+        "cancelar",
+        "silencio",
+        "ruido",
+        "cauda",
+        "restaurar",
+        "sem-placa"
+      ]
+    },
+    {
+      "pacote": "x86_64",
+      "servidor": "PulseAudio",
+      "etapa": "regressao-eintr",
+      "sha256_jsonl": "8ce16b1db26efa241fc0fffe4cadd3906a85a601bfceebf1b4bbf161af63314a",
+      "aprovados": [
+        "regressao-eintr"
+      ],
+      "interrupcao_retomada": true
+    }
+  ]
+}

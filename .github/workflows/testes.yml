@@ -85,6 +85,15 @@ jobs:
       - name: Conferir os scripts
         run: shellcheck --severity=warning scripts/pacotes packaging/aur/instalar-pacote packaging/omarchy/omarchy-*
 
+      - name: Conferir os ensaios de ditado e de pacotes sem usar microfone
+        run: |
+          python3 -B scripts/avaliar-precisao.py teste
+          python3 -B scripts/avaliar-grafia.py teste
+          python3 -B scripts/avaliar-codigos.py teste
+          python3 -B -m unittest discover -s scripts/e2e-linux -p 'test_*.py'
+          python3 -B -m unittest discover -s scripts -p 'test_*.py'
+          python3 -B -m unittest discover -s scripts/eco -p 'test_*.py'
+
       - name: Conferir e testar
         run: |
           su montador -c '
@@ -94,6 +103,7 @@ jobs:
             cargo fmt --all --check
             cargo clippy --locked --workspace --all-targets --features prosa/cli -- -D warnings
             cargo test --locked --workspace --features prosa/cli
+            cargo test --locked -p prosa-local --example medir
             scripts/licencas --conferir
           '
 
@@ -127,6 +137,10 @@ jobs:
           npm --prefix ui ci --no-audit --no-fund
           npm --prefix ui run build
 
+      - name: Conferir o isolamento de áudio com sinais simulados
+        if: runner.os == 'macOS'
+        run: bash crates/prosa/macos/tests/isolamento.sh
+
       - name: Instalar o Vulkan SDK
         if: runner.os == 'Windows'
         uses: ./.github/actions/vulkan
@@ -136,3 +150,4 @@ jobs:
           # O gerador de shaders cria várias subpastas e pode passar de 260 caracteres.
           if [ "$RUNNER_OS" = Windows ]; then export CARGO_TARGET_DIR='C:\t'; fi
           cargo test --locked --workspace
+          cargo test --locked -p prosa-local --example avaliar --example medir

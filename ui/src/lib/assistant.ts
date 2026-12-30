@@ -7,16 +7,18 @@ import { t } from './texto'
 export type Line = { speaker?:string; at: number; text: string; kind: 'mark' | 'pause' | 'note' | 'system' | 'mic' }
 export type Preview = { name: string; files: string[]; skipped: string[]; limited: boolean }
 type Hit = { path: string; first: number; last: number; body: string }
-export type Card = { question: string; answer: string; hits: Hit[]; pending: boolean }
+type Reply = { question: string; answer: string; evidence?: { claim: string | null; quote: string }[] }
+export type Card = Reply & { hits: Hit[]; pending: boolean }
 export type Translation = { text: string; lang: string; at: number }
 export const categories = {
   chapter: t('Capítulos'), decision: t('Decisões'), task: t('Próximos passos'), question: t('Questões em aberto'),
   concept: t('Conceitos'), example: t('Exemplos'), study: t('Perguntas para revisar'), flashcard: t('Cartões de estudo'), glossary: t('Glossário'),
 }
-export type Point = { kind: keyof typeof categories; text: string; line: number }
+export type TaskField = { text: string; line: number; confirmed: boolean }
+export type Point = { kind: keyof typeof categories; text: string; line: number; owner?: TaskField; deadline?: TaskField }
 export type Source = { kind:'file'; path:string; first:number; last:number } | { kind:'speech'; session:number; title:string; line:number; at:number }
-type Turn = { question:string; answer:string; sources:Source[] }
-export type Content = { recognition?:string; device?:string; outdated?:boolean; originals?:Record<number,string>; speakers?:Record<number,number>; names?:Record<number,string>; chat?: Turn[]; points?: Point[]; translations?: Record<number, Translation>; card?: Card; lines: Line[]; notes: Line[]; summary: string; writing: boolean; warning: string }
+export type Turn = Reply & { sources: Source[] }
+export type Content = { revision?: number; recognition?:string; device?:string; outdated?:boolean; originals?:Record<number,string>; speakers?:Record<number,number>; names?:Record<number,string>; chat?: Turn[]; points?: Point[]; translations?: Record<number, Translation>; card?: Card; lines: Line[]; notes: Line[]; summary: string; writing: boolean; warning: string }
 export const origin = (line: Line) => line.speaker || ({
   mark: t('Destaque'), pause: t('Pausa'), note: t('Nota'), system: t('Sistema'), mic: t('Microfone'),
 })[line.kind]
@@ -28,6 +30,10 @@ export function withTranslations(data: Content) {
     return { ...line, speaker, voice, translation: data.translations?.[i] }
   })
 }
+
+/** A pergunta padrão das sugestões: a fala do sistema mais recente, em qualquer ordem de `lines`. */
+export const latestSystem = (lines: Line[]) =>
+  lines.reduce<Line | undefined>((last, line) => line.kind === 'system' && (!last || line.at > last.at) ? line : last, undefined)?.text ?? ''
 
 export function markdown(data: Content, transcript: boolean) {
   const section = (heading: string, lines: Line[]) => lines.length
@@ -73,17 +79,17 @@ export function sessionAI(modes: Choices, cfg: Config['llm'], consent: boolean, 
 
 export type Options = {
   meeting: boolean; mic: boolean; automatic: boolean; discreet: boolean; voices: boolean; audio: boolean
-  days: number; output: string; language: string; target: string; modes: Choices
+  days: number; byApp: boolean; output: string; language: string; target: string; modes: Choices
 }
 const KEY = 'assistant.options'
 
 /** As opções da última escuta. O título, os termos e as autorizações de envio valem para uma sessão só e não entram. */
-export function remember(options: Options) {
+export function rememberOptions(options: Options) {
   localStorage.setItem(KEY, JSON.stringify(options))
 }
 
 /** O que não existe mais, como um modelo do provedor anterior, volta ao padrão. */
-export function recall(cfg: Config['llm']): Options | null {
+export function recallOptions(cfg: Config['llm']): Options | null {
   let last: Partial<Options> | null
   try { last = JSON.parse(localStorage.getItem(KEY) ?? 'null') } catch { return null }
   if (!last || typeof last !== 'object') return null
@@ -100,7 +106,7 @@ export function recall(cfg: Config['llm']): Options | null {
     meeting: last.meeting === true, mic: last.mic === true, automatic: last.automatic === true,
     discreet: last.discreet === true, voices: last.voices === true, audio: last.audio === true,
     days: [-1, 7, 30, 90].find(n => n === last.days) ?? 0,
-    output: typeof last.output === 'string' ? last.output : '',
+    byApp: last.byApp === true, output: typeof last.output === 'string' ? last.output : '',
     language: lang(last.language), target: lang(last.target),
     modes: { translation: mode('translation'), summary: mode('summary'), suggestions: mode('suggestions') },
   }
@@ -109,9 +115,16 @@ export function recall(cfg: Config['llm']): Options | null {
 export type Device = { id: string; name: string; active: boolean; preferred: boolean }
 
 export function autoOutput(devices: Device[]) {
+  devices = devices.filter(d => !d.id.startsWith('app:'))
   const playing = devices.filter(d => d.active)
   const choices = playing.length ? playing : devices
   return choices.find(d => d.preferred) ?? (choices.length === 1 ? choices[0] : undefined)
+}
+
+export function selectedOutput(devices: Device[], byApp: boolean, selection: string) {
+  if (!selection) return byApp ? undefined : autoOutput(devices)?.id
+  if (byApp !== selection.startsWith('app:')) return undefined
+  return devices.find(d => d.id === selection)?.id
 }
 
 export function outputLabel(device: Device) {

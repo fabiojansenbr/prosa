@@ -15,7 +15,7 @@ use std::{
     panic::{self, AssertUnwindSafe},
     sync::{
         atomic::{AtomicBool, AtomicI64, Ordering},
-        mpsc::{Receiver, RecvTimeoutError, Sender},
+        mpsc::{self, Receiver, RecvTimeoutError, Sender},
         Arc,
     },
     thread::{self, JoinHandle},
@@ -260,6 +260,7 @@ impl Engine {
     }
 
     fn start(&mut self, mode: Mode, at: Instant, language: Option<String>) {
+        let generation = self.app.diagnostics.generation();
         let (cfg, reservation) = self.app.speech_config();
         let limit = Duration::from_secs(60 * u64::from(cfg.max_minutes.max(1)));
         self.session.tap_ms = cfg.tap_ms;
@@ -274,13 +275,32 @@ impl Engine {
 
         // Antes de tudo que demora: a janela em foco e a seleção são as deste instante.
         let platform = Arc::clone(&self.app.platform);
+        let check_field =
+            mode == Mode::Ask || (mode == Mode::Dictate && self.app.snippets.enabled());
+        let (focus, destination) = mpsc::channel();
         let sensed = thread::spawn(move || {
             let mut target = platform.active_target().unwrap_or_default();
+            // O modelo local precisa do destino antes de a fala terminar. Compartilhe
+            // a mesma leitura de foco, sem aguardar a seleção ou atrasar o microfone.
+            if mode == Mode::Dictate {
+                let _ = focus.send(target.clone());
+            }
+            let field = check_field
+                .then(|| platform.editing_field(&target))
+                .flatten();
             let selection = match mode {
+                Mode::Ask if field.is_some() => field
+                    .as_ref()
+                    .map(|f| f.selected.clone())
+                    .filter(|s| !s.trim().is_empty()),
                 Mode::Ask => pipeline::selected(&*platform, &mut target),
                 _ => None,
             };
-            Sensed { target, selection }
+            Sensed {
+                target,
+                selection,
+                field,
+            }
         });
         let capture = match Capture::start(&cfg.microphone) {
             Ok(capture) => capture,
@@ -290,18 +310,20 @@ impl Engine {
             }
         };
         let cancel = Arc::<AtomicBool>::default();
+        let tuning = self.app.voices.begin(&cfg, mode);
         let gain = if cfg.whisper_boost {
-            self.app.gain()
+            tuning.map_or_else(|| self.app.gain(), |t| t.gain)
         } else {
             1.0
         };
         let live = pipeline::listen(
             &self.app,
             &cfg,
-            capture.tap(),
+            capture.live_tap(tuning.is_some()),
             gain,
             Arc::clone(&cancel),
             reservation.clone(),
+            (mode == Mode::Dictate).then_some(destination),
         );
         let (platform, open) = (Arc::clone(&self.app.platform), capture.tap());
         let stopped = Arc::clone(&cancel);
@@ -328,6 +350,8 @@ impl Engine {
         // Um cartão com o teclado receberia o texto no lugar do campo do usuário.
         self.app.hide_card();
         self.recording = Some(Recording {
+            tuning,
+            generation,
             mode,
             cfg: cfg.clone(),
             cancel,
@@ -363,14 +387,20 @@ impl Engine {
 
     /// `at`: quando a pessoa mandou parar, que pode ter sido antes de a mensagem chegar aqui.
     fn finish(&mut self, at: Instant) {
-        let Some(recording) = self.recording.take() else {
+        let Some(mut recording) = self.recording.take() else {
             self.session.state = State::Idle;
             return;
         };
         // Antes de tudo que demora: o que for dito depois da tecla não faz parte do ditado.
-        recording
-            .capture
-            .end_at(at.min(Instant::now()) + pipeline::TAIL);
+        let stopped = at.min(Instant::now());
+        // A abertura é assíncrona. Se foi necessário usar outra entrada,
+        // não aproveitar a margem da escolhida nem aprender com a substituta.
+        if recording.tuning.is_some() && !recording.capture.confirm_input() {
+            recording.tuning = None;
+            recording.gain = 1.0;
+        }
+        let tail = recording.tuning.map_or(pipeline::TAIL, |t| t.tail);
+        recording.capture.end_at(stopped, tail);
         self.last_job += 1;
         let (id, cancel) = (self.last_job, Arc::clone(&recording.cancel));
         self.job = Some(Job {
@@ -382,7 +412,8 @@ impl Engine {
         self.work(move || {
             // Uma falha interna não pode deixar a faixa presa na tela.
             let kept = AtomicI64::new(0);
-            let run = AssertUnwindSafe(|| pipeline::run(&app, recording, id, &cancel, &kept));
+            let run =
+                AssertUnwindSafe(|| pipeline::run(&app, recording, stopped, id, &cancel, &kept));
             let after = panic::catch_unwind(run)
                 .unwrap_or_else(|_| pipeline::crashed(&app, kept.load(Ordering::Relaxed)));
             app.send(Msg::Done(id, after));

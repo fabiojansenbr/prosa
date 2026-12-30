@@ -1,4 +1,7 @@
 //! Base de uma única sessão. A busca só enxerga o conteúdo pré-selecionado.
+mod concepts;
+mod search;
+
 use ignore::WalkBuilder;
 use rusqlite::{params, Connection};
 use serde::Serialize;
@@ -8,9 +11,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const MAX_FILE: u64 = 256 * 1024;
-const MAX_TOTAL: u64 = 16 * 1024 * 1024;
-const MAX_FILES: usize = 1800;
+pub(crate) const MAX_FILE: u64 = 256 * 1024;
+pub(crate) const MAX_TOTAL: u64 = 16 * 1024 * 1024;
+pub(crate) const MAX_FILES: usize = 1800;
 
 #[derive(Clone, Serialize, Default)]
 pub struct Preview {
@@ -25,7 +28,7 @@ pub struct Selection {
     pub preview: Preview,
 }
 
-fn supported(path: &Path) -> bool {
+pub(crate) fn supported(path: &Path) -> bool {
     let name = path
         .file_name()
         .unwrap_or_default()
@@ -84,6 +87,25 @@ fn supported(path: &Path) -> bool {
         )
 }
 
+pub(crate) fn excluded(name: &str) -> bool {
+    matches!(
+        name.to_lowercase().as_str(),
+        "vendor"
+            | "node_modules"
+            | "target"
+            | "release"
+            | "build"
+            | "dist"
+            | "coverage"
+            | "__pycache__"
+            | "venv"
+            | "out"
+            | "third_party"
+            | "credentials"
+            | "secrets"
+    )
+}
+
 impl Selection {
     pub fn scan(root: &Path) -> Option<Self> {
         if !root.is_dir() || root.is_symlink() {
@@ -101,25 +123,7 @@ impl Selection {
             .parents(false)
             .max_depth(Some(20))
             .sort_by_file_name(|a, b| a.cmp(b))
-            .filter_entry(|e| {
-                e.depth() == 0
-                    || !matches!(
-                        e.file_name().to_string_lossy().to_lowercase().as_str(),
-                        "vendor"
-                            | "node_modules"
-                            | "target"
-                            | "release"
-                            | "build"
-                            | "dist"
-                            | "coverage"
-                            | "__pycache__"
-                            | "venv"
-                            | "out"
-                            | "third_party"
-                            | "credentials"
-                            | "secrets"
-                    )
-            })
+            .filter_entry(|e| e.depth() == 0 || !excluded(&e.file_name().to_string_lossy()))
             .build();
         for item in walk.flatten().take(30000) {
             let path = item.path();
@@ -266,7 +270,7 @@ pub fn topics(question: &str) -> Vec<String> {
 /// Sem modelo, citar uma explicação escrita no projeto. Uma ocorrência no nome de
 /// arquivo, num identificador ou no meio de uma palavra não é uma resposta.
 pub fn local_answer(question: &str, hits: &[Hit]) -> Option<(String, usize)> {
-    let terms = topics(question);
+    let terms = concepts::subjects(question);
     if terms.is_empty() {
         return None;
     }
@@ -295,8 +299,11 @@ pub fn local_answer(question: &str, hits: &[Hit]) -> Option<(String, usize)> {
                 continue;
             };
             let lower = crate::text::fold(prose);
-            let words: Vec<_> = lower.split(|c: char| !c.is_alphanumeric()).collect();
-            let matches = terms.iter().all(|w| words.contains(&w.as_str()));
+            let words: Vec<_> = lower
+                .split(|c: char| !c.is_alphanumeric())
+                .filter(|word| !word.is_empty())
+                .collect();
+            let matches = terms.iter().all(|term| term.matches(&words));
             if (doc && line.starts_with('#')) || prose.ends_with('?') {
                 heading = matches;
                 continue;
@@ -316,37 +323,8 @@ pub fn local_answer(question: &str, hits: &[Hit]) -> Option<(String, usize)> {
     None
 }
 
-impl Index {
-    pub fn search(&self, question: &str) -> rusqlite::Result<Vec<Hit>> {
-        let mut words = vec![];
-        let query = crate::text::fold(question);
-        for word in query
-            .split(|c: char| !c.is_alphanumeric())
-            .filter(|w| keyword(w))
-        {
-            let term = format!("\"{word}\"*");
-            if !words.contains(&term) {
-                words.push(term)
-            }
-            if words.len() == 14 {
-                break;
-            }
-        }
-        if words.is_empty() {
-            return Ok(vec![]);
-        }
-        let mut stmt=self.db.prepare("SELECT path,first,last,body FROM docs WHERE docs MATCH ?1 ORDER BY bm25(docs,0.4,0,0,1) LIMIT 5")?;
-        let rows = stmt.query_map([words.join(" OR ")], |r| {
-            Ok(Hit {
-                path: r.get(0)?,
-                first: r.get::<_, i64>(1)? as usize,
-                last: r.get::<_, i64>(2)? as usize,
-                body: r.get(3)?,
-            })
-        })?;
-        rows.collect()
-    }
-}
+#[cfg(test)]
+mod search_tests;
 
 #[cfg(test)]
 mod tests {

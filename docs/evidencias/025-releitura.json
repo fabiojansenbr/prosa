@@ -1,0 +1,894 @@
+{
+  "modelo": "ggml-large-v3-turbo-q8_0.bin",
+  "dispositivo": "metal:Apple M2",
+  "sha256_avaliador": "1ca6d8d474bbe64352cf8dfb23439fb68e3f651b2879dad96e4663f0a50bc38f",
+  "sha256_modelo": "317eb69c11673c9de1e1f0d459b253999804ec71ac4c23c17ecf5fbe24e259a1",
+  "sha256_audios": "4c0a24c6e1e3902d8379665d3c69e3e4bb42662b90e0087a3eacf842551d9e77",
+  "sha256_textos": "9d0248d5888564e3a0975b41f3f65ea0929358f6d53daa0f793b9a90bf9b4b03",
+  "resultados": {
+    "total": {
+      "casos": 1000,
+      "correto": 960,
+      "perdeu_zeros_iniciais": 0,
+      "perdeu_repeticao": 8,
+      "duplicado": 0,
+      "lista": 6,
+      "digitos_diferentes": 16,
+      "fora_do_formato": 10,
+      "vazio": 0
+    },
+    "Luciana": {
+      "casos": 500,
+      "correto": 476,
+      "perdeu_zeros_iniciais": 0,
+      "perdeu_repeticao": 7,
+      "duplicado": 0,
+      "lista": 4,
+      "digitos_diferentes": 9,
+      "fora_do_formato": 4,
+      "vazio": 0
+    },
+    "com_zero": {
+      "casos": 500,
+      "correto": 492,
+      "perdeu_zeros_iniciais": 0,
+      "perdeu_repeticao": 4,
+      "duplicado": 0,
+      "lista": 0,
+      "digitos_diferentes": 1,
+      "fora_do_formato": 3,
+      "vazio": 0
+    },
+    "150": {
+      "casos": 250,
+      "correto": 236,
+      "perdeu_zeros_iniciais": 0,
+      "perdeu_repeticao": 2,
+      "duplicado": 0,
+      "lista": 2,
+      "digitos_diferentes": 7,
+      "fora_do_formato": 3,
+      "vazio": 0
+    },
+    "Joana": {
+      "casos": 500,
+      "correto": 484,
+      "perdeu_zeros_iniciais": 0,
+      "perdeu_repeticao": 1,
+      "duplicado": 0,
+      "lista": 2,
+      "digitos_diferentes": 7,
+      "fora_do_formato": 6,
+      "vazio": 0
+    },
+    "165": {
+      "casos": 250,
+      "correto": 244,
+      "perdeu_zeros_iniciais": 0,
+      "perdeu_repeticao": 2,
+      "duplicado": 0,
+      "lista": 0,
+      "digitos_diferentes": 2,
+      "fora_do_formato": 2,
+      "vazio": 0
+    },
+    "180": {
+      "casos": 250,
+      "correto": 241,
+      "perdeu_zeros_iniciais": 0,
+      "perdeu_repeticao": 2,
+      "duplicado": 0,
+      "lista": 4,
+      "digitos_diferentes": 1,
+      "fora_do_formato": 2,
+      "vazio": 0
+    },
+    "195": {
+      "casos": 250,
+      "correto": 239,
+      "perdeu_zeros_iniciais": 0,
+      "perdeu_repeticao": 2,
+      "duplicado": 0,
+      "lista": 0,
+      "digitos_diferentes": 6,
+      "fora_do_formato": 3,
+      "vazio": 0
+    },
+    "sem_zero": {
+      "casos": 500,
+      "correto": 468,
+      "perdeu_zeros_iniciais": 0,
+      "perdeu_repeticao": 4,
+      "duplicado": 0,
+      "lista": 6,
+      "digitos_diferentes": 15,
+      "fora_do_formato": 7,
+      "vazio": 0
+    }
+  },
+  "pares": [
+    {
+      "copias": 1,
+      "textos": [
+        "código 0603.",
+        "código 0352.",
+        "Código 0906.",
+        "código 0546.",
+        "código 0057.",
+        "código 0003.",
+        "código 0543.",
+        "código 0059.",
+        "código 0069.",
+        "código 0062.",
+        "código 0783.",
+        "código 0306.",
+        "código 0803.",
+        "código 0042.",
+        "código 5173.",
+        "código 7592.",
+        "código 8043.",
+        "código 5082.",
+        "código 6582.",
+        "código 9056.",
+        "código 5352.",
+        "código 5102."
+      ]
+    },
+    {
+      "copias": 2,
+      "textos": [
+        "Código 0603. Código 0603.",
+        "código 0352, código 0352.",
+        "Código 0906. Código 0906.",
+        "Código 0546. Código 0546.",
+        "Código 0057. Código 0057.",
+        "Código 0003. Código 0003.",
+        "Código 0543. Código 0543.",
+        "Código 0059. Código 0059.",
+        "Código 0069. Código 0069.",
+        "Código 0062. Código 0062.",
+        "Código 0783. Código 0783.",
+        "código 0306, código 0306.",
+        "Código 0803. Código 0803.",
+        "Código 0042. Código 0042.",
+        "Código 5173. Código 5173.",
+        "Código 7592. Código 7592.",
+        "Código 8043. Código 8043.",
+        "Código 5082. Código 5082.",
+        "Código 6582. Código 6582.",
+        "Código 9056. Código 9056.",
+        "Código 5352. Código 5352.",
+        "Código 5102. Código 5102."
+      ]
+    }
+  ],
+  "outros_audios": {
+    "total": 137,
+    "sha256_audios": "2a66e0b1f8f247d572480e61560bb156c618d61260796a93d9c09bd2339abae8",
+    "diferencas": [],
+    "r5": {
+      "vazios": 21,
+      "sha256_textos": "8806c1251329c14b4fc79ecaf236292ec9f5aff0d2e8186634014a3224d6a14a"
+    },
+    "r6": {
+      "vazios": 21,
+      "sha256_textos": "8806c1251329c14b4fc79ecaf236292ec9f5aff0d2e8186634014a3224d6a14a"
+    }
+  },
+  "fluxo": {
+    "r5": {
+      "sha256_medir": "b938595be372ac6296dacfdfe062116d1ea696f1c0652f92fa00050c798fa2a7",
+      "leituras": [
+        {
+          "codigo": "0603",
+          "copias": 1,
+          "fala_s": 1.86,
+          "texto": "código 0603. Código 0603.",
+          "ms": 183.512,
+          "carga": 24.66
+        },
+        {
+          "codigo": "0603",
+          "copias": 2,
+          "fala_s": 4.12,
+          "texto": "código 0603 código 0603 código 0603",
+          "ms": 204.562,
+          "carga": 24.66
+        },
+        {
+          "codigo": "0352",
+          "copias": 1,
+          "fala_s": 2.04,
+          "texto": "Código 0352.",
+          "ms": 719.931,
+          "carga": 23.48
+        },
+        {
+          "codigo": "0352",
+          "copias": 2,
+          "fala_s": 4.52,
+          "texto": "Código 0352. Código 0352. Código 0352.",
+          "ms": 283.73,
+          "carga": 23.29
+        },
+        {
+          "codigo": "0906",
+          "copias": 1,
+          "fala_s": 2.06,
+          "texto": "Código 0906.",
+          "ms": 709.504,
+          "carga": 23.18
+        },
+        {
+          "codigo": "0906",
+          "copias": 2,
+          "fala_s": 4.54,
+          "texto": "Código 0906. Código 0906. Código 0906.",
+          "ms": 229.189,
+          "carga": 22.69
+        },
+        {
+          "codigo": "0546",
+          "copias": 1,
+          "fala_s": 2.08,
+          "texto": "código 0546. Código 0546.",
+          "ms": 190.805,
+          "carga": 22.69
+        },
+        {
+          "codigo": "0546",
+          "copias": 2,
+          "fala_s": 4.56,
+          "texto": "código 0546 código 0546 código 0546",
+          "ms": 246.41,
+          "carga": 22.15
+        },
+        {
+          "codigo": "0057",
+          "copias": 1,
+          "fala_s": 2.12,
+          "texto": "Código 0057.",
+          "ms": 672.487,
+          "carga": 21.58
+        },
+        {
+          "codigo": "0057",
+          "copias": 2,
+          "fala_s": 4.44,
+          "texto": "Código 0057. Código 0057. Código 0057.",
+          "ms": 321.558,
+          "carga": 21.93
+        },
+        {
+          "codigo": "0003",
+          "copias": 1,
+          "fala_s": 1.86,
+          "texto": "Código 0003.",
+          "ms": 131.412,
+          "carga": 21.93
+        },
+        {
+          "codigo": "0003",
+          "copias": 2,
+          "fala_s": 4.1,
+          "texto": "Código 0003. Código 0003. Código 0003.",
+          "ms": 195.45,
+          "carga": 20.5
+        },
+        {
+          "codigo": "0543",
+          "copias": 1,
+          "fala_s": 2.28,
+          "texto": "Código 0543.",
+          "ms": 743.0,
+          "carga": 20.38
+        },
+        {
+          "codigo": "0543",
+          "copias": 2,
+          "fala_s": 4.98,
+          "texto": "Código 0543. Código 0543.",
+          "ms": 229.253,
+          "carga": 19.71
+        },
+        {
+          "codigo": "0059",
+          "copias": 1,
+          "fala_s": 2.0,
+          "texto": "código 0059. Código 0059.",
+          "ms": 297.311,
+          "carga": 19.71
+        },
+        {
+          "codigo": "0059",
+          "copias": 2,
+          "fala_s": 4.22,
+          "texto": "Código 0059. Código 0059. Código 0059.",
+          "ms": 207.672,
+          "carga": 19.17
+        },
+        {
+          "codigo": "0069",
+          "copias": 1,
+          "fala_s": 1.98,
+          "texto": "código 0069. Código 0069.",
+          "ms": 172.765,
+          "carga": 19.07
+        },
+        {
+          "codigo": "0069",
+          "copias": 2,
+          "fala_s": 4.16,
+          "texto": "Código 0069. Código 0069. Código 0069.",
+          "ms": 198.38,
+          "carga": 19.07
+        },
+        {
+          "codigo": "0062",
+          "copias": 1,
+          "fala_s": 1.86,
+          "texto": "código 0062. Código 0062.",
+          "ms": 152.592,
+          "carga": 18.51
+        },
+        {
+          "codigo": "0062",
+          "copias": 2,
+          "fala_s": 4.08,
+          "texto": "Código 0062. Código 0062. Código 0062.",
+          "ms": 191.46,
+          "carga": 17.19
+        },
+        {
+          "codigo": "0783",
+          "copias": 1,
+          "fala_s": 1.94,
+          "texto": "Código 0783.",
+          "ms": 704.23,
+          "carga": 17.19
+        },
+        {
+          "codigo": "0783",
+          "copias": 2,
+          "fala_s": 4.28,
+          "texto": "Código 0783. Código 0783.",
+          "ms": 794.156,
+          "carga": 17.17
+        },
+        {
+          "codigo": "0306",
+          "copias": 1,
+          "fala_s": 1.86,
+          "texto": "código 0306. Código 0306.",
+          "ms": 178.949,
+          "carga": 15.46
+        },
+        {
+          "codigo": "0306",
+          "copias": 2,
+          "fala_s": 4.12,
+          "texto": "código 0306 código 0306 código 0306 código 0306",
+          "ms": 185.698,
+          "carga": 15.46
+        },
+        {
+          "codigo": "0803",
+          "copias": 1,
+          "fala_s": 1.82,
+          "texto": "Código 0803.",
+          "ms": 168.929,
+          "carga": 14.62
+        },
+        {
+          "codigo": "0803",
+          "copias": 2,
+          "fala_s": 4.04,
+          "texto": "Código 0803. Código 0803. Código 0803.",
+          "ms": 206.013,
+          "carga": 14.41
+        },
+        {
+          "codigo": "0042",
+          "copias": 1,
+          "fala_s": 1.94,
+          "texto": "Código 0042.",
+          "ms": 716.464,
+          "carga": 14.41
+        },
+        {
+          "codigo": "0042",
+          "copias": 2,
+          "fala_s": 4.3,
+          "texto": "Código 0042. Código 0042.",
+          "ms": 204.197,
+          "carga": 13.58
+        },
+        {
+          "codigo": "5173",
+          "copias": 1,
+          "fala_s": 1.84,
+          "texto": "Código 5173.",
+          "ms": 170.735,
+          "carga": 12.81
+        },
+        {
+          "codigo": "5173",
+          "copias": 2,
+          "fala_s": 4.08,
+          "texto": "código 5173 código 5173 código 5173",
+          "ms": 170.906,
+          "carga": 12.27
+        },
+        {
+          "codigo": "7592",
+          "copias": 1,
+          "fala_s": 2.0,
+          "texto": "Código 7592.",
+          "ms": 159.263,
+          "carga": 12.27
+        },
+        {
+          "codigo": "7592",
+          "copias": 2,
+          "fala_s": 4.4,
+          "texto": "Código 7592. Código 7592.",
+          "ms": 209.4,
+          "carga": 11.6
+        },
+        {
+          "codigo": "8043",
+          "copias": 1,
+          "fala_s": 1.96,
+          "texto": "Código 8043.",
+          "ms": 702.351,
+          "carga": 11.15
+        },
+        {
+          "codigo": "8043",
+          "copias": 2,
+          "fala_s": 4.32,
+          "texto": "Código 8043. Código 8043.",
+          "ms": 767.439,
+          "carga": 10.58
+        },
+        {
+          "codigo": "5082",
+          "copias": 1,
+          "fala_s": 1.88,
+          "texto": "Código 5082.",
+          "ms": 692.391,
+          "carga": 10.58
+        },
+        {
+          "codigo": "5082",
+          "copias": 2,
+          "fala_s": 4.14,
+          "texto": "Código 5082. Código 5082.",
+          "ms": 174.579,
+          "carga": 10.13
+        },
+        {
+          "codigo": "6582",
+          "copias": 1,
+          "fala_s": 1.88,
+          "texto": "código 6582. Código 6582.",
+          "ms": 131.896,
+          "carga": 10.13
+        },
+        {
+          "codigo": "6582",
+          "copias": 2,
+          "fala_s": 4.14,
+          "texto": "Código 6582. Código 6582.",
+          "ms": 180.799,
+          "carga": 9.48
+        },
+        {
+          "codigo": "9056",
+          "copias": 1,
+          "fala_s": 1.98,
+          "texto": "Código 9056.",
+          "ms": 151.997,
+          "carga": 8.88
+        },
+        {
+          "codigo": "9056",
+          "copias": 2,
+          "fala_s": 4.34,
+          "texto": "Código 9056. Código 9056.",
+          "ms": 205.415,
+          "carga": 8.41
+        },
+        {
+          "codigo": "5352",
+          "copias": 1,
+          "fala_s": 2.14,
+          "texto": "Código 5352.",
+          "ms": 162.497,
+          "carga": 8.41
+        },
+        {
+          "codigo": "5352",
+          "copias": 2,
+          "fala_s": 4.7,
+          "texto": "Código 5352. Código 5352. Código 5352.",
+          "ms": 228.536,
+          "carga": 8.14
+        },
+        {
+          "codigo": "5102",
+          "copias": 1,
+          "fala_s": 1.68,
+          "texto": "Código 5102.",
+          "ms": 173.714,
+          "carga": 7.97
+        },
+        {
+          "codigo": "5102",
+          "copias": 2,
+          "fala_s": 3.76,
+          "texto": "Código 5102. Código 5102. Código 5102.",
+          "ms": 232.815,
+          "carga": 7.97
+        }
+      ]
+    },
+    "r6": {
+      "sha256_medir": "46eef64537c5200ccffcbe4b82c6e883687df09d58210d53d6e632cbbb014685",
+      "leituras": [
+        {
+          "codigo": "0603",
+          "copias": 1,
+          "fala_s": 1.86,
+          "texto": "código 0603.",
+          "ms": 1398.177,
+          "carga": 15.53
+        },
+        {
+          "codigo": "0603",
+          "copias": 2,
+          "fala_s": 4.12,
+          "texto": "Código 0603. Código 0603.",
+          "ms": 1377.265,
+          "carga": 14.53
+        },
+        {
+          "codigo": "0352",
+          "copias": 1,
+          "fala_s": 2.04,
+          "texto": "Código 0352.",
+          "ms": 672.631,
+          "carga": 14.53
+        },
+        {
+          "codigo": "0352",
+          "copias": 2,
+          "fala_s": 4.52,
+          "texto": "Código 0352. Código 0352.",
+          "ms": 1478.625,
+          "carga": 13.61
+        },
+        {
+          "codigo": "0906",
+          "copias": 1,
+          "fala_s": 2.06,
+          "texto": "Código 0906.",
+          "ms": 693.982,
+          "carga": 12.76
+        },
+        {
+          "codigo": "0906",
+          "copias": 2,
+          "fala_s": 4.54,
+          "texto": "Código 0906. Código 0906. Código 0906.",
+          "ms": 332.619,
+          "carga": 12.21
+        },
+        {
+          "codigo": "0546",
+          "copias": 1,
+          "fala_s": 2.08,
+          "texto": "código 0546.",
+          "ms": 1371.319,
+          "carga": 11.64
+        },
+        {
+          "codigo": "0546",
+          "copias": 2,
+          "fala_s": 4.56,
+          "texto": "Código 0546. Código 0546.",
+          "ms": 1488.259,
+          "carga": 11.27
+        },
+        {
+          "codigo": "0057",
+          "copias": 1,
+          "fala_s": 2.12,
+          "texto": "Código 0057.",
+          "ms": 694.029,
+          "carga": 11.48
+        },
+        {
+          "codigo": "0057",
+          "copias": 2,
+          "fala_s": 4.44,
+          "texto": "Código 0057. Código 0057.",
+          "ms": 1497.292,
+          "carga": 11.36
+        },
+        {
+          "codigo": "0003",
+          "copias": 1,
+          "fala_s": 1.86,
+          "texto": "Código 0003.",
+          "ms": 149.461,
+          "carga": 11.36
+        },
+        {
+          "codigo": "0003",
+          "copias": 2,
+          "fala_s": 4.1,
+          "texto": "Código 0003. Código 0003. Código 0003.",
+          "ms": 412.629,
+          "carga": 12.14
+        },
+        {
+          "codigo": "0543",
+          "copias": 1,
+          "fala_s": 2.28,
+          "texto": "Código 0543.",
+          "ms": 745.439,
+          "carga": 12.12
+        },
+        {
+          "codigo": "0543",
+          "copias": 2,
+          "fala_s": 4.98,
+          "texto": "Código 0543. Código 0543.",
+          "ms": 1517.764,
+          "carga": 13.08
+        },
+        {
+          "codigo": "0059",
+          "copias": 1,
+          "fala_s": 2.0,
+          "texto": "código 0059.",
+          "ms": 1382.391,
+          "carga": 12.91
+        },
+        {
+          "codigo": "0059",
+          "copias": 2,
+          "fala_s": 4.22,
+          "texto": "Código 0059. Código 0059.",
+          "ms": 1501.756,
+          "carga": 13.88
+        },
+        {
+          "codigo": "0069",
+          "copias": 1,
+          "fala_s": 1.98,
+          "texto": "código 0069.",
+          "ms": 1375.148,
+          "carga": 13.97
+        },
+        {
+          "codigo": "0069",
+          "copias": 2,
+          "fala_s": 4.16,
+          "texto": "Código 0069. Código 0069.",
+          "ms": 1518.843,
+          "carga": 13.97
+        },
+        {
+          "codigo": "0062",
+          "copias": 1,
+          "fala_s": 1.86,
+          "texto": "código 0062.",
+          "ms": 1366.969,
+          "carga": 14.05
+        },
+        {
+          "codigo": "0062",
+          "copias": 2,
+          "fala_s": 4.08,
+          "texto": "Código 0062. Código 0062.",
+          "ms": 1499.241,
+          "carga": 14.61
+        },
+        {
+          "codigo": "0783",
+          "copias": 1,
+          "fala_s": 1.94,
+          "texto": "Código 0783.",
+          "ms": 745.839,
+          "carga": 14.61
+        },
+        {
+          "codigo": "0783",
+          "copias": 2,
+          "fala_s": 4.28,
+          "texto": "Código 0783. Código 0783.",
+          "ms": 1519.553,
+          "carga": 14.08
+        },
+        {
+          "codigo": "0306",
+          "copias": 1,
+          "fala_s": 1.86,
+          "texto": "código 0306.",
+          "ms": 1400.157,
+          "carga": 14.17
+        },
+        {
+          "codigo": "0306",
+          "copias": 2,
+          "fala_s": 4.12,
+          "texto": "Código 0306. Código 0306.",
+          "ms": 1451.771,
+          "carga": 14.31
+        },
+        {
+          "codigo": "0803",
+          "copias": 1,
+          "fala_s": 1.82,
+          "texto": "Código 0803.",
+          "ms": 177.455,
+          "carga": 14.31
+        },
+        {
+          "codigo": "0803",
+          "copias": 2,
+          "fala_s": 4.04,
+          "texto": "Código 0803. Código 0803.",
+          "ms": 1500.157,
+          "carga": 14.53
+        },
+        {
+          "codigo": "0042",
+          "copias": 1,
+          "fala_s": 1.94,
+          "texto": "Código 0042.",
+          "ms": 725.874,
+          "carga": 14.72
+        },
+        {
+          "codigo": "0042",
+          "copias": 2,
+          "fala_s": 4.3,
+          "texto": "Código 0042. Código 0042.",
+          "ms": 1464.649,
+          "carga": 14.83
+        },
+        {
+          "codigo": "5173",
+          "copias": 1,
+          "fala_s": 1.84,
+          "texto": "Código 5173.",
+          "ms": 169.315,
+          "carga": 15.4
+        },
+        {
+          "codigo": "5173",
+          "copias": 2,
+          "fala_s": 4.08,
+          "texto": "Código 5173. Código 5173.",
+          "ms": 1431.937,
+          "carga": 14.89
+        },
+        {
+          "codigo": "7592",
+          "copias": 1,
+          "fala_s": 2.0,
+          "texto": "Código 7592.",
+          "ms": 160.179,
+          "carga": 14.89
+        },
+        {
+          "codigo": "7592",
+          "copias": 2,
+          "fala_s": 4.4,
+          "texto": "Código 7592. Código 7592.",
+          "ms": 1482.887,
+          "carga": 19.22
+        },
+        {
+          "codigo": "8043",
+          "copias": 1,
+          "fala_s": 1.96,
+          "texto": "Código 8043.",
+          "ms": 699.964,
+          "carga": 19.04
+        },
+        {
+          "codigo": "8043",
+          "copias": 2,
+          "fala_s": 4.32,
+          "texto": "Código 8043. Código 8043.",
+          "ms": 1466.528,
+          "carga": 22.32
+        },
+        {
+          "codigo": "5082",
+          "copias": 1,
+          "fala_s": 1.88,
+          "texto": "Código 5082.",
+          "ms": 682.489,
+          "carga": 20.94
+        },
+        {
+          "codigo": "5082",
+          "copias": 2,
+          "fala_s": 4.14,
+          "texto": "Código 5082. Código 5082.",
+          "ms": 1436.825,
+          "carga": 19.74
+        },
+        {
+          "codigo": "6582",
+          "copias": 1,
+          "fala_s": 1.88,
+          "texto": "código 6582.",
+          "ms": 1338.628,
+          "carga": 18.88
+        },
+        {
+          "codigo": "6582",
+          "copias": 2,
+          "fala_s": 4.14,
+          "texto": "Código 6582. Código 6582.",
+          "ms": 1483.13,
+          "carga": 18.01
+        },
+        {
+          "codigo": "9056",
+          "copias": 1,
+          "fala_s": 1.98,
+          "texto": "Código 9056.",
+          "ms": 146.997,
+          "carga": 18.01
+        },
+        {
+          "codigo": "9056",
+          "copias": 2,
+          "fala_s": 4.34,
+          "texto": "Código 9056. Código 9056.",
+          "ms": 1480.474,
+          "carga": 17.77
+        },
+        {
+          "codigo": "5352",
+          "copias": 1,
+          "fala_s": 2.14,
+          "texto": "Código 5352.",
+          "ms": 198.801,
+          "carga": 17.7
+        },
+        {
+          "codigo": "5352",
+          "copias": 2,
+          "fala_s": 4.7,
+          "texto": "Código 5352. Código 5352.",
+          "ms": 1517.909,
+          "carga": 17.49
+        },
+        {
+          "codigo": "5102",
+          "copias": 1,
+          "fala_s": 1.68,
+          "texto": "Código 5102.",
+          "ms": 174.397,
+          "carga": 17.49
+        },
+        {
+          "codigo": "5102",
+          "copias": 2,
+          "fala_s": 3.76,
+          "texto": "Código 5102. Código 5102.",
+          "ms": 1508.078,
+          "carga": 16.46
+        }
+      ]
+    }
+  }
+}

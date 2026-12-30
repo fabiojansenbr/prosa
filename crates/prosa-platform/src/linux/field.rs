@@ -9,11 +9,12 @@
 //!
 //! Terminais ficam de fora: um `sudo` pedindo senha é igual a qualquer outro texto.
 use dbus::{
-    arg::{AppendAll, ReadAll},
+    arg::{AppendAll, ReadAll, Variant},
     blocking::Connection,
     channel::Channel,
     Message, Path,
 };
+use prosa_core::platform::EditField;
 use std::{
     collections::HashMap,
     sync::mpsc,
@@ -26,6 +27,7 @@ const LIMIT: Duration = Duration::from_millis(400);
 
 const ACCESSIBLE: &str = "org.a11y.atspi.Accessible";
 
+const AT_TEXT: &str = "org.a11y.atspi.Text";
 const ACTIVE: u32 = 1;
 const EDITABLE: u32 = 7;
 const FOCUSED: u32 = 12;
@@ -116,6 +118,63 @@ pub fn read(pid: u32, deadline: Instant) -> Option<Reading> {
         return Some(Reading::Selection);
     };
     checked_text(text)
+}
+
+/// A seleção primária pode ser de outro campo. Para edições, só vale o
+/// intervalo atual do próprio objeto AT-SPI, confirmado depois da leitura.
+pub(super) fn editing(pid: u32, deadline: Instant) -> Option<EditField> {
+    if pid == 0 || Instant::now() >= deadline {
+        return None;
+    }
+    let session = Connection::new_session().ok()?;
+    if input_method(&session).is_some_and(|report| typing_password(&report)) {
+        return None;
+    }
+    let bus = Bus::open(&session, deadline)?;
+    let (window, node) = bus.editor(pid)?;
+    let (count, start, end) = bus.selection(&node)?;
+    // GTK pode anunciar um campo oculto como texto comum. Verificar um
+    // prefixo curto também quando só há um cursor, sem guardar o conteúdo.
+    let prefix = count.min(16);
+    let (sample,): (String,) = bus.call(&node, AT_TEXT, "GetText", (0i32, prefix))?;
+    if !visible_text(&sample, prefix) {
+        return None;
+    }
+    let selected = if start == end {
+        String::new()
+    } else {
+        let (text,): (String,) = bus.call(&node, AT_TEXT, "GetText", (start, end))?;
+        if !visible_text(&text, end - start) {
+            return None;
+        }
+        text
+    };
+    if bus.selection(&node)? != (count, start, end)
+        || bus.editor(pid)? != (window.clone(), node.clone())
+    {
+        return None;
+    }
+    Some(EditField {
+        id: format!("{pid}:{}:{}:{}", node.0, window.1, node.1),
+        start: start as usize,
+        selected,
+    })
+}
+
+fn visible_text(text: &str, count: i32) -> bool {
+    text.chars().count() == count as usize
+        && (text.is_empty() || !text.chars().all(|c| matches!(c, '●' | '•' | '*')))
+}
+
+fn checked_range(count: i32, selections: i32, start: i32, end: i32) -> Option<(i32, i32, i32)> {
+    if start < 0 || end < start || end > count || end - start > MAX_CHARS {
+        return None;
+    }
+    match selections {
+        0 if start == end => Some((count, start, end)),
+        1 if start < end => Some((count, start, end)),
+        _ => None,
+    }
 }
 
 fn checked_text(text: String) -> Option<Reading> {
@@ -256,7 +315,60 @@ impl Bus {
         self.call(&daemon, DBUS, "GetConnectionUnixProcessID", (name,)) == Some((pid,))
     }
 
+    fn selection(&self, node: &Node) -> Option<(i32, i32, i32)> {
+        let property = |name: &str| -> Option<i32> {
+            let (Variant(value),): (Variant<i32>,) = self.call(
+                node,
+                "org.freedesktop.DBus.Properties",
+                "Get",
+                (AT_TEXT, name),
+            )?;
+            Some(value)
+        };
+        let count = property("CharacterCount")?;
+        let (selections,): (i32,) = self.call(node, AT_TEXT, "GetNSelections", ())?;
+        let (start, end) = match selections {
+            0 => {
+                let caret = property("CaretOffset")?;
+                (caret, caret)
+            }
+            1 => self.call(node, AT_TEXT, "GetSelection", (0i32,))?,
+            _ => return None,
+        };
+        checked_range(count, selections, start, end)
+    }
+
+    fn editor(&self, pid: u32) -> Option<(Node, Node)> {
+        const TERMINAL: u32 = 60;
+        let (window, found) = self.window_focus(pid, true)?;
+        if !self.belongs(&window.0, pid) {
+            return None;
+        }
+        let mut editable = None;
+        for node in found {
+            if node.0 != window.0 {
+                return None;
+            }
+            let (role,): (u32,) = self.call(&node, ACCESSIBLE, "GetRole", ())?;
+            let states = self.states(&node)?;
+            if matches!(role, PASSWORD_TEXT | TERMINAL) || !states.has(FOCUSED) {
+                return None;
+            }
+            if classify(role, states) == Some(Field::Editable) {
+                if editable.is_some() {
+                    return None;
+                }
+                editable = Some(node);
+            }
+        }
+        Some((window, editable?))
+    }
+
     fn focused(&self, pid: u32) -> Option<Vec<Node>> {
+        self.window_focus(pid, false).map(|(_, nodes)| nodes)
+    }
+
+    fn window_focus(&self, pid: u32, strict: bool) -> Option<(Node, Vec<Node>)> {
         let registry = (
             "org.a11y.atspi.Registry".to_owned(),
             Path::from("/org/a11y/atspi/accessible/root"),
@@ -267,13 +379,25 @@ impl Bus {
             .filter(|app| self.belongs(&app.0, pid))
             .flat_map(|app| self.children(app).unwrap_or_default())
             .collect();
-        let active = windows
-            .iter()
-            .position(|w| self.states(w).is_some_and(|s| s.has(ACTIVE)));
+        let mut active = None;
+        for (i, candidate) in windows.iter().enumerate() {
+            let state = self.states(candidate);
+            if strict && state.is_none() {
+                return None;
+            }
+            if state.is_some_and(|s| s.has(ACTIVE)) {
+                if active.replace(i).is_some() {
+                    return None;
+                }
+                if !strict {
+                    break;
+                }
+            }
+        }
         // O Chromium demora a se dizer ativo; com uma janela só, o compositor já respondeu.
         let window = match (active, windows.len()) {
             (Some(i), _) => windows.swap_remove(i),
-            (None, 1) => windows.remove(0),
+            (None, 1) if !strict => windows.remove(0),
             _ => return None,
         };
         let mut found = self.matches(&window);
@@ -283,7 +407,7 @@ impl Bus {
         if found.is_empty() {
             self.walk(&window, 0, &mut found)?;
         }
-        Some(found)
+        Some((window, found))
     }
 
     /// Busca feita dentro do app, numa chamada só.
@@ -369,6 +493,37 @@ mod tests {
 
     fn states(list: &[u32]) -> States {
         States(list.iter().fold(0, |all, s| all | 1 << s))
+    }
+
+    #[test]
+    fn editing_accepts_only_one_valid_selection_or_an_exact_caret() {
+        assert_eq!(checked_range(0, 0, 0, 0), Some((0, 0, 0)));
+        assert_eq!(checked_range(9, 0, 9, 9), Some((9, 9, 9)));
+        assert_eq!(checked_range(9, 1, 3, 7), Some((9, 3, 7)));
+        for (n, start, end) in [
+            (0, -1, -1),
+            (0, 1, 2),
+            (1, 3, 3),
+            (1, 5, 3),
+            (1, 2, 10),
+            (2, 0, 2),
+        ] {
+            assert!(checked_range(9, n, start, end).is_none());
+        }
+        assert!(checked_range(MAX_CHARS + 1, 1, 0, MAX_CHARS + 1).is_none());
+        assert!(editing(0, Instant::now() + LIMIT).is_none());
+        assert!(editing(1, Instant::now()).is_none());
+    }
+
+    #[test]
+    fn editing_checks_character_offsets_and_refuses_masks() {
+        assert!(visible_text("", 0));
+        assert!(visible_text("ação🙂", 5));
+        assert!(!visible_text("ação🙂", 4));
+        assert!(!visible_text("ação🙂", 6));
+        assert!(!visible_text("●●●", 3));
+        assert!(!visible_text("••", 2));
+        assert!(!visible_text("***", 3));
     }
 
     #[test]

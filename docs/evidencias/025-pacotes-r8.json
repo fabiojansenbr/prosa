@@ -1,0 +1,195 @@
+{
+  "rodadas_repetidas": [
+    {
+      "etapa": "comandos",
+      "servidor": "desktop",
+      "sha256_jsonl_inicial": "2c5f66f4a68696912b6a08f39623c2070ec2cb005913f3132262972c7ae5d30c",
+      "contexto": "Três contêineres em paralelo no x86_64 emulado",
+      "cpus_iniciais": "6-7",
+      "aprovados_iniciais": [
+        "troca-selecao",
+        "troca-janela",
+        "troca-campo",
+        "atalho-terminal",
+        "atalho-texto"
+      ],
+      "falhas_iniciais": [
+        {
+          "caso": "editar",
+          "motivo": "sem resposta em 45 s"
+        },
+        {
+          "caso": "desfazer",
+          "motivo": "conteúdo inicial incorreto"
+        }
+      ]
+    }
+  ],
+  "suplementares_arm": {
+    "sha256_executavel": "3d343623546f743e1f064f435b9d77cf382061255816d5c5fcc842c8af3b58c7",
+    "sha256_log_sessao": "5f026c29d87a4f9d2b33b39ab1d94f43bf5d6d5bfa8585f6491c70fc143763b5",
+    "sha256_log_zenity": "23cbbaa84ab988905b7c33d490d624a44d59cef856bd14aaccd36539f8377f2c",
+    "sessao_aprovados": 11,
+    "zenity_aprovados": 2,
+    "controles_aprovados": [
+      "controle",
+      "troca",
+      "reserva",
+      "erro",
+      "travado"
+    ]
+  },
+  "sha256_fontes_compilacao": "6ab792e445e42256a03153cc4549dabd52862e2a5fd787b084b3aae30919f315",
+  "testes_eco": [
+    "batched_search_matches_each_delay_tested_separately",
+    "both_channels_start_together_without_a_clean_reference_interval",
+    "delayed_speech_live_and_saved",
+    "different_callback_sizes_and_quantized_clock",
+    "double_talk_keeps_the_local_speaker",
+    "equal_timestamps_do_not_mean_the_last_mic_frame_is_covered",
+    "late_system_callback_covers_short_delay_without_holding_mic_forever",
+    "missing_or_stale_reference_and_short_tail",
+    "nearby_tones_are_not_delayed_copies",
+    "no_matching_signal_keeps_the_microphone_intact",
+    "short_reply_reaches_the_meeting_window",
+    "speech_needs_a_repeated_delay_before_subtraction",
+    "sustained_double_talk_then_unrelated_playback",
+    "weak_reflection_and_simultaneous_speech"
+  ],
+  "testes_novos": [
+    "batched_search_matches_each_delay_tested_separately",
+    "nearby_tones_are_not_delayed_copies"
+  ],
+  "ambiente": "Docker no Apple M2, Arch ARM e x86_64 emulado, Sway com áudio virtual",
+  "suites": {
+    "aarch64": {
+      "source_date_epoch": 1798513109,
+      "simbolo_vulkan": "ggml_vk_prosa_shutdown",
+      "sha256_pacote": "558d009d38558be7f331b8364b16d557e05673fe0864602d5720bd6bd014f52c",
+      "sha256_log": "7a8341e9ea6d06dace8103e0c9a288ea11f1fe277924584bf3f5255a358a6fb4",
+      "aprovados": 528,
+      "falhas": 0,
+      "ignorados": 56,
+      "excluidos": []
+    },
+    "x86_64": {
+      "source_date_epoch": 1798513111,
+      "simbolo_vulkan": "ggml_vk_prosa_shutdown",
+      "sha256_pacote": "8c3713cf88335ac5a926385f460532d1a22d33b9f02ae5dcdc43e7a5e6759cb6",
+      "sha256_log": "0224c147f109848d1c99c016ab1da180d287a10d7d9f451a1a98e0e44032a88f",
+      "aprovados": 527,
+      "falhas": 0,
+      "ignorados": 56,
+      "excluidos": [
+        "linux::tests::missing_programs_are_named"
+      ]
+    }
+  },
+  "sha256_ciclo_x86_64": "324cb81bc191966a16dd7fdf5ad7100cec82502e1279074437e46c4967b3b6e3",
+  "rodadas": [
+    {
+      "pacote": "aarch64",
+      "servidor": "PipeWire",
+      "etapa": "essencial",
+      "sha256_jsonl": "9eaf78348724ec0543462ed268e5b7701cae766da9ad80a7fb1c8eff98133315",
+      "aprovados": [
+        "gtk",
+        "foot",
+        "tecla",
+        "troca-janela",
+        "atalho",
+        "cancelar",
+        "silencio",
+        "ruido",
+        "cauda",
+        "restaurar",
+        "sem-placa"
+      ]
+    },
+    {
+      "pacote": "aarch64",
+      "servidor": "PipeWire",
+      "etapa": "regressao-eintr",
+      "sha256_jsonl": "651f6881d4ce0bc16aad1939228ae4e2e6834204efef37ed954712cc8bc48106",
+      "aprovados": [
+        "regressao-eintr"
+      ],
+      "interrupcao_retomada": true
+    },
+    {
+      "pacote": "x86_64",
+      "servidor": "PipeWire",
+      "etapa": "essencial",
+      "sha256_jsonl": "682f696ab7bc08c07e2274103e5db7b814082849fe3e65dc8dbcdeb3e26f9ba2",
+      "aprovados": [
+        "gtk",
+        "foot",
+        "tecla",
+        "troca-janela",
+        "atalho",
+        "cancelar",
+        "silencio",
+        "ruido",
+        "cauda",
+        "restaurar",
+        "sem-placa"
+      ]
+    },
+    {
+      "pacote": "x86_64",
+      "servidor": "PipeWire",
+      "etapa": "comandos",
+      "sha256_jsonl": "75c2ef860f7b3731ac0252fa15538604918b2edd2f67689c64e6a70afaac8fd1",
+      "aprovados": [
+        "editar",
+        "desfazer",
+        "troca-selecao",
+        "troca-janela",
+        "troca-campo",
+        "atalho-terminal",
+        "atalho-texto"
+      ],
+      "repeticao_isolada": true,
+      "cpus_repeticao": "2-5"
+    },
+    {
+      "pacote": "x86_64",
+      "servidor": "PipeWire",
+      "etapa": "regressao-eintr",
+      "sha256_jsonl": "886f0bab8b6bbc8b588fdc62bb8fedb4e6feab0a28f823bc36df52c90012133b",
+      "aprovados": [
+        "regressao-eintr"
+      ],
+      "interrupcao_retomada": true
+    },
+    {
+      "pacote": "x86_64",
+      "servidor": "PulseAudio",
+      "etapa": "essencial",
+      "sha256_jsonl": "28b75cb38d289013ebf0f2fbecb3ed2a08d17965d7ce288c32bb6d0bea7f6641",
+      "aprovados": [
+        "gtk",
+        "foot",
+        "tecla",
+        "troca-janela",
+        "atalho",
+        "cancelar",
+        "silencio",
+        "ruido",
+        "cauda",
+        "restaurar",
+        "sem-placa"
+      ]
+    },
+    {
+      "pacote": "x86_64",
+      "servidor": "PulseAudio",
+      "etapa": "regressao-eintr",
+      "sha256_jsonl": "7c82754de60d484eb4e38aaa0f6a8456c7f356fd840de56260bb7d0b008028c3",
+      "aprovados": [
+        "regressao-eintr"
+      ],
+      "interrupcao_retomada": true
+    }
+  ]
+}

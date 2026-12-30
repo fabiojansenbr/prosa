@@ -1,0 +1,23 @@
+{
+  "ambiente": "macOS arm64, PowerShell 7.6.5",
+  "versoes": [
+    "0.3.0",
+    "0.3.1"
+  ],
+  "arquivos": {
+    "LEIA-ME.md": "9a2d076134383479f15588043fd48cda91c3eaf6e906c4b0e27976d8bd7b38e2",
+    "SHA256SUMS": "38762c6cd6cdffe8ed6b71154e7339122fa6bb4d81fa83881a740c392b096db7",
+    "entradas/Prosa_0.3.0_x64-setup.exe": "b5a688bd1a39f45aee1ff12f7516b0695959f7c6f2bdcae5cf120109f5de17a7",
+    "entradas/Prosa_0.3.1_x64-setup.exe": "7f32f13403070850d588a3c8fba28b47a601365402f9e71d6ed3d7788be9a03e",
+    "entradas/ensaio.ps1": "18e6f61339d7516687a3c3dc9668961aaabe588b2fdfcfb9623488b095504552",
+    "entradas/pacotes.json": "775ec80bb3f0f0241f2ba9a9e2c48d8d5cd3eabc321da797565ac614cdf6fd67",
+    "preparar-instaladores.ps1": "c4347ba3da77f9e99177b89c167092524045c826e6393e10587556075b237159"
+  },
+  "sha256_teste": "21defcdd6c37f556c7b177baa6364c28694f22c1ca7f4fcd28bbb5c10407ba4c",
+  "xml_equivalente_ao_python": true,
+  "entradas_copiadas": 4,
+  "recusas_preparo": 12,
+  "recusas_simulacao": 43,
+  "instaladores_executados": false,
+  "windows_sandbox_executado": false
+}
