@@ -9,7 +9,7 @@
   import AssistantLibrary from '../components/AssistantLibrary.svelte'
   import AssistantTranscript from '../components/AssistantTranscript.svelte'
   import { Assistant, type Saved } from '../lib/assistente.svelte'
-  import { origin, localOllama, sessionAI, external, roles, choice, type Choices, type Mode, type Role, selectedOutput, withTranslations, latestSystem, type Device, type Preview } from '../lib/assistant'
+  import { rememberOptions, recallOptions, isClaude, origin, localOllama, sessionAI, external, roles, choice, type Choices, type Mode, type Role, selectedOutput, withTranslations, latestSystem, type Device, type Preview } from '../lib/assistant'
   import { isExposed, parseServer } from '../lib/address'
   import { LLM, needsKey, providerName } from '../lib/providers'
   import { app } from '../lib/app.svelte'
@@ -53,7 +53,11 @@
   }
   let library = $state(false)
   let reopening = $state<Saved>()
+  // Abrir com IA usa os mesmos campos. Ao sair, a nova escuta volta a ter a IA que já estava escolhida.
+  let draft: { modes: Choices; target: string } | undefined
   function navigate(saved:boolean) {
+    if (draft) ({ modes, target } = draft)
+    draft=undefined
     reopening=undefined
     library=saved
     resetConsent()
@@ -61,6 +65,7 @@
   async function open(item:Saved, configure:boolean){
     resetConsent()
     if(configure){
+      draft={modes:{...modes},target}
       reopening=item
     } else {
       await review(item.id,sessionAI({translation:'off',summary:'off',suggestions:'off'},config.llm,false,false))
@@ -86,10 +91,24 @@
   let discreet = $state(false)
   let note = $state('')
   let confirmDiscard = $state(false)
+  let recalled = false
+  // A saída da última escuta pode ter sido desconectada. Nesse caso, volta ao automático ou, por aplicativo, pede outra escolha.
+  let checkOutput = false
+  function restore() {
+    const last = recallOptions(config.llm)
+    if (!last) { voices = audio = mic = automatic = false; return }
+    recalled = checkOutput = true
+    if (byApp !== last.byApp) { devices = []; loaded = false }
+    ;({ meeting, mic, automatic, discreet, voices, audio, days, target, modes, byApp } = last)
+    // A lista de aplicativos não diz se há suporte. Sem isto, a caixa para voltar ao sistema inteiro some.
+    if (byApp) supportsApps = true
+    selection = last.output
+    speech.language = last.language
+  }
   const local = $derived(localOllama(config.llm))
   const provider = $derived(LLM.find(p => p.kind === config.llm.kind))
   const model = $derived(config.llm.model.trim() || provider?.model)
-  const claude = $derived(config.llm.kind === 'anthropic' || config.llm.kind === 'claude_cli')
+  const claude = $derived(isClaude(config.llm))
   const server = $derived(['custom', 'ollama'].includes(config.llm.kind) ? config.llm.base_url : '')
   const names = { translation: t('Tradução'), summary: t('Notas e resumos'), suggestions: t('Sugestões e conversa') }
   let modes = $state<Choices>({ translation: 'off', summary: 'off', suggestions: 'off' })
@@ -108,6 +127,8 @@
   let shareProject = $state(false)
   const intelligence = $derived(sessionAI(modes, config.llm, consent === destination, !!s?.project && shareProject))
   const searchOnly = $derived(modes.suggestions === 'off' || (external(modes.suggestions) && !!s?.project && !shareProject))
+  const canAutomate = $derived(meeting && (!searchOnly || !!s?.project))
+  const automaticLabel = $derived(searchOnly ? t('Buscar na base ao detectar perguntas') : t('Sugerir respostas ao detectar perguntas'))
   const preferred = $derived(installed.find(m => m === 'gemma3:4b') ?? installed[0])
   function resetConsent() {
     consent = ''
@@ -147,7 +168,7 @@
     try {
       installed = await invoke<string[]>('assistant_models')
       unavailable = false
-      if (!reopening && !loadedModels && local && roles.every(role => modes[role] === 'off')) {
+      if (!reopening && !loadedModels && !recalled && local && roles.every(role => modes[role] === 'off')) {
         const found = installed.find(m => m === model || m === model + ':latest')
         if (found) modes = {translation: `local:${found}`, summary: `local:${found}`, suggestions: `local:${found}`}
       }
@@ -187,19 +208,24 @@
       if (before === destination) { result = names[role] + ' · ' + String(e); failed = true }
     } finally { testing = null }
   }
-  function start() {
+  async function start() {
     if (!intelligence || !output || unavailableModel || missingKey) return
-    void session.act({ start: { speech, archive: {title, group, days, audio, voices}, intelligence, target: modes.translation === 'off' ? '' : target, output, meeting, mic, automatic, discreet } })
+    const options = { meeting, mic, automatic, discreet, voices, audio, days, byApp, output: selection, language: speech.language, target, modes: { ...modes } }
+    const started = session.act({ start: { speech, archive: {title, group, days, audio, voices}, intelligence, target: modes.translation === 'off' ? '' : target, output, meeting, mic, automatic, discreet } })
     resetConsent()
+    await started
+    if (!session.failure) rememberOptions(options)
   }
   async function leave(remove: boolean) {
+    const saved = library
     await session.act(remove ? 'discard' : 'close')
     if (session.failure) return
     navigate(!!s?.record.id || library)
     confirmDiscard = false
     speech.terms = ''
     note = question = title = ''
-    voices = audio = mic = automatic = false
+    // Fechar uma sessão da Biblioteca não desfaz o que já foi escolhido para a nova escuta.
+    if (!saved) restore()
     resetConsent()
   }
   const data = $derived(session.content)
@@ -229,6 +255,10 @@
         if (!applications) supportsApps = list.some(d => d.id === 'sck')
         devices = list
         loaded = true
+        if (checkOutput && devices.length) {
+          checkOutput = false
+          if (!devices.some(d => d.id === selection)) selection = ''
+        }
       }
     } catch (e) {
       devices = []
@@ -239,6 +269,7 @@
     }
   }
   onMount(() => {
+    restore()
     if (inTauri) { void refresh(); void refreshModels() }
     const stop = session.watch(true)
     const timer = window.setInterval(() => {
@@ -301,7 +332,7 @@
       {#if mic}<p class="erro miudo">{t('Silenciar a chamada não silencia o Prosa. Use fones e desligue o microfone aqui quando necessário.')}</p>{/if}
     {/if}
     <details class="rotas" bind:open={extrasOpen}>
-      <summary>{t('Vozes e privacidade')}{discreet ? ' · '+t('Modo discreto') : ''}</summary>
+      <summary>{t('Vozes e privacidade')}{discreet ? ' · '+t('Modo discreto') : ''}{voices ? ' · '+t('Agrupar vozes do sistema (experimental)') : ''}</summary>
       <div class="pilha">
     <label class="linha"><input type="checkbox" bind:checked={voices} />{t('Agrupar vozes do sistema (experimental)')}</label>
     {#if voices}<small>{t('Pode confundir pessoas e falas simultâneas. Confira e corrija os rótulos na transcrição.')}</small>{/if}
@@ -331,7 +362,7 @@
         </select>
       </div>
       <details class="rotas" bind:open={aiOpen}>
-      <summary>{t('Tradução e sugestões')}{target && modes.translation!=='off' ? ' · '+target : ''} · {t('IA por tarefa')}</summary>
+      <summary>{t('Tradução e sugestões')}{target && modes.translation!=='off' ? ' · '+target : ''} · {t('IA por tarefa')}{canAutomate && automatic && !reopening ? ' · '+automaticLabel : ''}</summary>
       <div class="pilha">
       <div class="linha atalhos">
         <button class="texto" onclick={() => app.page = 'modelos'}>{t('Modelos')}</button>
@@ -381,13 +412,13 @@
       </div>
       <small>{modes.translation === 'off' ? t('Escolha uma IA de texto para ativar a tradução.') : t('Cada fala confirmada será traduzida pela IA da sessão. O original continua visível.')}</small>
       {#if searchOnly && s.project}<small>{t('Sem IA de texto para a base, o Prosa procura a resposta na documentação e nos comentários do código.')}</small>{/if}
-      {#if meeting && (!searchOnly || s.project)}
-        <label class="linha"><input type="checkbox" bind:checked={automatic} />{searchOnly ? t('Buscar na base ao detectar perguntas') : t('Sugerir respostas ao detectar perguntas')}</label>
+      {#if canAutomate}
+        <label class="linha"><input type="checkbox" bind:checked={automatic} />{automaticLabel}</label>
       {/if}
       {/if}
       </div>
       </details>
-      {#if unavailableModel}<p class="erro">{t('Modelo indisponível')}</p>{/if}
+      {#if unavailableModel && loadedModels}<p class="erro">{t('Modelo indisponível')}</p>{/if}
       {#if remote}
         {#if server}<small>{parseServer(server)?.origin}</small>{/if}
         {#if isExposed(server)}<p class="erro">{t('Este servidor recebe o texto sem criptografia.')}</p>{/if}

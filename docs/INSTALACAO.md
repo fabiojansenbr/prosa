@@ -236,6 +236,8 @@ No Linux, Windows e macOS, os recursos de acessibilidade precisam identificar o 
 
 Se quiser refazer a transcrição, abra **Salvar neste computador** e marque a opção de guardar o áudio antes de iniciar. Em **Transcrição**, escolha **Refazer transcrição com o áudio salvo**. A cópia mantém as notas e o prazo original. O áudio, o resumo e a conversa ficam na sessão anterior. Sem áudio, use **Corrigir texto**. Gere a análise de novo para incluir as correções.
 
+A próxima escuta começa com as opções da última: tipo, saída, idiomas, modelos, microfone, vozes, modo discreto, sugestões, prazo e áudio. Confira o microfone antes de iniciar. O título, os termos esperados e as autorizações de envio valem só para uma sessão. Se a saída foi desconectada, vale **Automático**. No Mac, **Ouvir apenas um aplicativo** também continua marcado. Se o app foi fechado, escolha-o de novo.
+
 ### Captura e fontes
 
 - No macOS 13+, marque **Ouvir apenas um aplicativo** e escolha o app aberto antes de iniciar. A escuta inclui todas as abas e janelas desse app. Se ele fechar ou reiniciar, selecione-o de novo. O Prosa interrompe a escuta sem mudar para o sistema inteiro. Linux e Windows capturam toda a saída escolhida.
@@ -244,7 +246,7 @@ Se quiser refazer a transcrição, abra **Salvar neste computador** e marque a o
 
 ### Biblioteca e revisão
 
-**Nova escuta** guarda o texto localmente até você excluir. Também é possível escolher 7, 30 ou 90 dias ou **Sessão temporária**. Os prazos contam desde o início e são aplicados ao acessar a biblioteca ou iniciar outra sessão salva. O banco do Assistente é separado do ditado e não é criptografado. O áudio é opcional e vem desmarcado. **Ouvir trecho** depende dessa escolha. O agrupamento experimental pode confundir vozes e falas sobrepostas. Corrija os rótulos na transcrição. As características acústicas usadas pelo agrupamento ficam em memória.
+**Nova escuta** guarda o texto localmente até você excluir. Também é possível escolher 7, 30 ou 90 dias ou **Sessão temporária**. Os prazos contam desde o início e são aplicados ao acessar a biblioteca ou iniciar outra sessão salva. O banco do Assistente é separado do ditado e não é criptografado. O áudio é opcional e começa desmarcado. **Ouvir trecho** depende dessa escolha. O agrupamento experimental pode confundir vozes e falas sobrepostas. Corrija os rótulos na transcrição. As características acústicas usadas pelo agrupamento ficam em memória.
 
 Em **Biblioteca**, busque título, projeto, notas ou falas. **Abrir** recupera o que foi salvo, inclusive após interrupções, sem retomar a escuta. **Abrir com IA** permite escolher modelos novamente e autorizar uma pasta. Na aba **Conversa**, as fontes apontam para horários ou arquivos e linhas. Marque até quatro outras sessões do mesmo projeto por pergunta. A busca seleciona trechos relevantes e pode omitir contexto. A resposta e as referências ficam na conversa atual mesmo que a outra sessão seja excluída. Confira antes de confiar. O Prosa não envia respostas aos participantes.
 

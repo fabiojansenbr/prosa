@@ -1,5 +1,5 @@
-import { expect, it } from 'vitest'
-import { autoOutput, outputLabel, localOllama, sessionAI, markdown, latestSystem, type Content } from './assistant'
+import { expect, it, vi } from 'vitest'
+import { recallOptions, rememberOptions, type Options, autoOutput, outputLabel, localOllama, sessionAI, markdown, latestSystem, type Content } from './assistant'
 
 it('exporta só as notas até a pessoa pedir a transcrição', () => {
   const data: Content = {
@@ -113,4 +113,31 @@ it('usa a última fala do sistema pelo horário, em qualquer ordem', () => {
   expect(latestSystem([{ at: 7, kind: 'system', text: 'z' }, { at: 5, kind: 'system', text: 'x' }])).toBe('z')
   expect(latestSystem([{ at: 9, kind: 'mic', text: 'y' }, { at: 3, kind: 'pause', text: 'Pausa' }])).toBe('')
   expect(latestSystem([])).toBe('')
+})
+
+it('traz as opções da última escuta e descarta o que não existe mais', () => {
+  const guardado = new Map<string, string>()
+  vi.stubGlobal('localStorage', { getItem: (k: string) => guardado.get(k) ?? null, setItem: (k: string, v: string) => guardado.set(k, v) })
+  try {
+    const claude = {kind: 'claude_cli' as const, model: '', base_url: '', web_search: true}
+    expect(recallOptions(claude)).toBeNull()
+    const options: Options = {
+      meeting: true, mic: true, automatic: true, discreet: true, voices: true, audio: true, days: 30,
+      byApp: false, output: 'fone', language: 'pt', target: 'en', modes: {translation: 'local:gemma3:4b', summary: 'sonnet', suggestions: 'configured'},
+    }
+    rememberOptions(options)
+    expect(recallOptions(claude)).toEqual(options)
+    // Quem ouvia só um aplicativo não pode voltar ouvindo o sistema inteiro.
+    rememberOptions({...options, byApp: true, output: 'app:77:123'})
+    expect(recallOptions(claude)).toMatchObject({byApp: true, output: 'app:77:123'})
+    rememberOptions(options)
+    // Trocar de provedor desliga só os modelos que eram dele.
+    expect(recallOptions({...claude, kind: 'open_ai'})?.modes).toEqual({...options.modes, summary: 'off'})
+    expect(recallOptions({...claude, kind: 'ollama'})?.modes).toEqual({translation: 'local:gemma3:4b', summary: 'off', suggestions: 'off'})
+    expect(recallOptions({...claude, kind: 'antigravity_cli'})?.modes.suggestions).toBe('off')
+    guardado.set('assistant.options', '{"days":5,"language":"xx","mic":"sim"}')
+    expect(recallOptions(claude)).toMatchObject({days: 0, language: '', mic: false, byApp: false, modes: {translation: 'off'}})
+    guardado.set('assistant.options', '{')
+    expect(recallOptions(claude)).toBeNull()
+  } finally { vi.unstubAllGlobals() }
 })

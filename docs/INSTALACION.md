@@ -217,6 +217,8 @@ En Linux, Windows y macOS, la edición y los atajos requieren que los servicios 
 
 Para volver a transcribir, activa el guardado del audio antes de empezar. En **Transcripción**, elige **Volver a transcribir el audio guardado**. La copia conserva las notas y el plazo original. El audio, el resumen y la conversación quedan en la sesión anterior. Sin audio, usa **Corregir texto**. Vuelve a generar el análisis para incluir las correcciones.
 
+La próxima escucha empieza con las opciones de la última: tipo, salida, idiomas, modelos, micrófono, voces, modo discreto, sugerencias, plazo y audio. Revisa el micrófono antes de empezar. El título, los términos esperados y las autorizaciones de envío valen solo para una sesión. Si la salida se desconectó, se usa **Automático**. En Mac, **Escuchar solo una aplicación** también sigue activado. Si la aplicación se cerró, vuelve a elegirla.
+
 ### Captura y fuentes
 
 - En macOS 13+, marca **Escuchar solo una aplicación** y elige una aplicación abierta antes de empezar. La captura incluye todas sus pestañas y ventanas. Si la aplicación se cierra o reinicia, la escucha se interrumpe sin pasar al audio de todo el sistema. Vuelve a seleccionarla. Linux y Windows capturan toda la salida elegida.
@@ -225,7 +227,7 @@ Para volver a transcribir, activa el guardado del audio antes de empezar. En **T
 
 ### Biblioteca y revisión
 
-**Nueva escucha** guarda el texto localmente hasta que lo elimines. También puedes elegir 7, 30 o 90 días o una **Sesión temporal**. El plazo cuenta desde el inicio y se aplica al consultar la biblioteca o iniciar otra sesión guardada. La base de datos del Asistente es independiente del dictado y no está cifrada. El audio es opcional y viene desactivado. Es necesario para reproducir fragmentos. La agrupación experimental puede confundir voces simultáneas. Corrige las etiquetas en la transcripción. Las características acústicas se mantienen en memoria.
+**Nueva escucha** guarda el texto localmente hasta que lo elimines. También puedes elegir 7, 30 o 90 días o una **Sesión temporal**. El plazo cuenta desde el inicio y se aplica al consultar la biblioteca o iniciar otra sesión guardada. La base de datos del Asistente es independiente del dictado y no está cifrada. El audio es opcional y empieza desactivado. Es necesario para reproducir fragmentos. La agrupación experimental puede confundir voces simultáneas. Corrige las etiquetas en la transcripción. Las características acústicas se mantienen en memoria.
 
 En **Biblioteca**, busca títulos, proyectos, notas o intervenciones. **Abrir** recupera lo guardado incluso tras interrupciones sin iniciar la escucha. **Abrir con IA** permite volver a elegir modelos y autorizar una carpeta. En **Conversación**, las fuentes indican horas o archivos y líneas. Marca hasta cuatro sesiones más del mismo proyecto por pregunta. La búsqueda selecciona fragmentos y puede omitir contexto. Las respuestas y referencias quedan en la conversación actual aunque se elimine otra sesión. Comprueba las fuentes. Prosa no envía respuestas a los participantes.
 
