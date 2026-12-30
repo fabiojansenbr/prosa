@@ -28,12 +28,12 @@
 
 ## Install on Omarchy
 
-Check `omarchy version` for 4.5 or later. Prosa is not in the AUR. Download `prosa-0.4.0-1-x86_64.pkg.tar.zst` only from [Prosa releases](https://github.com/fabiojansenbr/prosa/releases/latest) or [build one](#build-from-source). Download `SHA256SUMS` too. It lists packages for all systems. In the download folder, run `sha256sum --ignore-missing -c SHA256SUMS`. Look for `OK` next to the package you downloaded before installing it.
+Check `omarchy version` for 4.5 or later. Prosa is not in the AUR. Download `prosa-0.4.1-1-x86_64.pkg.tar.zst` only from [Prosa releases](https://github.com/fabiojansenbr/prosa/releases/latest) or [build one](#build-from-source). Download `SHA256SUMS` too. It lists packages for all systems. In the download folder, run `sha256sum --ignore-missing -c SHA256SUMS`. Look for `OK` next to the package you downloaded before installing it.
 
 From the folder containing the x86_64 package, run these commands. Only the first needs `sudo`.
 
 ```bash
-sudo pacman -U ./prosa-0.4.0-1-x86_64.pkg.tar.zst
+sudo pacman -U ./prosa-0.4.1-1-x86_64.pkg.tar.zst
 omarchy-install-dictation-prosa
 prosa
 ```
@@ -52,13 +52,13 @@ Download the installer and `SHA256SUMS` only from [Prosa releases](https://githu
 
 ### Windows (x64)
 
-1. Download `Prosa_0.4.0_x64-setup.exe`. In PowerShell, go to the download folder and run `(Get-FileHash .\Prosa_0.4.0_x64-setup.exe -Algorithm SHA256).Hash`. If the checksum matches, open the installer.
+1. Download `Prosa_0.4.1_x64-setup.exe`. In PowerShell, go to the download folder and run `(Get-FileHash .\Prosa_0.4.1_x64-setup.exe -Algorithm SHA256).Hash`. If the checksum matches, open the installer.
 2. The installer is unsigned. If SmartScreen says “Windows protected your PC”, check the download source, then choose **More info > Run anyway**.
 3. Install [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) if missing. Finish setup and allow desktop apps to use the microphone. Test in an editor running without administrator privileges.
 
 ### macOS 13 or later
 
-1. Download `Prosa_0.4.0_aarch64.dmg` for Apple Silicon or `Prosa_0.4.0_x64.dmg` for Intel. In Terminal, go to the download folder and run `shasum -a 256 Prosa_0.4.0_aarch64.dmg`. On Intel, replace `aarch64` with `x64`.
+1. Download `Prosa_0.4.1_aarch64.dmg` for Apple Silicon or `Prosa_0.4.1_x64.dmg` for Intel. In Terminal, go to the download folder and run `shasum -a 256 Prosa_0.4.1_aarch64.dmg`. On Intel, replace `aarch64` with `x64`.
 2. Open the disk image, drag Prosa to **Applications** and try to open it once.
 3. Prosa has no paid developer certificate or Apple notarization. If macOS can’t verify the developer, check the download source, then go to **System Settings > Privacy & Security > Open Anyway** and confirm.
 4. Allow **Microphone** for recording and **Accessibility** for shortcuts and pasting.
@@ -231,7 +231,7 @@ In **Library**, search titles, projects, notes or speech. **Open** restores save
 
 To defer translation, choose **Local summary and chat** and leave live translation off. In the transcript tab, choose a language and click **Translate transcript**. This uses the selected translation model and can replace previous translations. You can stop and resume. The original remains visible.
 
-Export Markdown, TXT, PDF (image pages) or SRT (approximate caption times). Local Ollama can preview translations. Only confirmed translations are saved. Exports and copies in other profiles have independent retention.
+Export Markdown, TXT, PDF (image pages) or SRT (approximate caption times). Exports and copies in other profiles have independent retention.
 
 ### Review
 
@@ -245,7 +245,7 @@ On Omarchy, select **Automatic**. While the panel is open, Prosa checks outputs 
 
 The bar displays the last confirmed speech and the next preview. Click **CC** to hide or show text, or **Suggestion** to review an answer. Enable **Discreet mode** before sharing your screen. The main window still displays the content.
 
-Choose a text AI and set **Translate captions into** before or during the session. Whisper detects the spoken language and the AI translates each confirmed utterance. The second line includes the translation and the original timestamp. Latency and cost depend on the model. Exporting the transcript includes completed translations.
+Choose a text AI and set **Translate captions into** before or during the session. Whisper detects the spoken language and the AI translates each confirmed utterance. On the indicator, the current sentence stays in a fixed space and changes once per utterance, and the line below shows what is being said. Latency and cost depend on the model. Exporting the transcript includes completed translations.
 
 ### AI by task
 
@@ -312,7 +312,7 @@ For a manual update, quit Prosa and download the [latest release](https://github
 
 ```bash
 prosa quit
-sudo pacman -U ./prosa-0.4.0-1-x86_64.pkg.tar.zst
+sudo pacman -U ./prosa-0.4.1-1-x86_64.pkg.tar.zst
 prosa
 ```
 

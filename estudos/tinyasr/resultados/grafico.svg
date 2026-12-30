@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 348" width="960" height="348" role="img" aria-label="Comparação entre o tinyasr e três modelos Whisper em quatro medidas" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+<rect width="960" height="348" fill="#ffffff"/>
+<text x="16" y="26" font-size="14" font-weight="600" fill="#191919">Erro por palavra em português</text>
+<text x="16" y="44" font-size="12" fill="#666666">919 falas do FLEURS · %</text>
+<line x1="118" y1="54" x2="118" y2="168" stroke="#e3e3e3"/>
+<text x="110" y="72" font-size="12" text-anchor="end" font-weight="600" fill="#191919">tinyasr</text>
+<path d="M118,58 h131.8 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-131.8 z" fill="#257de0"><title>tinyasr: 6,9</title></path>
+<text x="259.8" y="72" font-size="12" font-weight="600" fill="#191919">6,9</text>
+<text x="110" y="102" font-size="12" text-anchor="end" font-weight="400" fill="#191919">Whisper base</text>
+<path d="M118,88 h272.0 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-272.0 z" fill="#b4b4b4"><title>Whisper base: 14,1</title></path>
+<text x="400.0" y="102" font-size="12" font-weight="400" fill="#191919">14,1</text>
+<text x="110" y="132" font-size="12" text-anchor="end" font-weight="400" fill="#191919">Whisper small</text>
+<path d="M118,118 h151.1 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-151.1 z" fill="#b4b4b4"><title>Whisper small: 7,9</title></path>
+<text x="279.1" y="132" font-size="12" font-weight="400" fill="#191919">7,9</text>
+<text x="110" y="162" font-size="12" text-anchor="end" font-weight="400" fill="#191919">Whisper turbo</text>
+<path d="M118,148 h79.1 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-79.1 z" fill="#b4b4b4"><title>Whisper turbo: 4,2</title></path>
+<text x="207.1" y="162" font-size="12" font-weight="400" fill="#191919">4,2</text>
+<text x="496" y="26" font-size="14" font-weight="600" fill="#191919">Ao vivo: do começo da fala ao primeiro texto</text>
+<text x="496" y="44" font-size="12" fill="#666666">mediana em 29 falas · segundos</text>
+<line x1="598" y1="54" x2="598" y2="168" stroke="#e3e3e3"/>
+<text x="590" y="72" font-size="12" text-anchor="end" font-weight="600" fill="#191919">tinyasr</text>
+<path d="M598,58 h117.7 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-117.7 z" fill="#257de0"><title>tinyasr: 0,9</title></path>
+<text x="725.7" y="72" font-size="12" font-weight="600" fill="#191919">0,9</text>
+<text x="590" y="102" font-size="12" text-anchor="end" font-weight="400" fill="#191919">Whisper base</text>
+<path d="M598,88 h246.3 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-246.3 z" fill="#b4b4b4"><title>Whisper base: 1,9</title></path>
+<text x="854.3" y="102" font-size="12" font-weight="400" fill="#191919">1,9</text>
+<text x="590" y="132" font-size="12" text-anchor="end" font-weight="400" fill="#191919">Whisper small</text>
+<path d="M598,118 h254.5 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-254.5 z" fill="#b4b4b4"><title>Whisper small: 1,9</title></path>
+<text x="862.5" y="132" font-size="12" font-weight="400" fill="#191919">1,9</text>
+<text x="590" y="162" font-size="12" text-anchor="end" font-weight="400" fill="#191919">Whisper turbo</text>
+<path d="M598,148 h272.0 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-272.0 z" fill="#b4b4b4"><title>Whisper turbo: 2,1</title></path>
+<text x="880.0" y="162" font-size="12" font-weight="400" fill="#191919">2,1</text>
+<text x="16" y="196" font-size="14" font-weight="600" fill="#191919">Processador sem placa de vídeo</text>
+<text x="16" y="214" font-size="12" fill="#666666">por segundo de áudio · % de um núcleo</text>
+<line x1="118" y1="224" x2="118" y2="338" stroke="#e3e3e3"/>
+<text x="110" y="242" font-size="12" text-anchor="end" font-weight="600" fill="#191919">tinyasr</text>
+<path d="M118,228 h0.2 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-0.2 z" fill="#257de0"><title>tinyasr: 1,4</title></path>
+<text x="128.2" y="242" font-size="12" font-weight="600" fill="#191919">1,4</text>
+<text x="110" y="272" font-size="12" text-anchor="end" font-weight="400" fill="#191919">Whisper base</text>
+<path d="M118,258 h19.7 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-19.7 z" fill="#b4b4b4"><title>Whisper base: 8,0</title></path>
+<text x="147.7" y="272" font-size="12" font-weight="400" fill="#191919">8,0</text>
+<text x="110" y="302" font-size="12" text-anchor="end" font-weight="400" fill="#191919">Whisper small</text>
+<path d="M118,288 h74.4 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-74.4 z" fill="#b4b4b4"><title>Whisper small: 26,6</title></path>
+<text x="202.4" y="302" font-size="12" font-weight="400" fill="#191919">26,6</text>
+<text x="110" y="332" font-size="12" text-anchor="end" font-weight="400" fill="#191919">Whisper turbo</text>
+<path d="M118,318 h272.0 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-272.0 z" fill="#b4b4b4"><title>Whisper turbo: 93,5</title></path>
+<text x="400.0" y="332" font-size="12" font-weight="400" fill="#191919">93,5</text>
+<text x="496" y="196" font-size="14" font-weight="600" fill="#191919">Tamanho do modelo</text>
+<text x="496" y="214" font-size="12" fill="#666666">arquivo a baixar · MB</text>
+<line x1="598" y1="224" x2="598" y2="338" stroke="#e3e3e3"/>
+<text x="590" y="242" font-size="12" text-anchor="end" font-weight="600" fill="#191919">tinyasr</text>
+<path d="M598,228 h6.2 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-6.2 z" fill="#257de0"><title>tinyasr: 32</title></path>
+<text x="614.2" y="242" font-size="12" font-weight="600" fill="#191919">32</text>
+<text x="590" y="272" font-size="12" text-anchor="end" font-weight="400" fill="#191919">Whisper base</text>
+<path d="M598,258 h21.8 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-21.8 z" fill="#b4b4b4"><title>Whisper base: 82</title></path>
+<text x="629.8" y="272" font-size="12" font-weight="400" fill="#191919">82</text>
+<text x="590" y="302" font-size="12" text-anchor="end" font-weight="400" fill="#191919">Whisper small</text>
+<path d="M598,288 h79.5 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-79.5 z" fill="#b4b4b4"><title>Whisper small: 264</title></path>
+<text x="687.5" y="302" font-size="12" font-weight="400" fill="#191919">264</text>
+<text x="590" y="332" font-size="12" text-anchor="end" font-weight="400" fill="#191919">Whisper turbo</text>
+<path d="M598,318 h272.0 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-272.0 z" fill="#b4b4b4"><title>Whisper turbo: 874</title></path>
+<text x="880.0" y="332" font-size="12" font-weight="400" fill="#191919">874</text>
+</svg>

@@ -7,7 +7,7 @@ const labels = {
   idle: t('Desligado'), starting: t('Preparando'), listening: t('Ouvindo'),
   pausing: t('Pausando'), paused: t('Pausado'), stopping: t('Finalizando'), review: t('Revisão'), refining:t('Refazendo transcrição…'),
 }
-export type Speech = { model:string; device:string; language:string; terms:string }
+export type Speech = { model:string; device:string; language:string; terms:string; instant:boolean }
 export type Archive = { title: string; group: string; days: number; voices:boolean; audio: boolean }
 export type Saved = Archive & { id: number; created: number; elapsed: number; meeting: boolean; interrupted: boolean; gap: boolean }
 type Status = {
@@ -29,6 +29,7 @@ type Status = {
   mic: boolean
   discreet: boolean
   caption: string
+  waiting: string
   translation: Translation | null
   target: string
   translating: boolean

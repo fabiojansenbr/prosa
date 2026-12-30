@@ -890,6 +890,7 @@ async function calibration(p) {
           { id: 'base', name: 'Leve', installed: true, size: 85e6, memory: 400e6 },
         ],
         devices: [{ id: 'gpu', name: 'GPU local' }], device: 'cpu', ready: true, opening: false, pending: false, free: null,
+        instant: { installed: false, size: 38016698, partial: 0 },
       },
       local_calibrate: [
         { model: 'base', device: 'gpu', name: 'GPU local', threads: 0, ms: 87 },
@@ -1069,6 +1070,7 @@ await flow('ponte do Tauri: começar no computador e salvar a escolha depois de 
       local_status: {
         models: [{ id: 'small-q8_0', name: 'Equilibrado', recommended: true, installed: false, partial: 0, size: 264464607 }],
         devices: [], ready: false, opening: false, pending: false, free: null,
+        instant: { installed: false, size: 38016698, partial: 0 },
       },
     })
   })
@@ -1228,6 +1230,7 @@ await flow('ponte do Tauri: cancelar no fim do download não troca o modelo', ''
       local_status: {
         models: [{ id: 'small-q8_0', name: 'Equilibrado', recommended: true, installed: false, partial: 0, size: 264464607 }],
         devices: [], ready: false, opening: false, pending: false, free: null,
+        instant: { installed: false, size: 38016698, partial: 0 },
       },
     })
   })
@@ -1248,6 +1251,7 @@ await flow('ponte do Tauri: download concluído não oferece cancelar enquanto s
       local_status: {
         models: [{ id: 'small-q8_0', name: 'Equilibrado', recommended: true, installed: false, partial: 0, size: 264464607 }],
         devices: [], ready: false, opening: false, pending: false, free: null,
+        instant: { installed: false, size: 38016698, partial: 0 },
       },
     })
   })

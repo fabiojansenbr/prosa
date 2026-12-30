@@ -1024,5 +1024,10 @@
   "Editar texto, nova linha antes de depois": "Prosa editar nuevo párrafo antes de después",
   "Editar texto, desfazer": "Prosa editar deshacer",
   "O trecho a alterar precisa aparecer uma única vez. Para criar uma lista, separe os itens com ponto e vírgula ou quebras de linha. Para desfazer, selecione todo o resultado na mesma janela em até dois minutos.": "El fragmento debe aparecer una sola vez. Para crear una lista, separa los elementos con punto y coma o saltos de línea. Para deshacer, selecciona todo el resultado en la misma ventana antes de que pasen dos minutos.",
-  "Não funciona em terminais ou quando o sistema não informa a seleção. O ditado comum continua escrevendo o que você diz.": "No funciona en terminales ni cuando el sistema no informa de la selección. El dictado normal sigue escribiendo lo que dices."
+  "Não funciona em terminais ou quando o sistema não informa a seleção. O ditado comum continua escrevendo o que você diz.": "No funciona en terminales ni cuando el sistema no informa de la selección. El dictado normal sigue escribiendo lo que dices.",
+  "Legendas instantâneas (experimental)": "Subtítulos instantáneos (experimental)",
+  "O texto aparece enquanto a pessoa fala, com um modelo de 38 MB no processador. Em Automático, o idioma é reconhecido nos primeiros segundos de fala. A releitura continua com o Whisper.": "El texto aparece mientras la persona habla, con un modelo de 38 MB en el procesador. En Automático, el idioma se reconoce en los primeros segundos de habla. Las nuevas transcripciones siguen con Whisper.",
+  "Original": "Original",
+  "Ao vivo": "En vivo",
+  "Agora": "Ahora"
 }

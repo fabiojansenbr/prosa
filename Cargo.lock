@@ -3414,13 +3414,14 @@ dependencies = [
 
 [[package]]
 name = "prosa"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "base64 0.23.1",
  "cc",
  "chrono",
  "cpal",
  "dirs 6.0.0",
+ "flate2",
  "gtk",
  "interprocess",
  "keyring",
@@ -3442,12 +3443,13 @@ dependencies = [
  "tauri-plugin-dialog",
  "tauri-plugin-updater",
  "tempfile",
+ "tinyasr",
  "windows-sys 0.61.2",
 ]
 
 [[package]]
 name = "prosa-core"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "base64 0.23.1",
  "csv",
@@ -3467,7 +3469,7 @@ dependencies = [
 
 [[package]]
 name = "prosa-i18n"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "serde_json",
  "sys-locale",
@@ -3475,7 +3477,7 @@ dependencies = [
 
 [[package]]
 name = "prosa-local"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "cmake",
  "libc",
@@ -3490,7 +3492,7 @@ dependencies = [
 
 [[package]]
 name = "prosa-platform"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "block2",
  "dbus",
@@ -4917,6 +4919,11 @@ dependencies = [
  "num-conv",
  "time-core",
 ]
+
+[[package]]
+name = "tinyasr"
+version = "0.1.0"
+source = "git+https://github.com/dkaraush/tinyasr?rev=c2e03f26442ab2e4b9e14c3919a85eede2f86d84#c2e03f26442ab2e4b9e14c3919a85eede2f86d84"
 
 [[package]]
 name = "tinystr"

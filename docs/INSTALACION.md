@@ -28,12 +28,12 @@
 
 ## Instalar en Omarchy
 
-Comprueba con `omarchy version` que tienes la versión 4.5 o posterior. Prosa aún no está en AUR. Descarga `prosa-0.4.0-1-x86_64.pkg.tar.zst` solo desde la [página de versiones de Prosa](https://github.com/fabiojansenbr/prosa/releases/latest) o [compílalo](#compilar-desde-el-código). Descarga también `SHA256SUMS`. Incluye los paquetes de todos los sistemas. En la carpeta de descarga, ejecuta `sha256sum --ignore-missing -c SHA256SUMS`. Antes de instalar, comprueba que aparece `OK` junto al paquete que descargaste.
+Comprueba con `omarchy version` que tienes la versión 4.5 o posterior. Prosa aún no está en AUR. Descarga `prosa-0.4.1-1-x86_64.pkg.tar.zst` solo desde la [página de versiones de Prosa](https://github.com/fabiojansenbr/prosa/releases/latest) o [compílalo](#compilar-desde-el-código). Descarga también `SHA256SUMS`. Incluye los paquetes de todos los sistemas. En la carpeta de descarga, ejecuta `sha256sum --ignore-missing -c SHA256SUMS`. Antes de instalar, comprueba que aparece `OK` junto al paquete que descargaste.
 
 En la carpeta del paquete x86_64, ejecuta estos comandos. Solo el primero necesita `sudo`.
 
 ```bash
-sudo pacman -U ./prosa-0.4.0-1-x86_64.pkg.tar.zst
+sudo pacman -U ./prosa-0.4.1-1-x86_64.pkg.tar.zst
 omarchy-install-dictation-prosa
 prosa
 ```
@@ -52,13 +52,13 @@ Descarga el instalador y `SHA256SUMS` solo desde la [página de versiones de Pro
 
 ### Windows (x64)
 
-1. Descarga `Prosa_0.4.0_x64-setup.exe`. En PowerShell, entra en la carpeta de descarga y ejecuta `(Get-FileHash .\Prosa_0.4.0_x64-setup.exe -Algorithm SHA256).Hash`. Si la suma coincide, abre el instalador.
+1. Descarga `Prosa_0.4.1_x64-setup.exe`. En PowerShell, entra en la carpeta de descarga y ejecuta `(Get-FileHash .\Prosa_0.4.1_x64-setup.exe -Algorithm SHA256).Hash`. Si la suma coincide, abre el instalador.
 2. El instalador no tiene firma digital. Si SmartScreen muestra «Windows protegió su PC», comprueba el origen del archivo y selecciona **Más información > Ejecutar de todas formas**.
 3. Instala [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) si falta. Termina la instalación y permite que las aplicaciones de escritorio usen el micrófono. Prueba en un editor sin privilegios de administrador.
 
 ### macOS 13 o posterior
 
-1. Descarga `Prosa_0.4.0_aarch64.dmg` para Apple Silicon o `Prosa_0.4.0_x64.dmg` para Intel. En Terminal, entra en la carpeta de descarga y ejecuta `shasum -a 256 Prosa_0.4.0_aarch64.dmg`. En Intel, cambia `aarch64` por `x64`.
+1. Descarga `Prosa_0.4.1_aarch64.dmg` para Apple Silicon o `Prosa_0.4.1_x64.dmg` para Intel. En Terminal, entra en la carpeta de descarga y ejecuta `shasum -a 256 Prosa_0.4.1_aarch64.dmg`. En Intel, cambia `aarch64` por `x64`.
 2. Abre el DMG, arrastra Prosa a **Aplicaciones** e intenta abrirlo una vez.
 3. Prosa no tiene un certificado de desarrollador de pago ni está notarizado por Apple. Si macOS no puede verificar al desarrollador, comprueba el origen del archivo. En **Ajustes del Sistema > Privacidad y seguridad**, pulsa **Abrir igualmente** y confirma.
 4. Concede los permisos de **Micrófono** para grabar y **Accesibilidad** para usar los atajos y pegar el texto.
@@ -231,7 +231,7 @@ En **Biblioteca**, busca títulos, proyectos, notas o intervenciones. **Abrir** 
 
 Para traducir después, elige **Resumen y conversación locales** y deja la traducción en directo desactivada. En **Transcripción**, elige un idioma y pulsa **Traducir transcripción**. Esto usa la IA de traducción elegida y puede sustituir traducciones anteriores. Puedes detener el proceso y reanudarlo. El original sigue visible.
 
-Exporta Markdown, TXT, PDF (páginas de imagen) o SRT (subtítulos con horas aproximadas). Ollama local puede anticipar traducciones provisionales. Solo se guardan las confirmadas. Las exportaciones y copias de otros perfiles tienen una conservación independiente.
+Exporta Markdown, TXT, PDF (páginas de imagen) o SRT (subtítulos con horas aproximadas). Las exportaciones y copias de otros perfiles tienen una conservación independiente.
 
 ### Revisión
 
@@ -245,7 +245,7 @@ En Omarchy, elige **Automático**. Con el panel abierto, Prosa revisa las salida
 
 La barra muestra la última frase y el avance de la siguiente. Pulsa **CC** para ocultar o mostrar el texto y **Sugerencia** para revisar una respuesta. Activa **Modo discreto** antes de compartir la pantalla. La ventana principal sigue mostrando el contenido.
 
-Elige una IA de texto y selecciona **Traducir subtítulos a** antes o durante la sesión. Whisper detecta el idioma y la IA traduce cada frase confirmada. La segunda línea muestra la traducción con la hora de la frase original. La latencia y el coste dependen del modelo. Al exportar la transcripción se incluyen las traducciones terminadas.
+Elige una IA de texto y selecciona **Traducir subtítulos a** antes o durante la sesión. Whisper detecta el idioma y la IA traduce cada frase confirmada. En el indicador, la frase actual queda en un espacio fijo y cambia una vez por frase, y la línea de abajo muestra lo que se está diciendo. La latencia y el coste dependen del modelo. Al exportar la transcripción se incluyen las traducciones terminadas.
 
 ### IA por tarea
 
@@ -312,7 +312,7 @@ Para actualizar a mano, cierra Prosa y descarga la [última versión](https://gi
 
 ```bash
 prosa quit
-sudo pacman -U ./prosa-0.4.0-1-x86_64.pkg.tar.zst
+sudo pacman -U ./prosa-0.4.1-1-x86_64.pkg.tar.zst
 prosa
 ```
 

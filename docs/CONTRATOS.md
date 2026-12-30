@@ -136,7 +136,8 @@ Os filtros de ocultos, dependências, links, binários e possíveis segredos sã
 - `local_status` devolve `models`, `devices`, `device` (id em uso ou nulo), `ready` (aberto e
   aquecido), `opening`, `pending` (a troca de modelo ou aparelho aguarda o fim do ditado),
   `free` (bytes disponíveis ou nulo), `fell_back` (placa bloqueada após
-  queda), `error` (mensagem de abertura ou nulo) e `lighter` (id mais leve ou nulo).
+  queda), `error` (mensagem de abertura ou nulo), `lighter` (id mais leve ou nulo) e `instant`
+  (`installed, size, partial` do modelo das legendas instantâneas do Assistente, os três arquivos somados).
   Só há sugestão se o teste de cinco segundos levar mais de 700 ms e houver alternativa.
 - Cada modelo tem `id, name, note, size, memory, licence, installed, partial, recommended, chosen`.
   `partial` indica quantos bytes de um download interrompido já estão no disco.
@@ -144,6 +145,9 @@ Os filtros de ocultos, dependências, links, binários e possíveis segredos sã
 - `local_download{id}` termina depois da conferência. `local_download_cancel` preserva a parte
   recebida. `local_delete{id}` recusa apagar durante o uso, a abertura ou um download.
   `local_retry_gpu` libera a placa e tenta abrir de novo conforme os ajustes.
+- `instant_download` baixa e confere os três arquivos do modelo das legendas instantâneas e é
+  exclusivo da [janela principal](../crates/prosa/capabilities/principal.json). Usa a mesma trava,
+  e `local_download_cancel` também o interrompe. O evento `download` leva `id: "tinyasr"`.
 - O evento `local` sem dados pede nova consulta. `download{id,done,total}` informa bytes.
   `partial{text}` traz uma prévia que pode mudar e nunca é inserida no campo.
 

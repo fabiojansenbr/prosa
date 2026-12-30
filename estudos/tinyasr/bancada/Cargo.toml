@@ -1,0 +1,21 @@
+# Bancada do estudo do tinyasr. Fica fora do workspace do Prosa: tem o próprio Cargo.lock e a
+# própria pasta target, e nada do aplicativo depende dela.
+[package]
+name = "bancada-tinyasr"
+version = "0.0.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[workspace]
+
+[dependencies]
+libc = "0.2"
+prosa-local = { path = "../../../crates/prosa-local" }
+serde_json = "1"
+# O 0.1.0 do crates.io ainda é GPL-3.0-or-later. Este commit é o primeiro com a licença Apache-2.0.
+tinyasr = { git = "https://github.com/dkaraush/tinyasr", rev = "c2e03f26442ab2e4b9e14c3919a85eede2f86d84" }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

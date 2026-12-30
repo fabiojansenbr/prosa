@@ -3,6 +3,7 @@ mod answer;
 mod chat;
 mod echo;
 mod input;
+pub mod instant;
 mod labels;
 pub mod library;
 #[cfg(target_os = "macos")]
@@ -70,6 +71,7 @@ pub struct Status {
     automatic: bool,
     discreet: bool,
     caption: String,
+    waiting: String,
     target: String,
     translation: Option<translate::Translation>,
     translating: bool,
@@ -270,10 +272,31 @@ impl Session {
         if overlay && (status.discreet || status.phase != Phase::Listening) {
             status.partial.clear();
         } else if status.phase == Phase::Listening {
-            if let Some(line) = self.content.lines.last().filter(|l| l.kind != "pause") {
-                status.caption = line.text.clone();
-            }
-            status.translation = self.last_translation();
+            // Regra da leitura, a mesma de `palco` na interface: no fim, até 3 falas ainda sem
+            // tradução no idioma de destino; a atual é a fala logo antes delas.
+            let lines = &self.content.lines;
+            let saved = |i: usize| {
+                let found = self.content.translations.get(&i);
+                found.filter(|t| !status.target.is_empty() && t.lang == status.target)
+            };
+            let behind = lines
+                .iter()
+                .enumerate()
+                .rev()
+                .take_while(|(i, line)| {
+                    !status.target.is_empty() && line.kind != "pause" && saved(*i).is_none()
+                })
+                .take(3)
+                .count();
+            let (spoken, late) = lines.split_at(lines.len() - behind);
+            let current = spoken.last().filter(|line| line.kind != "pause");
+            let translation = current.and_then(|_| saved(spoken.len() - 1)).cloned();
+            let late: Vec<_> = late.iter().map(|line| line.text.as_str()).collect();
+            let waiting = late.join(" ");
+            let skip = waiting.chars().count().saturating_sub(400);
+            status.caption = current.map(|line| line.text.clone()).unwrap_or_default();
+            status.translation = translation;
+            status.waiting = waiting.chars().skip(skip).collect();
         }
         status
     }
@@ -517,8 +540,15 @@ pub fn control(app: &Arc<App>, action: Action, free: bool) -> Result<(), String>
     {
         return Err(t!("Escolha e instale um modelo local do Whisper em Modelos.").into());
     }
+    // O Whisper continua exigido: as legendas instantâneas só trocam o texto ao vivo.
+    let instant = state.speech.instant_language(local::dir())?;
     if let Some((archive, meeting)) = new_record {
-        state.content.recognition = transcribe::description(&cfg.stt);
+        if let Some(lang) = instant {
+            state.content.recognition = instant::description(lang);
+            state.content.device = instant::DEVICE.into();
+        } else {
+            state.content.recognition = transcribe::description(&cfg.stt);
+        }
         state.prepare_record(archive, meeting)?;
     }
     state.cancel = Arc::default();
@@ -533,7 +563,7 @@ pub fn control(app: &Arc<App>, action: Action, free: bool) -> Result<(), String>
     let output = state.view.output.clone();
     let app = app.clone();
     thread::spawn(move || {
-        let result = listen(&app, &token, &output, cfg.stt);
+        let result = listen(&app, &token, &output, cfg.stt, instant);
         drop(reservation);
         app.open_local();
         let mut state = lock(&app.assistant);
@@ -596,6 +626,7 @@ fn listen(
     token: &Arc<AtomicBool>,
     output: &str,
     cfg: prosa_core::config::SttConfig,
+    instant: Option<&'static str>,
 ) -> Result<(), String> {
     let missing = t!("Escuta interrompida. O indicador não está visível.");
     panels::show_assistant(&app.handle).map_err(|_| missing)?;
@@ -678,7 +709,7 @@ fn listen(
     let worker = {
         let app = app.clone();
         let token = token.clone();
-        thread::spawn(move || transcribe::work(&app, &cfg, &token, work))
+        thread::spawn(move || transcribe::work(&app, &cfg, instant, &token, work))
     };
     let start = Instant::now();
     let offset = lock(&app.assistant).view.elapsed;
@@ -849,6 +880,80 @@ mod tests {
         assert!(s.status(true).caption.is_empty());
         assert!(s.status(true).partial.is_empty());
         assert_eq!(s.status(false).partial, "prévia");
+    }
+
+    #[test]
+    fn status_splits_the_current_line_from_the_ones_waiting_for_translation() {
+        let line = |at, kind: &str, text: &str| notes::Line {
+            at,
+            kind: kind.into(),
+            text: text.into(),
+        };
+        let read = |s: &Session, overlay| {
+            let view = s.status(overlay);
+            (view.caption, view.translation.is_some(), view.waiting)
+        };
+        let shown =
+            |caption: &str, waiting: &str| (caption.to_string(), false, waiting.to_string());
+        let mut s = Session::default();
+        s.view.phase = Phase::Listening;
+        s.view.target = "pt-BR".into();
+        for (at, text) in ["a", "b", "c"].into_iter().enumerate() {
+            s.content.lines.push(line(at as u64, "system", text));
+        }
+        // Nenhuma tradução: as três falas esperam e não há fala atual.
+        for overlay in [false, true] {
+            assert_eq!(read(&s, overlay), shown("", "a b c"));
+        }
+        // Só as 3 mais novas esperam. A atual é a anterior a elas, ainda no original.
+        s.content.lines.push(line(3, "mic", "d"));
+        s.content.lines.push(line(4, "system", "e"));
+        for overlay in [false, true] {
+            assert_eq!(read(&s, overlay), shown("b", "c d e"));
+        }
+        // A espera para na pausa, e a pausa nunca é a fala atual.
+        s.content.lines.truncate(3);
+        s.content.lines[1] = line(1, "pause", "Pausa");
+        assert_eq!(read(&s, true), shown("", "c"));
+        s.content.lines.push(line(3, "pause", "Pausa"));
+        for overlay in [false, true] {
+            assert_eq!(read(&s, overlay), shown("", ""));
+        }
+        // Sem idioma de destino nada espera: a atual é a última fala.
+        s.content.lines.pop();
+        s.view.target.clear();
+        for overlay in [false, true] {
+            assert_eq!(read(&s, overlay), shown("c", ""));
+        }
+        s.view.target = "pt-BR".into();
+        s.view.discreet = true;
+        assert_eq!(read(&s, true), shown("", ""));
+        assert_eq!(read(&s, false), shown("", "c"));
+        s.view.discreet = false;
+        s.view.phase = Phase::Paused;
+        for overlay in [false, true] {
+            assert_eq!(read(&s, overlay), shown("", ""));
+        }
+    }
+
+    #[test]
+    fn waiting_keeps_only_the_last_400_characters() {
+        let mut s = Session::default();
+        s.view.phase = Phase::Listening;
+        s.view.target = "pt-BR".into();
+        // Letras acentuadas: o corte conta caracteres, não bytes.
+        for (at, letter) in ["á", "é", "z"].into_iter().enumerate() {
+            s.content.lines.push(notes::Line {
+                at: at as u64,
+                kind: "system".into(),
+                text: letter.repeat(200),
+            });
+        }
+        let waiting = s.status(true).waiting;
+        assert_eq!(waiting.chars().count(), 400);
+        assert_eq!(waiting, format!("{} {}", "é".repeat(199), "z".repeat(200)));
+        s.content.lines.truncate(1);
+        assert_eq!(s.status(true).waiting, "á".repeat(200));
     }
 
     #[test]

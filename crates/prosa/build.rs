@@ -63,6 +63,7 @@ const COMMANDS: &[&str] = &[
     "local_open",
     "local_retry_gpu",
     "local_download",
+    "instant_download",
     "local_download_cancel",
     "local_delete",
     "cli_status",

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { autoOutput, outputLabel, localOllama, sessionAI, markdown, type Content } from './assistant'
+import { autoOutput, outputLabel, localOllama, sessionAI, markdown, latestSystem, type Content } from './assistant'
 
 it('exporta só as notas até a pessoa pedir a transcrição', () => {
   const data: Content = {
@@ -106,4 +106,11 @@ it('mantém falas simultâneas juntas até o próximo horário distinto no SRT',
   data.lines[0].kind = 'pause'
   expect(srt(data, 13000)).toContain('00:00:01,000 --> 00:00:09,000')
   expect(srt(data, 1000)).toContain('00:00:01,000 --> 00:00:03,000')
+})
+
+it('usa a última fala do sistema pelo horário, em qualquer ordem', () => {
+  expect(latestSystem([{ at: 5, kind: 'system', text: 'x' }, { at: 9, kind: 'mic', text: 'y' }, { at: 7, kind: 'system', text: 'z' }])).toBe('z')
+  expect(latestSystem([{ at: 7, kind: 'system', text: 'z' }, { at: 5, kind: 'system', text: 'x' }])).toBe('z')
+  expect(latestSystem([{ at: 9, kind: 'mic', text: 'y' }, { at: 3, kind: 'pause', text: 'Pausa' }])).toBe('')
+  expect(latestSystem([])).toBe('')
 })

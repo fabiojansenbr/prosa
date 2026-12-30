@@ -2,13 +2,14 @@
   import { onMount } from 'svelte'
   import { invoke } from '@tauri-apps/api/core'
   import AssistantSource from '../components/AssistantSource.svelte'
-  import AssistantSpeech from '../components/AssistantSpeech.svelte'
+  import AssistantSpeech, { remember, remembered, transcriptionLabel } from '../components/AssistantSpeech.svelte'
   import { motor } from '../lib/motor.svelte'
   import AssistantReview from '../components/AssistantReview.svelte'
   import AssistantAnswer from '../components/AssistantAnswer.svelte'
   import AssistantLibrary from '../components/AssistantLibrary.svelte'
+  import AssistantTranscript from '../components/AssistantTranscript.svelte'
   import { Assistant, type Saved } from '../lib/assistente.svelte'
-  import { origin, localOllama, sessionAI, external, roles, choice, type Choices, type Mode, type Role, selectedOutput, withTranslations, type Device, type Preview } from '../lib/assistant'
+  import { origin, localOllama, sessionAI, external, roles, choice, type Choices, type Mode, type Role, selectedOutput, withTranslations, latestSystem, type Device, type Preview } from '../lib/assistant'
   import { isExposed, parseServer } from '../lib/address'
   import { LLM, needsKey, providerName } from '../lib/providers'
   import { app } from '../lib/app.svelte'
@@ -26,10 +27,11 @@
   let supportsApps = $state(false)
   const output = $derived(selectedOutput(devices, byApp, selection))
   let target = $state('')
-  let speech = $state({model:localStorage.getItem('assistant.whisper.model') || '',device:localStorage.getItem('assistant.whisper.device') || 'auto',language:'',terms:''})
+  let speech = $state({model:localStorage.getItem('assistant.whisper.model') || '',device:localStorage.getItem('assistant.whisper.device') || 'auto',language:'',terms:'',instant:remembered()})
   $effect(()=>{
     localStorage.setItem('assistant.whisper.model',speech.model)
     localStorage.setItem('assistant.whisper.device',speech.device)
+    remember(speech.instant)
   })
   let saveOpen = $state(false)
   let extrasOpen = $state(false)
@@ -202,8 +204,12 @@
   }
   const data = $derived(session.content)
   const card = $derived(data.card)
-  const lines = $derived(withTranslations(data).sort((a,b) => b.at - a.at))
-  const latest = $derived(lines.find(l => l.kind === 'system')?.text ?? '')
+  const lines = $derived(withTranslations(data))
+  const latest = $derived(latestSystem(data.lines))
+  function consult(text: string) {
+    question = text
+    void session.act({ suggest: { question } })
+  }
   let loaded = $state(false)
   let refreshing = false
   function changeMode(enabled: boolean) {
@@ -308,7 +314,7 @@
     {#if !reopening && config.stt.kind==='local'}
       <article class="pilha">
         <h2>{t('Transcrição')}</h2>
-        <AssistantSpeech bind:speech />
+        <AssistantSpeech bind:speech live />
       </article>
     {/if}
     {#if !reopening && config.stt.kind !== 'local'}
@@ -471,7 +477,7 @@
     </article>
   {:else if s}
     {#if data.recognition}
-      <small>{t('Transcrição')} · {motor.status?.models.find(m=>m.id===data.recognition?.split(' · ')[0])?.name || 'Whisper'}{data.device ? ' · ' + (data.device==='cpu' ? t('Processador') : data.device.replace(/^[a-z]+:/,'')) : ''}</small>
+      <small>{transcriptionLabel(data, motor.status?.models ?? [])}</small>
     {/if}
     <details class="rotas"><summary>{t('IA por tarefa')}</summary>
     {#each roles as role}
@@ -510,7 +516,7 @@
         <select id="live-language" value={s.target} onchange={e => session.act({ translate: { target: e.currentTarget.value } })}>{@render languages()}</select>
       </div>
     {/if}
-    {#if s.translating}<small>{t('Traduzindo…')}</small>{/if}
+    {#if s.translating && s.phase === 'review'}<small>{t('Traduzindo…')}</small>{/if}
     {#if s.translation_error}<p class="erro">{s.translation_error} · {t('A tradução foi interrompida. Confira a IA e selecione o idioma novamente.')}</p>{/if}
     {#if confirmDiscard}
       <div class="linha">
@@ -570,24 +576,7 @@
         </div>
       </article>
     {/if}
-    <article>
-      <h2>{t('Transcrição')}</h2>
-      {#if s.partial}<p class="fraco escrita">{s.partial}</p>{/if}
-      <div class="lista">
-        {#each lines as line}
-          <p><small>{clock(line.at)} · {origin(line)}</small> {line.text}
-            {#if (s.can_suggest || s.project) && line.kind !== 'pause' && s.phase === 'listening'}
-              <button class="texto miudo" onclick={() => { question = line.text; void session.act({ suggest: { question } }) }}>{t('Consultar')}</button>
-            {/if}
-          </p>
-          {#if line.translation}
-            <p class="traducao" lang={line.translation.lang}><small>{line.translation.lang}</small> {line.translation.text}</p>
-          {/if}
-        {:else}
-          <p class="fraco">{t('Ainda não há falas confirmadas.')}</p>
-        {/each}
-      </div>
-    </article>
+    <AssistantTranscript {lines} partial={s.partial} target={s.target} listening={s.phase === 'listening'} consult={(s.can_suggest || s.project) && s.phase === 'listening' ? consult : undefined} />
     {/if}
   {/if}
 </div>
@@ -621,7 +610,6 @@
   article { background: var(--folha); border: 1px solid var(--pauta); border-radius: 8px; padding: 1rem; }
   article p { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: .6rem; }
   small { color: var(--tinta-3); font-variant-numeric: tabular-nums; margin-right: .4rem; }
-  .traducao { border-left: 2px solid var(--acafrao); padding-left: .65rem; }
   .tarefa label { min-width: 9rem; }
   .tarefa select { min-width: 0; width: 10rem; }
   .atalhos { flex-wrap: wrap; }

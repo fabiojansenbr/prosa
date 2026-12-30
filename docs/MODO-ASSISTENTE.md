@@ -1,6 +1,6 @@
 # Modo Assistente do Prosa
 
-Este guia descreve o Assistente na versão 0.4.0. Veja [como iniciar e encerrar uma escuta](INSTALACAO.md#modo-assistente) e as [novidades da versão](novidades/0.4.0.md).
+Este guia descreve o Assistente na versão 0.4.1. Veja [como iniciar e encerrar uma escuta](INSTALACAO.md#modo-assistente) e as [novidades da versão](novidades/0.4.1.md).
 
 ## Antes da escuta
 
@@ -10,6 +10,25 @@ Avise os participantes e obtenha autorização. O indicador é local. Fechar a j
 - **Reunião → Incluir meu microfone**. Silenciar a chamada não silencia o Prosa. O filtro local usa a saída como referência para reduzir o eco na transcrição ao vivo e na releitura. Sem referência confiável, mantém o sinal do microfone. A gravação opcional conserva o áudio original. Use fones e confira falas sobrepostas ou muito curtas.
 - **Vozes e privacidade → Agrupar vozes do sistema (experimental)**. O agrupamento local pode atribuir até oito rótulos por sessão. Não identifica pessoas nem separa falas misturadas. As características acústicas ficam em memória. Em **Transcrição → Corrigir voz**, corrija uma fala ou escolha **Sem rótulo (sistema)**. Já **Nome para esta voz** muda o nome do grupo inteiro na sessão. Para removê-lo, salve o campo vazio.
 - **Salvar neste computador**. A biblioteca local guarda o texto sem criptografia até a exclusão ou pelo prazo escolhido. O áudio é opcional. Use **Sessão temporária** para dispensar o salvamento na biblioteca. Exportações e [cópias de segurança](INSTALACAO.md#cópia-de-segurança-antes-de-atualizar) têm retenção própria.
+
+## Legendas instantâneas (experimental)
+
+Em **Assistente → Transcrição → Opções avançadas**, marque **Legendas instantâneas (experimental)**. O texto ao vivo passa a vir do [tinyasr](https://github.com/dkaraush/tinyasr) e aparece enquanto a pessoa fala. A opção vem desmarcada e fica lembrada neste computador.
+
+- **Idiomas**. Português, inglês, espanhol e italiano. Escolha um deles em **Idioma falado** ou deixe em **Automático**.
+- **Automático**. Cada pista, a do sistema e a do microfone, reconhece o idioma nos primeiros segundos de fala, entre os quatro. O texto começa a aparecer depois disso, já com o que foi dito. O reconhecimento acontece uma vez por escuta. Pausar e retomar reconhece de novo.
+- **Modelo**. Use **Baixar** nas opções avançadas. O modelo de 38 MB vem de `huggingface.co/TelegramMessenger/TinyASR` (Apache-2.0; Silero VAD, MIT) e é conferido pela soma antes do uso.
+- **Onde roda**. Nesta máquina, no processador. O áudio não sai do computador.
+- **Whisper**. Um modelo local do Whisper continua necessário para iniciar a escuta, e a releitura continua com o Whisper. **Nomes e termos esperados** valem só para ele.
+
+## Leitura ao vivo
+
+Durante a escuta, o texto aparece em dois lugares: no indicador e na janela. Nos dois, a frase atual fica parada em um espaço fixo e troca no lugar, uma vez por fala. O que está sendo dito corre em uma linha separada. Nada muda de posição enquanto a pessoa fala. Com um idioma em **Traduzir legendas para**, a frase atual é a tradução.
+
+- **Indicador**. Duas faixas de altura fixa. Em cima, a frase atual, em letra maior: a tradução mais recente ou, sem idioma de destino, a última fala confirmada. Uma frase longa diminui a letra uma vez e, se ainda não couber, é cortada no fim. Embaixo, em uma linha, o que está sendo dito: as falas que ainda esperam tradução e a frase em andamento. Quando não cabe, essa linha mostra o fim. Se a tradução falhar, o indicador volta ao original e avisa na linha de baixo. O **Modo discreto** continua ocultando todo o texto.
+- **Janela**. A **Transcrição** tem três partes. O histórico lista as falas em ordem cronológica, a mais nova embaixo, e só anda quando uma fala termina. O palco **Agora** mostra a frase atual em um espaço fixo. **Ouvindo** mostra, em duas linhas, o que está sendo dito. Quem está no fim do histórico acompanha a fala. Ao rolar para cima, o acompanhamento para e aparece o botão **Ao vivo ↓**, que volta ao fim e retoma. **Consultar** fica no palco e, no histórico, aparece ao passar o ponteiro pela fala ou ao chegar a ela pelo teclado.
+- **Tradução atrasada**. A tradução chega depois de cada fala confirmada e troca a frase do palco uma vez por fala. A frase em andamento não é traduzida. Enquanto até três falas esperam, o palco mantém a última tradução e mostra **Traduzindo…** ao lado de **Agora**. Com mais de três, o palco mostra o original da fala mais antiga ainda sem tradução, esmaecido, em vez de parar na última traduzida.
+- **Tradução / Original**. A chave escolhe o texto em destaque no palco e nas falas traduzidas do histórico, onde o outro texto fica logo abaixo, menor. A escolha fica lembrada neste computador. A chave aparece quando há idioma de destino ou alguma fala traduzida. Falas ainda sem tradução mostram só o original.
 
 ## Perguntas e fontes
 

@@ -164,6 +164,7 @@ fn main() -> ExitCode {
             commands::local_open,
             commands::local_retry_gpu,
             commands::local_download,
+            commands::instant_download,
             commands::local_download_cancel,
             commands::local_delete,
             commands::cli_status,

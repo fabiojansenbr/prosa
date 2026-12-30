@@ -1,7 +1,7 @@
 # Compila a cópia do projeto em que este arquivo está, com ou sem commit:
 #   cd packaging/aur && makepkg -si
 pkgname=prosa
-pkgver=0.4.0
+pkgver=0.4.1
 pkgrel=1
 pkgdesc='Voice dictation with clean-up, translation and questions, for Omarchy and Hyprland'
 arch=(x86_64 aarch64)
